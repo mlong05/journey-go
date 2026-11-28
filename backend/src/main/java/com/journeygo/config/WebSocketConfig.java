@@ -44,6 +44,10 @@ import java.security.Principal;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final JwtTokenProvider tokenProvider;
+    /** ⚠️ SECURITY (1.1.2): WS phải tôn trọng token blacklist — nếu không, token đã thu hồi vẫn kết nối được. */
+    private final com.journeygo.modules.auth.service.TokenBlacklistService tokenBlacklistService;
+    /** ⚠️ SECURITY (1.1.2): WS phải tôn trọng trạng thái active của tài khoản. */
+    private final com.journeygo.security.CustomUserDetailsService customUserDetailsService;
 
     @Value("${app.websocket.allowed-origins:*}")
     private String allowedOrigins;
@@ -85,11 +89,36 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     log.warn("[WebSocket] Từ chối kết nối: token không hợp lệ");
                     throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
                 }
+                // ⚠️ SECURITY (1.1.2): token đã bị THU HỒI (logout / đổi mật khẩu) ⇒ chặn.
+                // Trước đây WS chỉ kiểm tra chữ ký + hạn ⇒ token đã thu hồi vẫn kết nối được.
+                try {
+                    if (tokenBlacklistService.isBlacklisted(token)) {
+                        log.warn("[WebSocket] Từ chối kết nối: token đã bị thu hồi");
+                        throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
+                    }
+                } catch (org.springframework.messaging.MessagingException ex) {
+                    throw ex;
+                } catch (Exception ex) {
+                    log.warn("[WebSocket] Không kiểm tra được blacklist: {}", ex.getMessage());
+                }
                 try {
                     String email = tokenProvider.getUsernameFromToken(token);
                     Long userId = tokenProvider.getUserIdFromToken(token);
                     if (userId == null) {
                         log.warn("[WebSocket] Token không có claim userId");
+                        throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
+                    }
+                    // ⚠️ SECURITY (1.1.2): tài khoản đã bị VÔ HIỆU HOÁ ⇒ chặn kết nối.
+                    try {
+                        var details = customUserDetailsService.loadUserByUsername(email);
+                        if (!details.isEnabled() || !details.isAccountNonLocked()) {
+                            log.warn("[WebSocket] Từ chối kết nối: tài khoản đã bị vô hiệu hoá");
+                            throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
+                        }
+                    } catch (org.springframework.messaging.MessagingException ex) {
+                        throw ex;
+                    } catch (Exception ex) {
+                        log.warn("[WebSocket] Không đọc được trạng thái tài khoản: {}", ex.getMessage());
                         throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
                     }
                     accessor.setUser(new StompPrincipal(userId, email));

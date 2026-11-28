@@ -23,7 +23,9 @@ public class CorsConfig {
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "Accept"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+        // ⚠️ SECURITY (SESSION-01): client web đọc header này để biết "phiên bị đá
+        // (đăng nhập ở nơi khác)" — phải expose ra cho JavaScript.
+        configuration.setExposedHeaders(List.of("Authorization", "X-Session-Revoked"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
