@@ -77,7 +77,8 @@ export default function AuthScreen({ initialTab = "login" }) {
     }, 3800);
   };
 
-  // Bị chuyển tới đây vì hết phiên / chưa đăng nhập (?reason=expired|required) ⇒ báo rõ lý do.
+  // Bị chuyển tới đây vì hết phiên / chưa đăng nhập / phiên bị đá
+  // (?reason=expired|required|revoked) ⇒ báo rõ lý do.
   useEffect(() => {
     const reason = typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("reason")
@@ -86,7 +87,9 @@ export default function AuthScreen({ initialTab = "login" }) {
       ? translate(getLocale(), "misc.auth.reasonExpired")
       : reason === "required"
         ? translate(getLocale(), "misc.auth.reasonRequired")
-        : readLoginReasonMessage();
+        : reason === "revoked"
+          ? translate(getLocale(), "misc.auth.reasonRevoked")
+          : readLoginReasonMessage();
     if (!msg) return undefined;
     const timer = setTimeout(() => {
       setToast({ type: "info", message: msg });

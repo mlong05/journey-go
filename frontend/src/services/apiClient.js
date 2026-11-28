@@ -27,13 +27,30 @@ import { getLocale } from "@/i18n/core";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8088/api/v1";
 
-const AUTH_ENDPOINTS = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"];
+const AUTH_ENDPOINTS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+  // Đổi mã OAuth2 — không có phiên trước đó ⇒ không được phép "refresh" rồi retry.
+  "/auth/oauth2/exchange",
+];
+
+/**
+ * ⚠️ SECURITY (SESSION-01): header backend dùng để báo "phiên đã bị thu hồi vì
+ * tài khoản được đăng nhập ở nơi khác" (khác với phiên hết hạn thông thường).
+ */
+const SESSION_REVOKED_HEADER = "X-Session-Revoked";
 
 class ApiClient {
   constructor(baseUrl) {
     this.baseUrl = baseUrl;
     this.isRefreshing = false;
     this.refreshSubscribers = [];
+    // ⚠️ SECURITY (SESSION-01): phiên refresh cuối cùng có bị "đá" (đăng nhập ở nơi
+    // khác) hay không. Header `X-Session-Revoked` nằm trong response của /auth/refresh
+    // ⇒ phải ghi nhớ lại, nếu không caller sẽ báo nhầm "phiên hết hạn".
+    this.lastRefreshRevoked = false;
   }
 
   onRefreshed(token) {
@@ -60,6 +77,8 @@ class ApiClient {
 
     if (!refreshToken) return null;
 
+    this.lastRefreshRevoked = false;
+
     try {
       const res = await fetch(`${this.baseUrl}/auth/refresh`, {
         method: "POST",
@@ -67,6 +86,9 @@ class ApiClient {
         body: JSON.stringify({ refreshToken }),
       });
       const data = await res.json().catch(() => null);
+      // ⚠️ SECURITY (SESSION-01): backend trả header này khi refresh token đã bị
+      // thu hồi vì tài khoản đăng nhập ở nơi khác.
+      this.lastRefreshRevoked = res.headers?.get?.(SESSION_REVOKED_HEADER) === "true";
       if (res.ok && data?.data?.accessToken) {
         const newAccessToken = data.data.accessToken;
         localStorage.setItem("jg_access_token", newAccessToken);
@@ -151,14 +173,20 @@ class ApiClient {
       if (newToken) {
         return this.request(endpoint, options, true);
       }
-      // Có token mà vẫn 401 ⇒ phiên đã hết hạn: xóa phiên, đưa về trang đăng nhập kèm
-      // callbackUrl để đăng nhập xong quay lại đúng trang này.
+      // Có token mà vẫn 401 ⇒ phiên đã hết hạn (hoặc bị đá): xóa phiên, đưa về trang
+      // đăng nhập kèm callbackUrl để đăng nhập xong quay lại đúng trang này.
       // Không có token (khách vãng lai ở trang công khai) ⇒ chỉ báo lỗi, không chuyển trang.
       const hadSession = Boolean(token);
+      // ⚠️ SECURITY (SESSION-01): phiên bị ĐÁ (đăng nhập ở nơi khác) — khác với hết hạn.
+      // Tín hiệu có thể đến từ header của response gốc HOẶC từ response /auth/refresh.
+      const revoked = response.headers.get(SESSION_REVOKED_HEADER) === "true"
+        || this.lastRefreshRevoked;
       this.clearSession();
-      if (hadSession && !options.silentAuth) redirectToLogin("expired");
+      if (hadSession && !options.silentAuth) redirectToLogin(revoked ? "revoked" : "expired");
       throw new ApiError(hadSession
-        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
+        ? (revoked
+          ? "Phiên đăng nhập của bạn đã kết thúc vì tài khoản này được đăng nhập ở nơi khác. Vui lòng đăng nhập lại để tiếp tục."
+          : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.")
         : "Vui lòng đăng nhập để sử dụng chức năng này.", {
         code: data?.code ?? null,
         status: 401,
@@ -282,11 +310,16 @@ class ApiClient {
         return this.download(endpoint, options, true);
       }
       const hadSession = Boolean(token);
+      // ⚠️ SECURITY (SESSION-01): phiên bị đá (đăng nhập ở nơi khác).
+      const revoked = response.headers.get(SESSION_REVOKED_HEADER) === "true"
+        || this.lastRefreshRevoked;
       this.clearSession();
-      if (hadSession && !options.silentAuth) redirectToLogin("expired");
+      if (hadSession && !options.silentAuth) redirectToLogin(revoked ? "revoked" : "expired");
       throw new ApiError(hadSession
-        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
-        : "Vui lòng đăng nhập để sử dụng chức năng này.", {
+        ? (revoked
+          ? "Phiên đăng nhập của bạn đã kết thúc vì tài khoản này được đăng nhập ở nơi khác. Vui lòng đăng nhập lại để tiếp tục."
+          : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.")
+        : "Vui lòng đăng nhập để sử dụng chức này.", {
         code: null,
         status: 401,
       });
