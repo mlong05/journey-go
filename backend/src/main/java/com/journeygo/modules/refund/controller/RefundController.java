@@ -103,11 +103,18 @@ public class RefundController {
     }
 
     @GetMapping("/code/{refundCode}")
+    @PreAuthorize("hasAnyRole('TOURIST', 'ADMIN')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Tra cứu yêu cầu hoàn tiền theo mã")
-    public ResponseEntity<ApiResponse<RefundResponse>> getByCode(@PathVariable String refundCode) {
+    @Operation(summary = "Tra cứu yêu cầu hoàn tiền theo mã",
+            description = "Chỉ chủ sở hữu yêu cầu (người gửi) hoặc Admin được tra cứu. "
+                    + "Trước đây endpoint này chỉ yêu cầu đăng nhập nên bất kỳ tài khoản nào "
+                    + "cũng đọc được yêu cầu hoàn tiền của người khác (IDOR).")
+    public ResponseEntity<ApiResponse<RefundResponse>> getByCode(
+            @PathVariable String refundCode,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        boolean isAdmin = AuthorizationGuard.isAdmin();
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin yêu cầu hoàn tiền thành công",
-                refundService.getByCode(refundCode)));
+                refundService.getByCode(refundCode, principal.getId(), isAdmin)));
     }
 
     // ── Admin ─────────────────────────────────────────────────────────────────
