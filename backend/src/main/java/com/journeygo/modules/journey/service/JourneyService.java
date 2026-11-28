@@ -65,21 +65,30 @@ public class JourneyService {
 
     @Transactional
     public JourneyResponse startJourney(Long userId, StartJourneyRequest request) {
-        if (request.bookingId() != null) {
-            // Mỗi đơn đặt tour chỉ có một hành trình: đã bắt đầu (đang đi / đi xong) thì mở lại hành trình cũ,
-            // không tạo mới để check-in lại.
-            var byBooking = journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(userId, request.bookingId());
+        // ⚠️ `bookingId` là BẮT BUỘC (đã ràng buộc ở DTO): hành trình chỉ mở được từ một đơn
+        // đặt tour đã thanh toán. Trước đây để trống ⇒ `assertJourneyAllowed` không chạy
+        // ⇒ du khách mở được hành trình của tour mình chưa mua.
+        //
+        // Mỗi đơn đặt tour chỉ có một hành trình: đã bắt đầu (đang đi / đi xong) thì mở lại hành trình cũ,
+        // không tạo mới để check-in lại.
+        var byBooking = journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(userId, request.bookingId());
 
-            // Chỉ người đặt / hành khách đã liên kết, đơn đã thanh toán, từ ngày khởi hành trở đi.
-            // Hạn "chỉ bắt đầu trong thời gian tour" chỉ áp dụng khi tạo hành trình MỚI ⇒ ai đã bắt đầu
-            // trong hạn vẫn vào tiếp / xem lại được sau khi tour kết thúc.
-            bookingService.assertJourneyAllowed(request.bookingId(), userId, byBooking.isEmpty());
+        // Chỉ người đặt / hành khách đã liên kết, đơn đã thanh toán, từ ngày khởi hành trở đi.
+        // Hạn "chỉ bắt đầu trong thời gian tour" chỉ áp dụng khi tạo hành trình MỚI ⇒ ai đã bắt đầu
+        // trong hạn vẫn vào tiếp / xem lại được sau khi tour kết thúc.
+        var booking = bookingService.assertJourneyAllowed(request.bookingId(), userId, byBooking.isEmpty());
 
-            if (byBooking.isPresent()) {
-                log.info("Du khách {} mở lại hành trình của đơn {} (journeyId={}, status={})",
-                        userId, request.bookingId(), byBooking.get().getId(), byBooking.get().getStatus());
-                return JourneyResponse.fromEntity(byBooking.get());
-            }
+        // tourId phải khớp tour của đơn — không cho mở hành trình của tour khác bằng vé của tour này.
+        Long bookingTourId = booking.getTour() != null ? booking.getTour().getTourId() : null;
+        if (bookingTourId != null && !bookingTourId.equals(request.tourId())) {
+            throw new BusinessException("BOOKING-TOUR-MISMATCH",
+                    "Đơn đặt tour không thuộc tour này — không thể bắt đầu hành trình");
+        }
+
+        if (byBooking.isPresent()) {
+            log.info("Du khách {} mở lại hành trình của đơn {} (journeyId={}, status={})",
+                    userId, request.bookingId(), byBooking.get().getId(), byBooking.get().getStatus());
+            return JourneyResponse.fromEntity(byBooking.get());
         }
 
         var existingActive = journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(
@@ -288,18 +297,39 @@ public class JourneyService {
             throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
         }
 
+        Integer distanceMeters = null;
+        // Du khách phải có mặt tại điểm đến mới check-in (mở khoá trải nghiệm): GPS trong bán kính
+        // HOẶC quét đúng mã QR dán tại cổng. Không còn "check-in thẳng" khi điểm dừng thiếu toạ độ.
+        //
+        // ⚠️ Chỉ GPS và QR được phép xác thực. MANUAL (đối tác/admin tự xác nhận) và BEACON
+        // (chưa có hạ tầng) là các đường vòng: nếu để lọt, du khách check-in ở bất kỳ đâu.
+        CheckInVerificationMethod method = request.verificationMethod();
+        if (method != CheckInVerificationMethod.GPS && method != CheckInVerificationMethod.QR) {
+            throw new BusinessException("CHECKIN-METHOD-NOT-ALLOWED",
+                    "Phương thức xác thực không hợp lệ — chỉ chấp nhận GPS hoặc quét mã QR");
+        }
+
+        // ⚠️ Thứ tự điểm đến: chỉ check-in được điểm đang mở (orderIndex = currentDestinationOrder).
+        // Không có bước này, du khách check-in trạm 3 trước trạm 1 rồi tự ý "mở khoá" trải nghiệm.
+        int currentOrder = journey.getCurrentDestinationOrder() != null ? journey.getCurrentDestinationOrder() : 1;
+        int destOrder = destProgress.getOrderIndex() != null ? destProgress.getOrderIndex() : 1;
+        if (destOrder != currentOrder) {
+            throw new BusinessException("DEST-OUT-OF-ORDER",
+                    "Bạn cần hoàn thành điểm đến trước đó trước khi check-in điểm này");
+        }
+
         TourInfo tourInfo = tourInfoProvider.getTourInfo(journey.getTourId());
+        if (tourInfo == null || tourInfo.destinations() == null) {
+            throw new BusinessException("TOUR-EMPTY", "Tour không có điểm đến khả dụng để check-in");
+        }
         TourInfo.TourDestinationInfo currentDestInfo = tourInfo.destinations().stream()
                 .filter(d -> d.destinationId().equals(destinationId))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException("DEST-NOT-IN-TOUR", "Điểm đến không nằm trong hành trình Tour này"));
 
-        Integer distanceMeters = null;
-        // Du khách phải có mặt tại điểm đến mới check-in (mở khoá trải nghiệm): GPS trong bán kính
-        // HOẶC quét đúng mã QR dán tại cổng. Không còn "check-in thẳng" khi điểm dừng thiếu toạ độ.
-        if (request.verificationMethod() == CheckInVerificationMethod.GPS && skipLocationCheck) {
+        if (method == CheckInVerificationMethod.GPS && skipLocationCheck) {
             log.warn("[DEV] Bỏ kiểm tra GPS khi check-in: journey={}, dest={}", journeyId, destinationId);
-        } else if (request.verificationMethod() == CheckInVerificationMethod.GPS) {
+        } else if (method == CheckInVerificationMethod.GPS) {
             if (request.latitude() == null || request.longitude() == null) {
                 throw new BusinessException("GPS-MISSING", "Vui lòng bật định vị GPS để xác thực vị trí");
             }
@@ -319,7 +349,7 @@ public class JourneyService {
                         String.format("Bạn đang cách điểm đến %d mét (bán kính cho phép %d mét). Vui lòng đến gần hơn để check-in",
                                 distanceMeters, allowedRadius));
             }
-        } else if (request.verificationMethod() == CheckInVerificationMethod.QR) {
+        } else if (method == CheckInVerificationMethod.QR) {
             if (request.qrValue() == null || request.qrValue().isBlank()) {
                 throw new BusinessException("QR-MISSING", "Vui lòng quét mã QR hợp lệ tại điểm đến");
             }
@@ -1163,6 +1193,25 @@ public class JourneyService {
         JourneyDestinationProgress destProgress = destinationProgressRepository
                 .findByJourneyIdAndDestinationId(journeyId, destinationId)
                 .orElseThrow(() -> new ResourceNotFoundException("JourneyDestinationProgress", destinationId));
+
+        // ⚠️ Chỉ bỏ qua được khi hành trình còn đang chạy. Bỏ qua trên hành trình đã kết thúc
+        // (COMPLETED) sẽ ghi đè trạng thái điểm đến đã hoàn thành và làm sai mức hoàn thành.
+        if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
+            throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
+        }
+        // Điểm đến đã xong (đã check-in & hoàn thành nhiệm vụ) thì không bỏ qua được —
+        // nếu không, du khách có thể "bỏ qua" sau khi đã nhận điểm và huy hiệu.
+        if (destProgress.getStatus() == DestinationProgressStatus.COMPLETED) {
+            throw new BusinessException("DEST-ALREADY-COMPLETED",
+                    "Điểm đến này đã hoàn thành, không thể bỏ qua");
+        }
+        // Bỏ qua điểm chưa mở (điểm sau) sẽ đánh dấu những điểm đang mở là "đã qua".
+        int currentOrder = journey.getCurrentDestinationOrder() != null ? journey.getCurrentDestinationOrder() : 1;
+        int destOrder = destProgress.getOrderIndex() != null ? destProgress.getOrderIndex() : 1;
+        if (destOrder != currentOrder) {
+            throw new BusinessException("DEST-OUT-OF-ORDER",
+                    "Bạn chỉ có thể bỏ qua điểm đến đang mở hiện tại");
+        }
 
         destProgress.setStatus(DestinationProgressStatus.SKIPPED);
         destProgress.setCompletedAt(Instant.now());
