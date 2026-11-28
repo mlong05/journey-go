@@ -343,6 +343,9 @@ class TourDetailModel {
   final String? providerName;
   /// ID nhà tour — dùng để mở chat hỗ trợ trước khi mua tour.
   final int? providerId;
+  /// ID hồ sơ đối tác (provider_profiles.id) — dùng để áp dụng voucher đúng phạm vi.
+  /// KHÁC với [providerId] (đây là users.id).
+  final int? providerProfileId;
   final String? description;
   final List<String> highlights;
   final List<String> images;
@@ -380,6 +383,7 @@ class TourDetailModel {
     this.themeName,
     this.providerName,
     this.providerId,
+    this.providerProfileId,
     this.description,
     this.highlights = const [],
     this.images = const [],
@@ -420,6 +424,8 @@ class TourDetailModel {
       themeName: _refName(json['theme']),
       providerName: _text(json['providerName']),
       providerId: json['providerId'] == null ? null : _asInt(json['providerId']),
+      providerProfileId:
+          json['providerProfileId'] == null ? null : _asInt(json['providerProfileId']),
       description: _text(json['description']),
       highlights: _texts(json['highlights']),
       images: _urls(json['images']),

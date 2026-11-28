@@ -286,10 +286,15 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     String? voucherCode;
     VoucherSelectionResult? voucherResult;
     try {
+      // ⚠️ API-01 (1.3.4): `providerProfileId` (provider_profiles.id) là id ĐÚNG để
+      // đối chiếu voucher phạm vi đối tác; `providerId` là users.id (sai kiểu).
+      // `group.total` là tổng tiền THỰC TẾ của nhóm hành khách (khác giá list tour).
+      final partnerId =
+          detail?.providerProfileId ?? _tour.providerProfileId ?? _tour.providerId;
       voucherResult = await showVoucherSelectionSheet(
         context: context,
-        tourPrice: _tour.price,
-        partnerId: _tour.providerId,
+        tourPrice: group.total > 0 ? group.total : _tour.price,
+        partnerId: partnerId,
       );
     } catch (_) {
       // Lỗi khi mở bottom sheet ⇒ bỏ qua voucher, tiếp tục đặt tour.
