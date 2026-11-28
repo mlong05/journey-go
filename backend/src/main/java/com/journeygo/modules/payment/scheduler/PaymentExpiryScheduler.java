@@ -4,6 +4,7 @@ import com.journeygo.modules.finance.config.FinanceProperties;
 import com.journeygo.modules.payment.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -57,6 +58,9 @@ public class PaymentExpiryScheduler {
     @Scheduled(fixedDelayString = "${app.finance.payment-expiry-scan-interval-seconds:60}",
             initialDelayString = "${app.finance.payment-expiry-scan-interval-seconds:60}",
             timeUnit = TimeUnit.SECONDS)
+    @SchedulerLock(name = "paymentExpiryScheduler",
+            lockAtMostFor = "PT5M",
+            lockAtLeastFor = "PT30S")
     public void expireOverduePayments() {
         try {
             int expired = paymentService.expireOverduePayments();
