@@ -301,39 +301,42 @@ function UpcomingTrip({ tours }) {
  * Dùng 2 chỗ: thẻ tìm kiếm trong trang và thanh dính trên cùng khi đã cuộn qua (compact).
  * Cả hai dùng chung state `bar` nên giá trị luôn khớp nhau.
  */
-function SearchBar({ bar, setBar, regions, today, onSubmit, compact = false }) {
+function SearchBar({ bar, setBar, regions, themes, onSubmit, compact = false }) {
   const t = useT();
-  const field = `flex min-w-0 items-center gap-2.5 px-3 ${compact ? "py-1" : "py-1.5"}`;
+  const field = `flex min-w-0 items-center gap-2.5 rounded-2xl px-3.5 transition-colors hover:bg-slate-50/80 focus-within:bg-teal-50/40 ${compact ? "py-1.5" : "py-2"}`;
+
   return (
     <form onSubmit={onSubmit} role="search"
-      className={`grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center ${compact ? "" : "rounded-3xl border border-slate-200 bg-white p-2 shadow-[0_8px_24px_rgba(16,32,29,0.06)]"}`}>
-      <label className={field}>
+      className={`grid grid-cols-1 gap-1.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center ${compact ? "" : "rounded-3xl border border-slate-200/90 bg-white p-2 shadow-[0_10px_28px_rgba(16,32,29,0.07)]"}`}>
+      <label className={`${field} cursor-text`}>
         <Search size={18} className="shrink-0 text-teal-700" />
         <span className="min-w-0 flex-1">
           <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("home.search.whereLabel")}</span>
           <input value={bar.q} onChange={(e) => setBar((b) => ({ ...b, q: e.target.value }))} placeholder={t("home.search.wherePlaceholder")}
-            className="w-full bg-transparent text-sm font-semibold text-teal-800 outline-none placeholder:font-normal placeholder:text-slate-400" />
+            className="w-full bg-transparent text-sm font-semibold text-teal-900 outline-none placeholder:font-normal placeholder:text-slate-400" />
         </span>
       </label>
-      <label className={`${field} border-slate-200 md:border-l`}>
+      <label className={`${field} cursor-pointer md:border-l md:border-slate-200/80 md:rounded-l-none`}>
         <MapPin size={18} className="shrink-0 text-teal-700" />
         <span className="min-w-0 flex-1">
           <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("home.filter.region")}</span>
-          <select value={bar.region} onChange={(e) => setBar((b) => ({ ...b, region: e.target.value }))} className="w-full bg-transparent text-sm font-semibold text-teal-800 outline-none">
+          <select value={bar.region} onChange={(e) => setBar((b) => ({ ...b, region: e.target.value }))} className="w-full cursor-pointer bg-transparent text-sm font-semibold text-teal-900 outline-none">
             <option value="">{t("home.search.allRegions")}</option>
             {regions.map((r) => <option key={r.id} value={String(r.id)}>{r.name}</option>)}
           </select>
         </span>
       </label>
-      <label className={`${field} border-slate-200 md:border-l`}>
-        <CalendarDays size={18} className="shrink-0 text-teal-700" />
+      <label className={`${field} cursor-pointer md:border-l md:border-slate-200/80 md:rounded-l-none`}>
+        <Tag size={18} className="shrink-0 text-teal-700" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("home.search.dateLabel")}</span>
-          <input type="date" min={today} value={bar.date} onChange={(e) => setBar((b) => ({ ...b, date: e.target.value }))}
-            className="w-full bg-transparent text-sm font-semibold text-teal-800 outline-none" />
+          <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500">{t("home.filter.theme")}</span>
+          <select value={bar.theme} onChange={(e) => setBar((b) => ({ ...b, theme: e.target.value }))} className="w-full cursor-pointer bg-transparent text-sm font-semibold text-teal-900 outline-none">
+            <option value="">{t("home.search.allThemes")}</option>
+            {themes.map((th) => <option key={th.id} value={String(th.id)}>{th.name}</option>)}
+          </select>
         </span>
       </label>
-      <button type="submit" className={`jg-press jg-press-ring inline-flex items-center justify-center gap-1.5 rounded-2xl bg-orange-600 px-6 text-sm font-bold text-white shadow-[0_6px_16px_rgba(234,88,12,0.3)] hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-[0_10px_22px_rgba(234,88,12,0.38)] ${compact ? "py-2.5" : "py-3"}`}>
+      <button type="submit" className={`jg-press jg-press-ring inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-orange-600 px-6 text-sm font-bold text-white shadow-[0_6px_16px_rgba(234,88,12,0.28)] transition duration-200 hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-[0_10px_22px_rgba(234,88,12,0.36)] ${compact ? "py-2.5" : "py-3.5"}`}>
         <Search size={16} />{compact ? t("home.search.change") : t("home.search.submit")}
       </button>
     </form>
@@ -350,7 +353,7 @@ export default function HomePage() {
   const minBookableDate = useMemo(() => tomorrowIso(), []);
   const [data, setData] = useState({ loading: true, tours: [], regions: [], themes: [], error: "", loadFailed: false });
   const [f, setF] = useState(EMPTY);
-  const [bar, setBar] = useState({ q: "", region: "", date: "" });
+  const [bar, setBar] = useState({ q: "", region: "", theme: "" });
   const [order, setOrder] = useState("DEPARTURE");
   const [view, setView] = useState("list");
   const [limit, setLimit] = useState(PAGE);
@@ -369,8 +372,18 @@ export default function HomePage() {
     return () => { alive = false; };
   }, [locale]);
 
-  const set = (patch) => { setF((p) => ({ ...p, ...patch })); setLimit(PAGE); };
-  const reset = () => { setF(EMPTY); setBar({ q: "", region: "", date: "" }); setLimit(PAGE); };
+  // Đồng bộ 2 chiều giữa bộ lọc cột trái và thanh tìm kiếm ngang (Vùng miền, Chủ đề, Từ khóa).
+  const set = (patch) => {
+    setF((p) => ({ ...p, ...patch }));
+    setBar((b) => ({
+      ...b,
+      ...(patch.q !== undefined ? { q: patch.q } : {}),
+      ...(patch.regions !== undefined ? { region: patch.regions.length === 1 ? patch.regions[0] : "" } : {}),
+      ...(patch.themes !== undefined ? { theme: patch.themes.length === 1 ? patch.themes[0] : "" } : {}),
+    }));
+    setLimit(PAGE);
+  };
+  const reset = () => { setF(EMPTY); setBar({ q: "", region: "", theme: "" }); setLimit(PAGE); };
   const resultsRef = useRef(null);
   const barAnchorRef = useRef(null);
   /** Đã cuộn qua thẻ tìm kiếm ⇒ hiện thanh tìm kiếm dính dưới header. */
@@ -393,12 +406,16 @@ export default function HomePage() {
     if (!q && !regionId && !themeId && !format) return;
     queueMicrotask(() => {
       setF((p) => ({ ...p, q, regions: regionId ? [regionId] : [], themes: themeId ? [themeId] : [], formats: format ? [format] : [] }));
-      setBar((b) => ({ ...b, q, region: regionId }));
+      setBar((b) => ({ ...b, q, region: regionId, theme: themeId }));
     });
   }, []);
   const submitBar = (e) => {
     e.preventDefault();
-    set({ q: bar.q.trim(), date: bar.date, regions: bar.region ? [bar.region] : [] });
+    set({
+      q: bar.q.trim(),
+      regions: bar.region ? [bar.region] : [],
+      themes: bar.theme ? [bar.theme] : [],
+    });
     scrollToResults();
   };
   /** Cuộn mượt tới phần kết quả (chừa chỗ cho header + thanh tìm kiếm dính). */
@@ -491,29 +508,26 @@ export default function HomePage() {
       {/* Thanh tìm kiếm dính dưới header khi đã cuộn qua thẻ tìm kiếm (từ máy tính bảng trở lên) */}
       <div aria-hidden={!pinned} inert={!pinned}
         className={`fixed inset-x-0 top-16 z-30 hidden border-b border-slate-200 bg-white/98 shadow-[0_10px_24px_rgba(16,32,29,0.10)] backdrop-blur transition duration-300 ease-out md:block ${pinned ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0"}`}>
-        <div className="mx-auto max-w-page px-4 py-2 sm:px-6 lg:px-8">
-          <SearchBar compact bar={bar} setBar={setBar} regions={data.regions} today={minBookableDate} onSubmit={submitBar} />
+        <div className="mx-auto max-w-[1380px] px-4 py-2 sm:px-6 lg:px-8">
+          <SearchBar compact bar={bar} setBar={setBar} regions={data.regions} themes={data.themes} onSubmit={submitBar} />
         </div>
       </div>
       {/* Banner */}
       <section className="relative isolate overflow-hidden text-white">
         <img src="/image/hero/mucangchai-terraces.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[50%_60%]" fetchPriority="high" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(6,40,37,0.55)_0%,rgba(6,40,37,0.72)_100%)]" />
-        <div className="mx-auto max-w-page px-4 pb-12 pt-8 sm:px-6 lg:px-8">
-          <nav aria-label={t("common.breadcrumb")} className="text-sm text-white/80">
-            <span>{t("home.breadcrumb.home")}</span><span className="mx-1.5">/</span><span className="font-semibold text-orange-200">{t("home.breadcrumb.tours")}</span>
-          </nav>
-          <div className="mx-auto mt-8 max-w-3xl text-center">
-            <p className="font-script text-3xl leading-none text-orange-200">{isTourist && firstName ? t("home.hero.greetingUser", { name: firstName }) : t("home.hero.greetingGuest")}</p>
-            <h1 className="mt-3 text-[clamp(26px,3.2vw,40px)] font-extrabold leading-tight tracking-tight text-balance">{t("home.hero.title")}</h1>
-            <p className="mx-auto mt-3 max-w-[60ch] text-white/85">
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(6,40,37,0.52)_0%,rgba(6,40,37,0.72)_100%)]" />
+        <div className="mx-auto max-w-[1380px] px-4 py-12 sm:px-6 sm:py-14 lg:px-8">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="font-script text-3xl leading-none text-orange-200 sm:text-4xl">{isTourist && firstName ? t("home.hero.greetingUser", { name: firstName }) : t("home.hero.greetingGuest")}</p>
+            <h1 className="mt-3 text-[clamp(26px,3.2vw,42px)] font-extrabold leading-tight tracking-tight text-balance">{t("home.hero.title")}</h1>
+            <p className="mx-auto mt-3 max-w-[60ch] text-sm leading-relaxed text-white/90 sm:text-base">
               {t("home.hero.subtitle")}
             </p>
           </div>
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-page grid-cols-1 items-start gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[264px_minmax(0,1fr)] 2xl:grid-cols-[288px_minmax(0,1fr)] lg:px-8">
+      <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-start gap-6 px-4 py-7 sm:px-6 lg:grid-cols-[272px_minmax(0,1fr)] 2xl:grid-cols-[296px_minmax(0,1fr)] lg:px-8">
         {/* Chuyến đi sắp tới (du khách có vé) — trải ngang trên bộ lọc + danh sách tour */}
         <div className="empty:hidden lg:col-span-2"><UpcomingTrip tours={data.tours} /></div>
 
@@ -523,7 +537,7 @@ export default function HomePage() {
         <div className="min-w-0 space-y-5">
           {/* Thanh tìm kiếm ngang */}
           <div ref={barAnchorRef}>
-            <SearchBar bar={bar} setBar={setBar} regions={data.regions} today={minBookableDate} onSubmit={submitBar} />
+            <SearchBar bar={bar} setBar={setBar} regions={data.regions} themes={data.themes} onSubmit={submitBar} />
           </div>
 
           {/* Kết quả + sắp xếp + kiểu xem */}
@@ -539,14 +553,14 @@ export default function HomePage() {
             <div className="ml-auto flex items-center gap-2">
               <label htmlFor="home-order" className="hidden text-sm text-slate-500 sm:block">{t("home.sort.label")}</label>
               <select id="home-order" value={order} onChange={(e) => setOrder(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-teal-800">
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-teal-800 transition hover:border-teal-300 focus:border-teal-500 focus:outline-none">
                 {ORDERS.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
               </select>
               <div className="hidden rounded-xl border border-slate-200 bg-white p-1 sm:flex" role="group" aria-label={t("home.view.label")}>
                 <button type="button" onClick={() => setView("grid")} aria-pressed={view === "grid"} aria-label={t("home.view.grid")}
-                  className={`jg-press grid h-8 w-8 place-items-center rounded-lg ${view === "grid" ? "bg-teal-700 text-white" : "text-slate-500 hover:bg-slate-100"}`}><LayoutGrid size={16} /></button>
+                  className={`jg-press grid h-8 w-8 cursor-pointer place-items-center rounded-lg transition-colors ${view === "grid" ? "bg-teal-700 text-white" : "text-slate-500 hover:bg-slate-100"}`}><LayoutGrid size={16} /></button>
                 <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} aria-label={t("home.view.list")}
-                  className={`jg-press grid h-8 w-8 place-items-center rounded-lg ${view === "list" ? "bg-teal-700 text-white" : "text-slate-500 hover:bg-slate-100"}`}><List size={16} /></button>
+                  className={`jg-press grid h-8 w-8 cursor-pointer place-items-center rounded-lg transition-colors ${view === "list" ? "bg-teal-700 text-white" : "text-slate-500 hover:bg-slate-100"}`}><List size={16} /></button>
               </div>
             </div>
           </div>

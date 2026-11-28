@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Loader2, AlertTriangle, Send, ArrowLeft, ChevronDown, MessageCircle, Search, ExternalLink,
-  Check, CheckCheck, BadgeCheck, Headset, Tag, Clock, ArrowRight, HelpCircle,
+  Check, CheckCheck, BadgeCheck, Headset, Tag, Clock, ArrowRight, HelpCircle, Sparkles, X,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import AccountLayout, { refreshAccountSummary } from "./AccountLayout";
@@ -17,12 +17,12 @@ import { LimitedField } from "@/components/ui/LimitedField";
 import { useT, useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
 
 /*
- * Giao diện "Tin nhắn với nhà tour" — tông xanh dương (kênh nói chuyện với người thật, khác xanh ngọc
- * của nút hành động và tím của AI), đồng bộ với app mobile:
- *  • ảnh đại diện chữ cái đầu + chấm xanh lá "Đang trực tuyến" (nhà tour đang mở trang quản lý)
- *  • "Thường trả lời trong …" tính từ lịch sử trả lời thật (backend: providerReplyMinutes)
- *  • giờ đặt cạnh TIN NHẮN CUỐI (chưa có tin ⇒ "Bắt đầu trò chuyện →", không hiện giờ gây hiểu nhầm)
- *  • ✓ đã gửi / ✓✓ đã xem, phân cách ngày dạng nhãn, câu hỏi gợi ý dạng thẻ.
+ * Giao diện "Tin nhắn với nhà tour" — Unified Inbox tông xanh dương dịu (sky/blue),
+ * tách biệt với nút hành động xanh ngọc của trang Tài khoản:
+ *  • Gộp danh sách hội thoại + khung chat thành 1 khung liền mạch (có tìm kiếm + lọc Tất cả / Chưa đọc)
+ *  • Hiển thị song song trạng thái hoạt động ("Đang hoạt động" / "Hoạt động X giờ trước")
+ *    và tốc độ phản hồi ("Thường trả lời trong X phút / X giờ / 1 ngày") từ dữ liệu thật backend.
+ *  • Nền khung chat có họa tiết chấm mịn nhẹ, thẻ tour rõ nét, gợi ý câu hỏi nhanh trên thanh nhập.
  */
 
 const POLL_MS = 6000;
@@ -33,37 +33,80 @@ const SUGGESTION_KEYS = [
   "account.msg.suggestion4",
 ];
 
-/** Nền chuyển xanh navy → xanh dương (ảnh đại diện, bong bóng của mình, nút gửi). */
-const BLUE_GRADIENT = "bg-gradient-to-br from-blue-900 to-blue-600";
+/** Tông xanh dương dịu (ảnh đại diện, bong bóng tin nhắn của mình, nút gửi). */
+const SOFT_BLUE_GRADIENT = "bg-gradient-to-br from-sky-500 to-blue-600";
 
-const initials = (name) => String(name || "?").trim().split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase();
+const initials = (name) =>
+  String(name || "?")
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+
 const pad = (n) => String(n).padStart(2, "0");
-const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dayKey = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const timeOf = (iso) => {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 /** "Hôm nay" / "Hôm qua" / "15/11/2026" cho dòng phân cách ngày. */
 function dayLabel(iso, t, locale) {
-  const d = new Date(iso); const now = new Date(); const y = new Date(); y.setDate(now.getDate() - 1);
+  const d = new Date(iso);
+  const now = new Date();
+  const y = new Date();
+  y.setDate(now.getDate() - 1);
   if (dayKey(d) === dayKey(now)) return t("account.msg.today");
   if (dayKey(d) === dayKey(y)) return t("time.yesterday");
   if (locale === "vi") return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale] || locale, { year: "numeric", month: "short", day: "numeric" }).format(d);
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale] || locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(d);
 }
+
 /** Giờ ngắn cho danh sách: "01:51" (hôm nay), "Hôm qua", "15/11". */
 function shortWhen(iso, t, locale) {
   if (!iso) return "";
-  const d = new Date(iso); const now = new Date(); const y = new Date(); y.setDate(now.getDate() - 1);
+  const d = new Date(iso);
+  const now = new Date();
+  const y = new Date();
+  y.setDate(now.getDate() - 1);
   if (dayKey(d) === dayKey(now)) return timeOf(iso);
   if (dayKey(d) === dayKey(y)) return t("time.yesterday");
   if (locale === "vi") return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale] || locale, { month: "short", day: "numeric" }).format(d);
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale] || locale, {
+    month: "short",
+    day: "numeric",
+  }).format(d);
 }
 
 /**
- * Trạng thái nhà tour: "Đang trực tuyến" / "Thường trả lời trong …" (từ dữ liệu thật của backend);
- * chưa đủ dữ liệu ⇒ null.
+ * Chuỗi trạng thái hoạt động: "Đang hoạt động" hoặc "Hoạt động ... phút/giờ/ngày trước"
+ * (dựa trên `providerOnline` và `providerLastActiveAt` từ backend).
  */
-function statusText(c, t) {
+function activityText(c, t) {
   if (c?.providerOnline) return t("account.msg.online");
+  if (!c?.providerLastActiveAt) return null;
+  const diffMs = Date.now() - new Date(c.providerLastActiveAt).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 0) return t("account.msg.activeJustNow");
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 5) return t("account.msg.activeJustNow");
+  if (mins < 60) return t("account.msg.activeMinutes", { n: mins });
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return t("account.msg.activeHours", { n: hours });
+  const days = Math.floor(hours / 24);
+  return t("account.msg.activeDays", { n: Math.max(1, days) });
+}
+
+/** Chuỗi tốc độ phản hồi: "Thường trả lời trong ... phút / giờ / 1 ngày / vài ngày". */
+function replySpeedText(c, t) {
   const m = Number(c?.providerReplyMinutes);
   if (!c?.providerReplyMinutes || Number.isNaN(m)) return null;
   if (m <= 10) return t("account.msg.replyFewMinutes");
@@ -74,30 +117,79 @@ function statusText(c, t) {
 }
 
 /** Ảnh đại diện nhà tour: chữ cái đầu; chấm xanh lá (dưới) = trực tuyến, chấm xanh dương (trên) = chưa đọc. */
-function Avatar({ name, size = 44, online = false, unread = false }) {
+function Avatar({ name, size = 42, online = false, unread = false }) {
   return (
     <span
-      className={`relative grid shrink-0 place-items-center rounded-full font-extrabold text-white ${BLUE_GRADIENT}`}
+      className={`relative grid shrink-0 place-items-center rounded-full font-bold text-white shadow-xs ${SOFT_BLUE_GRADIENT}`}
       style={{ width: size, height: size, fontSize: size * 0.34 }}
     >
       {initials(name)}
-      {unread && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-500" />}
-      {online && <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500" />}
+      {unread && (
+        <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-sky-500" />
+      )}
+      {online && (
+        <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
+      )}
     </span>
   );
 }
 
-/** Dòng trạng thái nhỏ dưới tên nhà tour. */
-function StatusLine({ conversation, fallback }) {
+/** Dòng trạng thái cho Header khung chat (hiện cả hoạt động gần nhất + thường trả lời trong...). */
+function ProviderPresence({ conversation, compact = false, fallback = null }) {
   const t = useT();
-  const text = statusText(conversation, t) || fallback;
-  if (!text) return null;
   const online = !!conversation?.providerOnline;
+  const activeLabel = activityText(conversation, t);
+  const replyLabel = replySpeedText(conversation, t);
+
+  if (compact) {
+    const primary = activeLabel || replyLabel || fallback;
+    if (!primary) return null;
+    return (
+      <span
+        className={`mt-0.5 flex items-center gap-1.5 text-[11.5px] ${
+          online ? "font-semibold text-emerald-600" : "font-medium text-slate-500"
+        }`}
+      >
+        {online ? (
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+        ) : (
+          <Clock size={11} className="shrink-0 text-slate-400" />
+        )}
+        <span className="truncate">{primary}</span>
+      </span>
+    );
+  }
+
+  if (!activeLabel && !replyLabel && !fallback) return null;
   return (
-    <span className={`flex items-center gap-1.5 text-xs ${online ? "font-bold text-emerald-600" : "font-medium text-slate-500"}`}>
-      {online ? <span className="h-2 w-2 rounded-full bg-emerald-500" /> : <Clock size={12} />}
-      <span className="truncate">{text}</span>
-    </span>
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+      {activeLabel ? (
+        <span
+          className={`inline-flex items-center gap-1.5 ${
+            online ? "font-semibold text-emerald-600" : "font-medium text-slate-500"
+          }`}
+        >
+          {online ? (
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          ) : (
+            <Clock size={12} className="text-slate-400" />
+          )}
+          <span>{activeLabel}</span>
+        </span>
+      ) : fallback ? (
+        <span className="font-medium text-slate-500">{fallback}</span>
+      ) : null}
+
+      {replyLabel && (
+        <>
+          {(activeLabel || fallback) && <span className="text-slate-300">·</span>}
+          <span className="inline-flex items-center gap-1 text-slate-500">
+            <MessageCircle size={11} className="text-sky-500" />
+            <span>{replyLabel}</span>
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -105,14 +197,27 @@ function StatusLine({ conversation, fallback }) {
 function TourChip({ tourId, title, cover }) {
   const t = useT();
   return (
-    <div className="flex justify-center py-1">
-      <Link href={ROUTES.TOUR_DETAIL(tourId)} className="flex max-w-[92%] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 pr-3 shadow-sm transition hover:border-blue-300 hover:shadow">
-        {cover ? <img src={cover} alt="" className="h-11 w-14 shrink-0 rounded-xl object-cover" /> : <span className="h-11 w-14 shrink-0 rounded-xl bg-slate-100" />}
+    <div className="flex justify-center py-2">
+      <Link
+        href={ROUTES.TOUR_DETAIL(tourId)}
+        className="group flex max-w-[92%] items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-2.5 pr-4 shadow-xs transition hover:border-sky-300 hover:shadow-sm"
+      >
+        {cover ? (
+          <img src={cover} alt="" className="h-12 w-16 shrink-0 rounded-xl object-cover" />
+        ) : (
+          <span className="grid h-12 w-16 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-600">
+            <Tag size={16} />
+          </span>
+        )}
         <span className="min-w-0">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t("account.msg.askingAboutTour")}</span>
-          <span className="line-clamp-1 text-sm font-bold text-slate-800">{title || t("account.msg.tourFallback", { id: tourId })}</span>
+          <span className="block text-[10.5px] font-bold uppercase tracking-wider text-sky-600">
+            {t("account.msg.askingAboutTour")}
+          </span>
+          <span className="mt-0.5 line-clamp-1 text-sm font-bold text-slate-800 group-hover:text-blue-700">
+            {title || t("account.msg.tourFallback", { id: tourId })}
+          </span>
         </span>
-        <ExternalLink size={14} className="shrink-0 text-slate-400" />
+        <ExternalLink size={14} className="shrink-0 text-slate-400 transition group-hover:text-blue-600" />
       </Link>
     </div>
   );
@@ -125,9 +230,6 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
   const [error, setError] = useState("");
   const inputRef = useRef(null);
 
-  // ⚠️ PHÂN TRANG KIỂU "CUỘN LÊN ĐỂ LOAD THÊM":
-  //  • Mở khung ⇒ chỉ tải 10 tin MỚI NHẤT, tự cuộn xuống cuối (thấy ngay tin mới).
-  //  • Cuộn lên gần đầu ⇒ tự nối thêm tin CŨ hơn.
   const fetchPage = useCallback(
     (cursor) => touristService.messagesPage(conversation.id, CHAT_PAGE_SIZE, cursor),
     [conversation.id],
@@ -152,18 +254,36 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
   useEffect(() => {
     if (!tourId || preview?.title) return undefined;
     let alive = true;
-    touristService.tourDetail(tourId).then((d) => { if (alive) setFetched({ id: `${locale}:${tourId}`, title: d?.title || d?.tour?.title }); }).catch(() => {});
-    return () => { alive = false; };
+    touristService
+      .tourDetail(tourId)
+      .then((d) => {
+        if (alive) {
+          setFetched({
+            id: `${locale}:${tourId}`,
+            title: d?.title || d?.tour?.title,
+            cover: d?.coverImageUrl || d?.tour?.coverImageUrl,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [tourId, locale, preview?.title]);
-  const tourTitle = preview?.title
-    || (fetched?.id === `${locale}:${tourId}` ? fetched.title : null)
-    || (String(tourId) === String(conversation.tourId) ? conversation.tourTitle : null);
+
+  const tourTitle =
+    preview?.title ||
+    (fetched?.id === `${locale}:${tourId}` ? fetched.title : null) ||
+    (String(tourId) === String(conversation.tourId) ? conversation.tourTitle : null);
+  const tourCover =
+    preview?.coverImageUrl || (fetched?.id === `${locale}:${tourId}` ? fetched.cover : null);
 
   // Ô nhập tự cao theo nội dung (tối đa ~5 dòng).
   useEffect(() => {
-    const el = inputRef.current; if (!el) return;
+    const el = inputRef.current;
+    if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   }, [text]);
 
   const sendBody = async (raw) => {
@@ -176,72 +296,138 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
       appendMessage(m);
       setText("");
       onSent?.();
-    } catch (err) { setError(err?.message || translate(getLocale(), "account.msg.sendError")); }
-    finally { setBusy(false); inputRef.current?.focus(); }
+    } catch (err) {
+      setError(err?.message || translate(getLocale(), "account.msg.sendError"));
+    } finally {
+      setBusy(false);
+      inputRef.current?.focus();
+    }
   };
-  const send = (e) => { e?.preventDefault(); sendBody(text); };
+  const send = (e) => {
+    e?.preventDefault();
+    sendBody(text);
+  };
 
   // Dựng dòng hiển thị: phân cách ngày, thẻ tour khi đổi tour, gom nhóm tin liên tiếp cùng người gửi.
   const rows = useMemo(() => {
-    const out = []; let lastDay = null; let lastTour = null;
+    const out = [];
+    let lastDay = null;
+    let lastTour = null;
     (messages || []).forEach((m, i, arr) => {
       const day = dayKey(m.createdAt);
-      if (day !== lastDay) { out.push({ type: "day", key: `d-${day}`, label: dayLabel(m.createdAt, t, locale) }); lastDay = day; lastTour = null; }
-      if (m.tourId && m.tourId !== lastTour) { out.push({ type: "tour", key: `t-${m.id}`, m }); lastTour = m.tourId; }
+      if (day !== lastDay) {
+        out.push({ type: "day", key: `d-${day}`, label: dayLabel(m.createdAt, t, locale) });
+        lastDay = day;
+        lastTour = null;
+      }
+      if (m.tourId && m.tourId !== lastTour) {
+        out.push({ type: "tour", key: `t-${m.id}`, m });
+        lastTour = m.tourId;
+      }
       const next = arr[i + 1];
-      const lastOfGroup = !next || next.senderId !== m.senderId || dayKey(next.createdAt) !== day || (next.tourId && next.tourId !== m.tourId);
+      const lastOfGroup =
+        !next ||
+        next.senderId !== m.senderId ||
+        dayKey(next.createdAt) !== day ||
+        (next.tourId && next.tourId !== m.tourId);
       out.push({ type: "msg", key: `m-${m.id}`, m, lastOfGroup });
     });
     return out;
   }, [messages, t, locale]);
+
   const myLast = [...(messages || [])].reverse().find((m) => m.senderId === myId);
   const canSend = !!text.trim() && !busy;
 
   return (
-    <div className="flex h-[max(420px,calc(100dvh-15.5rem))] min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm md:h-[clamp(460px,calc(100dvh-12rem),760px)]">
-      <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-        <button type="button" onClick={onBack} aria-label={t("account.msg.backToList")} className="grid h-8 w-8 place-items-center rounded-full hover:bg-slate-100 md:hidden cursor-pointer"><ArrowLeft size={17} /></button>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+      {/* Header khung chat */}
+      <header className="flex items-center gap-3 border-b border-slate-100 bg-white px-4 py-3.5 sm:px-5">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={t("account.msg.backToList")}
+          className="grid h-8 w-8 place-items-center rounded-full hover:bg-slate-100 md:hidden cursor-pointer"
+        >
+          <ArrowLeft size={17} />
+        </button>
         <Avatar name={conversation.providerName} size={42} online={!!conversation.providerOnline} />
         <div className="min-w-0 flex-1">
-          <p className="flex min-w-0 items-center gap-1 font-extrabold text-slate-900">
-            <span className="truncate">{conversation.providerName}</span>
-            <BadgeCheck size={16} className="shrink-0 text-blue-600" aria-label={t("account.msg.verified")} />
-          </p>
-          <StatusLine conversation={conversation} fallback={t("account.msg.verified")} />
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="truncate text-[15px] font-bold text-slate-900">
+              {conversation.providerName}
+            </p>
+            <BadgeCheck
+              size={16}
+              className="shrink-0 text-sky-500"
+              aria-label={t("account.msg.verified")}
+            />
+          </div>
+          <ProviderPresence conversation={conversation} fallback={t("account.msg.verified")} />
         </div>
-        {tourId && (
-          <Link href={ROUTES.TOUR_DETAIL(tourId)} className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-900 transition hover:border-blue-300 hover:bg-blue-100 active:scale-[0.97] sm:inline-flex">
-            {t("account.msg.viewTour")}<ExternalLink size={12} />
-          </Link>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {conversation.bookingCode && (
+            <span className="hidden rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700 ring-1 ring-orange-200/70 lg:inline-flex">
+              {t("account.msg.bookingCode", { code: conversation.bookingCode })}
+            </span>
+          )}
+          {tourId && (
+            <Link
+              href={ROUTES.TOUR_DETAIL(tourId)}
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-1.5 text-xs font-bold text-blue-700 transition hover:border-sky-300 hover:bg-sky-100 active:scale-[0.98] sm:inline-flex"
+            >
+              {t("account.msg.viewTour")}
+              <ExternalLink size={12} />
+            </Link>
+          )}
+        </div>
       </header>
 
+      {/* Vùng hiển thị tin nhắn — nền chấm mịn tinh tế */}
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-4 py-4 [scrollbar-width:thin]"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f8fafc] px-4 py-4 sm:px-5 [scrollbar-width:thin]"
+        style={{
+          backgroundImage: "radial-gradient(#cbd5e1 0.65px, transparent 0.65px)",
+          backgroundSize: "20px 20px",
+        }}
         aria-live="polite"
       >
         {loading ? (
-          <p className="flex justify-center gap-2 py-10 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />{t("common.loading")}</p>
+          <p className="flex justify-center gap-2 py-12 text-sm text-slate-500">
+            <Loader2 size={16} className="animate-spin text-sky-600" />
+            {t("common.loading")}
+          </p>
         ) : messages.length === 0 ? (
-          // Chưa có tin nhắn: lời chào + câu hỏi gợi ý dạng thẻ (bấm là gửi ngay)
-          <div className="mx-auto max-w-md py-8">
-            <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-blue-50 to-blue-100">
-              <Headset size={30} className="text-blue-900" />
+          <div className="mx-auto max-w-md py-6">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-sky-100/80 text-blue-600">
+              <Headset size={26} />
             </div>
-            <p className="mt-4 text-center text-lg font-extrabold text-slate-900">{t("account.msg.startAskingTitle")}</p>
-            <p className="mt-1 text-center text-sm text-slate-500">{t("account.msg.startAskingDesc")}</p>
-            <p className="mb-2 mt-6 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t("account.msg.suggestTitle")}</p>
+            <p className="mt-3.5 text-center text-base font-bold text-slate-900">
+              {t("account.msg.startAskingTitle")}
+            </p>
+            <p className="mt-1 text-center text-xs text-slate-500">
+              {t("account.msg.startAskingDesc")}
+            </p>
+            <p className="mb-2 mt-5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              {t("account.msg.suggestTitle")}
+            </p>
             <div className="space-y-2">
               {SUGGESTION_KEYS.map((key) => {
                 const s = t(key);
                 return (
-                  <button key={key} type="button" disabled={busy} onClick={() => sendBody(s)}
-                    className="group flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-left text-sm font-semibold text-slate-800 shadow-sm transition hover:border-blue-300 hover:shadow active:scale-[0.98] disabled:opacity-60 cursor-pointer">
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-900"><HelpCircle size={16} /></span>
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => sendBody(s)}
+                    className="group flex w-full items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-left text-sm font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/40 hover:text-blue-800 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                  >
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-600">
+                      <HelpCircle size={16} />
+                    </span>
                     <span className="min-w-0 flex-1">{s}</span>
-                    <Send size={15} className="shrink-0 text-blue-600 transition group-hover:translate-x-0.5" />
+                    <Send size={14} className="shrink-0 text-sky-500 transition group-hover:translate-x-0.5" />
                   </button>
                 );
               })}
@@ -249,47 +435,98 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
           </div>
         ) : (
           <div className="space-y-1">
-            {/* Đầu danh sách: nút load thêm lịch sử cũ / dòng "đã xem hết". */}
             {hasMore ? (
               <div className="flex justify-center py-2">
-                <button type="button" onClick={loadMore} disabled={loadingMore}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-xs transition hover:border-sky-200 hover:text-blue-700 disabled:opacity-60 cursor-pointer"
+                >
                   {loadingMore ? (
-                    <><Loader2 size={11} className="animate-spin" /> {t("merge.chat.loadingHistory")}</>
+                    <>
+                      <Loader2 size={11} className="animate-spin" /> {t("merge.chat.loadingHistory")}
+                    </>
                   ) : (
-                    <><ChevronDown size={11} /> {t("merge.chat.loadOlder")}</>
+                    <>
+                      <ChevronDown size={11} /> {t("merge.chat.loadOlder")}
+                    </>
                   )}
                 </button>
               </div>
             ) : (
-              <p className="py-2 text-center text-[11px] text-slate-400">{t("merge.chat.endOfHistory")}</p>
+              <p className="py-2 text-center text-[11px] font-medium text-slate-400">
+                {t("merge.chat.endOfHistory")}
+              </p>
             )}
 
             {rows.map((r) => {
               if (r.type === "day") {
                 return (
                   <div key={r.key} className="flex items-center gap-3 py-2" role="separator">
-                    <span className="h-px flex-1 bg-slate-200" />
-                    <span className="rounded-full border border-slate-200 bg-white px-3 py-0.5 text-[11px] font-bold text-slate-500">{r.label}</span>
-                    <span className="h-px flex-1 bg-slate-200" />
+                    <span className="h-px flex-1 bg-slate-200/80" />
+                    <span className="rounded-full border border-slate-200/80 bg-white/95 px-3 py-0.5 text-[11px] font-semibold text-slate-500 shadow-2xs">
+                      {r.label}
+                    </span>
+                    <span className="h-px flex-1 bg-slate-200/80" />
                   </div>
                 );
               }
-              if (r.type === "tour") return <TourChip key={r.key} tourId={r.m.tourId} title={r.m.tourTitle} cover={r.m.tourCoverImageUrl} />;
+              if (r.type === "tour") {
+                return (
+                  <TourChip
+                    key={r.key}
+                    tourId={r.m.tourId}
+                    title={r.m.tourTitle}
+                    cover={r.m.tourCoverImageUrl}
+                  />
+                );
+              }
               const mine = r.m.senderId === myId;
               return (
-                <div key={r.key} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"} ${r.lastOfGroup ? "pb-2" : ""}`}>
-                  {/* Nhà tour: ảnh đại diện chỉ ở tin cuối của cụm (tin khác chừa chỗ cho thẳng hàng) */}
-                  {!mine && (r.lastOfGroup ? <Avatar name={conversation.providerName} size={28} /> : <span className="w-7 shrink-0" />)}
-                  <div className={`max-w-[78%] px-3.5 py-2 text-sm shadow-sm ${mine ? `${BLUE_GRADIENT} text-white` : "bg-white text-slate-800 ring-1 ring-slate-200"} ${mine ? (r.lastOfGroup ? "rounded-2xl rounded-br-md" : "rounded-2xl") : (r.lastOfGroup ? "rounded-2xl rounded-bl-md" : "rounded-2xl")}`}>
+                <div
+                  key={r.key}
+                  className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"} ${
+                    r.lastOfGroup ? "pb-2" : ""
+                  }`}
+                >
+                  {!mine &&
+                    (r.lastOfGroup ? (
+                      <Avatar name={conversation.providerName} size={28} />
+                    ) : (
+                      <span className="w-7 shrink-0" />
+                    ))}
+                  <div
+                    className={`max-w-[78%] px-3.5 py-2.5 text-sm shadow-xs ${
+                      mine
+                        ? `${SOFT_BLUE_GRADIENT} text-white`
+                        : "border border-slate-200/80 bg-white text-slate-800"
+                    } ${
+                      mine
+                        ? r.lastOfGroup
+                          ? "rounded-2xl rounded-br-md"
+                          : "rounded-2xl"
+                        : r.lastOfGroup
+                        ? "rounded-2xl rounded-bl-md"
+                        : "rounded-2xl"
+                    }`}
+                  >
                     <p className="whitespace-pre-line break-words leading-relaxed">{r.m.body}</p>
-                    <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10.5px] ${mine ? "text-blue-100" : "text-slate-400"}`}>
+                    <p
+                      className={`mt-1 flex items-center justify-end gap-1 text-[10.5px] ${
+                        mine ? "text-sky-100" : "text-slate-400"
+                      }`}
+                    >
                       {timeOf(r.m.createdAt)}
-                      {/* ✓ đã gửi · ✓✓ đã xem (xanh nhạt) */}
-                      {mine && (r.m.read
-                        ? <CheckCheck size={13} className="text-sky-300" aria-label={t("account.msg.seen")} />
-                        : <Check size={13} aria-label={t("account.msg.sent")} />)}
-                      {mine && r.m.id === myLast?.id && r.m.read && <span className="text-sky-200">{t("account.msg.seen")}</span>}
+                      {mine &&
+                        (r.m.read ? (
+                          <CheckCheck size={13} className="text-sky-200" aria-label={t("account.msg.seen")} />
+                        ) : (
+                          <Check size={13} aria-label={t("account.msg.sent")} />
+                        ))}
+                      {mine && r.m.id === myLast?.id && r.m.read && (
+                        <span className="text-sky-100">{t("account.msg.seen")}</span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -305,30 +542,103 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
         )}
       </div>
 
-      {(error || loadError) && <p role="alert" className="flex items-center gap-1.5 px-4 pt-2 text-xs font-semibold text-rose-600"><AlertTriangle size={13} />{error || loadError}</p>}
-      <form onSubmit={send} className="border-t border-slate-100 p-3">
+      {/* Lỗi gửi / tải */}
+      {(error || loadError) && (
+        <p role="alert" className="flex items-center gap-1.5 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-600">
+          <AlertTriangle size={13} />
+          {error || loadError}
+        </p>
+      )}
+
+      {/* Thanh nhập tin nhắn + ngữ cảnh tour + chip hỏi nhanh */}
+      <form onSubmit={send} className="border-t border-slate-100 bg-white px-4 py-3 sm:px-5">
         {tourId && (
-          <p className="mb-2 flex min-w-0 items-center gap-1.5">
-            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-xs text-blue-900">
-              <Tag size={12} className="shrink-0" />
-              <span className="shrink-0">{t("account.msg.askingAboutLabel")}</span>
-              <Link href={ROUTES.TOUR_DETAIL(tourId)} className="truncate font-bold hover:underline">{tourTitle || t("account.msg.tourFallback", { id: tourId })}</Link>
-            </span>
-          </p>
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-2">
+              {tourCover ? (
+                <img src={tourCover} alt="" className="h-7 w-9 shrink-0 rounded-lg object-cover" />
+              ) : (
+                <Tag size={13} className="shrink-0 text-sky-600" />
+              )}
+              <span className="truncate text-xs text-slate-600">
+                {t("account.msg.askingAboutLabel")}{" "}
+                <Link
+                  href={ROUTES.TOUR_DETAIL(tourId)}
+                  className="font-bold text-blue-800 hover:underline"
+                >
+                  {tourTitle || t("account.msg.tourFallback", { id: tourId })}
+                </Link>
+              </span>
+            </div>
+          </div>
         )}
-        <div className="flex items-end gap-2">
-          <label htmlFor="msg-input" className="sr-only">{t("account.msg.inputLabel")}</label>
-          <LimitedField as="textarea" counter="near" limit={1000} wrapperClassName="flex-1" id="msg-input" ref={inputRef} rows={1} value={text} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+
+        {/* Hàng gợi ý câu hỏi nhanh (chỉ hiện khi đã có tin nhắn để điền nhanh 1 chạm) */}
+        {messages.length > 0 && (
+          <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400">
+              <Sparkles size={11} className="text-sky-500" />
+              {t("account.msg.quickAsk")}
+            </span>
+            {SUGGESTION_KEYS.map((key) => {
+              const s = t(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setText(s);
+                    inputRef.current?.focus();
+                  }}
+                  className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11.5px] font-medium text-slate-600 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700 cursor-pointer"
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Ô nhập liền khối với nút gửi */}
+        <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-1.5 pl-3.5 transition focus-within:border-sky-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/15">
+          <label htmlFor="msg-input" className="sr-only">
+            {t("account.msg.inputLabel")}
+          </label>
+          <LimitedField
+            as="textarea"
+            counter="near"
+            limit={1000}
+            wrapperClassName="flex-1"
+            id="msg-input"
+            ref={inputRef}
+            rows={1}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
             placeholder={t("account.msg.inputPlaceholder")}
-            className="min-h-[44px] w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20" />
-          {/* Nút gửi: chỉ sáng khi có chữ, nhấn thu nhỏ */}
-          <button type="submit" disabled={!canSend} aria-label={t("account.msg.send")}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl transition active:scale-95 cursor-pointer disabled:cursor-not-allowed ${canSend ? `${BLUE_GRADIENT} text-white shadow-md shadow-blue-600/30 hover:brightness-110` : "bg-slate-200 text-slate-400"}`}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            className="min-h-[36px] w-full resize-none bg-transparent py-1.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+          />
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label={t("account.msg.send")}
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition active:scale-95 cursor-pointer disabled:cursor-not-allowed ${
+              canSend
+                ? `${SOFT_BLUE_GRADIENT} text-white shadow-sm shadow-blue-500/25 hover:brightness-105`
+                : "bg-slate-200/80 text-slate-400"
+            }`}
+          >
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
           </button>
         </div>
-        <p className="mt-1.5 hidden text-[11px] text-slate-400 sm:block">{t("account.msg.sendHint")}</p>
+        <p className="mt-1.5 hidden text-[11px] text-slate-400 sm:block">
+          {t("account.msg.sendHint")}
+        </p>
       </form>
     </div>
   );
@@ -344,10 +654,23 @@ function Messages() {
   const { user } = useTouristSession();
   const [state, setState] = useState({ loading: true, items: [], error: "" });
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState("all"); // "all" | "unread"
 
-  const load = useCallback(() => touristService.conversations()
-    .then((items) => setState({ loading: false, items, error: "" }))
-    .catch((err) => setState({ loading: false, items: [], error: err?.message || translate(locale, "account.msg.loadError") })), [locale]);
+  const load = useCallback(
+    () =>
+      touristService
+        .conversations()
+        .then((items) => setState({ loading: false, items, error: "" }))
+        .catch((err) =>
+          setState({
+            loading: false,
+            items: [],
+            error: err?.message || translate(locale, "account.msg.loadError"),
+          }),
+        ),
+    [locale],
+  );
+
   useEffect(() => {
     load();
     const timer = setInterval(load, POLL_MS * 3);
@@ -356,98 +679,254 @@ function Messages() {
 
   const open = (id) => router.replace(id ? `${pathname}?c=${id}` : pathname, { scroll: false });
   const active = state.items.find((c) => String(c.id) === activeId);
-  const list = useMemo(() => {
-    const items = [...state.items].sort((a, b) => String(b.lastMessageAt || b.updatedAt || "").localeCompare(String(a.lastMessageAt || a.updatedAt || "")));
-    const k = q.trim().toLowerCase();
-    return k ? items.filter((c) => `${c.providerName} ${c.tourTitle} ${c.lastMessage}`.toLowerCase().includes(k)) : items;
-  }, [state.items, q]);
 
-  if (state.loading) return <div className="jg-shimmer h-[460px] rounded-3xl" aria-busy="true" />;
-  if (state.error) return <p role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"><AlertTriangle size={16} />{state.error}</p>;
+  const unreadTotal = useMemo(
+    () => state.items.filter((c) => c.unreadCount > 0).length,
+    [state.items],
+  );
+
+  const list = useMemo(() => {
+    const sorted = [...state.items].sort((a, b) =>
+      String(b.lastMessageAt || b.updatedAt || "").localeCompare(
+        String(a.lastMessageAt || a.updatedAt || ""),
+      ),
+    );
+    const byTab = filter === "unread" ? sorted.filter((c) => c.unreadCount > 0) : sorted;
+    const k = q.trim().toLowerCase();
+    return k
+      ? byTab.filter((c) =>
+          `${c.providerName} ${c.tourTitle} ${c.bookingCode} ${c.lastMessage}`
+            .toLowerCase()
+            .includes(k),
+        )
+      : byTab;
+  }, [state.items, q, filter]);
+
+  if (state.loading) return <div className="jg-shimmer h-[520px] rounded-3xl" aria-busy="true" />;
+  if (state.error) {
+    return (
+      <p
+        role="alert"
+        className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
+      >
+        <AlertTriangle size={16} />
+        {state.error}
+      </p>
+    );
+  }
+
   if (!state.items.length) {
     return (
-      <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-blue-50 to-blue-100">
-          <MessageCircle size={28} className="text-blue-900" />
+      <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-sky-50 text-blue-600">
+          <MessageCircle size={28} />
         </div>
-        <p className="mt-3 text-lg font-extrabold text-slate-800">{t("account.msg.emptyTitle")}</p>
+        <p className="mt-4 text-lg font-bold text-slate-900">{t("account.msg.emptyTitle")}</p>
         <p className="mt-1 text-sm text-slate-500">{t("account.msg.emptyDesc")}</p>
-        <Link href={ROUTES.HOME} className={`mt-5 inline-flex rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/25 transition hover:brightness-110 active:scale-[0.97] ${BLUE_GRADIENT}`}>{t("account.msg.viewTour")}</Link>
+        <Link
+          href={ROUTES.HOME}
+          className={`mt-5 inline-flex rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition hover:brightness-105 active:scale-[0.98] ${SOFT_BLUE_GRADIENT}`}
+        >
+          {t("account.msg.viewTour")}
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_minmax(0,1fr)]">
-      <div className={`min-w-0 space-y-2 ${active ? "hidden md:block" : ""}`}>
-        {state.items.length >= 6 && (
-          <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/15">
-            <Search size={15} className="text-slate-400" />
-            <span className="sr-only">{t("account.msg.searchAria")}</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("account.msg.searchPlaceholder")} className="w-full bg-transparent py-2.5 text-sm outline-none" />
-          </label>
-        )}
-        <ul className="space-y-2" aria-label={t("account.msg.conversationsAria")}>
-          {list.map((c) => {
-            const on = String(c.id) === activeId;
-            const unread = c.unreadCount > 0;
-            const hasMessage = !!(c.lastMessage && String(c.lastMessage).trim());
-            return (
-              <li key={c.id}>
-                <button type="button" onClick={() => open(c.id)} aria-current={on ? "true" : undefined}
-                  className={`flex w-full items-start gap-3 rounded-2xl border p-3 text-left shadow-sm transition active:scale-[0.99] cursor-pointer ${on ? "border-blue-300 bg-blue-50/70 ring-1 ring-blue-200" : unread ? "border-blue-100 bg-white hover:border-blue-200" : "border-slate-100 bg-white hover:border-slate-200 hover:shadow"}`}>
-                  <Avatar name={c.providerName} size={44} online={!!c.providerOnline} unread={unread} />
-                  <span className="min-w-0 flex-1">
-                    {/* Tên hiện đủ (tối đa 2 dòng) + ✔ xác minh */}
-                    <span className={`line-clamp-2 text-sm leading-snug ${unread ? "font-extrabold text-slate-900" : "font-bold text-slate-800"}`}>
-                      {c.providerName}
-                      <BadgeCheck size={14} className="ml-1 inline-block -translate-y-px align-middle text-blue-600" aria-hidden="true" />
-                    </span>
-                    <StatusLine conversation={c} />
-                    {c.tourTitle && (
-                      <span className="mt-1 flex min-w-0 max-w-full items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[11.5px] font-semibold text-blue-900">
-                        <Tag size={11} className="shrink-0" />
-                        <span className="truncate">{c.tourTitle}</span>
-                      </span>
-                    )}
-                    {/* Gắn với đơn đặt tour ⇒ hiển thị mã đơn cho dễ tra cứu. */}
-                    {c.bookingCode && (
-                      <span className="mt-0.5 block truncate text-[11px] font-semibold text-orange-600">{t("account.msg.bookingCode", { code: c.bookingCode })}</span>
-                    )}
-                    <span className="mt-1 flex items-center gap-2">
-                      {hasMessage ? (
-                        <span className={`min-w-0 flex-1 truncate text-xs ${unread ? "font-semibold text-slate-800" : "text-slate-500"}`}>{c.lastMessage}</span>
-                      ) : (
-                        // Chưa có tin ⇒ mời bắt đầu (không hiện giờ — tránh hiểu nhầm "online hôm qua")
-                        <span className="flex min-w-0 flex-1 items-center gap-1 text-xs font-bold text-blue-600">{t("account.msg.startChat")}<ArrowRight size={13} /></span>
-                      )}
-                      {hasMessage && (
-                        <span className={`shrink-0 text-[11px] ${unread ? "font-bold text-blue-600" : "text-slate-400"}`}>{shortWhen(c.lastMessageAt || c.updatedAt, t, locale)}</span>
-                      )}
-                      {unread && (
-                        <span className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-extrabold text-white ${BLUE_GRADIENT}`}>
-                          {c.unreadCount > 99 ? "99+" : c.unreadCount}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      {active ? (
-        <Thread key={active.id} conversation={active} myId={user?.id} contextTourId={contextTourId}
-          onBack={() => open(null)} onSent={() => { load(); refreshAccountSummary(); }} />
-      ) : (
-        <div className="hidden h-[clamp(460px,calc(100dvh-12rem),760px)] place-items-center rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 md:grid">
-          <span>
-            <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-blue-50 to-blue-100">
-              <MessageCircle size={24} className="text-blue-900" />
+    /* Unified Inbox Shell — gộp cột danh sách & khung chat thành 1 khối liền mạch */
+    <div className="grid h-[max(520px,calc(100dvh-14.5rem))] grid-cols-1 overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm md:h-[clamp(540px,calc(100dvh-11.5rem),780px)] md:grid-cols-[330px_minmax(0,1fr)] md:divide-x md:divide-slate-100">
+      {/* ── Cột trái: Danh sách hội thoại ── */}
+      <aside
+        className={`flex min-h-0 flex-col bg-slate-50/40 ${active ? "hidden md:flex" : "flex"}`}
+      >
+        {/* Header cột danh sách + tìm kiếm + tab lọc */}
+        <div className="shrink-0 space-y-2.5 border-b border-slate-100 bg-white px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">{t("account.msg.inboxTitle")}</h2>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600">
+              {state.items.length}
             </span>
-            {t("account.msg.selectConversation")}
-          </span>
+          </div>
+
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 transition focus-within:border-sky-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/15">
+            <Search size={14} className="shrink-0 text-slate-400" />
+            <span className="sr-only">{t("account.msg.searchAria")}</span>
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("account.msg.searchPlaceholder")}
+              className="w-full bg-transparent py-2 text-xs text-slate-800 outline-none placeholder:text-slate-400"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </label>
+
+          <div className="flex items-center gap-1.5">
+            {[
+              { key: "all", label: t("account.msg.filterAll") },
+              { key: "unread", label: t("account.msg.filterUnread"), count: unreadTotal },
+            ].map((tab) => {
+              const selected = filter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilter(tab.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                    selected
+                      ? "bg-sky-50 text-blue-700 ring-1 ring-sky-200/80"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count > 0 && (
+                    <span className="rounded-full bg-blue-600 px-1.5 py-px text-[10px] font-bold text-white">
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Danh sách cuộc trò chuyện */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
+          {list.length === 0 ? (
+            <p className="px-4 py-10 text-center text-xs text-slate-400">
+              {t("account.msg.emptyFilter")}
+            </p>
+          ) : (
+            <ul className="space-y-1" aria-label={t("account.msg.conversationsAria")}>
+              {list.map((c) => {
+                const on = String(c.id) === activeId;
+                const unread = c.unreadCount > 0;
+                const hasMessage = !!(c.lastMessage && String(c.lastMessage).trim());
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => open(c.id)}
+                      aria-current={on ? "true" : undefined}
+                      className={`relative flex w-full items-start gap-3 rounded-2xl p-3 text-left transition cursor-pointer ${
+                        on
+                          ? "bg-sky-50/90 ring-1 ring-sky-200/80"
+                          : unread
+                          ? "bg-white hover:bg-sky-50/40"
+                          : "hover:bg-white"
+                      }`}
+                    >
+                      {on && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-3 left-0 top-3 w-[3px] rounded-full bg-blue-600"
+                        />
+                      )}
+                      <Avatar
+                        name={c.providerName}
+                        size={42}
+                        online={!!c.providerOnline}
+                        unread={unread}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-start justify-between gap-2">
+                          <span
+                            className={`line-clamp-1 text-[13.5px] leading-snug ${
+                              unread ? "font-extrabold text-slate-900" : "font-bold text-slate-800"
+                            }`}
+                          >
+                            {c.providerName}
+                            <BadgeCheck
+                              size={13}
+                              className="ml-1 inline-block -translate-y-px align-middle text-sky-500"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          {hasMessage && (
+                            <span
+                              className={`shrink-0 text-[11px] ${
+                                unread ? "font-bold text-blue-600" : "text-slate-400"
+                              }`}
+                            >
+                              {shortWhen(c.lastMessageAt || c.updatedAt, t, locale)}
+                            </span>
+                          )}
+                        </span>
+
+                        <ProviderPresence conversation={c} compact />
+
+                        {c.tourTitle && (
+                          <span className="mt-1.5 flex min-w-0 max-w-full items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 ring-1 ring-sky-100">
+                            <Tag size={10} className="shrink-0 text-sky-600" />
+                            <span className="truncate">{c.tourTitle}</span>
+                          </span>
+                        )}
+
+                        {c.bookingCode && (
+                          <span className="mt-1 inline-block max-w-full truncate rounded-md bg-orange-50 px-1.5 py-0.5 text-[10.5px] font-bold text-orange-700 ring-1 ring-orange-200/60">
+                            {t("account.msg.bookingCode", { code: c.bookingCode })}
+                          </span>
+                        )}
+
+                        {(!hasMessage || unread) && (
+                          <span className="mt-1.5 flex items-center justify-between gap-2">
+                            {!hasMessage ? (
+                              <span className="flex min-w-0 flex-1 items-center gap-1 text-xs font-bold text-blue-600">
+                                {t("account.msg.startChat")}
+                                <ArrowRight size={12} />
+                              </span>
+                            ) : (
+                              <span className="flex-1" />
+                            )}
+                            {unread && (
+                              <span
+                                className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[10.5px] font-bold text-white ${SOFT_BLUE_GRADIENT}`}
+                              >
+                                {c.unreadCount > 99 ? "99+" : c.unreadCount}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </aside>
+
+      {/* ── Cột phải: Khung chat đang mở ── */}
+      {active ? (
+        <Thread
+          key={active.id}
+          conversation={active}
+          myId={user?.id}
+          contextTourId={contextTourId}
+          onBack={() => open(null)}
+          onSent={() => {
+            load();
+            refreshAccountSummary();
+          }}
+        />
+      ) : (
+        <div className="hidden place-items-center bg-[#f8fafc] p-10 text-center text-sm text-slate-500 md:grid">
+          <div className="max-w-xs">
+            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-sky-100/80 text-blue-600">
+              <MessageCircle size={24} />
+            </div>
+            <p className="font-semibold text-slate-700">{t("account.msg.selectConversation")}</p>
+          </div>
         </div>
       )}
     </div>

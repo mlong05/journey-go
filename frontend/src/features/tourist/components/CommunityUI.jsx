@@ -186,14 +186,15 @@ export function Lightbox({ media, index, onClose, onIndex }) {
 /** Thẻ tour nhỏ (ảnh bìa + tên) dẫn sang trang tour — cầu nối từ Cộng đồng sang đặt tour. */
 export function TourChip({ tourId, title, destinationName }) {
   const t = useT();
-  if (!tourId && !title) return null;
+  const label = (title || destinationName || "").trim();
+  if (!label) return null;
   const cover = tourId ? getTourPreview(tourId)?.coverImageUrl : null;
   const body = (
     <>
       {cover ? <img src={cover} alt="" className="h-11 w-14 shrink-0 rounded-lg object-cover" /> : <span className="grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700"><MapPin size={16} /></span>}
       <span className="min-w-0">
         <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t("community.experienceAt")}</span>
-        <span className="line-clamp-1 text-sm font-bold text-slate-800">{title || destinationName}</span>
+        <span className="line-clamp-1 text-sm font-bold text-slate-800">{label}</span>
       </span>
     </>
   );

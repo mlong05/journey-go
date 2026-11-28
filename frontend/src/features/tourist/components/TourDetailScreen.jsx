@@ -60,7 +60,8 @@ function Gallery({ cover, album = [], title, tourId }) {
   const [active, setActive] = useState(-1);
   const main = active >= 0 ? album[active] : cover || album[0];
   if (!main) return <div className="jg-shimmer aspect-[16/9] rounded-3xl lg:aspect-auto lg:h-[clamp(260px,calc(100dvh-23rem),560px)]" />;
-  const thumbs = album.slice(0, 5);
+  const thumbs = album.slice(0, 8);
+  const thumbCols = thumbs.length <= 3 ? "grid-cols-3" : thumbs.length === 5 ? "grid-cols-5" : "grid-cols-4";
   return (
     <div className="space-y-2">
       {/* Cùng tên chuyển trang với ảnh bìa trên thẻ ⇒ ảnh thẻ "phóng" thành ảnh này */}
@@ -73,7 +74,7 @@ function Gallery({ cover, album = [], title, tourId }) {
         )}
       </div>
       {thumbs.length > 0 && (
-        <div className="grid grid-cols-5 gap-2" role="group" aria-label={t("tour.galleryLabel")}>
+        <div className={`grid ${thumbCols} gap-2`} role="group" aria-label={t("tour.galleryLabel")}>
           {thumbs.map((src, i) => (
             <button key={src} type="button" onClick={() => setActive(i === active ? -1 : i)} aria-label={t("tour.photoAlt", { index: i + 1 })} aria-pressed={i === active}
               className={`aspect-[4/3] overflow-hidden rounded-xl border-2 transition duration-200 active:scale-95 cursor-pointer ${i === active ? "border-teal-600" : "border-transparent opacity-80 hover:-translate-y-0.5 hover:opacity-100"}`}>

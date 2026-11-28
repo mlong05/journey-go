@@ -22,9 +22,11 @@ import {
   X,
   AlertCircle,
   ShieldAlert,
+  Search,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
+import { PageHeader } from "@/components/dashboard/DashboardUI";
 import { communityModerationService as api } from "@/features/community/services/communityModerationService";
 import { useQueueRefresh } from "@/context/NotificationContext";
 import { formatDateTimeVN } from "@/lib/money";
@@ -60,6 +62,13 @@ const POST_STATUS = {
   NEEDS_REVISION: { label: "Cần chỉnh sửa", cls: "bg-sky-50 text-sky-700 border-sky-200" },
   DRAFT: { label: "Bản nháp", cls: "bg-slate-100 text-slate-600 border-slate-200" },
 };
+
+const POST_STATUS_TABS = [
+  { id: "PENDING_REVIEW", label: "Chờ duyệt" },
+  { id: "PUBLISHED", label: "Đã duyệt" },
+  { id: "NEEDS_REVISION", label: "Cần chỉnh sửa" },
+  { id: "REJECTED", label: "Đã từ chối" },
+];
 
 const REPORT_STATUS_TABS = [
   { id: "PENDING", label: "Chờ xử lý" },
@@ -324,18 +333,18 @@ function PostMedia({ mediaList }) {
         </div>
       )}
       {images.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        <div className={`grid gap-2 ${images.length === 1 ? "grid-cols-1 max-w-sm" : images.length === 2 ? "grid-cols-2 max-w-lg" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"}`}>
           {images.map((m) => (
             <a
               key={m.id ?? m.mediaUrl}
               href={m.mediaUrl}
               target="_blank"
               rel="noreferrer"
-              className="block aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200"
+              className={`group relative block overflow-hidden rounded-xl border border-slate-200 bg-slate-100 ${images.length === 1 ? "aspect-[16/10]" : "aspect-[4/3]"}`}
               title="Mở ảnh gốc"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={m.mediaUrl} alt="Ảnh đính kèm bài viết" className="w-full h-full object-cover" />
+              <img src={m.mediaUrl} alt="Ảnh đính kèm bài viết" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
             </a>
           ))}
         </div>
@@ -373,22 +382,22 @@ function Skeleton() {
   );
 }
 
-function ActionButton({ tone, icon: Icon, children, onClick, disabled }) {
+function ActionButton({ tone, icon: Icon, children, onClick, disabled, fullWidth = false }) {
   const styles = {
-    success: "bg-emerald-600 hover:bg-emerald-700 text-white border-transparent",
+    success: "bg-emerald-600 hover:bg-emerald-700 text-white border-transparent shadow-xs",
     warning: "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200",
     danger: "bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200",
-    neutral: "bg-white hover:bg-slate-50 text-slate-700 border-slate-200",
+    neutral: "bg-white hover:bg-slate-100 text-slate-700 border-slate-200",
   };
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`px-3.5 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${styles[tone]}`}
+      className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${fullWidth ? "w-full" : ""} ${styles[tone]}`}
     >
-      <Icon size={14} />
-      {children}
+      <Icon size={14} className="shrink-0" />
+      <span>{children}</span>
     </button>
   );
 }
@@ -398,12 +407,15 @@ export default function ModeratorCommunityPage() {
   const { confirm, confirmDialog } = useConfirm();
 
   const [activeTab, setActiveTab] = useState("posts"); // "posts" | "reports" | "comments"
+  const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const [postStatus, setPostStatus] = useState("PENDING_REVIEW");
   const [posts, setPosts] = useState({ items: [], total: 0, hasMore: false, page: 0 });
   const [postsState, setPostsState] = useState({ loading: true, more: false, error: "" });
+  const [pendingPostTotal, setPendingPostTotal] = useState(0);
 
   const [reportStatus, setReportStatus] = useState("PENDING");
   const [reports, setReports] = useState({ items: [], total: 0, hasMore: false, page: 0 });
@@ -421,23 +433,33 @@ export default function ModeratorCommunityPage() {
   }, []);
 
   /* Tải danh sách; page 0 thay thế, page lớn hơn thì nối thêm */
-  const loadPosts = useCallback(async (page = 0, silent = false) => {
+  const loadPosts = useCallback(async (status = "PENDING_REVIEW", page = 0, silent = false) => {
     if (!silent) setPostsState((s) => ({ ...s, loading: page === 0, more: page > 0, error: "" }));
     try {
-      const result = await api.getPendingPosts({ page, size: PAGE_SIZE });
+      const result = await api.getModerationPosts({ status, page, size: PAGE_SIZE });
       setPosts((prev) => ({
         items: page === 0 ? result.items : [...prev.items, ...result.items],
         total: result.total,
         hasMore: result.hasMore,
         page,
       }));
+      if (status === "PENDING_REVIEW") setPendingPostTotal(result.total);
       setPostsState({ loading: false, more: false, error: "" });
     } catch (err) {
       setPostsState({
         loading: false,
         more: false,
-        error: err?.message || "Không thể tải danh sách bài chờ duyệt.",
+        error: err?.message || "Không thể tải danh sách bài viết.",
       });
+    }
+  }, []);
+
+  const refreshPendingPostTotal = useCallback(async () => {
+    try {
+      const res = await api.getModerationPosts({ status: "PENDING_REVIEW", page: 0, size: 1 });
+      setPendingPostTotal(res.total);
+    } catch {
+      // giữ số cũ
     }
   }, []);
 
@@ -502,7 +524,10 @@ export default function ModeratorCommunityPage() {
 
   // Thời gian thực: bài mới chờ duyệt → tải ngầm danh sách; báo cáo mới (bài hoặc bình luận) → cập nhật số
   // trên tab (danh sách đang xem chỉ tải lại khi đang mở đúng tab ở mục chờ xử lý)
-  useQueueRefresh(["post-review"], () => loadPosts(0, true));
+  useQueueRefresh(["post-review"], () => {
+    if (postStatus === "PENDING_REVIEW") loadPosts("PENDING_REVIEW", 0, true);
+    else refreshPendingPostTotal();
+  });
   useQueueRefresh(["post-report"], () => {
     refreshPendingReportTotal();
     if (activeTab === "reports" && reportStatus === "PENDING") loadReports("PENDING", 0);
@@ -513,7 +538,7 @@ export default function ModeratorCommunityPage() {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      loadPosts(0);
+      loadPosts("PENDING_REVIEW", 0);
       loadReports("PENDING", 0);
       loadCommentReports("PENDING", 0);
     });
@@ -523,10 +548,16 @@ export default function ModeratorCommunityPage() {
   }, [loadPosts, loadReports, loadCommentReports]);
 
   const refreshAll = () => {
-    loadPosts(0);
+    loadPosts(postStatus, 0);
+    if (postStatus !== "PENDING_REVIEW") refreshPendingPostTotal();
     loadReports(reportStatus, 0);
     loadCommentReports(commentStatus, 0);
     if (reportStatus !== "PENDING" || commentStatus !== "PENDING") refreshPendingReportTotal();
+  };
+
+  const changePostStatus = (status) => {
+    setPostStatus(status);
+    loadPosts(status, 0);
   };
 
   const changeReportStatus = (status) => {
@@ -626,6 +657,9 @@ export default function ModeratorCommunityPage() {
         items: prev.items.filter((p) => p.id !== post.id),
         total: Math.max(0, prev.total - 1),
       }));
+      if (postStatus === "PENDING_REVIEW") {
+        setPendingPostTotal((n) => Math.max(0, n - 1));
+      }
       setDialog(null);
       showToast(
         action === "APPROVE"
@@ -720,6 +754,30 @@ export default function ModeratorCommunityPage() {
     }
   };
 
+  const togglePostVisibility = async (post, nextHidden) => {
+    const ok = await confirm({
+      tone: nextHidden ? "danger" : "success",
+      icon: nextHidden ? "warning" : "check",
+      title: nextHidden ? "Ẩn bài viết khỏi cộng đồng?" : "Hiện lại bài viết?",
+      subject: post.title || `Bài viết #${post.id}`,
+      description: nextHidden
+        ? "Bài viết sẽ bị tạm ẩn khỏi bảng tin cộng đồng cho tới khi bạn bật hiện lại."
+        : "Bài viết sẽ hiển thị trở lại trên bảng tin cộng đồng.",
+      confirmLabel: nextHidden ? "Ẩn bài viết" : "Hiện lại bài",
+    });
+    if (!ok) return;
+    try {
+      await api.setPostHidden(post.id, nextHidden);
+      setPosts((prev) => ({
+        ...prev,
+        items: prev.items.map((p) => (p.id === post.id ? { ...p, hidden: nextHidden } : p)),
+      }));
+      showToast(nextHidden ? "Đã ẩn bài viết." : "Đã hiện lại bài viết.");
+    } catch (err) {
+      showToast(err?.message || "Không thể cập nhật trạng thái hiển thị.", "error");
+    }
+  };
+
   const handleDialogConfirm = (note) => {
     if (!dialog) return;
     if (dialog.kind === "post") submitPostDecision(note);
@@ -727,134 +785,319 @@ export default function ModeratorCommunityPage() {
     else submitReportDecision(note);
   };
 
-  /* ── Hiển thị ───────────────────────────────────────────────────────── */
-  const renderPostCard = (post) => (
-    <article key={post.id} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 hover:border-slate-300 transition-colors">
-      <div className="flex items-start gap-3">
-        <Avatar name={post.authorName} url={post.authorAvatarUrl} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900 truncate">{post.authorName || "Du khách"}</p>
-          <p className="text-[11px] text-slate-500">Gửi lúc {formatTime(post.createdAt)}</p>
+  /* ── Hiển thị — Bố cục 2 cột Moderation Workbench ─────────────────────── */
+  const renderPostCard = (post) => {
+    const mediaCount = (post.mediaList || []).filter((m) => m?.mediaUrl).length;
+    const videoCount = (post.mediaList || []).filter((m) => m?.mediaUrl && m.mediaType === "VIDEO").length;
+    const imageCount = mediaCount - videoCount;
+    const st = POST_STATUS[post.status] || POST_STATUS.PENDING_REVIEW;
+    const isPending = post.status === "PENDING_REVIEW";
+    const isPublished = post.status === "PUBLISHED";
+
+    return (
+      <article
+        key={post.id}
+        className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition hover:border-slate-300 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[minmax(0,1fr)_310px]"
+      >
+        {/* Cột trái: Nội dung bài viết & media */}
+        <div className="min-w-0 space-y-3.5 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={post.authorName} url={post.authorAvatarUrl} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-slate-900">
+                  {post.authorName || "Du khách"}
+                </p>
+                <p className="text-[11px] text-slate-500">Gửi lúc {formatTime(post.createdAt)}</p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {post.hidden && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                  <EyeOff size={11} />
+                  Đang ẩn
+                </span>
+              )}
+              {post.reportCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+                  <Flag size={11} />
+                  {post.reportCount} báo cáo
+                </span>
+              )}
+            </div>
+          </div>
+
+          <PlaceLine
+            destinationName={post.destinationName}
+            tourId={post.tourId}
+            tourTitle={post.tourTitle}
+            authorJoinedTour={post.authorJoinedTour}
+          />
+
+          <div className="space-y-1.5">
+            <ExpandableText as="h3" lines={2} className="text-base font-bold leading-snug text-slate-900">
+              {post.title}
+            </ExpandableText>
+            <ExpandableText lines={4} className="text-sm leading-relaxed text-slate-700">
+              {post.content}
+            </ExpandableText>
+          </div>
+
+          <PostMedia mediaList={post.mediaList} />
         </div>
-        {post.reportCount > 0 && (
-          <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1">
-            <Flag size={11} />
-            {post.reportCount} báo cáo
-          </span>
-        )}
-      </div>
 
-      <PlaceLine
-        destinationName={post.destinationName}
-        tourId={post.tourId}
-        tourTitle={post.tourTitle}
-        authorJoinedTour={post.authorJoinedTour}
-      />
+        {/* Cột phải: Bảng thẩm định nhanh & nút quyết định luôn trong tầm mắt */}
+        <div className="flex flex-col justify-between gap-4 border-t border-slate-100 bg-slate-50/75 p-5 lg:border-l lg:border-t-0">
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Thông tin thẩm định
+            </p>
+            <dl className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Trạng thái</dt>
+                <dd className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>
+                  {st.label}
+                </dd>
+              </div>
+              {post.moderatedAt && !isPending && (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-500">Duyệt lúc</dt>
+                  <dd className="font-semibold text-slate-700">{formatTime(post.moderatedAt)}</dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Tệp đính kèm</dt>
+                <dd className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                  <ImageIcon size={12} className="text-slate-400" />
+                  {mediaCount === 0
+                    ? "Không có"
+                    : [
+                        imageCount > 0 ? `${imageCount} ảnh` : null,
+                        videoCount > 0 ? `${videoCount} video` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </dd>
+              </div>
+              {post.tourId && (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-500">Xác thực tour</dt>
+                  <dd
+                    className={`font-semibold ${
+                      post.authorJoinedTour ? "text-emerald-700" : "text-slate-600"
+                    }`}
+                  >
+                    {post.authorJoinedTour ? "Đã tham gia" : "Chưa tham gia"}
+                  </dd>
+                </div>
+              )}
+            </dl>
 
-      <div className="space-y-1.5">
-        <ExpandableText as="h3" lines={2} className="text-base font-semibold text-slate-900 leading-snug">
-          {post.title}
-        </ExpandableText>
-        <ExpandableText lines={4} className="text-sm text-slate-700 leading-relaxed">
-          {post.content}
-        </ExpandableText>
-      </div>
+            {post.moderationNote && !isPending && (
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                <span className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-400">
+                  Ghi chú kiểm duyệt
+                </span>
+                <p className="mt-0.5 leading-relaxed">{post.moderationNote}</p>
+              </div>
+            )}
+          </div>
 
-      <PostMedia mediaList={post.mediaList} />
+          <div className="space-y-2 border-t border-slate-200/70 pt-3">
+            {isPending && (
+              <>
+                <ActionButton
+                  tone="success"
+                  icon={CheckCircle2}
+                  fullWidth
+                  onClick={() => openPostDecision(post, "APPROVE")}
+                >
+                  Duyệt đăng bài
+                </ActionButton>
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton
+                    tone="warning"
+                    icon={PencilLine}
+                    fullWidth
+                    onClick={() => openPostDecision(post, "REQUEST_REVISION")}
+                  >
+                    Yêu cầu sửa
+                  </ActionButton>
+                  <ActionButton
+                    tone="danger"
+                    icon={XCircle}
+                    fullWidth
+                    onClick={() => openPostDecision(post, "REJECT")}
+                  >
+                    Từ chối
+                  </ActionButton>
+                </div>
+              </>
+            )}
 
-      <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-        <ActionButton tone="success" icon={CheckCircle2} onClick={() => openPostDecision(post, "APPROVE")}>
-          Duyệt bài
-        </ActionButton>
-        <ActionButton tone="warning" icon={PencilLine} onClick={() => openPostDecision(post, "REQUEST_REVISION")}>
-          Yêu cầu chỉnh sửa
-        </ActionButton>
-        <ActionButton tone="danger" icon={XCircle} onClick={() => openPostDecision(post, "REJECT")}>
-          Từ chối
-        </ActionButton>
-      </div>
-    </article>
-  );
+            {isPublished && (
+              <>
+                <Link
+                  href={`/community/${post.id}`}
+                  target="_blank"
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  <ExternalLink size={13} />
+                  Xem trên bảng tin
+                </Link>
+                {post.hidden ? (
+                  <ActionButton
+                    tone="success"
+                    icon={Eye}
+                    fullWidth
+                    onClick={() => togglePostVisibility(post, false)}
+                  >
+                    Hiện lại bài viết
+                  </ActionButton>
+                ) : (
+                  <ActionButton
+                    tone="danger"
+                    icon={EyeOff}
+                    fullWidth
+                    onClick={() => togglePostVisibility(post, true)}
+                  >
+                    Ẩn bài viết
+                  </ActionButton>
+                )}
+              </>
+            )}
+
+            {!isPending && !isPublished && (
+              <ActionButton
+                tone="success"
+                icon={CheckCircle2}
+                fullWidth
+                onClick={() => openPostDecision(post, "APPROVE")}
+              >
+                Duyệt lại bài này
+              </ActionButton>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   const renderReportCard = (report) => {
     const pending = report.status === "PENDING";
     const postStatus = POST_STATUS[report.postStatus];
     return (
-      <article key={report.id} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 hover:border-slate-300 transition-colors">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-3 py-1">
-            <Flag size={12} />
-            {REPORT_REASONS[report.reason] || report.reason}
-          </span>
-          <span className="text-[11px] text-slate-500">Báo cáo lúc {formatTime(report.createdAt)}</span>
-          {report.pendingReportCount > 0 && (
-            <span className="ml-auto text-[11px] font-medium text-slate-600">
-              Bài này còn {report.pendingReportCount} báo cáo chờ xử lý
-            </span>
-          )}
-        </div>
-
-        {report.description && (
-          <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
-            <ExpandableText lines={3} className="text-sm text-slate-700 leading-relaxed">
-              “{report.description}”
-            </ExpandableText>
-          </div>
-        )}
-
-        <div className="rounded-2xl border border-slate-200 p-4 space-y-2">
+      <article
+        key={report.id}
+        className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition hover:border-slate-300 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]"
+      >
+        {/* Cột trái: Bài viết bị báo cáo */}
+        <div className="min-w-0 space-y-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Bài bị báo cáo</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              Bài bị báo cáo
+            </span>
             {report.postHidden && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                 <EyeOff size={11} />
                 Đang ẩn
               </span>
             )}
             {postStatus && (
-              <span className={`text-[11px] font-medium border rounded-full px-2.5 py-0.5 ${postStatus.cls}`}>
+              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${postStatus.cls}`}>
                 {postStatus.label}
               </span>
             )}
           </div>
-          <ExpandableText lines={2} className="text-sm font-semibold text-slate-900 leading-snug">
+
+          <ExpandableText as="h3" lines={2} className="text-base font-bold leading-snug text-slate-900">
             {report.postTitle || `Bài viết #${report.postId}`}
           </ExpandableText>
+
           {report.postContentPreview && (
-            <ExpandableText lines={3} className="text-[13px] text-slate-600 leading-relaxed">
+            <ExpandableText lines={4} className="text-sm leading-relaxed text-slate-600">
               {report.postContentPreview}
             </ExpandableText>
           )}
+
           {report.postAuthorName && (
-            <p className="text-[11px] text-slate-500">Tác giả: {report.postAuthorName}</p>
+            <p className="text-xs text-slate-500">
+              Tác giả: <span className="font-semibold text-slate-700">{report.postAuthorName}</span>
+            </p>
           )}
         </div>
 
-        {!pending && report.resolutionNote && (
-          <p className="text-xs text-slate-600">
-            <span className="font-medium">Ghi chú xử lý:</span> {report.resolutionNote}
-          </p>
-        )}
+        {/* Cột phải: Thông tin vi phạm & hành động */}
+        <div className="flex flex-col justify-between gap-4 border-t border-slate-100 bg-slate-50/75 p-5 lg:border-l lg:border-t-0">
+          <div className="space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
+              <Flag size={12} />
+              {REPORT_REASONS[report.reason] || report.reason}
+            </span>
+            <p className="text-[11px] text-slate-500">
+              Báo cáo lúc {formatTime(report.createdAt)}
+            </p>
+            {report.pendingReportCount > 0 && (
+              <p className="text-[11px] font-semibold text-rose-600">
+                Còn {report.pendingReportCount} báo cáo chờ xử lý
+              </p>
+            )}
+            {report.description && (
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                <ExpandableText lines={3} className="text-xs leading-relaxed text-slate-700">
+                  “{report.description}”
+                </ExpandableText>
+              </div>
+            )}
+            {!pending && report.resolutionNote && (
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold">Ghi chú xử lý:</span> {report.resolutionNote}
+              </p>
+            )}
+          </div>
 
-        <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-          {pending && (
-            <>
-              <ActionButton tone="danger" icon={EyeOff} onClick={() => openReportDecision(report, "hide")}>
-                Xác nhận và ẩn bài
+          <div className="space-y-2 border-t border-slate-200/70 pt-3">
+            {pending && (
+              <>
+                <ActionButton
+                  tone="danger"
+                  icon={EyeOff}
+                  fullWidth
+                  onClick={() => openReportDecision(report, "hide")}
+                >
+                  Xác nhận và ẩn bài
+                </ActionButton>
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton
+                    tone="warning"
+                    icon={CheckCircle2}
+                    fullWidth
+                    onClick={() => openReportDecision(report, "keep")}
+                  >
+                    Giữ bài
+                  </ActionButton>
+                  <ActionButton
+                    tone="neutral"
+                    icon={X}
+                    fullWidth
+                    onClick={() => openReportDecision(report, "dismiss")}
+                  >
+                    Bác bỏ
+                  </ActionButton>
+                </div>
+              </>
+            )}
+            {report.postHidden && (
+              <ActionButton
+                tone="success"
+                icon={Eye}
+                fullWidth
+                onClick={() => unhidePost(report)}
+              >
+                Hiện lại bài
               </ActionButton>
-              <ActionButton tone="warning" icon={CheckCircle2} onClick={() => openReportDecision(report, "keep")}>
-                Xác nhận, giữ bài
-              </ActionButton>
-              <ActionButton tone="neutral" icon={X} onClick={() => openReportDecision(report, "dismiss")}>
-                Bác bỏ báo cáo
-              </ActionButton>
-            </>
-          )}
-          {report.postHidden && (
-            <ActionButton tone="success" icon={Eye} onClick={() => unhidePost(report)}>
-              Hiện lại bài
-            </ActionButton>
-          )}
+            )}
+          </div>
         </div>
       </article>
     );
@@ -863,76 +1106,98 @@ export default function ModeratorCommunityPage() {
   const renderCommentReportCard = (report) => {
     const pending = report.status === "PENDING";
     return (
-      <article key={report.id} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 hover:border-slate-300 transition-colors">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-3 py-1">
-            <Flag size={12} />
-            {REPORT_REASONS[report.reason] || report.reason}
-          </span>
-          <span className="text-[11px] text-slate-500">Báo cáo lúc {formatTime(report.createdAt)}</span>
-          {report.pendingReportCount > 1 && (
-            <span className="ml-auto text-[11px] font-medium text-slate-600">
-              Bình luận này có {report.pendingReportCount} báo cáo chờ xử lý
-            </span>
-          )}
-        </div>
-
-        {report.description && (
-          <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
-            <ExpandableText lines={3} className="text-sm text-slate-700 leading-relaxed">
-              “{report.description}”
-            </ExpandableText>
-          </div>
-        )}
-
-        <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
+      <article
+        key={report.id}
+        className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition hover:border-slate-300 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]"
+      >
+        {/* Cột trái: Bình luận bị báo cáo */}
+        <div className="min-w-0 space-y-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Bình luận bị báo cáo</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              Bình luận bị báo cáo
+            </span>
             {report.commentHidden && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                 <EyeOff size={11} />
                 Đang ẩn
               </span>
             )}
           </div>
-          {/* Báo cáo của bình luận đã bị xoá được backend dọn đi, nên ở đây bình luận luôn còn */}
+
           {report.commentContent != null && (
             <div className="flex items-start gap-3">
               <Avatar name={report.commentAuthorName} url={report.commentAuthorAvatarUrl} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900">
+                <p className="text-sm font-bold text-slate-900">
                   {report.commentAuthorName || "Du khách"}
-                  <span className="ml-2 text-[11px] font-normal text-slate-500">{formatTime(report.commentCreatedAt)}</span>
+                  <span className="ml-2 text-[11px] font-normal text-slate-500">
+                    {formatTime(report.commentCreatedAt)}
+                  </span>
                 </p>
-                <ExpandableText lines={4} className="text-sm text-slate-700 leading-relaxed mt-0.5">
+                <ExpandableText lines={4} className="mt-1 text-sm leading-relaxed text-slate-700">
                   {report.commentContent}
                 </ExpandableText>
               </div>
             </div>
           )}
+
           {report.postTitle && (
-            <p className="text-[11px] text-slate-500">
-              Trong bài: <span className="font-medium text-slate-700">{report.postTitle}</span>
+            <p className="text-xs text-slate-500">
+              Trong bài: <span className="font-semibold text-slate-700">{report.postTitle}</span>
             </p>
           )}
         </div>
 
-        {pending ? (
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-            <ActionButton tone="danger" icon={EyeOff} onClick={() => openCommentDecision(report, "hide")}>
-              Ẩn bình luận
-            </ActionButton>
-            <ActionButton tone="neutral" icon={XCircle} onClick={() => openCommentDecision(report, "dismiss")}>
-              Bác bỏ báo cáo
-            </ActionButton>
-          </div>
-        ) : (
-          report.resolutionNote && (
-            <p className="pt-3 border-t border-slate-100 text-xs text-slate-600">
-              Ghi chú xử lý: {report.resolutionNote}
+        {/* Cột phải: Thông tin báo cáo & hành động */}
+        <div className="flex flex-col justify-between gap-4 border-t border-slate-100 bg-slate-50/75 p-5 lg:border-l lg:border-t-0">
+          <div className="space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
+              <Flag size={12} />
+              {REPORT_REASONS[report.reason] || report.reason}
+            </span>
+            <p className="text-[11px] text-slate-500">
+              Báo cáo lúc {formatTime(report.createdAt)}
             </p>
-          )
-        )}
+            {report.pendingReportCount > 1 && (
+              <p className="text-[11px] font-semibold text-rose-600">
+                Có {report.pendingReportCount} báo cáo chờ xử lý
+              </p>
+            )}
+            {report.description && (
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                <ExpandableText lines={3} className="text-xs leading-relaxed text-slate-700">
+                  “{report.description}”
+                </ExpandableText>
+              </div>
+            )}
+            {!pending && report.resolutionNote && (
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold">Ghi chú xử lý:</span> {report.resolutionNote}
+              </p>
+            )}
+          </div>
+
+          {pending && (
+            <div className="space-y-2 border-t border-slate-200/70 pt-3">
+              <ActionButton
+                tone="danger"
+                icon={EyeOff}
+                fullWidth
+                onClick={() => openCommentDecision(report, "hide")}
+              >
+                Ẩn bình luận
+              </ActionButton>
+              <ActionButton
+                tone="neutral"
+                icon={XCircle}
+                fullWidth
+                onClick={() => openCommentDecision(report, "dismiss")}
+              >
+                Bác bỏ báo cáo
+              </ActionButton>
+            </div>
+          )}
+        </div>
       </article>
     );
   };
@@ -1001,91 +1266,171 @@ export default function ModeratorCommunityPage() {
         </PageHeader>
       </div>
 
-      {/* ── KPI: bấm để chuyển nhanh giữa hai việc ───────────── */}
-      <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiTile
-          icon={MessageSquare}
-          label="Bài chờ duyệt"
-          value={posts.total}
-          unit="bài viết"
-          tone="amber"
-        />
-        <KpiTile
-          icon={Flag}
-          label="Báo cáo chờ xử lý"
-          value={pendingReportTotal}
-          unit="báo cáo"
-          tone="rose"
-        />
-        <KpiTile
-          icon={MessagesSquare}
-          label="Bình luận bị báo cáo"
-          value={pendingCommentTotal}
-          unit="báo cáo"
-          tone="rose"
-        />
-      </section>
-
-      {/* ── THANH LỌC ─────────────────────────────────────────── */}
-      <div className="shrink-0 bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { id: "posts", icon: MessageSquare, label: `Bài chờ duyệt (${posts.total})` },
-            { id: "reports", icon: Flag, label: `Báo cáo vi phạm (${pendingReportTotal})` },
-            { id: "comments", icon: MessagesSquare, label: `Bình luận bị báo cáo (${pendingCommentTotal})` },
-          ].map(({ id, icon: Icon, label }) => (
+      {/* ── Gộp KPI + Chuyển mục (3 cột trải đều 100%, bỏ thanh tab lặp lại) ── */}
+      <section className="shrink-0 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          {
+            id: "posts",
+            icon: MessageSquare,
+            label: "Bài viết cộng đồng",
+            value: pendingPostTotal,
+            unit: "bài chờ duyệt",
+            iconBg: "bg-amber-50 text-amber-600",
+          },
+          {
+            id: "reports",
+            icon: Flag,
+            label: "Báo cáo vi phạm",
+            value: pendingReportTotal,
+            unit: "báo cáo chờ xử lý",
+            iconBg: "bg-rose-50 text-rose-600",
+          },
+          {
+            id: "comments",
+            icon: MessagesSquare,
+            label: "Bình luận bị báo cáo",
+            value: pendingCommentTotal,
+            unit: "báo cáo chờ xử lý",
+            iconBg: "bg-rose-50 text-rose-600",
+          },
+        ].map(({ id, icon: Icon, label, value, unit, iconBg }) => {
+          const active = activeTab === id;
+          return (
             <button
               key={id}
               type="button"
-              onClick={() => setActiveTab(id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                activeTab === id
-                  ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              onClick={() => {
+                setActiveTab(id);
+                setSearchQuery("");
+              }}
+              aria-pressed={active}
+              className={`group flex items-center gap-3.5 rounded-2xl border p-4 text-left transition cursor-pointer ${
+                active
+                  ? "border-indigo-500 bg-indigo-50/50 ring-2 ring-indigo-100 shadow-xs"
+                  : "border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50/70"
               }`}
             >
-              <Icon size={13} />
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Trạng thái báo cáo chỉ hiện ở tab báo cáo */}
-        {(activeTab === "reports" || activeTab === "comments") && (
-          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit">
-            {REPORT_STATUS_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => changeReportStatus(tab.id)}
-                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer transition-all ${
-                  (activeTab === "comments" ? commentStatus : reportStatus) === tab.id
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
+              <span
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+                  active ? "bg-indigo-600 text-white shadow-xs" : iconBg
                 }`}
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+                <Icon size={19} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`block text-xs font-semibold ${active ? "text-indigo-900" : "text-slate-500"}`}>
+                  {label}
+                </span>
+                <span className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="text-xl font-extrabold tabular-nums text-slate-900">{value}</span>
+                  <span className="truncate text-xs text-slate-500">{unit}</span>
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
 
-      {/* ── DANH SÁCH (chỉ vùng này cuộn) ─────────────────────── */}
-      <section className="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+      {/* ── DANH SÁCH (thanh công cụ gọn + vùng cuộn) ──────────── */}
+      <section className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/50 shadow-xs">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 bg-white px-4 py-3">
+          <label className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 transition focus-within:border-indigo-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-500/15">
+            <Search size={14} className="shrink-0 text-slate-400" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm theo tiêu đề, tác giả, nội dung..."
+              className="w-full bg-transparent py-1.5 text-xs text-slate-800 outline-none placeholder:text-slate-400"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Xóa tìm kiếm"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </label>
+
+          {activeTab === "posts" && (
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
+              {POST_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => changePostStatus(tab.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                    postStatus === tab.id
+                      ? "bg-white text-indigo-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {(activeTab === "reports" || activeTab === "comments") && (
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
+              {REPORT_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => changeReportStatus(tab.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                    (activeTab === "comments" ? commentStatus : reportStatus) === tab.id
+                      ? "bg-white text-indigo-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] p-4 sm:p-5">
           {activeTab === "posts" &&
             renderList({
               state: postsState,
-              data: posts,
+              data: {
+                ...posts,
+                items: searchQuery.trim()
+                  ? posts.items.filter((p) =>
+                      `${p.title} ${p.content} ${p.authorName} ${p.tourTitle}`
+                        .toLowerCase()
+                        .includes(searchQuery.trim().toLowerCase())
+                    )
+                  : posts.items,
+              },
               render: renderPostCard,
-              onRetry: () => loadPosts(0),
-              onMore: () => loadPosts(posts.page + 1),
+              onRetry: () => loadPosts(postStatus, 0),
+              onMore: () => loadPosts(postStatus, posts.page + 1),
               empty: (
                 <EmptyState
                   icon={Inbox}
-                  title="Không có bài nào đang chờ duyệt"
-                  text="Bài chia sẻ trải nghiệm mới của du khách sẽ xuất hiện tại đây để bạn xem xét."
+                  title={
+                    searchQuery.trim()
+                      ? "Không tìm thấy bài viết phù hợp"
+                      : postStatus === "PENDING_REVIEW"
+                      ? "Không có bài nào đang chờ duyệt"
+                      : postStatus === "PUBLISHED"
+                      ? "Chưa có bài viết nào đã duyệt"
+                      : postStatus === "NEEDS_REVISION"
+                      ? "Không có bài viết nào cần chỉnh sửa"
+                      : "Không có bài viết nào bị từ chối"
+                  }
+                  text={
+                    searchQuery.trim()
+                      ? "Thử thay đổi từ khóa tìm kiếm."
+                      : postStatus === "PENDING_REVIEW"
+                      ? "Bài chia sẻ trải nghiệm mới của du khách sẽ xuất hiện tại đây để bạn xem xét."
+                      : undefined
+                  }
                 />
               ),
             })}
@@ -1093,7 +1438,16 @@ export default function ModeratorCommunityPage() {
           {activeTab === "reports" &&
             renderList({
               state: reportsState,
-              data: reports,
+              data: {
+                ...reports,
+                items: searchQuery.trim()
+                  ? reports.items.filter((r) =>
+                      `${r.postTitle} ${r.postContentPreview} ${r.postAuthorName} ${r.description}`
+                        .toLowerCase()
+                        .includes(searchQuery.trim().toLowerCase())
+                    )
+                  : reports.items,
+              },
               render: renderReportCard,
               onRetry: () => loadReports(reportStatus, 0),
               onMore: () => loadReports(reportStatus, reports.page + 1),
@@ -1101,12 +1455,14 @@ export default function ModeratorCommunityPage() {
                 <EmptyState
                   icon={Flag}
                   title={
-                    reportStatus === "PENDING"
+                    searchQuery.trim()
+                      ? "Không tìm thấy báo cáo phù hợp"
+                      : reportStatus === "PENDING"
                       ? "Không có báo cáo nào cần xử lý"
                       : "Chưa có báo cáo ở mục này"
                   }
                   text={
-                    reportStatus === "PENDING"
+                    !searchQuery.trim() && reportStatus === "PENDING"
                       ? "Báo cáo vi phạm từ cộng đồng sẽ xuất hiện tại đây."
                       : undefined
                   }
@@ -1117,7 +1473,16 @@ export default function ModeratorCommunityPage() {
           {activeTab === "comments" &&
             renderList({
               state: commentState,
-              data: commentReports,
+              data: {
+                ...commentReports,
+                items: searchQuery.trim()
+                  ? commentReports.items.filter((r) =>
+                      `${r.commentContent} ${r.commentAuthorName} ${r.postTitle} ${r.description}`
+                        .toLowerCase()
+                        .includes(searchQuery.trim().toLowerCase())
+                    )
+                  : commentReports.items,
+              },
               render: renderCommentReportCard,
               onRetry: () => loadCommentReports(commentStatus, 0),
               onMore: () => loadCommentReports(commentStatus, commentReports.page + 1),
@@ -1125,12 +1490,14 @@ export default function ModeratorCommunityPage() {
                 <EmptyState
                   icon={MessagesSquare}
                   title={
-                    commentStatus === "PENDING"
+                    searchQuery.trim()
+                      ? "Không tìm thấy bình luận phù hợp"
+                      : commentStatus === "PENDING"
                       ? "Không có bình luận nào bị báo cáo"
                       : "Chưa có báo cáo ở mục này"
                   }
                   text={
-                    commentStatus === "PENDING"
+                    !searchQuery.trim() && commentStatus === "PENDING"
                       ? "Bình luận hiện ngay khi đăng. Khi cộng đồng báo cáo một bình luận, nó sẽ xuất hiện tại đây."
                       : undefined
                   }
