@@ -1,5 +1,6 @@
 package com.journeygo.modules.journey.service;
 
+import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.service.BookingService;
 import com.journeygo.modules.experience.entity.enums.CheckInVerificationMethod;
 import com.journeygo.modules.experience.exception.BusinessException;
@@ -19,6 +20,7 @@ import com.journeygo.modules.journey.provider.TourInfoProvider;
 import com.journeygo.modules.journey.repository.JourneyDestinationProgressRepository;
 import com.journeygo.modules.journey.repository.JourneyRepository;
 import com.journeygo.modules.journey.repository.JourneyTaskProgressRepository;
+import com.journeygo.modules.tour.entity.Tour;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +67,9 @@ class JourneyServiceTest {
     private JourneyDestinationProgress sampleDestProgress;
     private JourneyTaskProgress sampleTaskProgress;
 
+    /** Đơn đặt tour hợp lệ cho tour 1 — `startJourney` luôn kiểm tra đơn (bookingId bắt buộc). */
+    private Booking sampleBooking;
+
     @BeforeEach
     void setUp() {
         TourInfo.TourTaskInfo taskInfo = quizTask();
@@ -82,6 +87,9 @@ class JourneyServiceTest {
         );
 
         sampleTourInfo = new TourInfo(1L, "Huế Thân Thương", List.of(destInfo));
+
+        Tour tour = Tour.builder().tourId(1L).title("Huế Thân Thương").build();
+        sampleBooking = Booking.builder().id(999L).tourist(null).tour(tour).build();
 
         sampleJourney = Journey.builder()
                 .id(50L)
@@ -129,6 +137,9 @@ class JourneyServiceTest {
     void startJourney_WhenNoActive_ShouldCreateNewJourney() {
         StartJourneyRequest request = new StartJourneyRequest(999L, 1L);
 
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
         when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
                 .thenReturn(Optional.empty());
         when(tourInfoProvider.getTourInfo(1L)).thenReturn(sampleTourInfo);
@@ -150,6 +161,9 @@ class JourneyServiceTest {
     void startJourney_TaskProgressIsLinkedToJourney() {
         // Hồi quy: nhiệm vụ được thêm vào điểm đến trước khi điểm đến gắn vào hành trình,
         // từng làm journey_task_progress.journey_id bị null khi lưu.
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
         when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
                 .thenReturn(Optional.empty());
         when(tourInfoProvider.getTourInfo(1L)).thenReturn(sampleTourInfo);
@@ -170,6 +184,9 @@ class JourneyServiceTest {
     void startJourney_WhenActiveExists_ShouldResumeExisting() {
         StartJourneyRequest request = new StartJourneyRequest(999L, 1L);
 
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
         when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
                 .thenReturn(Optional.of(sampleJourney));
 
@@ -178,6 +195,21 @@ class JourneyServiceTest {
         assertNotNull(response);
         assertEquals(50L, response.id());
         verify(journeyRepository, never()).save(any(Journey.class));
+    }
+
+    @Test
+    void startJourney_WhenBookingTourMismatch_ShouldReject() {
+        // Vé của tour khác không được mở hành trình của tour này.
+        StartJourneyRequest request = new StartJourneyRequest(999L, 2L);
+
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.startJourney(10L, request));
+
+        assertEquals("BOOKING-TOUR-MISMATCH", ex.getCode());
     }
 
     @Test
@@ -228,6 +260,115 @@ class JourneyServiceTest {
 
         assertEquals("GPS-OUT-OF-RANGE", ex.getCode());
         assertFalse(sampleDestProgress.isCheckedIn());
+    }
+
+    // ── Batch 0.2: chặn đường vòng check-in và ép đúng thứ tự điểm đến ─────────
+
+    @Test
+    void checkInDestination_WhenManualMethod_ShouldBeRejected() {
+        // MANUAL từng bỏ qua toàn bộ xác thực ⇒ check-in ở bất kỳ đâu cũng "thành công".
+        CheckInJourneyRequest req = new CheckInJourneyRequest(
+                CheckInVerificationMethod.MANUAL, null, null, null);
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 101L))
+                .thenReturn(Optional.of(sampleDestProgress));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.checkInDestination(50L, 101L, req, 10L));
+
+        assertEquals("CHECKIN-METHOD-NOT-ALLOWED", ex.getCode());
+        assertFalse(sampleDestProgress.isCheckedIn());
+    }
+
+    @Test
+    void checkInDestination_WhenBeaconMethod_ShouldBeRejected() {
+        CheckInJourneyRequest req = new CheckInJourneyRequest(
+                CheckInVerificationMethod.BEACON, null, null, null);
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 101L))
+                .thenReturn(Optional.of(sampleDestProgress));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.checkInDestination(50L, 101L, req, 10L));
+
+        assertEquals("CHECKIN-METHOD-NOT-ALLOWED", ex.getCode());
+        assertFalse(sampleDestProgress.isCheckedIn());
+    }
+
+    @Test
+    void checkInDestination_WhenDestinationIsNotCurrent_ShouldBeRejected() {
+        // Điểm đến thứ 3 trong khi hành trình đang mở điểm thứ 1 ⇒ không được check-in trước.
+        JourneyDestinationProgress later = JourneyDestinationProgress.builder()
+                .id(201L).journey(sampleJourney).destinationId(103L).destinationName("Lăng Tự Đức")
+                .orderIndex(3).status(DestinationProgressStatus.NOT_STARTED)
+                .checkedIn(false).tasksCompleted(0).totalTasks(0).tasks(new ArrayList<>()).build();
+
+        CheckInJourneyRequest req = new CheckInJourneyRequest(
+                CheckInVerificationMethod.GPS,
+                new BigDecimal("16.4526000"),
+                new BigDecimal("107.5458000"),
+                null
+        );
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 103L))
+                .thenReturn(Optional.of(later));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.checkInDestination(50L, 103L, req, 10L));
+
+        assertEquals("DEST-OUT-OF-ORDER", ex.getCode());
+        assertFalse(later.isCheckedIn());
+    }
+
+    @Test
+    void skipDestination_WhenJourneyNotActive_ShouldBeRejected() {
+        sampleJourney.setStatus(JourneyStatus.COMPLETED);
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 101L))
+                .thenReturn(Optional.of(sampleDestProgress));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.skipDestination(50L, 101L, 10L));
+
+        assertEquals("JOURNEY-NOT-ACTIVE", ex.getCode());
+        assertNotEquals(DestinationProgressStatus.SKIPPED, sampleDestProgress.getStatus());
+    }
+
+    @Test
+    void skipDestination_WhenDestinationAlreadyCompleted_ShouldBeRejected() {
+        sampleDestProgress.setStatus(DestinationProgressStatus.COMPLETED);
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 101L))
+                .thenReturn(Optional.of(sampleDestProgress));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.skipDestination(50L, 101L, 10L));
+
+        assertEquals("DEST-ALREADY-COMPLETED", ex.getCode());
+        assertNotEquals(DestinationProgressStatus.SKIPPED, sampleDestProgress.getStatus());
+    }
+
+    @Test
+    void skipDestination_WhenNotCurrentDestination_ShouldBeRejected() {
+        JourneyDestinationProgress later = JourneyDestinationProgress.builder()
+                .id(201L).journey(sampleJourney).destinationId(103L).destinationName("Lăng Tự Đức")
+                .orderIndex(2).status(DestinationProgressStatus.NOT_STARTED)
+                .checkedIn(false).tasksCompleted(0).totalTasks(0).tasks(new ArrayList<>()).build();
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 103L))
+                .thenReturn(Optional.of(later));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.skipDestination(50L, 103L, 10L));
+
+        assertEquals("DEST-OUT-OF-ORDER", ex.getCode());
+        assertNotEquals(DestinationProgressStatus.SKIPPED, later.getStatus());
     }
 
     // ── Dữ liệu mẫu ──────────────────────────────────────────────────────────

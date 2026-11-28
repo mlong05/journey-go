@@ -53,6 +53,8 @@ class TourModerationServiceWizardTest {
     @Mock private TourSlotService slotService;
     @Mock private RewardSettingService rewardSettingService;
     @Mock private TourModerationMailer mailer;
+    /** BIZ-03 (1.5.1): chặn hạ tour khi còn đơn đặt hoạt động / sắp diễn ra. */
+    @Mock private com.journeygo.modules.booking.repository.BookingRepository bookingRepository;
 
     @InjectMocks
     private TourModerationService service;
@@ -69,6 +71,7 @@ class TourModerationServiceWizardTest {
         when(reviewRepository.findByTour_TourIdOrderByIdDesc(1L)).thenReturn(List.of(review));
         when(userRepository.findById(any())).thenReturn(Optional.of(User.builder().id(99L).fullName("Mod").build()));
         when(validator.validate(any())).thenReturn(List.of());
+        when(bookingRepository.existsActiveUpcomingBookingForTour(anyLong(), any())).thenReturn(false);
         when(notifications.send(any())).thenAnswer(i -> mock(NotificationPublisher.Builder.class, Answers.RETURNS_SELF));
     }
 

@@ -9,12 +9,26 @@ import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
 import com.journeygo.modules.booking.entity.BookingPassengerChange;
 import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
+import com.journeygo.modules.booking.entity.enums.BookingStatus;
 import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerChangeRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.booking.repository.BookingRepository;
+import com.journeygo.modules.booking.repository.BookingSlotHoldRepository;
 import com.journeygo.modules.booking.support.GuestAgeResolver;
+import com.journeygo.modules.experience.repository.ExperienceSlotRepository;
+import com.journeygo.modules.notification.entity.enums.NotificationType;
+import com.journeygo.modules.notification.service.NotificationPublisher;
+import com.journeygo.modules.payment.entity.Payment;
+import com.journeygo.modules.payment.entity.enums.PaymentStatus;
+import com.journeygo.modules.payment.repository.PaymentRepository;
+import com.journeygo.modules.refund.entity.RefundRequest;
+import com.journeygo.modules.refund.entity.enums.RefundReason;
+import com.journeygo.modules.refund.entity.enums.RefundStatus;
+import com.journeygo.modules.refund.repository.RefundRequestRepository;
 import com.journeygo.modules.tour.entity.GuestType;
+import com.journeygo.modules.tour.entity.Tour;
+import com.journeygo.modules.tour.repository.TourSlotRepository;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +42,8 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Thay đổi hành khách trong một Booking (ví dụ: Booking có A–E, người đặt muốn thay E bằng F).
@@ -49,8 +65,14 @@ public class BookingPassengerChangeService {
     private final BookingPassengerChangeRepository changeRepository;
     private final BookingPassengerRepository passengerRepository;
     private final BookingRepository bookingRepository;
+    private final BookingSlotHoldRepository slotHoldRepository;
+    private final TourSlotRepository tourSlotRepository;
+    private final ExperienceSlotRepository experienceSlotRepository;
+    private final PaymentRepository paymentRepository;
+    private final RefundRequestRepository refundRepository;
     private final UserRepository userRepository;
     private final TourBookingCatalogService catalogService;
+    private final NotificationPublisher notifications;
     private final ObjectMapper objectMapper;
 
     // ── Người đặt gửi yêu cầu ─────────────────────────────────────────────────
@@ -133,7 +155,13 @@ public class BookingPassengerChangeService {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
                     "Yêu cầu này đã được xử lý");
         }
-        Booking booking = change.getBooking();
+
+        // ⚠️ (BIZ-02 / Batch 1.4.5) KHOÁ Booking trước khi đọc/ghi bất cứ thứ gì.
+        // Nếu không khoá, hai yêu cầu duyệt chạy song song có thể cùng đọc
+        // `totalAmount` cũ rồi cùng ghi ⇒ mất tiền / mất slot.
+        Booking booking = bookingRepository.findByIdForUpdate(change.getBooking().getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+
         if (booking.isLockedForPassengerChange()) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED);
         }
@@ -174,12 +202,28 @@ public class BookingPassengerChangeService {
                 .build();
         passengerRepository.save(replacement);
 
-        // Cập nhật tổng tiền của Booking theo giá mới.
-        BigDecimal newTotal = booking.getTotalAmount() == null ? BigDecimal.ZERO : booking.getTotalAmount();
-        BigDecimal oldPrice = oldPassenger.getPrice() == null ? BigDecimal.ZERO : oldPassenger.getPrice();
-        newTotal = newTotal.subtract(oldPrice).add(replacement.getPrice());
-        booking.setTotalAmount(newTotal);
-        bookingRepository.save(booking);
+        // ⚠️ (BIZ-02 / Batch 1.4.3) TUỔI LỚN: đơn đã thanh toán vẫn phải giữ ≥1 người lớn.
+        // Nếu thay hết người lớn bằng trẻ em ⇒ vi phạm quy tắc FIN-03 ⇒ từ chối.
+        if (!hasAdultPassenger(booking, oldPassenger, replacement)) {
+            throw new AppException(ErrorCode.BOOKING_NO_ADULT_PASSENGER,
+                    "Đơn đặt phải có ít nhất 1 hành khách từ 12 tuổi trở lên");
+        }
+
+        // ⚠️ (BIZ-02 / Batch 1.4.5) Cập nhật `TourSlot.bookedCount` khi số chỗ thay đổi.
+        // Ví dụ: thay 1 người lớn (chiếm 1 chỗ) bằng 1 em bé (KHÔNG chiếm chỗ) ⇒
+        // phải TRẢ LẠI 1 chỗ trên slot, nếu không thì sức chứa bị chiếm oan ⇒ overselling.
+        boolean oldCounts = oldPassenger.isCountsTowardSlot();
+        if (oldCounts != newCountsTowardSlot) {
+            adjustSlotCapacity(booking, oldCounts ? 1 : -1);
+        }
+
+        // ⚠️ (BIZ-02 / Batch 1.4.3) KHÔNG sửa trực tiếp `Booking.totalAmount` của một
+        // đơn ĐÃ THANH TOÁN. Việc giảm giá phải đi qua `RefundRequest` để có dấu vết
+        // kiểm toán + không làm lệch sổ sách doanh thu (Booking.totalAmount là số tiền
+        // ĐÃ CHỐT khi thanh toán).
+        if (delta.compareTo(BigDecimal.ZERO) < 0) {
+            createPriceReductionRefund(booking, delta.negate(), replacement);
+        }
 
         change.setStatus(PassengerChangeStatus.APPROVED);
         change.setProcessedBy(processorId);
@@ -189,6 +233,133 @@ public class BookingPassengerChangeService {
         log.info("Đối tác duyệt thay đổi hành khách booking={} cũ={} mới={} delta={}",
                 booking.getId(), oldPassenger.getId(), replacement.getId(), delta);
         return PassengerChangeResponse.fromEntity(change, oldPassenger.getFullName());
+    }
+
+    /**
+     * (BIZ-02 / Batch 1.4.3) Tạo {@code RefundRequest} cho phần chênh lệch GIẢM giá.
+     *
+     * <p>Yêu cầu duyệt của khách: "Đổi hành khách làm giảm giá phải thông qua RefundRequest,
+     * không sửa trực tiếp giá trên Booking đã thanh toán."
+     *
+     * <p>Yêu cầu được tạo ở trạng thái {@code PENDING_REVIEW} và gán nhóm lý do
+     * {@code PROVIDER_FAULT} (đối tác chủ động điều chỉnh giá) ⇒ Admin duyệt và hoàn tiền
+     * qua đúng luồng hoàn tiền chuẩn (VNPay / chuyển khoản thủ công), có nhật ký kiểm toán.
+     */
+    private void createPriceReductionRefund(Booking booking, BigDecimal amount, BookingPassenger replacement) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        // Payment thành công gần nhất của booking (giao dịch đã thu tiền thật).
+        Optional<Payment> paymentOpt = paymentRepository
+                .findByBooking_IdOrderByCreatedAtDesc(booking.getId())
+                .stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS && !p.isDuplicatePayment())
+                .findFirst();
+        if (paymentOpt.isEmpty()) {
+            log.warn("Không tìm thấy giao dịch đã thanh toán cho booking {} — bỏ qua tạo yêu cầu hoàn "
+                    + "phần chênh lệch {}", booking.getId(), amount);
+            return;
+        }
+        Payment payment = paymentOpt.get();
+
+        // Không tạo trùng yêu cầu cho cùng một khoản chênh lệch.
+        boolean exists = refundRepository.findByPayment_IdOrderByCreatedAtDesc(payment.getId()).stream()
+                .anyMatch(r -> r.getStatus() == RefundStatus.PENDING_REVIEW
+                        && r.getProposedAmount() != null
+                        && r.getProposedAmount().compareTo(amount) == 0
+                        && "PASSENGER_CHANGE".equals(r.getReasonSummary()));
+        if (exists) {
+            return;
+        }
+
+        User tourist = booking.getTourist();
+        RefundRequest refund = RefundRequest.builder()
+                .refundCode("RF" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase())
+                .payment(payment)
+                .tourist(tourist)
+                .status(RefundStatus.PENDING_REVIEW)
+                .declaredReason(RefundReason.PROVIDER_FAULT)
+                .reasonSummary("PASSENGER_CHANGE")
+                .reasonDetail("Hoàn phần chênh lệch khi đổi hành khách: hành khách mới "
+                        + replacement.getFullName() + " (" + replacement.getGuestType().name() + ").")
+                .proposedAmount(amount)
+                .currency(payment.getCurrency() != null ? payment.getCurrency() : "VND")
+                .build();
+        refundRepository.save(refund);
+
+        notifications.send(NotificationType.REFUND_REQUESTED)
+                .toRole(com.journeygo.modules.user.entity.Role.ADMIN)
+                .title("Yêu cầu hoàn tiền do đổi hành khách")
+                .body("Đơn " + booking.getBookingCode() + " đổi hành khách làm giảm giá "
+                        + amount.toPlainString() + " đ — cần duyệt hoàn tiền.")
+                .link("/admin/finance")
+                .ref("REFUND", refund.getId())
+                .queue(NotificationPublisher.Queue.REFUND_REVIEW)
+                .publish();
+
+        log.info("Đã tạo yêu cầu hoàn {} cho booking {} do đổi hành khách",
+                amount.toPlainString(), booking.getBookingCode());
+    }
+
+    /**
+     * (BIZ-02 / Batch 1.4.3) Booking còn ít nhất một hành khách NGƯỜI LỚN (12+)?
+     *
+     * <p>Tính trên danh sách hành khách Còn hiệu lực, sau khi hành khách cũ đã bị thay.
+     */
+    private boolean hasAdultPassenger(Booking booking, BookingPassenger oldPassenger,
+                                     BookingPassenger replacement) {
+        LocalDate experienceDate = booking.getExperienceDate();
+        List<BookingPassenger> others = passengerRepository
+                .findByBooking_IdAndStatusOrderByCreatedAtAsc(
+                        booking.getId(), BookingPassengerStatus.ACTIVE)
+                .stream()
+                .filter(p -> !p.getId().equals(oldPassenger.getId()))
+                .toList();
+        for (BookingPassenger p : others) {
+            Integer age = GuestAgeResolver.ageAt(p.getBirthDate(), experienceDate);
+            if (age != null && age >= BookingService.MIN_ADULT_AGE) {
+                return true;
+            }
+        }
+        Integer newAge = GuestAgeResolver.ageAt(replacement.getBirthDate(), experienceDate);
+        return newAge != null && newAge >= BookingService.MIN_ADULT_AGE;
+    }
+
+    /**
+     * (BIZ-02 / Batch 1.4.5) Điều chỉnh số chỗ đã giữ trên slot khi thay hành khách.
+     *
+     * @param delta {@code +1} = trả lại 1 chỗ, {@code -1} = chiếm thêm 1 chỗ
+     */
+    private void adjustSlotCapacity(Booking booking, int delta) {
+        if (delta == 0) {
+            return;
+        }
+        for (var hold : slotHoldRepository.findByBooking_Id(booking.getId())) {
+            if (hold.isReleased()) {
+                continue;
+            }
+            if (hold.getTourSlot() != null) {
+                Long slotId = hold.getTourSlot().getId();
+                int updated = delta < 0
+                        ? tourSlotRepository.atomicReserveSlots(slotId, 1)
+                        : tourSlotRepository.atomicReleaseSlots(slotId, 1);
+                if (updated == 0) {
+                    throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
+                            "Không còn chỗ trống trên lịch khởi hành để thay hành khách");
+                }
+            } else if (hold.getExperienceSlot() != null) {
+                Long slotId = hold.getExperienceSlot().getId();
+                if (delta > 0) {
+                    experienceSlotRepository.atomicReleaseSlot(slotId);
+                } else {
+                    int updated = experienceSlotRepository.atomicReserveSlot(slotId);
+                    if (updated == 0) {
+                        throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
+                                "Không còn chỗ trống để thay hành khách");
+                    }
+                }
+            }
+        }
     }
 
     /** Đối tác từ chối yêu cầu thay đổi. */

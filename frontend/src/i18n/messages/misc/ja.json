@@ -77,6 +77,7 @@
   "misc.auth.refreshFailed": "セッションの更新に失敗しました",
   "misc.auth.reasonExpired": "ログインセッションの有効期限が切れました。続けるには再度ログインしてください。",
   "misc.auth.reasonRequired": "このページにアクセスするにはログインしてください。",
+  "misc.auth.reasonRevoked": "このアカウントが別の場所でログインしたため、セッションは終了しました。続けるには再度ログインしてください。",
   "misc.auth.errEmptyEmail": "メールアドレスまたはアカウント名を入力してください。",
   "misc.auth.errEmptyPassword": "パスワードを入力してください。",
   "misc.auth.errNoUserData": "サーバーからユーザー情報を取得できませんでした。",

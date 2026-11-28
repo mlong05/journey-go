@@ -12,14 +12,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
-import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +36,10 @@ import static org.mockito.Mockito.when;
  * <p>Phủ 2 nhánh: dùng Redis (bộ nhớ dùng chung, đúng khi scale nhiều instance)
  * và fallback bộ nhớ cục bộ (khi Redis chết ⇒ AI vẫn chạy, chỉ mất chống-spam
  * trong phạm vi 1 instance).
+ *
+ * <p>Batch 2.4: Redis dùng Lua script (INCR + PEXPIRE atomic) thay vì 2 lệnh
+ * riêng ⇒ không còn khoảng thời gian "đã tăng nhưng chưa đặt hạn" ⇒ key không
+ * bao giờ tồn tại vô hạn.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -42,9 +48,6 @@ class AiRateLimiterServiceTest {
     @Mock
     private StringRedisTemplate stringRedisTemplate;
 
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-
     private GeminiAiProperties properties;
     private AiRateLimiterService service;
 
@@ -52,14 +55,19 @@ class AiRateLimiterServiceTest {
     void setUp() {
         properties = new GeminiAiProperties();
         service = new AiRateLimiterService(properties, stringRedisTemplate);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+    }
+
+    /** Stub: script Lua trả về số lượt đã dùng trong cửa sổ. */
+    private void givenRedisCount(long count) {
+        when(stringRedisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(count);
     }
 
     @Test
     @DisplayName("Chưa vượt giới hạn ⇒ cho qua")
     void withinLimit_passes() {
         properties.setRateLimitPerMinute(20);
-        when(valueOperations.increment(anyString())).thenReturn(5L);
+        givenRedisCount(5L);
 
         assertDoesNotThrow(() -> service.checkAndConsume(1L));
     }
@@ -68,21 +76,21 @@ class AiRateLimiterServiceTest {
     @DisplayName("Vượt giới hạn ⇒ ném 429 (AI_RATE_LIMITED)")
     void exceedsLimit_throws() {
         properties.setRateLimitPerMinute(20);
-        when(valueOperations.increment(anyString())).thenReturn(21L);
+        givenRedisCount(21L);
 
         AppException ex = assertThrows(AppException.class, () -> service.checkAndConsume(1L));
         assertEquals(ErrorCode.AI_RATE_LIMITED, ex.getErrorCode());
     }
 
     @Test
-    @DisplayName("Lần đầu ⇒ đặt hạn 60 giây cho cửa sổ")
-    void firstRequest_setsExpiry() {
+    @DisplayName("Redis được gọi bằng script Lua (INCR + PEXPIRE atomic)")
+    void usesAtomicLuaScript() {
         properties.setRateLimitPerMinute(20);
-        when(valueOperations.increment(anyString())).thenReturn(1L);
+        givenRedisCount(1L);
 
         service.checkAndConsume(1L);
 
-        verify(stringRedisTemplate).expire(anyString(), eq(Duration.ofSeconds(60)));
+        verify(stringRedisTemplate).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test
@@ -92,7 +100,7 @@ class AiRateLimiterServiceTest {
 
         service.checkAndConsume(1L);
 
-        verify(valueOperations, never()).increment(anyString());
+        verify(stringRedisTemplate, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test
@@ -101,14 +109,15 @@ class AiRateLimiterServiceTest {
         properties.setRateLimitPerMinute(20);
 
         assertDoesNotThrow(() -> service.checkAndConsume(null));
-        verify(valueOperations, never()).increment(anyString());
+        verify(stringRedisTemplate, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test
     @DisplayName("Redis lỗi ⇒ fallback bộ nhớ cục bộ, KHÔNG chặn người dùng")
     void redisFailure_fallsBackToLocalMemory() {
         properties.setRateLimitPerMinute(20);
-        when(valueOperations.increment(anyString())).thenThrow(new RuntimeException("Redis down"));
+        when(stringRedisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenThrow(new RuntimeException("Redis down"));
 
         // Lần 1: Redis chết ⇒ fallback local, vẫn cho qua (còn dưới ngưỡng).
         assertDoesNotThrow(() -> service.checkAndConsume(1L),
@@ -133,4 +142,18 @@ class AiRateLimiterServiceTest {
         assertDoesNotThrow(() -> localOnly.checkAndConsume(99L));
         assertThrows(AppException.class, () -> localOnly.checkAndConsume(99L));
     }
+
+    @Test
+    @DisplayName("Bộ nhớ cục bộ có giới hạn ⇒ không phình vô hạn khi bị spam userId khác nhau")
+    void localCounterMapIsBounded() {
+        properties.setRateLimitPerMinute(1_000_000);
+        AiRateLimiterService localOnly = new AiRateLimiterService(properties, null);
+
+        for (long i = 0; i < 12_000; i++) {
+            localOnly.checkAndConsume(i);
+        }
+
+        assertTrue(localOnly.localCounterSize() <= 10_000,
+                "Bộ đếm cục bộ phải được chặn trên (không phình vô hạn), thực tế = "
+                        + localOnly.localCounterSize());    }
 }

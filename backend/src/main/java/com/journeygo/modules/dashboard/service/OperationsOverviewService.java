@@ -252,11 +252,17 @@ public class OperationsOverviewService {
         // ⚠️ Lọc khu vực: dựng câu truy vấn RIÊNG cho có lọc / không lọc.
         // Cách này tránh việc truyền tham số null cho điều kiện không dùng tới
         // (Hibernate sẽ ném lỗi khi bind tham số không tồn tại trong câu truy vấn).
+        //
+        // ⚠️ Batch 2.7 — CHỈ tính tour CHƯA bị xoá mềm (`t.deleted = false`).
+        // Trước đây tour đã xoá mềm vẫn còn booking đã thanh toán ⇒ GMV / doanh thu
+        // trên dashboard vẫn gom tiền của những tour không còn tồn tại ⇒ số liệu
+        // không khớp với bảng "Tour đang hoạt động" và gây hiểu nhầm cho Admin.
         String bookingSelect = "select b.createdAt, b.paidAt, b.completedAt, b.status, b.totalAmount, "
                 + "b.discountAmount, b.tourist.id, t.id, t.title, t.createdBy.fullName, "
                 + "t.region.id, r.name "
                 + "from Booking b join b.tour t left join t.region r "
-                + "where ((b.createdAt >= :from and b.createdAt < :to) "
+                + "where t.deleted = false "
+                + "and ((b.createdAt >= :from and b.createdAt < :to) "
                 + "   or (b.paidAt >= :from and b.paidAt < :to) "
                 + "   or (b.completedAt >= :from and b.completedAt < :to))";
 
@@ -280,10 +286,13 @@ public class OperationsOverviewService {
         }
 
         // Doanh thu gắn với tour ⇒ cùng bộ lọc khu vực.
+        //
+        // ⚠️ Batch 2.7 — cũng loại tour đã xoá mềm, đồng nhất với GMV.
         String revenueSelect = "select pr.booking.paidAt, pr.commissionAmount, pr.refundAmount, "
                 + "pr.booking.tour.region.id, r.name "
                 + "from ProviderRevenue pr join pr.booking b join b.tour t left join t.region r "
-                + "where pr.booking.paidAt >= :from and pr.booking.paidAt < :to";
+                + "where t.deleted = false "
+                + "and pr.booking.paidAt >= :from and pr.booking.paidAt < :to";
 
         TypedQuery<Object[]> revenueQ = em.createQuery(
                 regionId == null ? revenueSelect : revenueSelect + " and t.region.id = :regionId",
@@ -821,15 +830,32 @@ public class OperationsOverviewService {
                         + "order by count(c.id) desc",
                 Object[].class, from, to).setMaxResults(TOP_LIMIT).getResultList();
 
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        // ⚠️ Batch 2.7 — gom số lượt HOÀN THÀNH trong 1 truy vấn thay vì gọi
+        // `count(...)` cho từng điểm đến (N+1). Trước đây 5 điểm đến ⇒ 6 truy vấn;
+        // nay luôn 2 truy vấn bất kể có bao nhiêu điểm đến.
+        List<Object[]> completionRows = query(
+                "select d.destinationId, count(d.id) "
+                        + "from JourneyDestinationProgress d "
+                        + "where d.status = ?1 and d.completedAt >= ?2 and d.completedAt < ?3 "
+                        + "group by d.destinationId",
+                Object[].class,
+                com.journeygo.modules.journey.entity.enums.DestinationProgressStatus.COMPLETED,
+                from, to).getResultList();
+
+        Map<Long, Long> completionsByDestination = new LinkedHashMap<>();
+        for (Object[] row : completionRows) {
+            completionsByDestination.put(toLong(row[0]), toLong(row[1]));
+        }
+
         List<OperationsOverviewResponse.DestinationVisitRow> result = new ArrayList<>();
         for (Object[] row : rows) {
-            Long destinationId = (Long) row[0];
+            Long destinationId = toLong(row[0]);
             long checkIns = toLong(row[2]);
-            long completions = count("select count(d) from JourneyDestinationProgress d "
-                    + "where d.destinationId = ?1 and d.status = ?2 and d.completedAt >= ?3 and d.completedAt < ?4",
-                    destinationId,
-                    com.journeygo.modules.journey.entity.enums.DestinationProgressStatus.COMPLETED,
-                    from, to);
+            long completions = completionsByDestination.getOrDefault(destinationId, 0L);
             double rate = checkIns == 0 ? 0 : round2(completions * 100.0 / checkIns);
             result.add(new OperationsOverviewResponse.DestinationVisitRow(
                     destinationId, (String) row[1], checkIns, completions, rate));

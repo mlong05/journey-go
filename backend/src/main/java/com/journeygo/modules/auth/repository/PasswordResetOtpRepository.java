@@ -14,6 +14,12 @@ public interface PasswordResetOtpRepository extends JpaRepository<PasswordResetO
 
     Optional<PasswordResetOtp> findTopByEmailAndOtpAndUsedFalseOrderByCreatedAtDesc(String email, String otp);
 
+    /** ⚠️ SECURITY (1.2.3): đếm số OTP đã gửi cho email trong khoảng thời gian (rate limit). */
+    long countByEmailAndCreatedAtBetween(String email, Instant from, Instant to);
+
+    /** ⚠️ SECURITY (1.2.3): OTP gần nhất của email (dùng cho cooldown giữa 2 lần gửi). */
+    Optional<PasswordResetOtp> findTopByEmailOrderByCreatedAtDesc(String email);
+
     void deleteByEmail(String email);
 
     void deleteByExpiryDateBefore(Instant now);

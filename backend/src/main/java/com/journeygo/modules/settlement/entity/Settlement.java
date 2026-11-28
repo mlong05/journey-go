@@ -27,9 +27,7 @@ import java.time.LocalDate;
  * @see com.journeygo.modules.settlement.entity.SettlementPeriod
  */
 @Entity
-@Table(name = "settlements", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_settlement_provider_profile_period", columnNames = {"provider_profile_id", "revenue_period"})
-}, indexes = {
+@Table(name = "settlements", indexes = {
         @Index(name = "idx_settlement_provider_profile", columnList = "provider_profile_id"),
         @Index(name = "idx_settlement_status", columnList = "status"),
         @Index(name = "idx_settlement_period", columnList = "revenue_period"),

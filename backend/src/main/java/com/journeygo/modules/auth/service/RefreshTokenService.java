@@ -3,6 +3,7 @@ package com.journeygo.modules.auth.service;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.auth.entity.RefreshToken;
+import com.journeygo.modules.auth.entity.enums.ClientType;
 import com.journeygo.modules.auth.repository.RefreshTokenRepository;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.security.JwtTokenProvider;
@@ -35,8 +36,19 @@ public class RefreshTokenService {
         this.stringRedisTemplate = stringRedisTemplate;
     }
 
+    /**
+     * Tạo refresh token mới.
+     *
+     * <p>⚠️ SECURITY (SESSION-01): {@code clientType} được lưu lại để biết phiên này
+     * thuộc Web hay Mobile — chỉ phiên Web mới bị thu hồi khi đăng nhập ở nơi khác.
+     */
     @Transactional
     public RefreshToken createRefreshToken(User user) {
+        return createRefreshToken(user, ClientType.UNKNOWN);
+    }
+
+    @Transactional
+    public RefreshToken createRefreshToken(User user, ClientType clientType) {
         String tokenStr = UUID.randomUUID().toString().replace("-", "") + System.currentTimeMillis();
         long expirationMs = tokenProvider.getRefreshTokenExpirationMs();
         Instant expiryDate = Instant.now().plusMillis(expirationMs);
@@ -46,6 +58,7 @@ public class RefreshTokenService {
                 .token(tokenStr)
                 .expiryDate(expiryDate)
                 .revoked(false)
+                .clientType(clientType == null ? ClientType.UNKNOWN : clientType)
                 .build();
 
         RefreshToken saved = refreshTokenRepository.save(refreshToken);
@@ -59,7 +72,8 @@ public class RefreshTokenService {
             );
             stringRedisTemplate.opsForSet().add(USER_TOKENS_PREFIX + user.getId(), tokenStr);
             stringRedisTemplate.expire(USER_TOKENS_PREFIX + user.getId(), Duration.ofMillis(expirationMs));
-            log.info("Đã lưu Refresh Token vào Redis cho user id={}", user.getId());
+            log.info("Đã lưu Refresh Token vào Redis cho user id={} (client={})",
+                    user.getId(), refreshToken.getClientType());
         } catch (Exception ex) {
             log.warn("Không thể lưu Refresh Token vào Redis, fallback về PostgreSQL: {}", ex.getMessage());
         }

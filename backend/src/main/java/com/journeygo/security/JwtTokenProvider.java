@@ -41,16 +41,30 @@ public class JwtTokenProvider {
     }
 
     public String generateAccessToken(String email, Long userId) {
+        return generateAccessToken(email, userId, null);
+    }
+
+    /**
+     * Cấp access token kèm claim {@code sid} (sessionId).
+     *
+     * <p>⚠️ SECURITY (SESSION-01): claim {@code sid} cho phép server phát hiện phiên đã
+     * bị "đá" (đăng nhập ở nơi khác) kể cả khi access token chưa hết hạn.
+     *
+     * @param sessionId sessionId của phiên hiện tại, null nếu không áp dụng chính sách phiên.
+     */
+    public String generateAccessToken(String email, Long userId, String sessionId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + accessTokenExpirationMs);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
                 .issuedAt(now)
-                .expiration(expiryDate)
-                .signWith(getSigningKey())
-                .compact();
+                .expiration(expiryDate);
+        if (sessionId != null && !sessionId.isBlank()) {
+            builder.claim("sid", sessionId);
+        }
+        return builder.signWith(getSigningKey()).compact();
     }
 
     public String generateRefreshToken(String email) {
@@ -93,6 +107,23 @@ public class JwtTokenProvider {
             return null;
         }
         return userId instanceof Number number ? number.longValue() : Long.valueOf(userId.toString());
+    }
+
+    /**
+     * Lấy {@code sid} (sessionId) trong claims của access token.
+     *
+     * <p>⚠️ SECURITY (SESSION-01): dùng để kiểm tra phiên còn hiệu lực hay không.
+     * Trả về null nghĩa là token không mang claim này ⇒ không áp dụng chính sách phiên.
+     */
+    public String getSessionIdFromToken(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+
+        Object sid = claims.get("sid");
+        return sid == null ? null : String.valueOf(sid);
     }
 
     public Date getExpirationFromToken(String token) {

@@ -71,7 +71,19 @@ public enum NotificationType {
     // ── Đánh giá tour xác thực (Verified Tour Reviews) ───────────────────────
     TOUR_REVIEW_RECEIVED(Category.BOOKING),
     TOUR_REVIEW_REPLIED(Category.COMMUNITY),
-    TOUR_REVIEW_HIDDEN(Category.REJECTED);
+    TOUR_REVIEW_HIDDEN(Category.REJECTED),
+
+    // ── Ghép tour B2B (Tour Merge) ──────────────────────────────────────────
+    /** Yêu cầu ghép tour mới — gửi cho đối tác nhận yêu cầu. */
+    TOUR_MERGE_REQUESTED(Category.BOOKING),
+    /** Yêu cầu ghép đã được đối tác xác nhận ⇒ chờ Moderator duyệt. */
+    TOUR_MERGE_CONFIRMED(Category.BOOKING),
+    /** Yêu cầu ghép bị từ chối (bởi đối tác hoặc Moderator). */
+    TOUR_MERGE_REJECTED(Category.REJECTED),
+    /** Yêu cầu ghép đã được Moderator duyệt ⇒ thông báo cho cả 2 đối tác + hành khách. */
+    TOUR_MERGE_APPROVED(Category.APPROVED),
+    /** Yêu cầu ghép bị hủy. */
+    TOUR_MERGE_CANCELLED(Category.REJECTED);
 
     /** Nhóm hiển thị: web/app dùng để chọn biểu tượng và màu nhấn. */
     public enum Category { REVIEW, COMMUNITY, REFUND, FINANCE, APPROVED, REJECTED, BOOKING, REWARD, CHAT }

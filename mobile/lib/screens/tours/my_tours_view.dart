@@ -306,10 +306,23 @@ class _MyToursViewState extends State<MyToursView> {
       return;
     }
 
+    // ⚠️ Hành trình chỉ mở được từ một đơn đặt tour đã thanh toán ⇒ cần `bookingId`.
+    // Hành trình không gắn vé (không còn đơn nào) thì không mở được màn hành trình mới.
+    if (journey == null && booking == null) {
+      await openTourDetailScreen(
+        context,
+        tourId: item.tourId,
+        tour: item.tour,
+        bookedBooking: booking,
+      );
+      if (mounted) _load();
+      return;
+    }
+
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => journey != null && item.stage != _Stage.ready
           ? JourneyScreen(journeyId: journey.id)
-          : JourneyScreen(tourId: item.tourId, bookingId: booking?.id),
+          : JourneyScreen(tourId: item.tourId, bookingId: booking!.id),
     ));
     if (mounted) _load();
   }

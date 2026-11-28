@@ -109,15 +109,16 @@ export default function BookingStatusChart({ breakdown, trend, isLoading }) {
         })}
       </div>
 
-      <div className="p-4 flex-1 min-h-[200px]">
+      {/* ⚠️ CHIỀU CAO CỐ ĐỊNH — xem giải thích ở `TrendComparisonChart`.
+          * Dùng height="100%" + minHeight lớn hơn min-h của cha ⇒ SVG tràn ra ngoài card.
+          */}
+      <div className="p-4 flex-1 min-h-0">
         {isLoading && !chartData.length ? (
-          <div className="h-[200px] flex items-center justify-center">
+          <div className="h-full min-h-[230px] flex items-center justify-center">
             <Skeleton className="h-full w-full rounded-xl bg-slate-50" />
           </div>
         ) : (
-          // ⚠️ height="100%": biểu đồ co giãn theo chiều cao thực của card ⇒ 2 ô
-          // trong cùng hàng luôn cao bằng nhau, không để lại khoảng trống.
-          <ResponsiveContainer width="100%" height="100%" minHeight={230}>
+          <ResponsiveContainer width="100%" height={230}>
             <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis

@@ -10,10 +10,14 @@ class JourneyService {
   JourneyService._internal();
 
   /// POST /journeys. Nếu đã có hành trình đang đi của tour này, backend trả lại chính nó.
-  Future<TourJourney> start({required int tourId, int? bookingId}) async {
+  ///
+  /// ⚠️ [bookingId] là BẮT BUỘC (backend chặn `bookingId` rỗng): hành trình chỉ mở được
+  /// từ một đơn đặt tour đã thanh toán — nếu không, du khách mở được hành trình
+  /// của tour mình chưa mua.
+  Future<TourJourney> start({required int tourId, required int bookingId}) async {
     final data = await ApiClient.request('POST', '/journeys', body: {
       'tourId': tourId,
-      'bookingId': ?bookingId,
+      'bookingId': bookingId,
     });
     return _journey(data);
   }

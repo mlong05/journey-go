@@ -34,6 +34,9 @@ public record TourPublicDetailResponse(
         TourDetailResponse.Ref theme,
         String providerName,
         @Schema(description = "ID nhà tour — dùng để mở chat hỗ trợ trước khi mua tour") Long providerId,
+        @Schema(description = "ID hồ sơ đối tác (provider_profiles.id) của nhà tour — "
+                + "dùng để áp dụng voucher đúng phạm vi đối tác. KHÁC với providerId (users.id).")
+        Long providerProfileId,
         String description,
         List<String> highlights,
         @Schema(description = "Ảnh bìa đứng đầu, sau đó là album ảnh của tour") List<String> images,
@@ -79,6 +82,15 @@ public record TourPublicDetailResponse(
 
     /** Lọc dữ liệu của luồng 5 bước xuống phần công khai. */
     public static TourPublicDetailResponse fromWizard(TourDetailResponse d, BigDecimal price, LocalDate today) {
+        return fromWizard(d, price, today, null);
+    }
+
+    /**
+     * @param providerProfileId ID {@code provider_profiles.id} của nhà tour (có thể null nếu
+     *                          nhà tour chưa có hồ sơ đối tác) — dùng cho voucher phạm vi PARTNER.
+     */
+    public static TourPublicDetailResponse fromWizard(TourDetailResponse d, BigDecimal price, LocalDate today,
+                                                      Long providerProfileId) {
         List<Stop> stops = d.stops().stream().map(TourPublicDetailResponse::toStop).toList();
         int taskCount = stops.stream().mapToInt(s -> s.quizCount() + s.activities().size()).sum();
         List<String> images = new java.util.ArrayList<>();
@@ -96,6 +108,7 @@ public record TourPublicDetailResponse(
                 .theme(d.theme())
                 .providerName(d.createdByName())
                 .providerId(d.createdById())
+                .providerProfileId(providerProfileId)
                 .description(d.description())
                 .highlights(d.highlights())
                 .images(images)
@@ -152,6 +165,13 @@ public record TourPublicDetailResponse(
 
     /** Tour luồng cũ: chỉ có thông tin chung, điểm đến xem qua {@code GET /tours/{id}}. */
     public static TourPublicDetailResponse fromLegacy(TourResponse t) {
+        return fromLegacy(t, null);
+    }
+
+    /**
+     * @param providerProfileId ID {@code provider_profiles.id} của nhà tour (có thể null).
+     */
+    public static TourPublicDetailResponse fromLegacy(TourResponse t, Long providerProfileId) {
         return TourPublicDetailResponse.builder()
                 .tourId(t.tourId())
                 .title(t.title())
@@ -159,6 +179,7 @@ public record TourPublicDetailResponse(
                 .durationDays(t.durationDays())
                 .providerName(t.createdBy())
                 .providerId(t.providerId())
+                .providerProfileId(providerProfileId)
                 .highlights(List.of())
                 .images(t.coverImageUrl() == null ? List.of() : List.of(t.coverImageUrl()))
                 .coverImageUrl(t.coverImageUrl())

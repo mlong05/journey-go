@@ -6,7 +6,7 @@
  *  • GET  /refunds/my                (Tourist) → PageResponse<RefundResponse>
  *  • GET  /refunds/{refundId}        → RefundResponse (kèm nhật ký kiểm toán)
  *  • GET  /refunds/payments/{paymentId} → PageResponse<RefundResponse>
- *  • GET  /refunds/code/{refundCode} → RefundResponse
+ *  • GET  /refunds/code/{refundCode} → RefundResponse (chỉ chủ sở hữu hoặc ADMIN)
  *  • GET  /refunds?status=           (ADMIN) → PageResponse<RefundResponse>
  *  • POST /refunds/{id}/review       (ADMIN) body: ReviewRefundRequest
  *  • POST /refunds/{id}/manual-transfer (ADMIN) body: ManualTransferRequest
@@ -65,7 +65,7 @@ export async function getRefundsByPayment(paymentId, { page = 0, size = 10 } = {
   return res?.data ?? res;
 }
 
-/** Tra cứu yêu cầu hoàn tiền theo mã. */
+/** Tra cứu yêu cầu hoàn tiền theo mã (chỉ chủ sở hữu yêu cầu hoặc ADMIN). */
 export async function getRefundByCode(refundCode) {
   const res = await apiClient.get(`${ENDPOINT}/code/${encodeURIComponent(refundCode)}`);
   return res?.data ?? res;

@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +43,7 @@ import java.util.function.Function;
 public class TourService {
 
     private final TourRepository tourRepository;
+    private final com.journeygo.modules.booking.repository.BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final DestinationRepository destinationRepository;
     private final TourModerationService moderationService;
@@ -49,6 +51,7 @@ public class TourService {
     private final TourDetailMapper detailMapper;
     private final TourAvailabilityService availabilityService;
     private final com.journeygo.modules.providerprofile.service.ProviderProfileService providerProfileService;
+    private final com.journeygo.modules.providerprofile.repository.ProviderProfileRepository providerProfileRepository;
 
     private static final Set<String> ALLOWED_SORT_PROPERTIES = Set.of(
             "tourId", "title", "tourType", "durationDays", "startDate", "endDate",
@@ -183,10 +186,29 @@ public class TourService {
         Tour tour = findOrThrow(tourId);
         checkVisibility(tour, currentUserEmail);
         TourResponse summary = pricingService.toResponse(tour);
+        // ⚠️ API-01 (1.3.1): resolve provider_profiles.id từ tour.createdBy (users.id) —
+        // client KHÔNG được tự suy đoán, vì voucher phạm vi PARTNER so sánh theo
+        // provider_profiles.id (khác users.id).
+        Long providerProfileId = resolveProviderProfileId(tour);
         if (!tour.isWizardTour()) {
-            return TourPublicDetailResponse.fromLegacy(summary);
+            return TourPublicDetailResponse.fromLegacy(summary, providerProfileId);
         }
-        return TourPublicDetailResponse.fromWizard(detailMapper.toResponse(tour), summary.price(), LocalDate.now());
+        return TourPublicDetailResponse.fromWizard(detailMapper.toResponse(tour), summary.price(),
+                LocalDate.now(), providerProfileId);
+    }
+
+    /**
+     * Resolve {@code provider_profiles.id} từ {@code tour.createdBy} (users.id).
+     *
+     * <p>Trả về null nếu nhà tour chưa có hồ sơ đối tác.
+     */
+    private Long resolveProviderProfileId(Tour tour) {
+        if (tour == null || tour.getCreatedBy() == null) {
+            return null;
+        }
+        return providerProfileRepository.findByUser_Id(tour.getCreatedBy().getId())
+                .map(com.journeygo.modules.providerprofile.entity.ProviderProfile::getId)
+                .orElse(null);
     }
 
     /**
@@ -366,9 +388,23 @@ public class TourService {
     @Transactional
     public void delete(Long tourId) {
         Tour tour = findOrThrow(tourId);
+        // (Batch 1.5.1 – BIZ-03) Không cho xóa tour còn đơn đang hoạt động / sắp diễn ra.
+        // Xóa tour khiến du khách đã thanh toán mất toàn bộ thông tin chuyến đi.
+        assertNoActiveUpcomingBookings(tourId);
         tour.softDelete();
         tourRepository.save(tour);
         log.info("Soft-deleted tour id={}", tourId);
+    }
+
+    /**
+     * (Batch 1.5.1 – BIZ-03) Chặn thao tác trên tour còn đơn hoạt động sắp diễn ra.
+     */
+    private void assertNoActiveUpcomingBookings(Long tourId) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (bookingRepository.existsActiveUpcomingBookingForTour(tourId, today)) {
+            throw new AppException(ErrorCode.TOUR_HAS_ACTIVE_BOOKINGS,
+                    "Tour còn đơn đặt đang hoạt động hoặc sắp diễn ra — không thể xóa/hạ tour");
+        }
     }
 
     /** Restore a soft-deleted tour (ADMIN / MODERATOR). */

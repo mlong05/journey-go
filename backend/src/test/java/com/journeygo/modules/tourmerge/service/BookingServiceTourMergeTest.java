@@ -115,6 +115,7 @@ class BookingServiceTourMergeTest {
                 .id(50L).hostSlot(hostSlot).guestSlot(guestSlot).mergedCapacity(20).status(TourMergeStatus.APPROVED).build();
 
         when(tourSlotRepository.findByTour_TourIdAndSlotDate(10L, date)).thenReturn(Optional.of(hostSlot));
+        when(tourMergeRepository.findApprovedBySlotId(1L)).thenReturn(Optional.of(approvedMerge));
         when(tourMergeRepository.findApprovedBySlotIdForUpdate(1L)).thenReturn(Optional.of(approvedMerge));
         when(tourSlotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(hostSlot));
         when(tourSlotRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(guestSlot));
@@ -151,10 +152,12 @@ class BookingServiceTourMergeTest {
                 .id(50L).hostSlot(hostSlot).guestSlot(guestSlot).mergedCapacity(20).status(TourMergeStatus.APPROVED).build();
 
         when(tourSlotRepository.findByTour_TourIdAndSlotDate(10L, date)).thenReturn(Optional.of(hostSlot));
+        when(tourMergeRepository.findApprovedBySlotId(1L)).thenReturn(Optional.of(approvedMerge));
         when(tourMergeRepository.findApprovedBySlotIdForUpdate(1L)).thenReturn(Optional.of(approvedMerge));
         when(tourSlotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(hostSlot));
         when(tourSlotRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(guestSlot));
-        when(tourSlotRepository.saveAndFlush(hostSlot)).thenReturn(hostSlot);
+        when(tourSlotRepository.atomicIncrementBookedCount(1L, 2)).thenReturn(1);
+        when(tourSlotRepository.findBookedCountForUpdate(1L)).thenReturn(12);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
             Booking b = inv.getArgument(0);
             b.setId(999L);
@@ -168,6 +171,6 @@ class BookingServiceTourMergeTest {
 
         assertEquals(12, hostSlot.getBookedCount());
         assertEquals("Tour Gốc Của Khách", response.tourTitle());
-        verify(tourSlotRepository).saveAndFlush(hostSlot);
+        verify(tourSlotRepository).atomicIncrementBookedCount(1L, 2);
     }
 }

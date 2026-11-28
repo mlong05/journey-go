@@ -21,6 +21,8 @@ import java.util.Map;
 public class CloudinaryService {
 
     private final Cloudinary cloudinary;
+    /** ⚠️ SECURITY (1.2.1): allowlist MIME + magic bytes + whitelist thư mục. */
+    private final UploadSecurityValidator uploadSecurityValidator;
 
     @Value("${cloudinary.cloud-name:}")
     private String cloudName;
@@ -50,7 +52,8 @@ public class CloudinaryService {
 
         if (isConfigured()) {
             try {
-                String targetFolder = StringUtils.hasText(folder) ? folder : "journeygo/uploads";
+                // ⚠️ SECURITY (1.2.1): folder do client gửi ⇒ phải nằm trong whitelist.
+                String targetFolder = uploadSecurityValidator.resolveFolder(folder, "journeygo/uploads");
                 @SuppressWarnings("unchecked")
                 Map<String, Object> uploadResult = cloudinary.uploader().upload(
                         file.getBytes(),
@@ -91,7 +94,8 @@ public class CloudinaryService {
 
         if (isConfigured()) {
             try {
-                String targetFolder = StringUtils.hasText(folder) ? folder : "journeygo/documents";
+                // ⚠️ SECURITY (1.2.1): folder do client gửi ⇒ phải nằm trong whitelist.
+                String targetFolder = uploadSecurityValidator.resolveFolder(folder, "journeygo/documents");
                 @SuppressWarnings("unchecked")
                 Map<String, Object> uploadResult = cloudinary.uploader().upload(
                         file.getBytes(),
@@ -139,7 +143,8 @@ public class CloudinaryService {
             return null;
         }
         try {
-            String targetFolder = StringUtils.hasText(folder) ? folder : "journeygo/ai-documents";
+            // ⚠️ SECURITY (1.2.1): folder do client gửi ⇒ phải nằm trong whitelist.
+            String targetFolder = uploadSecurityValidator.resolveFolder(folder, "journeygo/ai-documents");
             @SuppressWarnings("unchecked")
             Map<String, Object> uploadResult = cloudinary.uploader().upload(
                     file.getBytes(),
@@ -195,6 +200,11 @@ public class CloudinaryService {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Tệp tải lên không được để trống");
         }
 
+        // ⚠️ SECURITY (1.2.1): allowlist MIME + magic bytes + cấm SVG.
+        // Kiểm tra cũ chỉ dựa vào Content-Type / đuôi tệp do CLIENT khai ⇒ tệp
+        // SVG (chứa <script>) lọt qua ⇒ XSS lưu trữ khi được phục vụ lại từ CDN.
+        uploadSecurityValidator.validateImage(file);
+
         // Một số client di động gửi application/octet-stream cho mọi tệp, khi đó xét theo đuôi tên tệp
         String contentType = file.getContentType();
         boolean imageType = contentType != null && contentType.toLowerCase().startsWith("image/");
@@ -229,6 +239,8 @@ public class CloudinaryService {
         if (!videoType && !videoExtension) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Chỉ chấp nhận tệp video (MP4, WEBM, MOV)");
         }
+        // ⚠️ SECURITY (1.2.1): magic bytes — MP4/WebM/MOV có box "ftyp" ở offset 4.
+        uploadSecurityValidator.validateVideo(file);
         if (file.getSize() > MAX_VIDEO_BYTES) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Dung lượng video tối đa cho phép là 100MB");
         }
@@ -237,7 +249,8 @@ public class CloudinaryService {
                     "Máy chủ chưa cấu hình Cloudinary nên chưa tải được video. Vui lòng dùng link YouTube hoặc MP4");
         }
         try {
-            String targetFolder = StringUtils.hasText(folder) ? folder : "journeygo/videos";
+            // ⚠️ SECURITY (1.2.1): folder do client gửi ⇒ phải nằm trong whitelist.
+            String targetFolder = uploadSecurityValidator.resolveFolder(folder, "journeygo/videos");
             @SuppressWarnings("unchecked")
             Map<String, Object> uploadResult = cloudinary.uploader().upload(
                     file.getBytes(),
@@ -258,6 +271,9 @@ public class CloudinaryService {
         if (file == null || file.isEmpty()) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Tệp tải lên không được để trống");
         }
+
+        // ⚠️ SECURITY (1.2.1): allowlist MIME + magic bytes + cấm SVG.
+        uploadSecurityValidator.validateDocument(file);
 
         String contentType = file.getContentType() == null
                 ? "" : file.getContentType().toLowerCase();

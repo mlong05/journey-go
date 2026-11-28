@@ -167,6 +167,57 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
                                         @Param("touristId") Long touristId,
                                         @Param("today") LocalDate today);
 
+    /**
+     * (Batch 1.5.1 – BIZ-03) Còn đơn nào của tour này đang "sống" và chưa trải qua
+     * chưa tới ngày trải nghiệm không?
+     *
+     * <p>Tính cả {@code PENDING_PAYMENT} (đang giữ slot) và {@code CONFIRMED} (đã thanh
+     * toán) — cả hai đều khiến việc xóa tour là nguy hiểm. Dùng để chặn soft-delete
+     * tour và chặn hạ tour về {@code DRAFT}.
+     */
+    @Query("""
+            SELECT COUNT(b) > 0 FROM Booking b
+            WHERE b.tour.tourId = :tourId
+              AND b.status IN (com.journeygo.modules.booking.entity.enums.BookingStatus.PENDING_PAYMENT,
+                               com.journeygo.modules.booking.entity.enums.BookingStatus.CONFIRMED)
+              AND b.experienceDate >= :today
+            """)
+    boolean existsActiveUpcomingBookingForTour(@Param("tourId") Long tourId,
+                                               @Param("today") LocalDate today);
+
+    /**
+     * (Batch 2.1) Xuất dữ liệu — đẩy bộ lọc xuống SQL.
+     *
+     * <p>⚠️ Vì sao cần method riêng? Trước đây {@code ExportDataService} gọi
+     * {@code findAll(pageable)} (50 000 dòng) rồi lọc trong bộ nhớ ⇒ tải toàn bộ
+     * bảng lên RAM dù có bộ lọc rất hẹp. Nay điều kiện lọc nằm ngay trong
+     * {@code WHERE} ⇒ DB chỉ trả về đúng dòng cần xuất.
+     *
+     * <p>{@code fetch join} {@code tourist} / {@code tour} để không N+1 khi dựng dòng xuất.
+     *
+     * @param from      ngày bắt đầu (null = không lọc)
+     * @param to        ngày kết thúc (null = không lọc)
+     * @param status    trạng thái đơn (null = không lọc)
+     * @param keyword   từ khoá (null/blank = không lọc)
+     * @param pageable  phân trang + sắp xếp
+     */
+    @EntityGraph(attributePaths = {"tourist", "tour"})
+    @Query("""
+            SELECT b FROM Booking b
+            WHERE (:from IS NULL OR b.experienceDate >= :from)
+              AND (:to IS NULL OR b.experienceDate <= :to)
+              AND (:status IS NULL OR b.status = :status)
+              AND (:keyword IS NULL OR LOWER(b.bookingCode) LIKE :keyword
+                   OR LOWER(COALESCE(b.tour.title, '')) LIKE :keyword
+                   OR LOWER(COALESCE(b.tourist.fullName, '')) LIKE :keyword
+                   OR LOWER(COALESCE(b.tourist.email, '')) LIKE :keyword)
+            """)
+    List<Booking> findForExport(@Param("from") LocalDate from,
+                                @Param("to") LocalDate to,
+                                @Param("status") BookingStatus status,
+                                @Param("keyword") String keyword,
+                                Pageable pageable);
+
     /** Đơn của du khách đang giữ chỗ (chờ thanh toán, còn hạn), mới nhất trước. */
     @EntityGraph(attributePaths = {"tour"})
     @Query("""

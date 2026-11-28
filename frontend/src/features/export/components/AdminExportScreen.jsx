@@ -226,7 +226,7 @@ export default function AdminExportScreen() {
             type="text"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            placeholder="Trạng thái (VD: PAID, APPROVED)"
+            placeholder="Trạng thái (VD: Đã xác nhận, Chờ thanh toán)"
             className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none"
           />
 

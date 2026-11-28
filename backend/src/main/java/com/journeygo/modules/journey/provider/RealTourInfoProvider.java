@@ -54,7 +54,17 @@ public class RealTourInfoProvider implements TourInfoProvider {
     @Transactional(readOnly = true)
     public TourInfo getTourInfo(Long tourId) {
         Tour tour = tourRepository.findByTourId(tourId).orElse(null);
-        if (tour == null || tour.getStatus() != TourStatus.PUBLISHED) {
+        if (tour == null) {
+            // (Batch 1.5.1 – BIZ-03) Tour đã bị soft-delete nhưng du khách đang có hành trình
+            // active ⇒ vẫn cần nội dung chuyến đi để hiển thị lịch sử / check-in.
+            Tour deleted = tourRepository.findDeletedByTourId(tourId).orElse(null);
+            if (deleted == null || deleted.getStatus() != TourStatus.PUBLISHED) {
+                return null;
+            }
+            log.info("[TourInfo] Tour {} đã bị xóa mềm — vẫn nạp nội dung cho hành trình đang active", tourId);
+            tour = deleted;
+        }
+        if (tour.getStatus() != TourStatus.PUBLISHED) {
             return null;
         }
         if (tour.isWizardTour()) {

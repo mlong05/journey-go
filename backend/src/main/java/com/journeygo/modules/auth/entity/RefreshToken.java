@@ -1,5 +1,6 @@
 package com.journeygo.modules.auth.entity;
 
+import com.journeygo.modules.auth.entity.enums.ClientType;
 import com.journeygo.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -34,6 +35,17 @@ public class RefreshToken {
     @Column(nullable = false)
     @Builder.Default
     private boolean revoked = false;
+
+    /**
+     * ⚠️ SECURITY (SESSION-01): nền tảng / lớp client đã cấp phiên này.
+     *
+     * <p>Dùng để áp dụng chính sách "1 tài khoản chỉ 1 phiên Web": khi có phiên WEB
+     * mới, mọi phiên WEB cũ của cùng tài khoản bị thu hồi; phiên MOBILE giữ nguyên.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "client_type", nullable = false, length = 20)
+    @Builder.Default
+    private ClientType clientType = ClientType.UNKNOWN;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

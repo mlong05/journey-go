@@ -4,6 +4,7 @@ import com.journeygo.modules.booking.service.BookingService;
 import com.journeygo.modules.finance.config.FinanceProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +40,9 @@ public class BookingExpiryScheduler {
     @Scheduled(fixedDelayString = "${app.finance.booking-expiry-scan-interval-seconds:60}",
             initialDelayString = "${app.finance.booking-expiry-scan-interval-seconds:60}",
             timeUnit = TimeUnit.SECONDS)
+    @SchedulerLock(name = "bookingExpiryScheduler",
+            lockAtMostFor = "PT5M",
+            lockAtLeastFor = "PT30S")
     public void expireOverdueBookings() {
         try {
             int expired = bookingService.expireOverdueBookings();

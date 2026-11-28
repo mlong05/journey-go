@@ -47,6 +47,7 @@ class TourMergeServiceTest {
     @Mock private BookingPassengerRepository bookingPassengerRepository;
     @Mock private ProviderProfileRepository providerProfileRepository;
     @Mock private UserRepository userRepository;
+    @Mock private TourMergeNotifier notifier;
 
     @InjectMocks
     private TourMergeService service;
@@ -76,8 +77,22 @@ class TourMergeServiceTest {
         TourSlot host = slot(20L, 100L, 1L, 5);
         TourSlot guest = slot(10L, 200L, 2L, 4);
 
-        when(tourSlotRepository.findById(20L)).thenReturn(Optional.of(host));
-        when(tourSlotRepository.findById(10L)).thenReturn(Optional.of(guest));
+        TourMerge pending = TourMerge.builder()
+                .id(99L)
+                .hostSlot(host)
+                .guestSlot(guest)
+                .initiatorProvider(host.getTour().getCreatedBy())
+                .targetProvider(guest.getTour().getCreatedBy())
+                .departureDate(date)
+                .mergedDepartureTime(LocalTime.of(8, 0))
+                .mergedMeetingPoint("Bến Ninh Kiều")
+                .mergedCapacity(16)
+                .status(TourMergeStatus.PENDING_PROVIDER)
+                .build();
+
+        when(tourSlotRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(host));
+        when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(guest));
+        when(tourMergeRepository.findById(99L)).thenReturn(Optional.of(pending));
         when(tourMergeRepository.save(any(TourMerge.class))).thenAnswer(inv -> {
             TourMerge m = inv.getArgument(0);
             if (m.getId() == null) m.setId(99L);
@@ -93,18 +108,10 @@ class TourMergeServiceTest {
         assertEquals(TourMergeStatus.PENDING_PROVIDER, created.status());
         assertEquals(2L, created.targetProviderId());
 
-        TourMerge pending = TourMerge.builder()
-                .id(99L)
-                .hostSlot(host)
-                .guestSlot(guest)
-                .initiatorProvider(host.getTour().getCreatedBy())
-                .targetProvider(guest.getTour().getCreatedBy())
-                .departureDate(date)
-                .mergedDepartureTime(LocalTime.of(8, 0))
-                .mergedMeetingPoint("Bến Ninh Kiều")
-                .mergedCapacity(16)
-                .status(TourMergeStatus.PENDING_PROVIDER)
-                .build();
+        // (CON-02 / Batch 0.4.5) createMergeRequest khoá 2 slot theo id TĂNG DẦN.
+        InOrder createOrder = inOrder(tourSlotRepository);
+        createOrder.verify(tourSlotRepository).findByIdForUpdate(10L);
+        createOrder.verify(tourSlotRepository).findByIdForUpdate(20L);
 
         when(tourMergeRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(pending));
         var confirmed = service.confirmOrReject(99L, new ConfirmTourMergeRequest(true, null), 2L);
@@ -113,8 +120,6 @@ class TourMergeServiceTest {
 
         // Mod approves -> locks min(10) then max(20)
         when(userRepository.findById(900L)).thenReturn(Optional.of(User.builder().id(900L).build()));
-        when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(guest));
-        when(tourSlotRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(host));
 
         var approved = service.reviewByMod(99L, new ReviewTourMergeRequest(true, null), 900L);
         assertEquals(TourMergeStatus.APPROVED, approved.status());
@@ -125,6 +130,86 @@ class TourMergeServiceTest {
 
         var cancelled = service.cancelMerge(99L, new CancelTourMergeRequest("Hủy ghép"), 1L, false);
         assertEquals(TourMergeStatus.CANCELLED, cancelled.status());
+    }
+
+    /**
+     * Batch 0.4.5 (CON-02) — {@code createMergeRequest} khoá CẢ HAI slot theo id TĂNG DẦN
+     * TRƯỚC khi insert ⇒ 2 slot không thể cùng lúc bị 2 yêu cầu ghép khác nhau chiếm,
+     * và thứ tự khoá khớp với {@code BookingService} (không deadlock AB-BA).
+     */
+    @Test
+    void createMergeRequest_locksBothSlotsInAscendingIdOrderBeforeInsert() {
+        TourSlot host = slot(20L, 100L, 1L, 5);
+        TourSlot guest = slot(10L, 200L, 2L, 4);
+
+        when(tourSlotRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(host));
+        when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(guest));
+        when(tourMergeRepository.save(any(TourMerge.class))).thenAnswer(inv -> {
+            TourMerge m = inv.getArgument(0);
+            if (m.getId() == null) m.setId(99L);
+            return m;
+        });
+        when(providerProfileRepository.findByUserIds(anyList())).thenReturn(List.of(
+                ProviderProfile.builder().user(host.getTour().getCreatedBy()).providerName("Provider Host").build(),
+                ProviderProfile.builder().user(guest.getTour().getCreatedBy()).providerName("Provider Guest").build()
+        ));
+
+        service.createMergeRequest(new CreateTourMergeRequest(
+                20L, 10L, LocalTime.of(8, 0), "Bến Ninh Kiều", 16, "Ghép chặng đầu"), 1L);
+
+        InOrder order = inOrder(tourSlotRepository, tourMergeRepository);
+        order.verify(tourSlotRepository).findByIdForUpdate(10L);
+        order.verify(tourSlotRepository).findByIdForUpdate(20L);
+        order.verify(tourMergeRepository).save(any(TourMerge.class));
+    }
+
+    /**
+     * Batch 0.4.5 — nếu 1 trong 2 slot không tồn tại thì KHÔNG được tạo yêu cầu ghép.
+     */
+    @Test
+    void createMergeRequest_failsWhenSlotMissing() {
+        // Slot id=10 bị khoá trước (id nhỏ hơn) và không tồn tại ⇒ abort.
+        when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> service.createMergeRequest(new CreateTourMergeRequest(
+                        20L, 10L, LocalTime.of(8, 0), "Bến Ninh Kiều", 16, "Ghép"), 1L));
+
+        assertEquals(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN, ex.getErrorCode());
+        verify(tourMergeRepository, never()).save(any());
+    }
+
+    /**
+     * Batch 0.4.3 — {@code reviewByMod} khoá slot TRƯỚC rồi mới khoá {@code TourMerge}
+     * (thứ tự thống nhất toàn hệ thống).
+     */
+    @Test
+    void reviewByMod_locksSlotsBeforeMerge() {
+        TourSlot host = slot(20L, 100L, 1L, 5);
+        TourSlot guest = slot(10L, 200L, 2L, 4);
+        TourMerge pendingMod = TourMerge.builder()
+                .id(55L)
+                .hostSlot(host)
+                .guestSlot(guest)
+                .initiatorProvider(host.getTour().getCreatedBy())
+                .targetProvider(guest.getTour().getCreatedBy())
+                .mergedCapacity(16)
+                .status(TourMergeStatus.PENDING_MOD)
+                .build();
+
+        when(tourMergeRepository.findById(55L)).thenReturn(Optional.of(pendingMod));
+        when(tourMergeRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(pendingMod));
+        when(userRepository.findById(900L)).thenReturn(Optional.of(User.builder().id(900L).build()));
+        when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(guest));
+        when(tourSlotRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(host));
+        when(tourMergeRepository.save(any(TourMerge.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.reviewByMod(55L, new ReviewTourMergeRequest(true, null), 900L);
+
+        InOrder order = inOrder(tourSlotRepository, tourMergeRepository);
+        order.verify(tourSlotRepository).findByIdForUpdate(10L);
+        order.verify(tourSlotRepository).findByIdForUpdate(20L);
+        order.verify(tourMergeRepository).findByIdForUpdate(55L);
     }
 
     @Test
@@ -141,6 +226,7 @@ class TourMergeServiceTest {
                 .status(TourMergeStatus.PENDING_MOD)
                 .build();
 
+        when(tourMergeRepository.findById(55L)).thenReturn(Optional.of(pendingMod));
         when(tourMergeRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(pendingMod));
         when(userRepository.findById(900L)).thenReturn(Optional.of(User.builder().id(900L).build()));
         when(tourSlotRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(guest));

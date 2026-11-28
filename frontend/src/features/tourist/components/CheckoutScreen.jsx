@@ -176,7 +176,9 @@ function CheckoutForm({ tourId }) {
       const res = await touristService.validateVoucher({
         userVoucherCode: code,
         tourPrice: total,
-        partnerId: tour?.providerId,
+        // ⚠️ API-01 (1.3.3): truyền `providerProfileId` (provider_profiles.id) —
+        // `providerId` là users.id nên KHÔNG dùng để đối chiếu voucher đối tác.
+        partnerId: tour?.providerProfileId ?? tour?.providerId,
       });
       if (res?.valid) {
         setVoucherResult(res);

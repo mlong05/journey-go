@@ -109,6 +109,9 @@ class AuthService {
       body: {
         'email': normalizedEmail,
         'password': password,
+        // SESSION-01: Mobile đăng nhập độc lập, KHÔNG bị phiên Web đá
+        // (người dùng có thể dùng app trên nhiều thiết bị).
+        'clientType': 'MOBILE',
       },
     );
 
@@ -151,43 +154,8 @@ class AuthService {
         // CONTENT_PROVIDER, TOURIST. Role 'USER' cũ đã bị gỡ khỏi bảng `roles`
         // nên gửi 'USER' sẽ bị backend từ chối (ROLE_NOT_FOUND).
         'role': 'TOURIST',
-      },
-    );
-
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final dynamic decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      final dynamic data = (decoded is Map && decoded.containsKey('data'))
-          ? decoded['data']
-          : decoded;
-
-      final authResponse = AuthResponseModel.fromJson(
-        data as Map<String, dynamic>,
-      );
-
-      if (!isTouristRole(authResponse.user.role)) {
-        await TokenStorage.clear();
-        throw Exception(kInvalidAuthErrorMessage);
-      }
-
-      await TokenStorage.saveAuthSession(authResponse);
-      await LocaleController.instance.applyFromServer(authResponse.user.preferredLanguage);
-      return authResponse;
-    } else {
-      await TokenStorage.clear();
-      throw Exception(kInvalidAuthErrorMessage);
-    }
-  }
-
-  // ==========================================================================
-  // 1c. ĐĂNG NHẬP APPLE (POST /api/v1/auth/apple) - KIỂM TRA ROLE TOURIST
-  // ==========================================================================
-  Future<AuthResponseModel> loginWithApple({required String identityToken}) async {
-    final response = await _post(
-      path: '/auth/apple',
-      body: {
-        'identityToken': identityToken,
-        // Xem giải thích ở loginWithGoogle: role hợp lệ duy nhất cho Mobile là TOURIST.
-        'role': 'TOURIST',
+        // SESSION-01: Mobile đăng nhập độc lập, không bị phiên Web đá.
+        'clientType': 'MOBILE',
       },
     );
 
@@ -309,6 +277,8 @@ class AuthService {
         'fullName': fullName.trim(),
         'phone': phone?.trim() ?? '',
         'role': ApiConstants.requiredRole,
+        // SESSION-01: Mobile đăng nhập độc lập, không bị phiên Web đá.
+        'clientType': 'MOBILE',
       },
     );
 

@@ -5429,6 +5429,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t determine your location. Move to an open area and try again.';
 
   @override
+  String get locMocked =>
+      'Your location appears to be mocked. Turn off mock location in developer options and try again.';
+
+  @override
   String destLoadFailed(String id) {
     return 'Couldn\'t load destination #$id. Please check your connection and try again.';
   }

@@ -65,7 +65,12 @@ export function currentPath() {
 
 let redirecting = false;
 
-/** Chuyển sang trang đăng nhập (không làm gì nếu đang ở trang đăng nhập). */
+/**
+ * Chuyển sang trang đăng nhập (không làm gì nếu đang ở trang đăng nhập).
+ *
+ * @param {string} reason lý do: `expired` | `required` | `revoked`
+ *   (`revoked` = phiên bị đá vì tài khoản đăng nhập ở nơi khác).
+ */
 export function redirectToLogin(reason = "expired") {
   if (typeof window === "undefined" || redirecting) return;
   if (AUTH_PAGES.some((p) => inArea(window.location.pathname, p))) return;
@@ -77,6 +82,9 @@ export function redirectToLogin(reason = "expired") {
 export const LOGIN_REASON_MESSAGES = {
   expired: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.",
   required: "Vui lòng đăng nhập để truy cập trang này.",
+  // ⚠️ SECURITY (SESSION-01): phiên bị đá vì tài khoản đăng nhập ở nơi khác.
+  revoked:
+    "Phiên đăng nhập của bạn đã kết thúc vì tài khoản này được đăng nhập ở nơi khác. Vui lòng đăng nhập lại để tiếp tục.",
 };
 
 export function readLoginReasonMessage() {

@@ -2,6 +2,7 @@ package com.journeygo.modules.booking.service;
 
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.common.service.EmailHtmlEscaper;
 import com.journeygo.modules.auth.service.EmailService;
 import com.journeygo.modules.booking.dto.response.InvitationResponse;
 import com.journeygo.modules.booking.dto.response.PendingInvitationResponse;
@@ -70,6 +71,12 @@ public class BookingInvitationService {
     private final BookingPassengerInvitationRepository invitationRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
+    /**
+     * (Batch 1.5.4) Bean RIÊNG để ghi trạng thái hết hạn của lời mời trong giao dịch
+     * {@code REQUIRES_NEW} — vì luồng cha ném {@code AppException} làm rollback
+     * transaction ngoài, ghi {@code EXPIRED} trong cùng transaction sẽ bị mất.
+     */
+    private final BookingInvitationExpiryMarker expiryMarker;
 
     @Value("${app.booking.invitation-app-url:journeygo://booking/invitations/accept}")
     private String appInvitationUrl;
@@ -176,7 +183,7 @@ public class BookingInvitationService {
                     "Lời mời đã bị vô hiệu hóa — vui lòng liên hệ người đặt tour");
         }
         if (!invitation.isUsable(now)) {
-            invitation.markExpired();
+            markExpiredInSeparateTransaction(invitation);
             throw new AppException(ErrorCode.BOOKING_INVITATION_EXPIRED,
                     "Lời mời đã hết hạn — vui lòng yêu cầu người đặt tour gửi lại");
         }
@@ -294,8 +301,7 @@ public class BookingInvitationService {
                     "Lời mời đã bị vô hiệu hóa — vui lòng liên hệ người đặt tour");
         }
         if (!invitation.isUsable(now)) {
-            invitation.markExpired();
-            invitationRepository.save(invitation);
+            markExpiredInSeparateTransaction(invitation);
             throw new AppException(ErrorCode.BOOKING_INVITATION_EXPIRED,
                     "Lời mời đã hết hạn — vui lòng yêu cầu người đặt tour gửi lại");
         }
@@ -361,6 +367,23 @@ public class BookingInvitationService {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /**
+     * (Batch 1.5.4) Đánh dấu lời mời hết hạn trong giao dịch RIÊNG.
+     *
+     * <p>Method cha ném {@code AppException} ⇒ transaction ngoài bị rollback ⇒ nếu ghi
+     * {@code EXPIRED} trong cùng transaction thì thay đổi bị mất. Bean
+     * {@link BookingInvitationExpiryMarker} chạy với {@code REQUIRES_NEW} nên commit
+     * độc lập.
+     */
+    private void markExpiredInSeparateTransaction(BookingPassengerInvitation invitation) {
+        try {
+            expiryMarker.markExpired(invitation.getId());
+        } catch (Exception e) {
+            log.warn("[BookingInvitation] Không thể ghi trạng thái EXPIRED cho lời mời {}: {}",
+                    invitation.getId(), e.getMessage());
+        }
+    }
+
     /** SHA-256 hex của token thô. */
     public static String sha256(String raw) {
         try {
@@ -410,12 +433,14 @@ public class BookingInvitationService {
                     """;
 
             String inviterName = booking.getTourist() != null ? booking.getTourist().getFullName() : "Người đặt tour";
-            html = html.replace("{{passengerName}}", passenger.getFullName())
-                    .replace("{{inviterName}}", inviterName)
-                    .replace("{{tourTitle}}", tourTitle)
-                    .replace("{{experienceDate}}", date)
-                    .replace("{{email}}", email)
-                    .replace("{{link}}", link);
+            // ⚠️ SECURITY (1.2.2): escape HTML cho mọi giá trị do người dùng nhập;
+            // link phải là http/https (chặn javascript:).
+            html = html.replace("{{passengerName}}", EmailHtmlEscaper.esc(passenger.getFullName()))
+                    .replace("{{inviterName}}", EmailHtmlEscaper.esc(inviterName))
+                    .replace("{{tourTitle}}", EmailHtmlEscaper.esc(tourTitle))
+                    .replace("{{experienceDate}}", EmailHtmlEscaper.esc(date))
+                    .replace("{{email}}", EmailHtmlEscaper.esc(email))
+                    .replace("{{link}}", EmailHtmlEscaper.escUrl(link));
 
             boolean sent = emailService.sendHtml(email, "Lời mời tham gia tour " + tourTitle, html);
             if (!sent) {

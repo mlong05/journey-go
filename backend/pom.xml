@@ -22,6 +22,10 @@
         <springdoc.version>2.6.0</springdoc.version>
         <jjwt.version>0.12.6</jjwt.version>
         <hypersistence-utils.version>3.9.0</hypersistence-utils.version>
+        <caffeine.version>3.1.8</caffeine.version>
+        <shedlock.version>5.16.0</shedlock.version>
+        <!-- Testcontainers — hạ tầng test tích hợp (Phase 3.1) -->
+        <testcontainers.version>1.20.4</testcontainers.version>
         <!-- Lombok must be 1.18.42+ for JDK 25 support; older versions crash with
              java.lang.ExceptionInInitializerError (com.sun.tools.javac.code.TypeTag :: UNKNOWN) -->
         <lombok.version>1.18.42</lombok.version>
@@ -174,6 +178,30 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Caffeine — bounded TTL cache cho các map trong bộ nhớ (Batch 2.3) -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+            <version>${caffeine.version}</version>
+        </dependency>
+
+        <!-- ShedLock — khoá phân tán cho các tác vụ @Scheduled (Batch 2.6) -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-redis-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -185,6 +213,21 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- Testcontainers — PostgreSQL + Redis cho test TÍCH HỢP / CONCURRENCY (Phase 3.1) -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Redis: dùng GenericContainer của testcontainers-core (không có module riêng) -->
     </dependencies>
 
     <build>
@@ -206,6 +249,24 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <release>${java.version}</release>
+                    <!--
+                      ⚠️ `useIncrementalCompilation=false` — BẮT BUỘC khi chạy backend
+                      bằng `mvn spring-boot:run` (classpath = `target/classes`).
+
+                      Với `true` (mặc định), maven-compiler-plugin XOÁ SẠCH `target/classes`
+                      rồi biên dịch lại toàn bộ. Trong khoảng ~4-10 giây đó, các class
+                      chưa kịp biên dịch lại biến mất khỏi classpath ⇒ JVM đang chạy
+                      ném `NoClassDefFoundError` khi request chạm tới class đó.
+
+                      Lỗi thực tế đã gặp (17:04 app start → 17:37 `mvn test` →
+                      moderator duyệt bài):
+                        java.lang.NoClassDefFoundError:
+                        com/journeygo/modules/community/service/CommunityService
+
+                      ⇒ `false` = chỉ biên dịch file thay đổi, KHÔNG xoá thư mục output
+                      ⇒ app đang chạy không bị "mất class" giữa chừng.
+                    -->
+                    <useIncrementalCompilation>false</useIncrementalCompilation>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
@@ -213,6 +274,27 @@
                             <version>${lombok.version}</version>
                         </path>
                     </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <!--
+              Surefire — cấu hình cho test TÍCH HỢP Testcontainers (Phase 3.1).
+
+              ⚠️ `api.version=1.44`: Docker Engine 29 (Docker Desktop 4.94) đã bỏ hỗ trợ
+              API < 1.40. docker-java 3.4.0 (đi kèm Testcontainers 1.20.4) mặc định
+              đàm phán API cũ ⇒ nhận HTTP 400 Bad Request với body rỗng ⇒
+              "Could not find a valid Docker environment" dù Docker đang chạy bình thường.
+
+              ⇒ ÉP API version 1.44 (vẫn ≤ Api-Version 1.56 của Docker 29) để test
+              chạy được trên máy dev lẫn CI. Đây là thuộc tính chuẩn của docker-java.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Dapi.version=1.44</argLine>
+                    <systemPropertyVariables>
+                        <api.version>1.44</api.version>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>

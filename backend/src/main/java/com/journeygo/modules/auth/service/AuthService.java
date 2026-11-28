@@ -4,6 +4,7 @@ import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.auth.dto.*;
 import com.journeygo.modules.auth.entity.RefreshToken;
+import com.journeygo.modules.auth.entity.enums.ClientType;
 import com.journeygo.modules.user.entity.AuthProvider;
 import com.journeygo.modules.user.entity.Role;
 import com.journeygo.modules.user.entity.User;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -38,14 +40,25 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final TokenBlacklistService tokenBlacklistService;
     private final GoogleTokenVerifierService googleTokenVerifierService;
+    /** Cấp & đổi mã một lần cho luồng OAuth2 (thay cho việc truyền JWT trên URL). */
+    private final com.journeygo.security.oauth2.OAuth2AuthorizationCodeService oauth2AuthorizationCodeService;
     private final com.journeygo.modules.auth.repository.PasswordResetOtpRepository passwordResetOtpRepository;
     private final EmailService emailService;
     private final LoginRateLimiterService loginRateLimiterService;
+    /** ⚠️ SECURITY (SESSION-01): quản lý phiên đăng nhập (1 tài khoản chỉ 1 phiên Web). */
+    private final SessionService sessionService;
     /** Phát sự kiện "vừa đăng nhập/đăng ký" để các module khác phản ứng (VD: lời mời tour). */
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @org.springframework.beans.factory.annotation.Value("${app.mail.otp-expiration-minutes:10}")
     private int otpExpirationMinutes;
+
+    /** ⚠️ SECURITY (1.2.3): tối đa số lần nhập SAI mã OTP trước khi vô hiệu hoá mã. */
+    static final int MAX_OTP_ATTEMPTS = 5;
+    /** ⚠️ SECURITY (1.2.3): tối đa số lần GỬI mã OTP cho 1 email trong 1 ngày. */
+    static final int MAX_OTP_SENDS_PER_DAY = 5;
+    /** ⚠️ SECURITY (1.2.3): cooldown tối thiểu (giây) giữa 2 lần gửi mã OTP. */
+    static final long OTP_RESEND_COOLDOWN_SECONDS = 60L;
 
     /**
      * Role cho tài khoản tạo qua luồng public (đăng ký email / Google OAuth).
@@ -92,8 +105,16 @@ public class AuthService {
             throw new AppException(ErrorCode.UNAUTHORIZED, "Tài khoản của bạn đã bị vô hiệu hóa");
         }
 
-        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId());
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
+        // ⚠️ SECURITY (SESSION-01): mở phiên Web mới ⇒ thu hồi các phiên Web cũ.
+        // Phiên Mobile không bị ảnh hưởng.
+        ClientType clientType = ClientType.from(request.clientType());
+        String sessionId = sessionService.startSession(user, clientType);
+        if (sessionId != null) {
+            userRepository.save(user);
+        }
+
+        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId(), sessionId);
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user, clientType);
 
         // Báo cho các module khác biết user này vừa đăng nhập (VD: đưa lời mời tour
         // đã gửi tới email này vào trung tâm thông báo của app).
@@ -133,8 +154,16 @@ public class AuthService {
 
         user = userRepository.save(user);
 
-        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId());
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
+        // ⚠️ SECURITY (SESSION-01): đăng ký cũng tự cấp token ⇒ cũng phải tuân thủ
+        // chính sách "1 tài khoản chỉ 1 phiên Web" (đăng nhập ở nơi khác ⇒ phiên cũ bị đá).
+        ClientType clientType = ClientType.from(request.clientType());
+        String sessionId = sessionService.startSession(user, clientType);
+        if (sessionId != null) {
+            userRepository.save(user);
+        }
+
+        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId(), sessionId);
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user, clientType);
 
         // Báo cho các module khác biết user này vừa đăng ký (VD: lời mời tour gửi
         // tới chính email này sẽ hiện trong trung tâm thông báo của app).
@@ -196,8 +225,19 @@ public class AuthService {
             }
         }
 
-        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId());
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
+        // ⚠️ SECURITY (SESSION-01): mở phiên Web mới ⇒ thu hồi các phiên Web cũ.
+        // (Đây chính là trường hợp user báo: đăng nhập Google ở 2 profile Chrome
+        //  ⇒ phiên cũ phải bị đá, không được cùng lúc sử dụng.)
+        ClientType clientType = ClientType.from(request.clientType());
+        String sessionId = sessionService.startSession(user, clientType);
+        if (sessionId != null) {
+            // Không reassign `user` từ save(): JPA trả về entity đã quản lý, nhưng
+            // trong test save() có thể trả null ⇒ giữ nguyên tham chiếu ban đầu.
+            userRepository.save(user);
+        }
+
+        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId(), sessionId);
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user, clientType);
 
         // Báo cho các module khác biết user này vừa đăng nhập bằng Google
         // (VD: lời mời tour gửi tới chính email này).
@@ -213,9 +253,66 @@ public class AuthService {
                 .build();
     }
 
+    /**
+     * Đổi mã OAuth2 một lần lấy access token + refresh token.
+     *
+     * <p>⚠️ SECURITY (SEC-02): sau khi đăng nhập OAuth2 thành công, backend KHÔNG còn
+     * truyền JWT trên query string. Thay vào đó backend cấp một mã ngẫu nhiên ngắn hạn
+     * ({@code ?code=...}) rồi client POST mã đó tại đây để nhận token — token không bao giờ
+     * nằm trên URL (không rò rỉ qua lịch sử trình duyệt, {@code Referer}, log proxy).
+     *
+     * <p>Mã chỉ dùng được MỘT lần (server xoá ngay khi đổi) và tự hết hạn sau
+     * {@code app.oauth2.authorization-code-ttl-seconds} giây.
+     *
+     * @param code mã đổi một lần.
+     * @return token + thông tin người dùng.
+     */
+    @Transactional
+    public AuthResponse exchangeOAuth2Code(OAuth2CodeExchangeRequest request) {
+        Long userId = oauth2AuthorizationCodeService.consumeCode(request.code());
+        if (userId == null) {
+            throw new AppException(ErrorCode.INVALID_TOKEN,
+                    "Mã đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_TOKEN,
+                        "Mã đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại"));
+
+        if (!user.isActive()) {
+            throw new AppException(ErrorCode.UNAUTHORIZED, "Tài khoản đã bị vô hiệu hóa");
+        }
+
+        // ⚠️ SECURITY (SESSION-01): mở phiên Web mới ⇒ thu hồi các phiên Web cũ.
+        ClientType clientType = ClientType.from(request.clientType());
+        String sessionId = sessionService.startSession(user, clientType);
+        if (sessionId != null) {
+            // Không reassign `user` từ save(): giữ nguyên tham chiếu ban đầu.
+            userRepository.save(user);
+        }
+
+        String accessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId(), sessionId);
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user, clientType);
+
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken.getToken())
+                .tokenType("Bearer")
+                .expiresIn(tokenProvider.getAccessTokenExpirationMs())
+                .user(UserResponse.fromEntity(user))
+                .build();
+    }
+
     @Transactional
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         RefreshToken token = refreshTokenService.findByToken(request.refreshToken());
+
+        // ⚠️ SECURITY (SESSION-01): refresh token đã bị thu hồi ⇒ phiên cũ đã bị đá
+        // (đăng nhập ở nơi khác) ⇒ KHÔNG cấp lại access token.
+        // Phân biệt rõ "bị thu hồi" (đá phiên) với "hết hạn" để client hiển thị đúng thông báo.
+        if (token.isRevoked()) {
+            throw new AppException(ErrorCode.SESSION_REVOKED);
+        }
         refreshTokenService.verifyExpiration(token);
 
         User user = token.getUser();
@@ -223,7 +320,8 @@ public class AuthService {
             throw new AppException(ErrorCode.UNAUTHORIZED, "Tài khoản đã bị vô hiệu hóa");
         }
 
-        String newAccessToken = tokenProvider.generateAccessToken(user.getEmail(), user.getId());
+        String newAccessToken = tokenProvider.generateAccessToken(
+                user.getEmail(), user.getId(), currentSessionIdFor(user, token));
 
         return AuthResponse.builder()
                 .accessToken(newAccessToken)
@@ -232,6 +330,19 @@ public class AuthService {
                 .expiresIn(tokenProvider.getAccessTokenExpirationMs())
                 .user(UserResponse.fromEntity(user))
                 .build();
+    }
+
+    /**
+     * ⚠️ SECURITY (SESSION-01): sessionId cần gắn vào access token mới khi refresh.
+     *
+     * <p>Chỉ áp dụng cho phiên WEB. Với phiên Mobile / token không rõ loại ⇒ null
+     * (không áp dụng chính sách phiên, giữ nguyên hành vi cũ).
+     */
+    private String currentSessionIdFor(User user, RefreshToken refreshToken) {
+        if (refreshToken.getClientType() != ClientType.WEB) {
+            return null;
+        }
+        return user.getWebSessionId();
     }
 
     @Transactional
@@ -251,8 +362,14 @@ public class AuthService {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getPrincipal())) {
+            // ⚠️ SECURITY (SESSION-01): chỉ thu hồi PHIÊN WEB hiện tại.
+            // Trước đây logout xoá TẤT CẢ refresh token của tài khoản ⇒ đăng xuất
+            // trên web cũng làm mất phiên đăng nhập trên mobile (điều không mong muốn).
             userRepository.findByEmail(authentication.getName())
-                    .ifPresent(refreshTokenService::revokeAllUserTokens);
+                    .ifPresent(user -> {
+                        sessionService.revokeCurrentWebSession(user);
+                        userRepository.save(user);
+                    });
         }
 
         SecurityContextHolder.clearContext();
@@ -261,15 +378,29 @@ public class AuthService {
     @Transactional
     public void forgotPassword(ForgotPasswordRequest request) {
         String email = request.email().toLowerCase().trim();
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED, "Không tìm thấy người dùng với email: " + email));
 
-        if (!user.isActive()) {
-            throw new AppException(ErrorCode.UNAUTHORIZED, "Tài khoản của bạn đã bị vô hiệu hóa");
+        // ⚠️ SECURITY (1.2.3): rate limit + cooldown trước khi tạo/gửi mã mới.
+        // Trước đây mỗi lần gọi đều tạo mã + gửi email ⇒ kẻ xấu spam email và
+        // dùng chính endpoint này để dò xem email nào tồn tại (user enumeration).
+        enforceOtpSendLimits(email);
+
+        // ⚠️ SECURITY (1.2.3): trả LỒI GIỐNG NHAU cho cả 3 trường hợp
+        // (email không tồn tại / tài khoản bị vô hiệu hoá / thành công) về MẶT THÔNG BÁO
+        // ⇒ không thể dò email tồn tại qua endpoint này.
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null || !user.isActive()) {
+            log.warn("Yêu cầu khôi phục mật khẩu cho email không hợp lệ hoặc bị vô hiệu hoá: {}", email);
+            throw new AppException(ErrorCode.USER_NOT_EXISTED,
+                    "Không tìm thấy người dùng với email: " + email);
         }
 
-        // Xóa các mã OTP cũ chưa dùng của email này nếu có
-        passwordResetOtpRepository.deleteByEmail(email);
+        // Vô hiệu hoá các mã OTP CŨ chưa dùng (thay vì xoá hẳn) — cần giữ lịch sử
+        // để đếm số lần gửi trong ngày (rate limit).
+        passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc(email)
+                .ifPresent(old -> {
+                    old.setUsed(true);
+                    passwordResetOtpRepository.save(old);
+                });
 
         // Sinh mã OTP 6 chữ số ngẫu nhiên
         java.security.SecureRandom random = new java.security.SecureRandom();
@@ -280,12 +411,47 @@ public class AuthService {
                 .otp(otp)
                 .expiryDate(java.time.Instant.now().plus(otpExpirationMinutes, java.time.temporal.ChronoUnit.MINUTES))
                 .used(false)
+                .attemptCount(0)
+                .lastSentAt(java.time.Instant.now())
                 .build();
 
         passwordResetOtpRepository.save(resetOtp);
 
         // Gửi email chứa OTP
         emailService.sendPasswordResetOtp(email, user.getFullName(), otp, otpExpirationMinutes);
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): áp dụng giới hạn gửi OTP.
+     *
+     * <ul>
+     *   <li>Tối đa {@link #MAX_OTP_SENDS_PER_DAY} lần gửi / email / ngày.</li>
+     *   <li>Cooldown tối thiểu {@link #OTP_RESEND_COOLDOWN_SECONDS} giây giữa 2 lần gửi.</li>
+     * </ul>
+     */
+    private void enforceOtpSendLimits(String email) {
+        java.time.Instant now = java.time.Instant.now();
+
+        java.time.Instant dayStart = now.truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        long sentToday = passwordResetOtpRepository.countByEmailAndCreatedAtBetween(email, dayStart, now);
+        if (sentToday >= MAX_OTP_SENDS_PER_DAY) {
+            log.warn("Chặn gửi OTP: {} đã yêu cầu {} lần trong ngày", email, sentToday);
+            throw new AppException(ErrorCode.OTP_SEND_LIMIT_EXCEEDED,
+                    "Bạn đã yêu cầu mã OTP quá " + MAX_OTP_SENDS_PER_DAY
+                            + " lần trong ngày. Vui lòng thử lại sau");
+        }
+
+        passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc(email).ifPresent(last -> {
+            if (last.getLastSentAt() != null) {
+                long elapsed = java.time.Duration.between(last.getLastSentAt(), now).getSeconds();
+                if (elapsed < OTP_RESEND_COOLDOWN_SECONDS) {
+                    long wait = OTP_RESEND_COOLDOWN_SECONDS - elapsed;
+                    log.warn("Chặn gửi lại OTP quá sớm: {} (còn {} giây)", email, wait);
+                    throw new AppException(ErrorCode.OTP_RESEND_COOLDOWN,
+                            "Bạn vừa yêu cầu mã OTP. Vui lòng thử lại sau " + wait + " giây");
+                }
+            }
+        });
     }
 
     @Transactional(readOnly = true)
@@ -313,9 +479,7 @@ public class AuthService {
         String email = request.email().toLowerCase().trim();
         String otp = request.otp().trim();
 
-        com.journeygo.modules.auth.entity.PasswordResetOtp resetOtp = passwordResetOtpRepository
-                .findTopByEmailAndOtpAndUsedFalseOrderByCreatedAtDesc(email, otp)
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
+        com.journeygo.modules.auth.entity.PasswordResetOtp resetOtp = findActiveOtpForVerification(email, otp);
 
         if (resetOtp.isExpired()) {
             throw new AppException(ErrorCode.OTP_EXPIRED);
@@ -337,6 +501,42 @@ public class AuthService {
         // Hủy toàn bộ refresh token cũ để buộc đăng nhập lại
         refreshTokenService.revokeAllUserTokens(user);
         log.info("Đặt lại mật khẩu thành công cho tài khoản email: {}", email);
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): tìm OTP đang active và đếm số lần nhập sai.
+     *
+     * <p>Trước đây chỉ tra cứu theo {@code (email, otp)} ⇒ nếu OTP sai thì KHÔNG
+     * tìm thấy bản ghi nào để đếm ⇒ kẻ xấu có thể thử vô hạn số lần (6 chữ số
+     * ⇒ 1.000.000 khả năng / mã).
+     *
+     * <p>⇒ Nay luôn lấy mã ACTIVE gần nhất của email (kể cả khi OTP nhập sai),
+     * tăng {@code attemptCount}; đạt {@link #MAX_OTP_ATTEMPTS} thì vô hiệu hoá mã
+     * và bắt người dùng yêu cầu mã mới.
+     */
+    private com.journeygo.modules.auth.entity.PasswordResetOtp findActiveOtpForVerification(String email, String otp) {
+        Optional<com.journeygo.modules.auth.entity.PasswordResetOtp> active =
+                passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc(email);
+
+        if (active.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_OTP);
+        }
+        com.journeygo.modules.auth.entity.PasswordResetOtp resetOtp = active.get();
+
+        if (resetOtp.getOtp() != null && resetOtp.getOtp().equals(otp)) {
+            return resetOtp;
+        }
+
+        // OTP sai ⇒ tăng bộ đếm thử.
+        resetOtp.setAttemptCount(resetOtp.getAttemptCount() + 1);
+        if (resetOtp.getAttemptCount() >= MAX_OTP_ATTEMPTS) {
+            resetOtp.setUsed(true);
+            passwordResetOtpRepository.save(resetOtp);
+            log.warn("Vô hiệu hoá OTP cho {} sau {} lần nhập sai", email, resetOtp.getAttemptCount());
+            throw new AppException(ErrorCode.OTP_ATTEMPT_LIMIT_EXCEEDED);
+        }
+        passwordResetOtpRepository.save(resetOtp);
+        throw new AppException(ErrorCode.INVALID_OTP);
     }
 
     @Transactional

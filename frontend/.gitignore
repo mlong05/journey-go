@@ -41,5 +41,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# testing (vitest)
+coverage/
+.vitest-localstorage.json
+.vitest-localstorage.json-shm
+.vitest-localstorage.json-wal
+
 # runtime logs
 frontend_run.log

@@ -49,6 +49,10 @@ class AuthServicePasswordTest {
     @Mock
     private LoginRateLimiterService loginRateLimiterService;
 
+    /** ⚠️ SECURITY (SESSION-01): quản lý phiên đăng nhập. */
+    @Mock
+    private SessionService sessionService;
+
     @InjectMocks
     private AuthService authService;
 
@@ -73,18 +77,91 @@ class AuthServicePasswordTest {
         // Arrange
         ForgotPasswordRequest request = new ForgotPasswordRequest("test@journeygo.com");
         when(userRepository.findByEmail("test@journeygo.com")).thenReturn(Optional.of(sampleUser));
+        when(passwordResetOtpRepository.countByEmailAndCreatedAtBetween(eq("test@journeygo.com"), any(), any()))
+                .thenReturn(0L);
+        when(passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.empty());
 
         // Act
         authService.forgotPassword(request);
 
         // Assert
-        verify(passwordResetOtpRepository).deleteByEmail("test@journeygo.com");
         verify(passwordResetOtpRepository).save(argThat(otp ->
                 otp.getEmail().equals("test@journeygo.com") &&
                 otp.getOtp().length() == 6 &&
-                !otp.isUsed()
+                !otp.isUsed() &&
+                otp.getAttemptCount() == 0 &&
+                otp.getLastSentAt() != null
         ));
         verify(emailService).sendPasswordResetOtp(eq("test@journeygo.com"), eq("Nguyễn Văn A"), anyString(), eq(10));
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): OTP cũ bị vô hiệu hoá (không xoá hẳn) để giữ lịch sử
+     * rate-limit theo ngày.
+     */
+    @Test
+    void forgotPassword_InvalidatesPreviousOtp_InsteadOfDeleting() {
+        ForgotPasswordRequest request = new ForgotPasswordRequest("test@journeygo.com");
+        when(userRepository.findByEmail("test@journeygo.com")).thenReturn(Optional.of(sampleUser));
+        when(passwordResetOtpRepository.countByEmailAndCreatedAtBetween(eq("test@journeygo.com"), any(), any()))
+                .thenReturn(0L);
+        when(passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.empty());
+
+        PasswordResetOtp previous = PasswordResetOtp.builder()
+                .email("test@journeygo.com")
+                .otp("111111")
+                .expiryDate(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .used(false)
+                .build();
+        when(passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.of(previous));
+
+        authService.forgotPassword(request);
+
+        assertTrue(previous.isUsed());
+        verify(passwordResetOtpRepository, never()).deleteByEmail(anyString());
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): vượt quá số lần gửi trong ngày ⇒ bị chặn, KHÔNG gửi email.
+     */
+    @Test
+    void forgotPassword_WhenSendLimitExceeded_ShouldThrowAndNotSendEmail() {
+        ForgotPasswordRequest request = new ForgotPasswordRequest("test@journeygo.com");
+        when(passwordResetOtpRepository.countByEmailAndCreatedAtBetween(eq("test@journeygo.com"), any(), any()))
+                .thenReturn((long) AuthService.MAX_OTP_SENDS_PER_DAY);
+
+        AppException ex = assertThrows(AppException.class, () -> authService.forgotPassword(request));
+
+        assertEquals(ErrorCode.OTP_SEND_LIMIT_EXCEEDED, ex.getErrorCode());
+        verify(emailService, never()).sendPasswordResetOtp(anyString(), anyString(), anyString(), anyInt());
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): gửi lại quá sớm (cooldown) ⇒ bị chặn.
+     */
+    @Test
+    void forgotPassword_WhenResendCooldownActive_ShouldThrow() {
+        ForgotPasswordRequest request = new ForgotPasswordRequest("test@journeygo.com");
+        when(passwordResetOtpRepository.countByEmailAndCreatedAtBetween(eq("test@journeygo.com"), any(), any()))
+                .thenReturn(0L);
+
+        PasswordResetOtp lastSent = PasswordResetOtp.builder()
+                .email("test@journeygo.com")
+                .otp("111111")
+                .expiryDate(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .used(true)
+                .lastSentAt(Instant.now().minusSeconds(5))
+                .build();
+        when(passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.of(lastSent));
+
+        AppException ex = assertThrows(AppException.class, () -> authService.forgotPassword(request));
+
+        assertEquals(ErrorCode.OTP_RESEND_COOLDOWN, ex.getErrorCode());
+        verify(emailService, never()).sendPasswordResetOtp(anyString(), anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -92,6 +169,10 @@ class AuthServicePasswordTest {
         // Arrange
         ForgotPasswordRequest request = new ForgotPasswordRequest("unknown@journeygo.com");
         when(userRepository.findByEmail("unknown@journeygo.com")).thenReturn(Optional.empty());
+        when(passwordResetOtpRepository.countByEmailAndCreatedAtBetween(eq("unknown@journeygo.com"), any(), any()))
+                .thenReturn(0L);
+        when(passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc("unknown@journeygo.com"))
+                .thenReturn(Optional.empty());
 
         // Act & Assert
         AppException ex = assertThrows(AppException.class, () -> authService.forgotPassword(request));
@@ -152,7 +233,7 @@ class AuthServicePasswordTest {
                 .used(false)
                 .build();
 
-        when(passwordResetOtpRepository.findTopByEmailAndOtpAndUsedFalseOrderByCreatedAtDesc("test@journeygo.com", "123456"))
+        when(passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc("test@journeygo.com"))
                 .thenReturn(Optional.of(otpEntity));
         when(userRepository.findByEmail("test@journeygo.com")).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches("NewPassword123@", "encoded-old-password")).thenReturn(false);
@@ -167,6 +248,59 @@ class AuthServicePasswordTest {
         verify(userRepository).save(sampleUser);
         verify(passwordResetOtpRepository).save(otpEntity);
         verify(refreshTokenService).revokeAllUserTokens(sampleUser);
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): OTP sai ⇒ tăng bộ đếm attempt.
+     */
+    @Test
+    void resetPassword_WhenOtpWrong_IncrementsAttemptCount() {
+        ResetPasswordRequest request = new ResetPasswordRequest(
+                "test@journeygo.com", "999999", "NewPassword123@", "NewPassword123@"
+        );
+
+        PasswordResetOtp otpEntity = PasswordResetOtp.builder()
+                .email("test@journeygo.com")
+                .otp("123456")
+                .expiryDate(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .used(false)
+                .attemptCount(0)
+                .build();
+
+        when(passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.of(otpEntity));
+
+        AppException ex = assertThrows(AppException.class, () -> authService.resetPassword(request));
+
+        assertEquals(ErrorCode.INVALID_OTP, ex.getErrorCode());
+        assertEquals(1, otpEntity.getAttemptCount());
+        assertFalse(otpEntity.isUsed());
+    }
+
+    /**
+     * ⚠️ SECURITY (1.2.3): đạt ngưỡng 5 lần sai ⇒ vô hiệu hoá OTP, bắt yêu cầu mã mới.
+     */
+    @Test
+    void resetPassword_WhenAttemptLimitReached_ShouldInvalidateOtp() {
+        ResetPasswordRequest request = new ResetPasswordRequest(
+                "test@journeygo.com", "999999", "NewPassword123@", "NewPassword123@"
+        );
+
+        PasswordResetOtp otpEntity = PasswordResetOtp.builder()
+                .email("test@journeygo.com")
+                .otp("123456")
+                .expiryDate(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .used(false)
+                .attemptCount(AuthService.MAX_OTP_ATTEMPTS - 1)
+                .build();
+
+        when(passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc("test@journeygo.com"))
+                .thenReturn(Optional.of(otpEntity));
+
+        AppException ex = assertThrows(AppException.class, () -> authService.resetPassword(request));
+
+        assertEquals(ErrorCode.OTP_ATTEMPT_LIMIT_EXCEEDED, ex.getErrorCode());
+        assertTrue(otpEntity.isUsed());
     }
 
     @Test

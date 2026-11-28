@@ -34,7 +34,10 @@ import '../../l10n/locale_controller.dart';
 
 /// Hành trình trải nghiệm văn hóa: các điểm đến theo thứ tự, check-in GPS và nhiệm vụ tại từng điểm.
 ///
-/// Truyền [journeyId] để mở hành trình có sẵn, hoặc [tourId] (+ [bookingId]) để bắt đầu / tiếp tục.
+/// Truyền [journeyId] để mở hành trình có sẵn, hoặc [tourId] + [bookingId] để bắt đầu / tiếp tục.
+///
+/// ⚠️ Khi mở bằng [tourId] thì [bookingId] là BẮT BUỘC (backend chặn `bookingId` rỗng):
+/// hành trình chỉ mở được từ một đơn đặt tour đã thanh toán.
 class JourneyScreen extends StatefulWidget {
   final int? journeyId;
   final int? tourId;
@@ -44,7 +47,7 @@ class JourneyScreen extends StatefulWidget {
   final bool autoQr;
 
   const JourneyScreen({super.key, this.journeyId, this.tourId, this.bookingId, this.autoQr = false})
-    : assert(journeyId != null || tourId != null);
+    : assert(journeyId != null || (tourId != null && bookingId != null));
 
   @override
   State<JourneyScreen> createState() => _JourneyScreenState();
@@ -130,7 +133,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
     if (!silent) setState(() => _loading = true);
     try {
       final journey = _journey == null && widget.journeyId == null
-          ? await _service.start(tourId: widget.tourId!, bookingId: widget.bookingId)
+          ? await _service.start(tourId: widget.tourId!, bookingId: widget.bookingId!)
           : await _service.getById(_journey?.id ?? widget.journeyId!);
       if (!mounted) return;
       final firstLoad = _journey == null;

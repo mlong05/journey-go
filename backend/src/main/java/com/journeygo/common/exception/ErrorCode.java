@@ -12,6 +12,11 @@ public enum ErrorCode {
     INVALID_CREDENTIALS("Email hoặc mật khẩu không chính xác", HttpStatus.UNAUTHORIZED),
     INVALID_TOKEN("Token không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_EXPIRED("Refresh token đã hết hạn, vui lòng đăng nhập lại", HttpStatus.UNAUTHORIZED),
+    /**
+     * ⚠️ SECURITY (SESSION-01): phiên đăng nhập đã bị thu hồi vì tài khoản được
+     * đăng nhập ở nơi khác (chính sách 1 phiên Web / tài khoản).
+     */
+    SESSION_REVOKED("Phiên đăng nhập của bạn đã kết thúc vì tài khoản được đăng nhập ở nơi khác. Vui lòng đăng nhập lại.", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_NOT_FOUND("Refresh token không tồn tại trong hệ thống", HttpStatus.NOT_FOUND),
     VALIDATION_ERROR("Dữ liệu đầu vào không hợp lệ", HttpStatus.BAD_REQUEST),
     DESTINATION_NOT_FOUND("Điểm đến không tồn tại", HttpStatus.NOT_FOUND),
@@ -19,6 +24,12 @@ public enum ErrorCode {
     DESTINATION_COORDINATE_EXISTED("Đã tồn tại điểm đến với tọa độ này", HttpStatus.CONFLICT),
     INVALID_OTP("Mã OTP không chính xác hoặc đã được sử dụng", HttpStatus.BAD_REQUEST),
     OTP_EXPIRED("Mã OTP đã hết hạn, vui lòng yêu cầu mã mới", HttpStatus.BAD_REQUEST),
+    /** ⚠️ SECURITY (1.2.3): đã nhập sai OTP quá 5 lần ⇒ vô hiệu hoá mã, phải yêu cầu mã mới. */
+    OTP_ATTEMPT_LIMIT_EXCEEDED("Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu mã mới", HttpStatus.TOO_MANY_REQUESTS),
+    /** ⚠️ SECURITY (1.2.3): gửi OTP quá nhiều lần trong ngày ⇒ chặn, trả lời chung để không lộ email tồn tại. */
+    OTP_SEND_LIMIT_EXCEEDED("Bạn đã yêu cầu mã OTP quá nhiều lần. Vui lòng thử lại sau", HttpStatus.TOO_MANY_REQUESTS),
+    /** ⚠️ SECURITY (1.2.3): yêu cầu gửi lại OTP quá sớm (cooldown) ⇒ chặn. */
+    OTP_RESEND_COOLDOWN("Bạn vừa yêu cầu mã OTP. Vui lòng thử lại sau", HttpStatus.TOO_MANY_REQUESTS),
     PASSWORD_NOT_MATCH("Mật khẩu xác nhận không trùng khớp", HttpStatus.BAD_REQUEST),
     // Sai mật khẩu hiện tại khi đổi mật khẩu: lỗi dữ liệu nhập (400), KHÔNG phải 401 —
     // 401 dành cho hết phiên để client tự làm mới token / đưa về màn đăng nhập.
@@ -43,6 +54,8 @@ public enum ErrorCode {
     TOUR_REVIEW_CRITERIA_NOT_MET("Tour cần đạt đủ 5/5 tiêu chí để được duyệt", HttpStatus.BAD_REQUEST),
     TOUR_REVIEW_NOTES_REQUIRED("Yêu cầu chỉnh sửa phải có ít nhất một ghi chú", HttpStatus.BAD_REQUEST),
     TOUR_SLOT_HAS_BOOKINGS("Không thể đóng ngày đã có booking", HttpStatus.CONFLICT),
+    // BIZ-03 / Batch 1.5.1: không xóa / hạ tour khi còn đơn đặt đang hoạt động hoặc sắp diễn ra.
+    TOUR_HAS_ACTIVE_BOOKINGS("Tour còn đơn đặt đang hoạt động hoặc sắp diễn ra — không thể xóa hoặc hạ tour", HttpStatus.CONFLICT),
     PROVIDER_NOT_APPROVED("Tài khoản đối tác chưa được Admin duyệt hoặc đang bị khóa", HttpStatus.FORBIDDEN),
     REWARD_SETTING_NOT_FOUND("Không tìm thấy cấu hình điểm thưởng", HttpStatus.NOT_FOUND),
     ROLE_NOT_FOUND("Vai trò không tồn tại trong hệ thống", HttpStatus.NOT_FOUND),
@@ -61,12 +74,18 @@ public enum ErrorCode {
     BOOKING_INVALID_DATE("Ngày trải nghiệm không hợp lệ", HttpStatus.BAD_REQUEST),
     BOOKING_SLOT_NOT_FOUND("Chưa mở bán trải nghiệm cho ngày này", HttpStatus.BAD_REQUEST),
     BOOKING_SLOT_FULL("Trải nghiệm đã hết chỗ cho ngày này", HttpStatus.CONFLICT),
+    // CON-02 / Batch 0.4.3: lịch khởi hành / đoàn ghép vừa thay đổi giữa lúc đọc và lúc
+    // khoá ⇒ client thử lại (không phải lỗi nghiệp vụ thật).
+    BOOKING_SLOT_RETRY("Lịch khởi hành vừa được cập nhật, vui lòng thử lại", HttpStatus.CONFLICT),
     BOOKING_NO_AVAILABLE_EXPERIENCE("Tour không có trải nghiệm khả dụch để đặt", HttpStatus.BAD_REQUEST),
     BOOKING_ALREADY_EXPIRED("Booking đã hết hạn thanh toán", HttpStatus.CONFLICT),
     BOOKING_CANNOT_CANCEL_PAID("Booking đã thanh toán — không thể hủy trực tiếp", HttpStatus.CONFLICT),
     BOOKING_INVALID_STATUS_FOR_CANCEL("Trạng thái Booking không cho phép hủy", HttpStatus.CONFLICT),
     BOOKING_TOUR_ALREADY_PURCHASED("Bạn đã mua tour này rồi — không thể đặt lại", HttpStatus.CONFLICT),
     BOOKING_PENDING_EXISTS("Bạn đang có đơn giữ chỗ chưa thanh toán cho tour này", HttpStatus.CONFLICT),
+    // FIN-03: mỗi đơn đặt phải có ít nhất 1 người lớn (12+) và tổng tiền > 0.
+    BOOKING_NO_ADULT_PASSENGER("Đơn đặt phải có ít nhất 1 hành khách người lớn (từ 12 tuổi trở lên)", HttpStatus.BAD_REQUEST),
+    BOOKING_ZERO_TOTAL_AMOUNT("Tổng tiền đơn đặt phải lớn hơn 0 — vui lòng kiểm tra lại giá hoặc voucher", HttpStatus.BAD_REQUEST),
 
     // ── Payment ───────────────────────────────────────────────────────────────
     PAYMENT_NOT_FOUND("Giao dịch thanh toán không tồn tại", HttpStatus.NOT_FOUND),

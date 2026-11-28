@@ -82,11 +82,25 @@ export default function ProviderKpiCard({
         )}
       </div>
 
-      <div className="flex items-end justify-between gap-3">
-        <p className="min-w-0 text-[22px] font-bold leading-none tracking-tight tabular-nums text-slate-900">
-          {loading ? "…" : value}
-          {unit && !loading && <span className="ml-1 text-[11px] font-semibold text-slate-400">{unit}</span>}
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        {/* ⚠️ "truncate" là BẮT BUỘC: `<p>` là flex item, mặc định
+            `min-width: auto` ⇒ không co lại được ⇒ chuỗi số dài tràn ra,
+            đẩy sparkline lọt khỏi thẻ.
+            ⚠️ "leading-tight" (KHÔNG "leading-none"): khung chữ thật của font
+            22px cao 25–26px > line-height 22px của "leading-none" ⇒
+            "truncate" (overflow:hidden) cắt mất 3px ở đáy ⇒ chữ bị đứt.
+            ⚠️ Đơn vị đứng NGAY SAU số, cùng dòng, có "shrink-0" ⇒ không bao giờ
+            bị cắt ⇒ luôn thấy trọn "đ" / "lượt" / "đối tác". */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-[3px] min-w-0">
+            <p className="min-w-0 truncate text-[22px] font-bold leading-tight tracking-tight tabular-nums text-slate-900">
+              {loading ? "…" : value}
+            </p>
+            {!loading && unit ? (
+              <span className="shrink-0 text-[13px] font-semibold text-slate-500">{unit}</span>
+            ) : null}
+          </div>
+        </div>
         <Sparkline data={sparkline} stroke={t.stroke} />
       </div>
 
@@ -139,7 +153,9 @@ export function Sparkline({ data, stroke = "#4f46e5", width = 72, height = 26 })
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      className="shrink-0 overflow-visible"
+      // ⚠️ KHÔNG dùng "overflow-visible": nét vẽ có thể tràn ra ngoài khung SVG
+      // ⇒ lọt ra ngoài thẻ (lỗi "tràn đường biểu đồ").
+      className="shrink-0 overflow-hidden"
       aria-hidden="true"
     >
       <defs>
