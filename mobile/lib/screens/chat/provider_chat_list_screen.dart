@@ -42,6 +42,9 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
   List<ProviderConversationModel> _conversations = const [];
   bool _loading = true;
   String _error = '';
+  String _query = '';
+  bool _onlyUnread = false;
+  final TextEditingController _searchCtrl = TextEditingController();
 
   StreamSubscription<RealtimeEvent>? _realtimeSub;
   bool _autoOpened = false;
@@ -65,6 +68,7 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
   @override
   void dispose() {
     _realtimeSub?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -120,8 +124,19 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
     if (mounted) _load();
   }
 
+  List<ProviderConversationModel> get _filtered {
+    final k = _query.trim().toLowerCase();
+    return _conversations.where((c) {
+      if (_onlyUnread && c.unreadCount <= 0) return false;
+      if (k.isEmpty) return true;
+      final hay = '${c.counterpartName} ${c.tourTitle ?? ''} ${c.bookingCode ?? ''} ${c.lastMessage ?? ''}'.toLowerCase();
+      return hay.contains(k);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final filtered = _filtered;
     final body = _loading
         ? const Center(child: CircularProgressIndicator(color: _P.blue))
         : _error.isNotEmpty
@@ -133,10 +148,23 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
                     onRefresh: _load,
                     child: ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                      itemCount: _conversations.length + 1,
-                      separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 14 : 10),
-                      itemBuilder: (_, i) => i == 0 ? _intro() : _tile(_conversations[i - 1]),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      itemCount: filtered.isEmpty ? 2 : filtered.length + 1,
+                      separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 12 : 10),
+                      itemBuilder: (_, i) {
+                        if (i == 0) return _controls();
+                        if (filtered.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 40),
+                            child: Text(
+                              context.l10n.pcEmptyFilter,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 13, color: _P.muted),
+                            ),
+                          );
+                        }
+                        return _tile(filtered[i - 1]);
+                      },
                     ),
                   );
 
@@ -165,19 +193,100 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
     );
   }
 
-  /// Dòng giới thiệu ngắn đầu danh sách.
-  Widget _intro() {
-    return Row(
+  /// Thanh tìm kiếm + bộ lọc Tất cả / Chưa đọc (đồng bộ với web).
+  Widget _controls() {
+    final unreadCount = _conversations.where((c) => c.unreadCount > 0).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.support_agent_rounded, size: 18, color: _P.navy),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            context.l10n.pcListSubtitle,
-            style: const TextStyle(fontSize: 12.5, color: _P.muted, fontWeight: FontWeight.w600),
+        TextField(
+          controller: _searchCtrl,
+          onChanged: (v) => setState(() => _query = v),
+          style: const TextStyle(fontSize: 13.5, color: _P.ink),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: Colors.white,
+            hintText: context.l10n.pcSearchHint,
+            hintStyle: const TextStyle(fontSize: 13, color: _P.muted),
+            prefixIcon: const Icon(Icons.search_rounded, size: 18, color: _P.muted),
+            suffixIcon: _query.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 17, color: _P.muted),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _query = '');
+                    },
+                  )
+                : null,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _P.line),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _P.line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _P.skyAccent, width: 1.5),
+            ),
           ),
         ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _filterPill(
+              label: context.l10n.pcFilterAll,
+              selected: !_onlyUnread,
+              onTap: () => setState(() => _onlyUnread = false),
+            ),
+            const SizedBox(width: 8),
+            _filterPill(
+              label: context.l10n.pcFilterUnread,
+              badge: unreadCount,
+              selected: _onlyUnread,
+              onTap: () => setState(() => _onlyUnread = true),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _filterPill({required String label, int badge = 0, required bool selected, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? _P.sky : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? _P.skyLine : _P.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? _P.blue : _P.muted,
+              ),
+            ),
+            if (badge > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(color: _P.blue, borderRadius: BorderRadius.circular(999)),
+                child: Text('$badge', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -313,9 +422,13 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
                       color: _P.ink,
                     ),
                   ),
-                  // Trạng thái nhà tour: "● Đang trực tuyến" / "Thường trả lời trong …" (chưa đủ dữ liệu thì ẩn)
-                  if (providerStatusText(context, online: c.providerOnline, replyMinutes: c.providerReplyMinutes)
-                      case final status?) ...[
+                  // Trạng thái nhà tour: "● Đang hoạt động" / "Hoạt động X giờ trước" / "Thường trả lời trong …"
+                  if (providerStatusText(
+                    context,
+                    online: c.providerOnline,
+                    lastActiveAt: c.providerLastActiveAt,
+                    replyMinutes: c.providerReplyMinutes,
+                  ) case final status?) ...[
                     const SizedBox(height: 3),
                     Row(
                       children: [
@@ -342,10 +455,13 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
                   ],
                   if (c.tourTitle != null && c.tourTitle!.trim().isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    // Tour liên quan: nhãn nhỏ nền xanh nhạt
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: _P.sky, borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(
+                        color: _P.sky,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _P.skyLine),
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -360,6 +476,23 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                  ],
+                  if (c.bookingCode != null && c.bookingCode!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFFED7AA)),
+                      ),
+                      child: Text(
+                        context.l10n.pcBookingCode(c.bookingCode!.trim()),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFC2410C)),
                       ),
                     ),
                   ],
@@ -411,7 +544,7 @@ class _ProviderChatListScreenState extends State<ProviderChatListScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 7),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(colors: [_P.navy, _P.blue]),
+                            gradient: const LinearGradient(colors: [_P.skyAccent, _P.blue]),
                             borderRadius: BorderRadius.circular(11),
                           ),
                           child: Text(

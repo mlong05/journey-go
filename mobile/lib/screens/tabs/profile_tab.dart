@@ -708,7 +708,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
                             if (_achievementSummary.totalPointsEarned > 0)
                               TextSpan(
                                 text:
-                                    ' · +${formatThousands(_achievementSummary.totalPointsEarned)} JP',
+                                    ' · ${l10n.tkPlusPoints(_achievementSummary.totalPointsEarned)}',
                               ),
                             if (unclaimed > 0)
                               TextSpan(

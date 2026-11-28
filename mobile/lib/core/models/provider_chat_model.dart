@@ -26,17 +26,21 @@ class ProviderConversationModel {
   final String? providerName;
   final int? tourId;
   final String? tourTitle;
+  final String? bookingCode;
   final String? subject;
   final String? lastMessage;
   final DateTime? lastMessageAt;
   final int unreadCount;
   final DateTime? createdAt;
 
-  /// Nhà tour đang mở trang quản lý (máy chủ thấy kết nối thời gian thực) ⇒ "Đang trực tuyến".
+  /// Nhà tour đang mở trang quản lý (máy chủ thấy kết nối thời gian thực) ⇒ "Đang hoạt động".
   final bool providerOnline;
 
   /// Nhà tour thường trả lời sau bao nhiêu phút (trung vị các lần trả lời gần đây); null = chưa đủ dữ liệu.
   final int? providerReplyMinutes;
+
+  /// Thời điểm nhà tour hoạt động gần nhất (SSE hoặc tin nhắn gần nhất).
+  final DateTime? providerLastActiveAt;
 
   const ProviderConversationModel({
     required this.id,
@@ -46,6 +50,7 @@ class ProviderConversationModel {
     this.providerName,
     this.tourId,
     this.tourTitle,
+    this.bookingCode,
     this.subject,
     this.lastMessage,
     this.lastMessageAt,
@@ -53,6 +58,7 @@ class ProviderConversationModel {
     this.createdAt,
     this.providerOnline = false,
     this.providerReplyMinutes,
+    this.providerLastActiveAt,
   });
 
   factory ProviderConversationModel.fromJson(Map<String, dynamic> json) =>
@@ -64,6 +70,7 @@ class ProviderConversationModel {
         providerName: _text(json['providerName']),
         tourId: json['tourId'] == null ? null : _asInt(json['tourId']),
         tourTitle: _text(json['tourTitle']),
+        bookingCode: _text(json['bookingCode']),
         subject: _text(json['subject']),
         lastMessage: _text(json['lastMessage']),
         lastMessageAt: _date(json['lastMessageAt']),
@@ -71,6 +78,7 @@ class ProviderConversationModel {
         createdAt: _date(json['createdAt']),
         providerOnline: json['providerOnline'] == true,
         providerReplyMinutes: json['providerReplyMinutes'] == null ? null : _asInt(json['providerReplyMinutes']),
+        providerLastActiveAt: _date(json['providerLastActiveAt']),
       );
 
   /// Tên hiển thị của đối tác trong hội thoại.

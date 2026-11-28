@@ -442,7 +442,10 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             const SizedBox(height: 26),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: const _SectionTitle(label: 'Dòng thời gian lịch sử'),
+              child: _SectionTitle(
+                label: appL10n.scTimeline,
+                trailing: '${c.timeline.length}',
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -453,7 +456,10 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             const SizedBox(height: 26),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: const _SectionTitle(label: 'Thuật ngữ văn hóa'),
+              child: _SectionTitle(
+                label: appL10n.scGlossary,
+                trailing: '${c.glossary.length}',
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -873,20 +879,27 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
 
   Widget _funFactCard(String fact) {
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppInk.brass.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppInk.brass.withValues(alpha: 0.13),
+            AppInk.brass.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppInk.brass.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: AppInk.brass.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
+              color: AppInk.brass.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(Icons.lightbulb_outline_rounded, size: 20, color: AppInk.brass),
           ),
@@ -895,8 +908,8 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('BẠN CÓ BIẾT?', style: AppType.eyebrow(color: AppInk.brass)),
-                const SizedBox(height: 4),
+                Text(appL10n.scFunFact.toUpperCase(), style: AppType.eyebrow(color: AppInk.brass)),
+                const SizedBox(height: 5),
                 Text(fact, style: AppType.reading(size: 14.5)),
               ],
             ),
@@ -995,18 +1008,34 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
               ),
               child: ExpansionTile(
                 tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                iconColor: AppInk.accent,
+                collapsedIconColor: AppInk.muted,
                 shape: const Border(),
                 collapsedShape: const Border(),
-                leading: const Icon(Icons.menu_book_rounded, size: 18, color: AppInk.accent),
+                leading: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppInk.accentSoft,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(Icons.menu_book_rounded, size: 17, color: AppInk.accent),
+                ),
                 title: Text(
                   items[i].term ?? '',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppInk.ink),
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppInk.ink),
                 ),
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(items[i].meaning ?? '', style: AppType.reading(size: 14, color: AppInk.muted)),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(
+                      color: AppInk.paper,
+                      borderRadius: BorderRadius.circular(10),
+                      border: const Border(left: BorderSide(color: AppInk.accent, width: 3)),
+                    ),
+                    child: Text(items[i].meaning ?? '', style: AppType.reading(size: 14, color: AppInk.ink)),
                   ),
                 ],
               ),

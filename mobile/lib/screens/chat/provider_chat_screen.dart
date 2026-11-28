@@ -30,17 +30,18 @@ import '../../l10n/locale_controller.dart';
 import '../common/heritage_motion.dart';
 import '../tours/tour_detail_opener.dart';
 
-/// Bảng màu kênh chat với nhà tour.
+/// Bảng màu kênh chat với nhà tour — tông xanh dương dịu (sky/blue) đồng bộ với web.
 abstract final class ProviderChatPalette {
-  static const navy = Color(0xFF1E3A8A);
+  static const skyAccent = Color(0xFF0EA5E9);
+  static const navy = Color(0xFF0369A1);
   static const blue = Color(0xFF2563EB);
-  static const sky = Color(0xFFEFF6FF);
-  static const skyLine = Color(0xFFDBEAFE);
-  static const bg = Color(0xFFF4F6FA);
+  static const sky = Color(0xFFF0F9FF);
+  static const skyLine = Color(0xFFBAE6FD);
+  static const bg = Color(0xFFF8FAFC);
   static const ink = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
   static const line = Color(0xFFE2E8F0);
-  static const seen = Color(0xFF93C5FD);
+  static const seen = Color(0xFFBAE6FD);
   static const error = Color(0xFFDC2626);
 }
 
@@ -408,22 +409,28 @@ class _ProviderChatScreenState extends State<ProviderChatScreen> {
                     const Icon(Icons.verified_rounded, size: 16, color: ProviderChatPalette.blue),
                   ],
                 ),
-                // Trạng thái thật: "Đang trực tuyến" (xanh lá) / "Thường trả lời trong …" / (chưa đủ dữ liệu) "Đối tác đã xác minh"
+                // Trạng thái kép đồng bộ với web: "Đang hoạt động / Hoạt động X giờ trước · Thường trả lời trong ..."
                 Builder(builder: (context) {
                   final online = _conversation?.providerOnline ?? false;
-                  final status = providerStatusText(
+                  final active = providerActivityText(
                     context,
                     online: online,
+                    lastActiveAt: _conversation?.providerLastActiveAt,
+                  );
+                  final reply = providerReplyText(
+                    context,
                     replyMinutes: _conversation?.providerReplyMinutes,
                   );
+                  final primary = active ?? reply ?? context.l10n.pcVerified;
+                  final combined = (active != null && reply != null) ? '$active · $reply' : primary;
                   return Text(
-                    status ?? context.l10n.pcVerified,
+                    combined,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
                       color: online ? const Color(0xFF16A34A) : ProviderChatPalette.muted,
-                      fontWeight: online ? FontWeight.w700 : FontWeight.w600,
+                      fontWeight: online ? FontWeight.w700 : FontWeight.w500,
                     ),
                   );
                 }),
@@ -745,14 +752,14 @@ class _ProviderChatScreenState extends State<ProviderChatScreen> {
         decoration: BoxDecoration(
           color: mine ? null : Colors.white,
           gradient: mine && !failed
-              ? const LinearGradient(colors: [ProviderChatPalette.navy, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight)
+              ? const LinearGradient(colors: [ProviderChatPalette.skyAccent, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight)
               : null,
           border: mine
               ? (failed ? Border.all(color: ProviderChatPalette.error) : null)
               : Border.all(color: ProviderChatPalette.line),
           borderRadius: radius,
           boxShadow: [
-            BoxShadow(color: (mine ? ProviderChatPalette.navy : ProviderChatPalette.ink).withValues(alpha: mine ? 0.16 : 0.04), blurRadius: 8, offset: const Offset(0, 2)),
+            BoxShadow(color: (mine ? ProviderChatPalette.blue : ProviderChatPalette.ink).withValues(alpha: mine ? 0.14 : 0.04), blurRadius: 8, offset: const Offset(0, 2)),
           ],
         ),
         child: Column(
@@ -956,10 +963,10 @@ class _ProviderChatScreenState extends State<ProviderChatScreen> {
                         shape: BoxShape.circle,
                         color: canSend ? null : ProviderChatPalette.line,
                         gradient: canSend
-                            ? const LinearGradient(colors: [ProviderChatPalette.navy, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight)
+                            ? const LinearGradient(colors: [ProviderChatPalette.skyAccent, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight)
                             : null,
                         boxShadow: canSend
-                            ? [BoxShadow(color: ProviderChatPalette.blue.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))]
+                            ? [BoxShadow(color: ProviderChatPalette.blue.withValues(alpha: 0.25), blurRadius: 12, offset: const Offset(0, 4))]
                             : null,
                       ),
                       child: Icon(Icons.send_rounded, size: 20, color: canSend ? Colors.white : ProviderChatPalette.muted),
@@ -978,21 +985,37 @@ class _ProviderChatScreenState extends State<ProviderChatScreen> {
 /// Màu chấm "Đang trực tuyến".
 const Color kProviderOnlineColor = Color(0xFF22C55E);
 
-/// Dòng trạng thái nhà tour: "Đang trực tuyến" (khi máy chủ thấy nhà tour đang mở trang quản lý),
-/// không thì "Thường trả lời trong …" tính từ lịch sử trả lời thật; chưa đủ dữ liệu ⇒ null.
-String? providerStatusText(BuildContext context, {required bool online, int? replyMinutes}) {
+/// Trạng thái hoạt động: "Đang hoạt động" hoặc "Hoạt động ... phút/giờ/ngày trước".
+String? providerActivityText(BuildContext context, {required bool online, DateTime? lastActiveAt}) {
   final l10n = context.l10n;
   if (online) return l10n.pcOnline;
+  if (lastActiveAt == null) return null;
+  final diff = DateTime.now().difference(lastActiveAt.toLocal());
+  if (diff.isNegative || diff.inMinutes < 5) return l10n.pcActiveJustNow;
+  if (diff.inMinutes < 60) return l10n.pcActiveMinutes(diff.inMinutes);
+  if (diff.inHours < 24) return l10n.pcActiveHours(diff.inHours);
+  return l10n.pcActiveDays(diff.inDays.clamp(1, 365));
+}
+
+/// Tốc độ trả lời trung vị: "Thường trả lời trong ... phút / giờ / 1 ngày / vài ngày".
+String? providerReplyText(BuildContext context, {int? replyMinutes}) {
+  final l10n = context.l10n;
   final m = replyMinutes;
   if (m == null) return null;
   if (m <= 10) return l10n.pcReplyFewMinutes;
-  if (m < 60) return l10n.pcReplyMinutes(((m + 4) ~/ 5) * 5); // làm tròn 5 phút
+  if (m < 60) return l10n.pcReplyMinutes(((m + 4) ~/ 5) * 5);
   if (m < 24 * 60) return l10n.pcReplyHours((m / 60).round().clamp(1, 23));
   if (m < 48 * 60) return l10n.pcReplyDay;
   return l10n.pcReplyDays;
 }
 
-/// Ảnh đại diện nhà tour: chữ cái đầu trên nền xanh dương (thống nhất, dễ nhận ra);
+/// Dòng trạng thái ngắn gọn cho danh sách: ưu tiên trạng thái hoạt động, fallback tốc độ trả lời.
+String? providerStatusText(BuildContext context, {required bool online, DateTime? lastActiveAt, int? replyMinutes}) {
+  return providerActivityText(context, online: online, lastActiveAt: lastActiveAt) ??
+      providerReplyText(context, replyMinutes: replyMinutes);
+}
+
+/// Ảnh đại diện nhà tour: chữ cái đầu trên nền xanh dương dịu (đồng bộ với web);
 /// [online] ⇒ chấm xanh lá ở góc dưới.
 class ProviderAvatar extends StatelessWidget {
   final String name;
@@ -1020,7 +1043,7 @@ class ProviderAvatar extends StatelessWidget {
             alignment: Alignment.center,
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(colors: [ProviderChatPalette.navy, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              gradient: LinearGradient(colors: [ProviderChatPalette.skyAccent, ProviderChatPalette.blue], begin: Alignment.topLeft, end: Alignment.bottomRight),
             ),
             child: Text(
               initials,

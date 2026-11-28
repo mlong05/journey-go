@@ -129,17 +129,27 @@ class StatTile extends StatelessWidget {
           const SizedBox(height: 6),
           v,
           const SizedBox(height: 3),
-          // Nhãn tối đa 2 dòng trong khung cao cố định: không bị cắt "Chờ khởi hà…" và các ô luôn cao bằng nhau
+          // Ô gọn (compact): 1 dòng tự co nhẹ để 3 ô thẳng hàng tuyệt đối; ô thường: tối đa 2 dòng.
           SizedBox(
-            height: 30,
+            height: compact ? 20 : 30,
             child: Center(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: AppCultureColors.textMuted),
-              ),
+              child: compact
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: AppCultureColors.textMuted),
+                      ),
+                    )
+                  : Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: AppCultureColors.textMuted),
+                    ),
             ),
           ),
         ],

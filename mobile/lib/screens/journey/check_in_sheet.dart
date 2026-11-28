@@ -155,6 +155,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                       key: _mapKey,
                       station: widget.station,
                       stationName: widget.stopName,
+                      showStationLabel: false,
                       radiusMeters: widget.radiusMeters,
                       user: user,
                       heading: null,
