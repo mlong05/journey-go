@@ -216,7 +216,9 @@ export default function AdminDashboardPage() {
       label: "Hoàn tiền",
       tooltip: KPI_HINTS.refundRate,
       value: formatVNDNumber(kpis?.refundAmount ?? 0),
-      unit: `đ · ${(Number(kpis?.refundRate) || 0).toFixed(1)}% GMV`,
+      // Đơn vị chính đứng ngay sau số ("64.053.500đ"); phần tỷ lệ nằm dòng dưới.
+      unit: "đ",
+      sub: `${(Number(kpis?.refundRate) || 0).toFixed(1)}% GMV`,
       change: percentChange(kpis?.refundAmount, previousKpis?.refundAmount),
       icon: Percent,
       tone: "rose",
@@ -228,23 +230,19 @@ export default function AdminDashboardPage() {
       label: "Booking thành công",
       tooltip: KPI_HINTS.success,
       value: (kpis?.successfulBookings ?? 0).toLocaleString("vi-VN"),
-      unit: breakdown?.total
-        ? `/ ${breakdown.total.toLocaleString("vi-VN")} lượt · ${Number(breakdown.successRatio || 0).toFixed(0)}%`
-        : "lượt",
+      unit: "lượt",
+      sub: breakdown?.total
+        ? `${breakdown.total.toLocaleString("vi-VN")} lượt - ${Number(breakdown.successRatio || 0).toFixed(0)}%`
+        : "",
       change: percentChange(kpis?.successfulBookings, previousKpis?.successfulBookings),
       sparkline: sparks.successes,
       icon: CheckCircle2,
       tone: "emerald",
-    },
-    {
-      id: "avg",
-      label: "Giá trị đơn trung bình",
-      tooltip: KPI_HINTS.avgBookingValue,
-      value: formatVNDNumber(kpis?.avgBookingValue ?? 0),
-      unit: "đ",
-      change: percentChange(kpis?.avgBookingValue, previousKpis?.avgBookingValue),
-      icon: BadgeDollarSign,
-      tone: "sky",
+      // ⚠️ Thẻ này TRƯỚC ĐÂY không có nút drill-down ⇒ chiều cao thẻ ngắn hơn
+      // các thẻ khác ⇒ liên kết ở đáy các thẻ lệch hàng (lỗi thấy trên production).
+      // ⇒ Thêm nút cho mọi thẻ để 6 thẻ có cùng cấu trúc.
+      href: "/admin/finance",
+      hrefLabel: "Xem đơn đặt tour",
     },
     {
       id: "providers",
@@ -300,8 +298,13 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* ══ Tầng 1 — KPI CỐT LÕI ══ */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3">
+      {/* ══ Tầng 1 — KPI CỐT LÕI ══
+          * ⚠️ 5 thẻ (đã bỏ "Giá trị đơn trung bình" — số liệu này trùng lặp
+          *   ý nghĩa với GMV và làm 6 thẻ quá chật trên production ⇒ số dài
+          *   tràn ra, đẩy sparkline lọt khỏi thẻ).
+          * ⇒ Grid 5 cột từ breakpoint `xl` trở lên ⇒ mỗi thẻ rộng rãi hơn.
+          */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {kpiCards.map((card) => (
           <KpiCard key={card.id} {...card} loading={isLoading && !data} />
         ))}
