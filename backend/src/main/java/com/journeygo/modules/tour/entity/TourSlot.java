@@ -2,6 +2,7 @@ package com.journeygo.modules.tour.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@DynamicUpdate
 public class TourSlot {
 
     @Id
@@ -35,7 +37,27 @@ public class TourSlot {
     @Column(name = "capacity", nullable = false)
     private Integer capacity;
 
-    @Column(name = "booked_count", nullable = false)
+    /**
+     * Số chỗ đã giữ trên slot.
+     *
+     * <p>⚠️ (CON-06 / Phase 3.1) {@code updatable = false} — cột này CHỈ được cập nhật
+     * bằng câu UPDATE nguyên tử ({@code atomicReserveSlots} / {@code atomicReleaseSlots} /
+     * {@code atomicIncrementBookedCount}).
+     *
+     * <p>Vì sao KHÔNG cho phép ghi qua entity?
+     * Bulk UPDATE không cập nhật PersistenceContext ⇒ entity vẫn giữ giá trị CŨ. Nếu
+     * Hibernate được phép flush cột này, nó sẽ ghi đè giá trị đúng trong DB bằng giá trị
+     * cũ của entity ⇒ MẤT CẬP NHẬT (lost update) ⇒ OVERSELLING.
+     *
+     * <p>Đã quan sát được bằng test tích hợp (BookingOversellingIT): 12 đơn đặt đồng
+     * thời trên slot sức chứa 5 ⇒ cả 12 đều "thành công", nhưng {@code booked_count}
+     * cuối cùng chỉ = 2 ⇒ sức chứa thực tế vượt quá {@code capacity}.
+     *
+     * <p>⇒ {@code updatable = false} khiến lỗi này KHÔNG THỂ xảy ra ở bất kỳ đâu trong hệ
+     * thống, kể cả khi có người khác vô tình gọi {@code setBookedCount(...)} rồi
+     * {@code save(...)}.
+     */
+    @Column(name = "booked_count", nullable = false, updatable = false)
     @Builder.Default
     private Integer bookedCount = 0;
 
