@@ -350,15 +350,7 @@ public class TourCustomerReviewService {
     }
 
     /**
-     * Đối tác phản hồi đánh giá — PHẢI QUA KIỂM DUYỆT (E2c).
-     *
-     * <p>Phản hồi được lưu với trạng thái {@code PENDING} ⇒ CHƯA hiển thị công khai.
-     * Chỉ khi kiểm duyệt viên duyệt ({@link #approveReply}) thì phản hồi mới được
-     * ghi vào {@code providerReply} và hiển thị công khai.
-     *
-     * <p>⚠️ Trước đây phản hồi được ghi thẳng vào {@code providerReply} và hiển thị
-     * ngay ⇒ đối tác có thể đăng nội dung vi phạm (xúc phạm, quảng cáo, thông tin
-     * sai lệch) mà không qua bất kỳ bước duyệt nào.
+     * Đối tác phản hồi đánh giá — hiển thị công khai ngay lập tức (không qua bước chờ duyệt).
      */
     @Transactional
     public ReviewReplyResponse replyToReview(Long reviewId, ReplyTourCustomerReviewRequest request, Long providerId) {
@@ -377,25 +369,32 @@ public class TourCustomerReviewService {
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
         String content = request.reply().trim();
-
-        // Đối tác đã có phản hồi đang chờ duyệt ⇒ không cho tạo thêm (tránh spam
-        // hàng đợi kiểm duyệt).
-        replyRepository.findFirstByReview_IdAndAuthor_IdOrderByCreatedAtDesc(reviewId, providerId)
-                .filter(r -> r.getStatus() == TourCustomerReviewReply.Status.PENDING)
-                .ifPresent(r -> {
-                    throw new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_REPLY_ALREADY_PENDING);
-                });
+        Instant now = Instant.now();
 
         TourCustomerReviewReply reply = replyRepository.save(TourCustomerReviewReply.builder()
                 .review(review)
                 .content(content)
-                .status(TourCustomerReviewReply.Status.PENDING)
+                .status(TourCustomerReviewReply.Status.APPROVED)
                 .author(provider)
                 .authorName(displayName(provider))
+                .decidedAt(now)
                 .build());
 
-        log.info("Provider id={} submitted reply for review id={} — awaiting moderation",
-                providerId, reviewId);
+        review.setProviderReply(content);
+        review.setProviderRepliedBy(provider);
+        review.setProviderRepliedAt(now);
+        reviewRepository.save(review);
+
+        notifications.send(NotificationType.TOUR_REVIEW_REPLIED)
+                .to(review.getReviewer().getId())
+                .title("Nhà tour đã phản hồi đánh giá của bạn")
+                .body("Đối tác đã phản hồi đánh giá của bạn về tour "
+                        + NotificationPublisher.quote(review.getTour().getTitle()) + ".")
+                .link("/tours/" + review.getTour().getTourId())
+                .ref("TOUR_REVIEW", review.getId())
+                .publish();
+
+        log.info("Provider id={} published reply for review id={}", providerId, reviewId);
 
         return ReviewReplyResponse.fromEntity(reply);
     }

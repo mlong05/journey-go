@@ -472,7 +472,16 @@ public class CommunityService {
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getPendingPosts(Pageable pageable) {
-        Page<CommunityPost> page = postRepository.findByStatusOrderByCreatedAtAsc(PostStatus.PENDING_REVIEW, pageable);
+        return getPostsByModerationStatus(PostStatus.PENDING_REVIEW, pageable);
+    }
+
+    /** Lấy danh sách bài viết cộng đồng theo trạng thái kiểm duyệt (chờ duyệt, đã duyệt, cần sửa, từ chối). */
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getPostsByModerationStatus(PostStatus status, Pageable pageable) {
+        PostStatus target = status != null ? status : PostStatus.PENDING_REVIEW;
+        Page<CommunityPost> page = target == PostStatus.PENDING_REVIEW
+                ? postRepository.findByStatusOrderByCreatedAtAsc(target, pageable)
+                : postRepository.findByStatusOrderByModeratedAtDescCreatedAtDesc(target, pageable);
         Map<Long, Integer> counts = pendingReportCounts(page.getContent().stream().map(CommunityPost::getId).toList());
         return withNames(page.map(p -> withJoined(PostResponse.fromEntity(p, null).toBuilder()
                 .reportCount(counts.getOrDefault(p.getId(), 0))

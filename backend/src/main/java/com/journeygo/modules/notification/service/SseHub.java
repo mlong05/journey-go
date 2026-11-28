@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,10 +27,13 @@ public class SseHub {
     private static final long TIMEOUT_MS = 30 * 60 * 1000L;
 
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    /** Ghi nhận thời điểm hoạt động gần nhất của từng người dùng trong bộ nhớ. */
+    private final Map<Long, Instant> lastSeen = new ConcurrentHashMap<>();
 
     public SseEmitter register(Long userId) {
         SseEmitter emitter = new SseEmitter(TIMEOUT_MS);
         emitters.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+        lastSeen.put(userId, Instant.now());
         Runnable remove = () -> remove(userId, emitter);
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
@@ -55,6 +59,13 @@ public class SseHub {
         return list != null && !list.isEmpty();
     }
 
+    /** Thời điểm hoạt động gần nhất theo SSE (nếu đang mở kết nối ⇒ hiện tại). */
+    public Instant lastActiveAt(Long userId) {
+        if (userId == null) return null;
+        if (isOnline(userId)) return Instant.now();
+        return lastSeen.get(userId);
+    }
+
     /** Nhịp giữ kết nối: proxy / trình duyệt hay cắt kết nối im lặng quá lâu. */
     @Scheduled(fixedRate = 25_000)
     public void heartbeat() {
@@ -70,6 +81,9 @@ public class SseHub {
     }
 
     private void remove(Long userId, SseEmitter emitter) {
+        if (userId != null) {
+            lastSeen.put(userId, Instant.now());
+        }
         emitters.computeIfPresent(userId, (id, list) -> {
             list.remove(emitter);
             return list.isEmpty() ? null : list;

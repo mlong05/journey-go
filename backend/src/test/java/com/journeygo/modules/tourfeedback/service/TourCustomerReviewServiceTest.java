@@ -272,30 +272,21 @@ class TourCustomerReviewServiceTest {
         when(reviewRepository.findByIdWithRelations(700L)).thenReturn(Optional.of(review));
         when(userRepository.findById(10L)).thenReturn(Optional.of(provider));
         when(reviewRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(replyRepository.findFirstByReview_IdAndAuthor_IdOrderByCreatedAtDesc(700L, 10L))
-                .thenReturn(Optional.empty());
 
         // Other provider cannot reply
         AppException otherReply = assertThrows(AppException.class,
                 () -> service.replyToReview(700L, new ReplyTourCustomerReviewRequest("Cảm ơn bạn"), 999L));
         assertEquals(ErrorCode.TOUR_CUSTOMER_REVIEW_FORBIDDEN, otherReply.getErrorCode());
 
-        // Owner replies → phản hồi được lưu với trạng thái PENDING (chờ kiểm duyệt),
-        // CHƯA hiển thị công khai ⇒ providerReply của đánh giá vẫn null.
-        TourCustomerReviewReply pendingReply = TourCustomerReviewReply.builder()
-                .id(900L).review(review).content("Cảm ơn bạn đã đồng hành cùng chúng tôi!")
-                .status(TourCustomerReviewReply.Status.PENDING)
-                .author(provider).authorName("Đối tác Di Sản")
-                .createdAt(Instant.now())
-                .build();
+        // Owner replies → hiển thị công khai ngay lập tức (APPROVED) và ghi thẳng vào review.providerReply
         when(replyRepository.save(any(TourCustomerReviewReply.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ReviewReplyResponse replied = service.replyToReview(700L,
                 new ReplyTourCustomerReviewRequest("Cảm ơn bạn đã đồng hành cùng chúng tôi!"), 10L);
-        assertEquals(TourCustomerReviewReply.Status.PENDING.name(), replied.getStatus());
+        assertEquals(TourCustomerReviewReply.Status.APPROVED.name(), replied.getStatus());
         assertEquals("Cảm ơn bạn đã đồng hành cùng chúng tôi!", replied.getContent());
-        assertNull(review.getProviderReply());
-        assertEquals(pendingReply.getContent(), replied.getContent());
+        assertEquals("Cảm ơn bạn đã đồng hành cùng chúng tôi!", review.getProviderReply());
+        assertNotNull(review.getProviderRepliedAt());
 
         // Self-moderation blocked for non-admin
         AppException selfMod = assertThrows(AppException.class,

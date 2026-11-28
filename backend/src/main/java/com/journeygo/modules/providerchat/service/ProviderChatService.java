@@ -566,7 +566,24 @@ public class ProviderChatService {
 
         return ProviderConversationResponse.fromEntity(
                 c, touristName, providerName, tourTitle, bookingCode, lastMessage, unread,
-                sseHub.isOnline(c.getProviderId()), replyMinutesOf(c.getProviderId()));
+                sseHub.isOnline(c.getProviderId()),
+                replyMinutesOf(c.getProviderId()),
+                lastActiveAtOf(c.getProviderId()));
+    }
+
+    /**
+     * Thời điểm hoạt động gần nhất của nhà tour:
+     * ưu tiên mốc kết nối SSE gần nhất, kết hợp với tin nhắn gần nhất mà nhà tour đã gửi.
+     */
+    private Instant lastActiveAtOf(Long providerId) {
+        if (providerId == null) return null;
+        Instant fromSse = sseHub.lastActiveAt(providerId);
+        Instant fromMsg = messageRepository.findTopBySenderIdOrderByCreatedAtDesc(providerId)
+                .map(ProviderMessage::getCreatedAt)
+                .orElse(null);
+        if (fromSse == null) return fromMsg;
+        if (fromMsg == null) return fromSse;
+        return fromSse.isAfter(fromMsg) ? fromSse : fromMsg;
     }
 
     /**

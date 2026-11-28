@@ -54,14 +54,14 @@ public class ProviderTourReviewController {
     }
 
     @PostMapping("/{reviewId}/reply")
-    @Operation(summary = "Đối tác gửi phản hồi cho đánh giá (phản hồi sẽ được kiểm duyệt trước khi hiển thị)")
+    @Operation(summary = "Đối tác gửi phản hồi công khai cho đánh giá của khách hàng")
     public ResponseEntity<ApiResponse<ReviewReplyResponse>> reply(
             @PathVariable Long reviewId,
             @Valid @RequestBody ReplyTourCustomerReviewRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Đã gửi phản hồi — phản hồi sẽ hiển thị sau khi được kiểm duyệt",
+                "Đã gửi phản hồi thành công",
                 reviewService.replyToReview(reviewId, request, principal.getId())));
     }
 }
