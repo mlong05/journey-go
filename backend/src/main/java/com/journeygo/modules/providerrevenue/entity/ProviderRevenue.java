@@ -161,9 +161,39 @@ public class ProviderRevenue {
     }
 
     /**
-     * Tính lại toàn bộ số tiền theo quy tắc Voucher:
-     * - Voucher Nền tảng (PLATFORM): Giảm giá trừ vào hoa hồng nền tảng, đối tác nhận trọn vẹn.
-     * - Voucher Đối tác (PARTNER): Giảm giá trừ vào doanh thu đối tác, nền tảng giữ đủ hoa hồng.
+     * Tính lại toàn bộ số tiền theo quy tắc Voucher + quy tắc FIN-02.
+     *
+     * <p><b>Mô hình tiền thật</b> (không dùng "gross" làm gốc khi đã có voucher):
+     * <pre>
+     * PaidAmount      = GrossAmount − VoucherDiscount     (số tiền khách THỰC SỰ trả)
+     * RetainedAmount  = PaidAmount − RefundAmount          (số tiền khách GIỮ LẠI)
+     * </pre>
+     *
+     * <p><b>FIN-02 — hoàn 100% số tiền đã trả ⇒ không còn doanh thu:</b>
+     * khi {@code RefundAmount ≥ PaidAmount} thì {@code commissionAmount = 0} và
+     * {@code providerNetAmount = 0} (không có tiền nào còn lại để chia).
+     *
+     * <p><b>Hoàn một phần</b> ⇒ voucher được phân bổ tương ứng theo tỷ lệ giữ lại:
+     * <pre>
+     * RetainRatio        = RetainedAmount / PaidAmount
+     * GrossRetained      = GrossAmount     × RetainRatio   (giá gốc của phần giữ lại)
+     * EffectiveVoucher   = VoucherDiscount × RetainRatio   (voucher tương ứng phần giữ lại)
+     * </pre>
+     *
+     * <p><b>Phân bổ theo phạm vi voucher</b> — hoa hồng luôn tính trên GIÁ GỐC của phần
+     * giữ lại, còn phần tiền đối tác nhận là phần khách giữ lại trừ đi hoa hồng:
+     * <ul>
+     *   <li><b>PLATFORM</b> — voucher do nền tảng chịu ⇒ nền tảng gánh voucher TRONG
+     *       hoa hồng của mình: {@code Commission = GrossRetained × Rate − EffectiveVoucher},
+     *       {@code ProviderNet = Retained − Commission}.</li>
+     *   <li><b>PARTNER</b> — voucher do đối tác chịu ⇒ đối tác gánh:
+     *       {@code Commission = GrossRetained × Rate},
+     *       {@code ProviderNet = Retained − Commission}.</li>
+     *   <li><b>Không voucher</b> — {@code Commission = GrossRetained × Rate},
+     *       {@code ProviderNet = Retained − Commission}.</li>
+     * </ul>
+     * Cả ba trường hợp đều <b>bảo toàn tiền thật</b>:
+     * {@code Commission + ProviderNet = RetainedAmount} (đúng bằng số tiền khách giữ lại).
      */
     public void recalculate() {
         BigDecimal gross = grossAmount != null ? grossAmount : BigDecimal.ZERO;
@@ -172,35 +202,65 @@ public class ProviderRevenue {
         BigDecimal adjustment = adjustmentAmount != null ? adjustmentAmount : BigDecimal.ZERO;
         BigDecimal discount = voucherDiscount != null ? voucherDiscount : BigDecimal.ZERO;
 
-        BigDecimal netCollected = gross.subtract(refund);
-        if (netCollected.compareTo(BigDecimal.ZERO) < 0) {
-            netCollected = BigDecimal.ZERO;
+        // Số tiền khách thực sự trả = giá gốc − voucher.
+        BigDecimal paid = gross.subtract(discount);
+        if (paid.compareTo(BigDecimal.ZERO) < 0) {
+            paid = BigDecimal.ZERO;
         }
 
-        BigDecimal originalCommission = netCollected.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
-        BigDecimal originalProviderNet = netCollected.subtract(originalCommission);
+        // Số tiền khách giữ lại sau khi hoàn.
+        BigDecimal retained = paid.subtract(refund);
+
+        // ⚠️ FIN-02 — hoàn trọn số tiền đã trả ⇒ không còn doanh thu để chia.
+        if (retained.compareTo(BigDecimal.ZERO) <= 0) {
+            this.commissionAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+            this.providerNetAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+            return;
+        }
+
+        // Phần giữ lại (tương ứng với giá gốc và voucher).
+        BigDecimal grossRetained = gross.multiply(retained)
+                .divide(paid, 2, java.math.RoundingMode.HALF_UP);
+        BigDecimal effectiveVoucher = discount.multiply(retained)
+                .divide(paid, 2, java.math.RoundingMode.HALF_UP);
 
         BigDecimal finalCommission;
         BigDecimal finalProviderNet;
 
+        // Hoa hồng nền tảng = phần % trên GIÁ GỐC của phần giữ lại.
+        BigDecimal grossCommission = grossRetained.multiply(rate)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+
         if (voucherScope == VoucherScope.PLATFORM) {
-            // Voucher nền tảng: trừ vào hoa hồng nền tảng, đối tác nhận đủ
-            finalCommission = originalCommission.subtract(discount);
+            // Voucher NỀN TẢNG chịu: nền tảng gánh voucher TRONG hoa hồng của mình,
+            // đối tác không bị trừ gì ⇒ đối tác nhận toàn bộ phần tiền khách giữ lại
+            // (trừ hoa hồng nền tảng).
+            //
+            //   Commission  = GrossRetained × Rate − EffectiveVoucher
+            //   ProviderNet = Retained − Commission
+            //
+            // ⇒ Commission + ProviderNet = Retained (đúng số tiền khách giữ lại).
+            finalCommission = grossCommission.subtract(effectiveVoucher);
             if (finalCommission.compareTo(BigDecimal.ZERO) < 0) {
                 finalCommission = BigDecimal.ZERO;
             }
-            finalProviderNet = originalProviderNet.add(adjustment);
+            finalProviderNet = retained.subtract(finalCommission).add(adjustment);
         } else if (voucherScope == VoucherScope.PARTNER) {
-            // Voucher đối tác: trừ vào doanh thu đối tác, nền tảng giữ đủ hoa hồng
-            finalCommission = originalCommission;
-            finalProviderNet = originalProviderNet.subtract(discount).add(adjustment);
+            // Voucher ĐỐI TÁC chịu: đối tác gánh voucher, nền tảng giữ đủ hoa hồng.
+            //
+            //   Commission  = GrossRetained × Rate
+            //   ProviderNet = Retained − Commission
+            //
+            // ⇒ Commission + ProviderNet = Retained.
+            finalCommission = grossCommission;
+            finalProviderNet = retained.subtract(finalCommission).add(adjustment);
             if (finalProviderNet.compareTo(BigDecimal.ZERO) < 0) {
                 finalProviderNet = BigDecimal.ZERO;
             }
         } else {
             // Không áp dụng voucher
-            finalCommission = originalCommission;
-            finalProviderNet = originalProviderNet.add(adjustment);
+            finalCommission = grossCommission;
+            finalProviderNet = retained.subtract(finalCommission).add(adjustment);
         }
 
         this.commissionAmount = finalCommission;
