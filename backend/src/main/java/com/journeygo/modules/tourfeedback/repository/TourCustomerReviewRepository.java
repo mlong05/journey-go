@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -165,4 +166,32 @@ public interface TourCustomerReviewRepository extends JpaRepository<TourCustomer
             GROUP BY r.tour.tourId
             """)
     List<Object[]> aggregateBatchByTourIds(@Param("tourIds") Collection<Long> tourIds);
+
+    /**
+     * (Batch 2.1) Xuất dữ liệu — đẩy bộ lọc xuống SQL.
+     *
+     * <p>⚠️ Vì sao cần method riêng? Trước đây {@code ExportDataService} gọi
+     * {@code findAll(pageable)} (50 000 dòng) rồi lọc trong bộ nhớ ⇒ tải toàn bộ
+     * bảng lên RAM dù có bộ lọc rất hẹp.
+     *
+     * @param hidden {@code null} = không lọc, {@code true} = chỉ đánh giá bị ẩn,
+     *               {@code false} = chỉ đánh giá đang hiển thị
+     */
+    @EntityGraph(attributePaths = {"tour", "reviewer"})
+    @Query("""
+            SELECT r FROM TourCustomerReview r
+            WHERE (:from IS NULL OR r.experienceDate >= :from)
+              AND (:to IS NULL OR r.experienceDate <= :to)
+              AND (:hidden IS NULL OR r.hidden = :hidden)
+              AND (:keyword IS NULL
+                   OR LOWER(COALESCE(r.tour.title, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.reviewer.fullName, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.title, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.comment, '')) LIKE :keyword)
+            """)
+    List<TourCustomerReview> findForExport(@Param("from") LocalDate from,
+                                            @Param("to") LocalDate to,
+                                            @Param("hidden") Boolean hidden,
+                                            @Param("keyword") String keyword,
+                                            Pageable pageable);
 }

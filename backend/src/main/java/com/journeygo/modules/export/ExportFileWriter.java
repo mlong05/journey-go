@@ -188,6 +188,24 @@ public class ExportFileWriter {
 
     // ── Format ô ────────────────────────────────────────────────────────────
 
+    /**
+     * ⚠️ Batch 2.5 — VÔ HIỆU HÓA FORMULA INJECTION (CSV Injection).
+     *
+     * <p>Rủi ro: ô bắt đầu bằng {@code =}, {@code +}, {@code -}, {@code @} (hoặc ký tự
+     * điều khiển {@code TAB}/{@code CR}/{@code LF}) sẽ bị Excel / Google Sheets /
+     * LibreOffice hiểu là CÔNG THỨC (formula) khi mở file ⇒ kẻ tấn công có thể chèn
+     * công thức để (a) gọi URL ngoài để lộ dữ liệu (DDE / hyperlink exfil), hoặc
+     * (b) hiển thị nội dung lừa đảo.
+     *
+     * <p>Dữ liệu ở đây là dữ liệu do NGƯỜI DÙNG nhập (tên tour, nội dung đánh giá,
+     * lý do hoàn tiền, tên khách…) ⇒ không thể tin được.
+     *
+     * <p>Cách xử lý chuẩn (OWASP): prefix bằng một dấu nháy đơn {@code '} — Excel
+     * hiểu đây là "ép kiểu chuỗi" và hiển thị đúng nội dung, KHÔNG thực thi công thức.
+     *
+     * <p>Áp dụng cho CẢ CSV và XLSX (dùng chung {@link #formatCell}) vì cả hai đều
+     * được mở bằng phần mềm bảng tính.
+     */
     private String formatCell(Object value) {
         if (value == null) {
             return "";
@@ -198,6 +216,31 @@ public class ExportFileWriter {
         if (value instanceof LocalDate date) {
             return DATE_FORMAT.format(date);
         }
-        return String.valueOf(value);
+        return neutralizeFormula(String.valueOf(value));
+    }
+
+    /**
+     * Prefix {@code '} cho chuỗi có thể bị hiểu là công thức.
+     *
+     * @param value chuỗi gốc (không null)
+     * @return chuỗi đã vô hiệu hoá formula injection
+     */
+    static String neutralizeFormula(String value) {
+        if (value == null || value.isEmpty()) {
+            return value == null ? "" : value;
+        }
+        char first = value.charAt(0);
+        boolean dangerous = first == '='
+                || first == '+'
+                || first == '-'
+                || first == '@'
+                || first == '\t'
+                || first == '\r'
+                || first == '\n';
+        if (!dangerous) {
+            return value;
+        }
+        // Dùng dấu nháy đơn — Excel coi là "ép kiểu chuỗi", không thực thi công thức.
+        return "'" + value;
     }
 }
