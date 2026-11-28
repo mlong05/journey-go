@@ -1,4 +1,4 @@
-# Compiled class file
+﻿# Compiled class file
 *.class
 
 # Log file
@@ -77,3 +77,6 @@ scripts/*.tmp
 frontend/playwright-report/
 frontend/test-results/
 playwright/.cache/
+
+# File lock tạm của Excel (~$xxx.xlsx) — KHÔNG commit
+~$*.xlsx
