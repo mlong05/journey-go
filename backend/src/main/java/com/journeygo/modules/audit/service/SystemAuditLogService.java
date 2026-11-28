@@ -133,14 +133,16 @@ public class SystemAuditLogService {
         return repository.findAll(spec, pageable).map(SystemAuditLogResponse::fromEntity);
     }
 
-    /** Danh sách hành động đã có trong nhật ký (dùng cho bộ lọc dropdown). */
+    /**
+     * Danh sách hành động đã có trong nhật ký (dùng cho bộ lọc dropdown).
+     *
+     * <p>⚠️ Batch 2.2 — trước đây gọi {@code repository.findAll()} rồi
+     * {@code .stream().map(...).distinct()} ⇒ nạp TOÀN BỘ bảng {@code system_audit_logs}
+     * (append-only, chỉ ngày càng lớn) vào RAM chỉ để lấy vài chục tên hành động.
+     * Nay DB trả về {@code SELECT DISTINCT action} dùng index {@code idx_system_audit_action}.
+     */
     @Transactional(readOnly = true)
     public List<String> knownActions() {
-        return repository.findAll().stream()
-                .map(SystemAuditLog::getAction)
-                .filter(a -> a != null)
-                .distinct()
-                .sorted()
-                .toList();
+        return repository.findDistinctActions();
     }
 }
