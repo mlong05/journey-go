@@ -53,9 +53,15 @@ public class QuestionService {
         return qs.stream().map(this::maskIfNeeded).toList();
     }
 
-    /** Lộ đáp án cho người có quyền (Admin / Provider / Moderator), mask cho du khách. */
+    /**
+     * Lộ đáp án cho người có quyền (Admin / Moderator / Provider CHỦ nội dung),
+     * mask cho du khách và cho provider KHÁC.
+     *
+     * <p>⚠️ SECURITY (1.1.3): provider khác bị mask — trước đây mọi CONTENT_PROVIDER
+     * đều thấy đáp án của mọi trải nghiệm.
+     */
     private QuestionResponse maskIfNeeded(Question q) {
-        return answerVisibilityGuard.canSeeAnswers()
+        return answerVisibilityGuard.canSeeAnswers(q)
                 ? QuestionResponse.fromEntity(q)
                 : QuestionResponse.forTourist(q);
     }

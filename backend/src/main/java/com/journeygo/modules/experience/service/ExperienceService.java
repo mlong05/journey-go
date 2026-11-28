@@ -112,7 +112,10 @@ public class ExperienceService {
                         ownerId, destinationId, ExperienceStatus.INACTIVE, pageable);
             }
         } else if (status != null) {
-            page = experienceRepository.findByStatusWithCreatedBy(status, pageable);
+            // ⚠️ SECURITY (1.1.4): TRƯỚC đây gọi findByStatusWithCreatedBy (KHÔNG lọc
+            // theo chủ sở hữu) ⇒ /experiences/mine?status=PUBLISHED trả về trải
+            // nghiệm của MỌI provider. Nay lọc theo createdBy.id.
+            page = experienceRepository.findByCreatedByIdAndStatus(ownerId, status, pageable);
         } else if (includeInactive) {
             page = experienceRepository.findByCreatedById(ownerId, pageable);
         } else {
@@ -155,6 +158,12 @@ public class ExperienceService {
 
         User creator = userRepository.findById(creatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", creatorId));
+
+        // ⚠️ SECURITY (1.1.4): CONTENT_PROVIDER chỉ được tạo trải nghiệm cho điểm đến
+        // CỦA CHÍNH MÌNH. Trước đây chỉ có @PreAuthorize(CONTENT_PROVIDER) nên provider
+        // có thể gắn trải nghiệm vào điểm đến của đối tác khác chỉ bằng cách đổi
+        // destinationId trong body ⇒ ghi nội dung lên tài nguyên của người khác.
+        assertDestinationOwnership(destination, creator);
 
         Experience e = Experience.builder()
                 .destination(destination)
@@ -305,6 +314,30 @@ public class ExperienceService {
     private void hideDraftFromNonOwner(Experience e) {
         if (!isAccessibleToCurrentUser(e)) {
             throw new ResourceNotFoundException("Experience", e.getId());
+        }
+    }
+
+    /**
+     * ⚠️ SECURITY (1.1.4): CONTENT_PROVIDER chỉ được tạo trải nghiệm cho điểm đến của mình.
+     *
+     * <p>ADMIN và CONTENT_MODERATOR được phép với mọi điểm đến (quản trị / kiểm duyệt).
+     */
+    private void assertDestinationOwnership(Destination destination, User creator) {
+        if (creator == null || creator.getRole() == null) {
+            return;
+        }
+        Role role = creator.getRole();
+        if (role.isAdmin() || role.isContentModerator()) {
+            return;
+        }
+        if (!role.isContentProvider()) {
+            return;
+        }
+        User owner = destination.getCreatedBy();
+        Long ownerId = owner != null ? owner.getId() : null;
+        if (ownerId == null || !ownerId.equals(creator.getId())) {
+            throw new BusinessException(AuthorizationGuard.FORBIDDEN_NOT_OWNER,
+                    "Bạn chỉ được tạo trải nghiệm cho điểm đến của chính mình");
         }
     }
 }

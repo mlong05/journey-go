@@ -36,7 +36,7 @@ public class AnswerService {
     @Transactional(readOnly = true)
     public AnswerResponse getById(Long id, boolean forTourist) {
         Answer a = findOrThrow(id);
-        return answerVisibilityGuard.canSeeAnswers()
+        return answerVisibilityGuard.canSeeAnswers(a)
                 ? AnswerResponse.fromEntity(a)
                 : AnswerResponse.forTourist(a);
     }
