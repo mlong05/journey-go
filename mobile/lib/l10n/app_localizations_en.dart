@@ -3200,26 +3200,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pcVerified => 'Verified partner';
 
   @override
-  String get pcOnline => 'Online now';
+  String get pcOnline => 'Active now';
+
+  @override
+  String get pcActiveJustNow => 'Active a few minutes ago';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return 'Active $minutes min ago';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return 'Active $hours h ago';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return 'Active $days d ago';
+  }
 
   @override
   String get pcReplyFewMinutes => 'Usually replies within minutes';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return 'Usually replies in about $minutes min';
+    return 'Usually replies in $minutes min';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return 'Usually replies in about $hours h';
+    return 'Usually replies in $hours h';
   }
 
   @override
-  String get pcReplyDay => 'Usually replies within a day';
+  String get pcReplyDay => 'Usually replies within 1 day';
 
   @override
   String get pcReplyDays => 'Usually replies within a few days';
+
+  @override
+  String get pcFilterAll => 'All';
+
+  @override
+  String get pcFilterUnread => 'Unread';
+
+  @override
+  String get pcSearchHint => 'Search operator, tour, booking…';
+
+  @override
+  String get pcEmptyFilter => 'No matching conversations.';
+
+  @override
+  String pcBookingCode(String code) {
+    return 'Booking $code';
+  }
 
   @override
   String get pcNotifyReply => 'You will be notified when the operator replies';
@@ -5215,6 +5250,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scImages => 'Images';
 
   @override
+  String get scFunFact => 'Did you know?';
+
+  @override
+  String get scTimeline => 'Historical timeline';
+
+  @override
+  String get scGlossary => 'Cultural glossary';
+
+  @override
+  String get tkTextAnswerTip =>
+      'Enter a short keyword — capitalization and accents don\'t matter.';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attempts left',
+      one: '1 attempt left',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String scImageCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6081,4 +6140,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rvDeletedToast => 'Review deleted.';
+
+  @override
+  String get ovEnableBanner => 'Enable floating timer on home screen';
+
+  @override
+  String get ovEnableAction => 'Enable';
+
+  @override
+  String seInProgressTime(String time) {
+    return 'In progress · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => 'Time\'s up · Scan QR';
+
+  @override
+  String get seContinue => 'Continue';
+
+  @override
+  String get seScanQrShort => 'Scan QR';
 }

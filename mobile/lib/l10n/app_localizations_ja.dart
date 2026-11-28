@@ -2858,16 +2858,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pcOnline => 'オンライン';
 
   @override
+  String get pcActiveJustNow => '数分前にアクティブ';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return '$minutes分前にアクティブ';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return '$hours時間前にアクティブ';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return '$days日前にアクティブ';
+  }
+
+  @override
   String get pcReplyFewMinutes => '通常数分以内に返信';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return '通常約$minutes分で返信';
+    return '通常$minutes分以内に返信';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return '通常約$hours時間で返信';
+    return '通常$hours時間以内に返信';
   }
 
   @override
@@ -2875,6 +2893,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pcReplyDays => '通常数日以内に返信';
+
+  @override
+  String get pcFilterAll => 'すべて';
+
+  @override
+  String get pcFilterUnread => '未読';
+
+  @override
+  String get pcSearchHint => 'ツアー会社・ツアー・予約を検索…';
+
+  @override
+  String get pcEmptyFilter => '該当する会話がありません。';
+
+  @override
+  String pcBookingCode(String code) {
+    return '予約 $code';
+  }
 
   @override
   String get pcNotifyReply => 'ツアー会社から返信があると通知が届きます';
@@ -4744,6 +4779,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scImages => '画像';
 
   @override
+  String get scFunFact => '豆知識';
+
+  @override
+  String get scTimeline => '歴史年表';
+
+  @override
+  String get scGlossary => '文化用語集';
+
+  @override
+  String get tkTextAnswerTip => '短いキーワードを入力してください（大文字・小文字は区別されません）。';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    return '残り$count回';
+  }
+
+  @override
   String scImageCount(int count) {
     return '$count枚';
   }
@@ -5540,4 +5592,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get rvDeletedToast => 'レビューを削除しました。';
+
+  @override
+  String get ovEnableBanner => 'ホーム画面にタイマーを表示';
+
+  @override
+  String get ovEnableAction => 'オンにする';
+
+  @override
+  String seInProgressTime(String time) {
+    return '進行中 · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => '終了 · QRスキャン待ち';
+
+  @override
+  String get seContinue => '続ける';
+
+  @override
+  String get seScanQrShort => 'QRスキャン';
 }

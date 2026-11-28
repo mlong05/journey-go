@@ -354,6 +354,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       if (resumeAt != null) {
         _publishActivity(resumeAt);
         _runActivityTimer();
+        ActiveActivityTimer.instance.refreshOverlayPermission();
       } else {
         _refreshIntroDistance();
       }
@@ -882,6 +883,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       );
       if (leave != true || !mounted) return;
     }
+    // Xóa openTaskId ngay khi rời màn để bong bóng đếm ngược hiện tức thì (không chờ xong hiệu ứng đóng màn).
+    final open = ActiveActivityTimer.instance.openTaskId;
+    if (open.value == widget.taskId) open.value = null;
     Navigator.of(context).pop(_changed);
   }
 
@@ -911,7 +915,11 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                 title: Column(
                   children: [
                     Text(
-                      _content?.name ?? widget.fallbackName,
+                      _perQuestionMode
+                          ? appL10n.seCulturalQuiz
+                          : (_content?.qrRequired == true
+                              ? appL10n.seFieldActivity
+                              : (_content?.name ?? widget.fallbackName)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -2208,35 +2216,52 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                 style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppCultureColors.textMuted),
               ),
               const SizedBox(height: 22),
-              SizedBox(
-                width: 190,
-                height: 190,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: progress.clamp(0.0, 1.0),
-                      strokeWidth: 12,
-                      strokeCap: StrokeCap.round,
-                      backgroundColor: AppCultureColors.surfaceSubtle,
-                      color: _activityDone ? AppCultureColors.heritageJade : AppCultureColors.oceanBlue,
+              if (_activityDone)
+                Container(
+                  width: 132,
+                  height: 132,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppCultureColors.heritageJade.withValues(alpha: 0.12),
+                    border: Border.all(
+                      color: AppCultureColors.heritageJade.withValues(alpha: 0.35),
+                      width: 3,
                     ),
-                    Center(
-                      child: _activityDone
-                          ? const Icon(Icons.check_rounded, size: 84, color: AppCultureColors.heritageJade)
-                          : Text(
-                              '$mm:$ss',
-                              style: const TextStyle(
-                                fontSize: 44,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                                color: AppCultureColors.textDark,
-                              ),
-                            ),
-                    ),
-                  ],
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    size: 64,
+                    color: AppCultureColors.heritageJade,
+                  ),
+                )
+              else
+                SizedBox(
+                  width: 190,
+                  height: 190,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CircularProgressIndicator(
+                        value: progress.clamp(0.0, 1.0),
+                        strokeWidth: 12,
+                        strokeCap: StrokeCap.round,
+                        backgroundColor: AppCultureColors.surfaceSubtle,
+                        color: AppCultureColors.oceanBlue,
+                      ),
+                      Center(
+                        child: Text(
+                          '$mm:$ss',
+                          style: const TextStyle(
+                            fontSize: 44,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (task.pointsReward > 0) ...[
                 const SizedBox(height: 18),
                 InfoChip(
@@ -2256,6 +2281,53 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
           loading: _busy,
           onPressed: _activityDone ? _scanQr : null,
         ),
+        if (ActiveActivityTimer.isOverlaySupported && !_activityDone)
+          ValueListenableBuilder<bool>(
+            valueListenable: ActiveActivityTimer.instance.overlayPermissionGranted,
+            builder: (context, granted, _) {
+              if (granted) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: SoftCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.picture_in_picture_alt_rounded,
+                        size: 20,
+                        color: AppCultureColors.oceanBlue,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          appL10n.ovEnableBanner,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: ActiveActivityTimer.instance.requestOverlayPermission,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppCultureColors.oceanBlue,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          appL10n.ovEnableAction,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
       ],
     );
   }
@@ -2302,7 +2374,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   const Spacer(),
                   InfoChip(
                     icon: Icons.stars_rounded,
-                    text: appL10n.tkPlusPoints(task.pointsReward),
+                    text: _perQuestionMode
+                        ? appL10n.seMaxPoints(task.pointsReward)
+                        : appL10n.tkPlusPoints(task.pointsReward),
                     background: AppCultureColors.rewardBg,
                     foreground: AppCultureColors.rewardText,
                   ),
@@ -2348,7 +2422,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               key: ValueKey(question.id),
               padding: const EdgeInsets.all(16),
               children: [
-                if (task.sequential && task.station != null)
+                if (task.sequential && !task.qrRequired && task.station != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Row(
@@ -2374,14 +2448,37 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   ),
                 SoftCard(
                   padding: const EdgeInsets.all(20),
-                  child: Text(
-                    question.content,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: AppCultureColors.textDark,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_perQuestionMode && shownTotal > 0 && task.pointsReward > 0) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppCultureColors.jadeLight,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '${appL10n.tkQuestionOf(shownNumber, shownTotal)} · ${appL10n.tkPlusPoints((task.pointsReward / shownTotal).round())}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppCultureColors.jadeDark,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Text(
+                        question.content,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          height: 1.4,
+                          fontWeight: FontWeight.w700,
+                          color: AppCultureColors.textDark,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -2699,7 +2796,45 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
-                                if (opt.imageUrl != null) ...[
+                                if (opt.imageUrl != null && opt.content.isEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: () => _showZoomImage(opt.imageUrl!, opt.content),
+                                      child: Stack(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(10),
+                                            child: Image.network(
+                                              opt.imageUrl!,
+                                              width: double.infinity,
+                                              height: 76,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => Container(
+                                                width: double.infinity,
+                                                height: 76,
+                                                color: AppCultureColors.surfaceSubtle,
+                                                child: const Icon(Icons.image_not_supported_outlined, size: 22),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: 4,
+                                            bottom: 4,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(3),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black54,
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: const Icon(Icons.zoom_in_rounded, size: 13, color: Colors.white),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ] else if (opt.imageUrl != null) ...[
                                   const SizedBox(width: 8),
                                   GestureDetector(
                                     onTap: () => _showZoomImage(opt.imageUrl!, opt.content),
@@ -3286,35 +3421,76 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildTextAnswer(TaskQuestion question) {
-    return TextField(
-      controller: _controllerFor(question.id),
-      onChanged: (_) => setState(() {}),
-      enabled: !_answerLocked,
-      minLines: 3,
-      maxLines: 6,
-      textCapitalization: TextCapitalization.sentences,
-      style: const TextStyle(fontSize: 15, height: 1.4),
-      decoration: InputDecoration(
-        hintText: appL10n.tkAnswerHint,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.all(16),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: AppCultureColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: AppCultureColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(
-            color: AppCultureColors.heritageJade,
-            width: 2,
+    final left = _task.attemptsRemaining;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _controllerFor(question.id),
+          onChanged: (_) => setState(() {}),
+          enabled: !_answerLocked,
+          minLines: 3,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          style: const TextStyle(fontSize: 15, height: 1.4),
+          decoration: InputDecoration(
+            hintText: appL10n.tkAnswerHint,
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.all(16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(color: AppCultureColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(color: AppCultureColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(
+                color: AppCultureColors.heritageJade,
+                width: 2,
+              ),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(Icons.info_outline_rounded, size: 14, color: AppCultureColors.textMuted),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                appL10n.tkTextAnswerTip,
+                style: const TextStyle(fontSize: 12, height: 1.35, color: AppCultureColors.textMuted),
+              ),
+            ),
+            if (left > 0) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppCultureColors.amberLight,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  appL10n.tkAttemptsLeft(left),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.amberDark,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 
@@ -3350,8 +3526,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       title = appL10n.tkCorrect;
       body = appL10n.tkCorrectSoFar(result.questionIndex, result.totalQuestions);
     } else {
-      icon = Icons.sentiment_dissatisfied_rounded;
-      tone = AppCultureColors.error;
+      icon = Icons.lightbulb_outline_rounded;
+      tone = AppCultureColors.amberDark;
       title = appL10n.tkIncorrect;
       body = result.exhausted
           ? appL10n.tkNoAttempts
@@ -3415,30 +3591,47 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
           _reviewSection(result.review),
         ],
         const SizedBox(height: 32),
-        if (stepCorrect)
+        if (stepCorrect) ...[
           PrimaryButton(
             label: appL10n.tkGoNextPlace,
             icon: Icons.near_me_rounded,
             loading: _busy,
             onPressed: _continueNextStation,
-          )
-        else if (!success && !result.exhausted)
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(_changed),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Text(appL10n.tkBackToJourney),
+          ),
+        ] else if (!success && !result.exhausted) ...[
           PrimaryButton(
             label: appL10n.tkRetry,
             icon: Icons.replay_rounded,
             onPressed: _retry,
           ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: () => Navigator.of(context).pop(_changed),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(_changed),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
+            child: Text(appL10n.tkBackToJourney),
           ),
-          child: Text(appL10n.tkBackToJourney),
-        ),
+        ] else
+          PrimaryButton(
+            label: appL10n.tkBackToJourney,
+            icon: Icons.arrow_forward_rounded,
+            onPressed: () => Navigator.of(context).pop(_changed),
+          ),
       ],
     );
   }

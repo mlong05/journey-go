@@ -864,9 +864,34 @@
   "chatAskHint": "You can ask about the itinerary, price, weather conditions or booking procedures before deciding to book.",
   "chatInputHint": "Message the provider…",
   "pcVerified": "Verified partner",
-  "pcOnline": "Online now",
+  "pcOnline": "Active now",
+  "pcActiveJustNow": "Active a few minutes ago",
+  "pcActiveMinutes": "Active {minutes} min ago",
+  "@pcActiveMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveHours": "Active {hours} h ago",
+  "@pcActiveHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveDays": "Active {days} d ago",
+  "@pcActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "pcReplyFewMinutes": "Usually replies within minutes",
-  "pcReplyMinutes": "Usually replies in about {minutes} min",
+  "pcReplyMinutes": "Usually replies in {minutes} min",
   "@pcReplyMinutes": {
     "placeholders": {
       "minutes": {
@@ -874,7 +899,7 @@
       }
     }
   },
-  "pcReplyHours": "Usually replies in about {hours} h",
+  "pcReplyHours": "Usually replies in {hours} h",
   "@pcReplyHours": {
     "placeholders": {
       "hours": {
@@ -882,8 +907,20 @@
       }
     }
   },
-  "pcReplyDay": "Usually replies within a day",
+  "pcReplyDay": "Usually replies within 1 day",
   "pcReplyDays": "Usually replies within a few days",
+  "pcFilterAll": "All",
+  "pcFilterUnread": "Unread",
+  "pcSearchHint": "Search operator, tour, booking…",
+  "pcEmptyFilter": "No matching conversations.",
+  "pcBookingCode": "Booking {code}",
+  "@pcBookingCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "pcNotifyReply": "You will be notified when the operator replies",
   "pcAskingAbout": "Asking about: {tour}",
   "@pcAskingAbout": {
@@ -1510,6 +1547,11 @@
   "scStopHeader": "STOP {n}  ·  CULTURAL CONTENT",
   "scVideo": "Narrated video",
   "scImages": "Images",
+  "scFunFact": "Did you know?",
+  "scTimeline": "Historical timeline",
+  "scGlossary": "Cultural glossary",
+  "tkTextAnswerTip": "Enter a short keyword — capitalization and accents don't matter.",
+  "tkAttemptsLeft": "{count, plural, =1{1 attempt left} other{{count} attempts left}}",
   "scImageCount": "{count, plural, =1{1 photo} other{{count} photos}}",
   "scArtifactCount": "{count, plural, =1{1 artifact} other{{count} artifacts}}",
   "scNoContent": "The partner hasn't added cultural content for this stop yet.",
@@ -1749,5 +1791,11 @@
   "rvErrMaxPhotos": "Maximum 5 photos per review",
   "rvHiddenNotice": "This review has been hidden by a moderator: {reason}",
   "rvSavedToast": "Your verified review has been saved!",
-  "rvDeletedToast": "Review deleted."
+  "rvDeletedToast": "Review deleted.",
+  "ovEnableBanner": "Enable floating timer on home screen",
+  "ovEnableAction": "Enable",
+  "seInProgressTime": "In progress · {time}",
+  "seTimeUpScanQr": "Time's up · Scan QR",
+  "seContinue": "Continue",
+  "seScanQrShort": "Scan QR"
 }

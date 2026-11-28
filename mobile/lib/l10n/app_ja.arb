@@ -865,8 +865,33 @@
   "chatInputHint": "ツアー会社にメッセージ…",
   "pcVerified": "認証済みパートナー",
   "pcOnline": "オンライン",
+  "pcActiveJustNow": "数分前にアクティブ",
+  "pcActiveMinutes": "{minutes}分前にアクティブ",
+  "@pcActiveMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveHours": "{hours}時間前にアクティブ",
+  "@pcActiveHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveDays": "{days}日前にアクティブ",
+  "@pcActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "pcReplyFewMinutes": "通常数分以内に返信",
-  "pcReplyMinutes": "通常約{minutes}分で返信",
+  "pcReplyMinutes": "通常{minutes}分以内に返信",
   "@pcReplyMinutes": {
     "placeholders": {
       "minutes": {
@@ -874,7 +899,7 @@
       }
     }
   },
-  "pcReplyHours": "通常約{hours}時間で返信",
+  "pcReplyHours": "通常{hours}時間以内に返信",
   "@pcReplyHours": {
     "placeholders": {
       "hours": {
@@ -884,6 +909,18 @@
   },
   "pcReplyDay": "通常1日以内に返信",
   "pcReplyDays": "通常数日以内に返信",
+  "pcFilterAll": "すべて",
+  "pcFilterUnread": "未読",
+  "pcSearchHint": "ツアー会社・ツアー・予約を検索…",
+  "pcEmptyFilter": "該当する会話がありません。",
+  "pcBookingCode": "予約 {code}",
+  "@pcBookingCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "pcNotifyReply": "ツアー会社から返信があると通知が届きます",
   "pcAskingAbout": "問い合わせ中：{tour}",
   "@pcAskingAbout": {
@@ -1510,6 +1547,11 @@
   "scStopHeader": "{n}か所目  ·  文化コンテンツ",
   "scVideo": "解説動画",
   "scImages": "画像",
+  "scFunFact": "豆知識",
+  "scTimeline": "歴史年表",
+  "scGlossary": "文化用語集",
+  "tkTextAnswerTip": "短いキーワードを入力してください（大文字・小文字は区別されません）。",
+  "tkAttemptsLeft": "残り{count}回",
   "scImageCount": "{count}枚",
   "scArtifactCount": "{count}点",
   "scNoContent": "提携先はこの地点の文化コンテンツをまだ追加していません。",
@@ -1749,5 +1791,11 @@
   "rvErrMaxPhotos": "写真は最大5枚まで添付できます",
   "rvHiddenNotice": "このレビューはモデレーターにより非表示にされています: {reason}",
   "rvSavedToast": "認証済みレビューを保存しました！",
-  "rvDeletedToast": "レビューを削除しました。"
+  "rvDeletedToast": "レビューを削除しました。",
+  "ovEnableBanner": "ホーム画面にタイマーを表示",
+  "ovEnableAction": "オンにする",
+  "seInProgressTime": "進行中 · {time}",
+  "seTimeUpScanQr": "終了 · QRスキャン待ち",
+  "seContinue": "続ける",
+  "seScanQrShort": "QRスキャン"
 }

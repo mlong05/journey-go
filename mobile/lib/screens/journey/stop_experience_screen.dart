@@ -11,6 +11,7 @@ import '../../core/services/journey_service.dart';
 import '../../core/services/location_service.dart';
 import '../chat/ai_guide_chat_screen.dart';
 import '../common/ink.dart';
+import 'activity_timer_bubble.dart';
 import 'map_kit.dart' show distanceMeters, formatDistance;
 import 'task_screen.dart';
 import '../../l10n/locale_controller.dart';
@@ -40,18 +41,59 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
   StopCheckpoints? _checkpoints;
   LatLng? _user;
   StreamSubscription<Position>? _positionSub;
+  Timer? _countdownTick;
 
   @override
   void initState() {
     super.initState();
     _loadCheckpoints();
     _startLocation();
+    ActiveActivityTimer.instance.current.addListener(_syncCountdownTick);
+    _syncCountdownTick();
   }
 
   @override
   void dispose() {
+    ActiveActivityTimer.instance.current.removeListener(_syncCountdownTick);
+    _countdownTick?.cancel();
     _positionSub?.cancel();
     super.dispose();
+  }
+
+  ActiveActivity? _activeTimerFor(JourneyTask task) {
+    final a = ActiveActivityTimer.instance.current.value;
+    if (a == null || a.journeyId != widget.journeyId || a.taskId != task.taskId) return null;
+    return a;
+  }
+
+  bool get _hasRunningTimerHere {
+    final a = ActiveActivityTimer.instance.current.value;
+    return a != null &&
+        a.journeyId == widget.journeyId &&
+        !a.isDone &&
+        _dest.tasks.any((t) => t.taskId == a.taskId);
+  }
+
+  void _syncCountdownTick() {
+    _countdownTick?.cancel();
+    _countdownTick = null;
+    if (_hasRunningTimerHere) {
+      _countdownTick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        if (!_hasRunningTimerHere) {
+          _countdownTick?.cancel();
+          _countdownTick = null;
+        }
+        setState(() {});
+      });
+    }
+    if (mounted) setState(() {});
+  }
+
+  String _mmss(int seconds) {
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
   Future<void> _loadCheckpoints() async {
@@ -161,6 +203,9 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
       if (mounted && hadOpen && _dest.tasks.isNotEmpty && !_dest.tasks.any((t) => t.isOpen)) {
         Navigator.of(context).pop(true);
       }
+    } else if (mounted) {
+      // Thoát giữa chừng khi đang đếm ngược ⇒ cập nhật ngay trạng thái "Đang thực hiện / Tiếp tục".
+      _syncCountdownTick();
     }
   }
 
@@ -364,12 +409,19 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
     final field = _isField(task);
     final activity = _activityOf(task);
     final max = _maxPoints(task);
+    final activeTimer = task.isOpen ? _activeTimerFor(task) : null;
+    const timeUpTone = Color(0xFFEA580C);
     final (String status, Color tone, IconData statusIcon) = task.isPassed
         ? (appL10n.jsCompletedBadge, AppInk.accent, Icons.check_circle_rounded)
         : task.isCompleted
         ? (appL10n.sePartial, AppCultureColors.amberDark, Icons.timelapse_rounded)
         : task.isFailed
         ? (appL10n.seNoAttempts, AppCultureColors.error, Icons.cancel_outlined)
+        // Hoạt động thực địa đang đếm ngược cục bộ trên máy ⇒ hiện đồng hồ trực tiếp / chờ quét QR
+        : activeTimer != null
+        ? (activeTimer.isDone
+            ? (appL10n.seTimeUpScanQr, timeUpTone, Icons.qr_code_scanner_rounded)
+            : (appL10n.seInProgressTime(_mmss(activeTimer.secondsLeft)), AppInk.accent, Icons.timer_outlined))
         // Câu đố trả lời từng câu đang làm dở ⇒ "2/3 câu" (tiến độ đã lưu, mở lại làm tiếp)
         : task.isQuizInProgress
         ? (appL10n.tkQuestionsProgress(task.questionIndex, task.totalQuestions!), AppInk.accent, Icons.timelapse_rounded)
@@ -404,7 +456,11 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: task.isOpen ? AppInk.border : tone.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: activeTimer != null
+                    ? tone.withValues(alpha: 0.45)
+                    : (task.isOpen ? AppInk.border : tone.withValues(alpha: 0.35)),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,7 +487,9 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
                         children: [
                           Text(
                             appL10n.seChallengeHeader(index.toString().padLeft(2, '0'), kind.toUpperCase()),
-                            style: AppType.eyebrow(color: AppInk.muted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.eyebrow(color: AppInk.muted).copyWith(fontSize: 10.5, letterSpacing: 0.7),
                           ),
                           const SizedBox(height: 3),
                           Text(task.name, style: AppType.display(size: 16.5)),
@@ -492,7 +550,23 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppCultureColors.amberDark),
                       ),
                     ],
-                    if (task.isOpen && _outOfZone(task)) ...[
+                    if (activeTimer != null) ...[
+                      // Đang đếm ngược / chờ quét QR ⇒ ưu tiên nút "Tiếp tục" / "Quét QR" để quay lại ngay.
+                      const SizedBox(width: 10),
+                      Container(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          color: activeTimer.isDone ? timeUpTone : AppInk.accent,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          activeTimer.isDone ? appL10n.seScanQrShort : appL10n.seContinue,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                      ),
+                    ] else if (task.isOpen && _outOfZone(task)) ...[
                       // Ở ngoài vòng tròn hoạt động: dẫn đường trước, chạm phần còn lại của thẻ vẫn mở hoạt động.
                       const SizedBox(width: 10),
                       Material(

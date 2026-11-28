@@ -5208,8 +5208,32 @@ abstract class AppLocalizations {
   /// No description provided for @pcOnline.
   ///
   /// In vi, this message translates to:
-  /// **'Đang trực tuyến'**
+  /// **'Đang hoạt động'**
   String get pcOnline;
+
+  /// No description provided for @pcActiveJustNow.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoạt động vài phút trước'**
+  String get pcActiveJustNow;
+
+  /// No description provided for @pcActiveMinutes.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoạt động {minutes} phút trước'**
+  String pcActiveMinutes(int minutes);
+
+  /// No description provided for @pcActiveHours.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoạt động {hours} giờ trước'**
+  String pcActiveHours(int hours);
+
+  /// No description provided for @pcActiveDays.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoạt động {days} ngày trước'**
+  String pcActiveDays(int days);
 
   /// No description provided for @pcReplyFewMinutes.
   ///
@@ -5220,26 +5244,56 @@ abstract class AppLocalizations {
   /// No description provided for @pcReplyMinutes.
   ///
   /// In vi, this message translates to:
-  /// **'Thường trả lời trong khoảng {minutes} phút'**
+  /// **'Thường trả lời trong {minutes} phút'**
   String pcReplyMinutes(int minutes);
 
   /// No description provided for @pcReplyHours.
   ///
   /// In vi, this message translates to:
-  /// **'Thường trả lời trong khoảng {hours} giờ'**
+  /// **'Thường trả lời trong {hours} giờ'**
   String pcReplyHours(int hours);
 
   /// No description provided for @pcReplyDay.
   ///
   /// In vi, this message translates to:
-  /// **'Thường trả lời trong vòng 1 ngày'**
+  /// **'Thường trả lời trong 1 ngày'**
   String get pcReplyDay;
 
   /// No description provided for @pcReplyDays.
   ///
   /// In vi, this message translates to:
-  /// **'Thường trả lời sau vài ngày'**
+  /// **'Thường trả lời trong vài ngày'**
   String get pcReplyDays;
+
+  /// No description provided for @pcFilterAll.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tất cả'**
+  String get pcFilterAll;
+
+  /// No description provided for @pcFilterUnread.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa đọc'**
+  String get pcFilterUnread;
+
+  /// No description provided for @pcSearchHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tìm nhà tour, tour, mã đơn…'**
+  String get pcSearchHint;
+
+  /// No description provided for @pcEmptyFilter.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không có cuộc trò chuyện nào phù hợp.'**
+  String get pcEmptyFilter;
+
+  /// No description provided for @pcBookingCode.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn {code}'**
+  String pcBookingCode(String code);
 
   /// No description provided for @pcNotifyReply.
   ///
@@ -8487,6 +8541,36 @@ abstract class AppLocalizations {
   /// **'Hình ảnh'**
   String get scImages;
 
+  /// No description provided for @scFunFact.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có biết?'**
+  String get scFunFact;
+
+  /// No description provided for @scTimeline.
+  ///
+  /// In vi, this message translates to:
+  /// **'Dòng thời gian lịch sử'**
+  String get scTimeline;
+
+  /// No description provided for @scGlossary.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thuật ngữ văn hóa'**
+  String get scGlossary;
+
+  /// No description provided for @tkTextAnswerTip.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nhập từ khóa ngắn gọn, không phân biệt hoa thường hay dấu.'**
+  String get tkTextAnswerTip;
+
+  /// No description provided for @tkAttemptsLeft.
+  ///
+  /// In vi, this message translates to:
+  /// **'Còn {count} lượt thử'**
+  String tkAttemptsLeft(int count);
+
   /// No description provided for @scImageCount.
   ///
   /// In vi, this message translates to:
@@ -9926,6 +10010,42 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đã xóa đánh giá.'**
   String get rvDeletedToast;
+
+  /// No description provided for @ovEnableBanner.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bật đồng hồ nổi ngoài màn hình chính'**
+  String get ovEnableBanner;
+
+  /// No description provided for @ovEnableAction.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bật'**
+  String get ovEnableAction;
+
+  /// No description provided for @seInProgressTime.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang thực hiện · {time}'**
+  String seInProgressTime(String time);
+
+  /// No description provided for @seTimeUpScanQr.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hết giờ · Chờ quét QR'**
+  String get seTimeUpScanQr;
+
+  /// No description provided for @seContinue.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tiếp tục'**
+  String get seContinue;
+
+  /// No description provided for @seScanQrShort.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quét QR'**
+  String get seScanQrShort;
 }
 
 class _AppLocalizationsDelegate

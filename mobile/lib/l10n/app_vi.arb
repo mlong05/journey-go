@@ -1893,9 +1893,34 @@
   "chatAskHint": "Bạn có thể hỏi về lịch trình, giá, điều kiện thời tiết hoặc thủ tục đặt tour — trước khi quyết định đặt vé.",
   "chatInputHint": "Nhắn tin cho nhà tour…",
   "pcVerified": "Đối tác đã xác minh",
-  "pcOnline": "Đang trực tuyến",
+  "pcOnline": "Đang hoạt động",
+  "pcActiveJustNow": "Hoạt động vài phút trước",
+  "pcActiveMinutes": "Hoạt động {minutes} phút trước",
+  "@pcActiveMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveHours": "Hoạt động {hours} giờ trước",
+  "@pcActiveHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveDays": "Hoạt động {days} ngày trước",
+  "@pcActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "pcReplyFewMinutes": "Thường trả lời trong vài phút",
-  "pcReplyMinutes": "Thường trả lời trong khoảng {minutes} phút",
+  "pcReplyMinutes": "Thường trả lời trong {minutes} phút",
   "@pcReplyMinutes": {
     "placeholders": {
       "minutes": {
@@ -1903,7 +1928,7 @@
       }
     }
   },
-  "pcReplyHours": "Thường trả lời trong khoảng {hours} giờ",
+  "pcReplyHours": "Thường trả lời trong {hours} giờ",
   "@pcReplyHours": {
     "placeholders": {
       "hours": {
@@ -1911,8 +1936,20 @@
       }
     }
   },
-  "pcReplyDay": "Thường trả lời trong vòng 1 ngày",
-  "pcReplyDays": "Thường trả lời sau vài ngày",
+  "pcReplyDay": "Thường trả lời trong 1 ngày",
+  "pcReplyDays": "Thường trả lời trong vài ngày",
+  "pcFilterAll": "Tất cả",
+  "pcFilterUnread": "Chưa đọc",
+  "pcSearchHint": "Tìm nhà tour, tour, mã đơn…",
+  "pcEmptyFilter": "Không có cuộc trò chuyện nào phù hợp.",
+  "pcBookingCode": "Đơn {code}",
+  "@pcBookingCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "pcNotifyReply": "Bạn sẽ nhận thông báo khi nhà tour trả lời",
   "pcAskingAbout": "Đang hỏi về: {tour}",
   "@pcAskingAbout": {
@@ -3416,6 +3453,18 @@
   },
   "scVideo": "Video thuyết minh",
   "scImages": "Hình ảnh",
+  "scFunFact": "Bạn có biết?",
+  "scTimeline": "Dòng thời gian lịch sử",
+  "scGlossary": "Thuật ngữ văn hóa",
+  "tkTextAnswerTip": "Nhập từ khóa ngắn gọn, không phân biệt hoa thường hay dấu.",
+  "tkAttemptsLeft": "Còn {count} lượt thử",
+  "@tkAttemptsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "scImageCount": "{count} ảnh",
   "@scImageCount": {
     "placeholders": {
@@ -3945,5 +3994,18 @@
     }
   },
   "rvSavedToast": "Đã lưu đánh giá xác thực của bạn!",
-  "rvDeletedToast": "Đã xóa đánh giá."
+  "rvDeletedToast": "Đã xóa đánh giá.",
+  "ovEnableBanner": "Bật đồng hồ nổi ngoài màn hình chính",
+  "ovEnableAction": "Bật",
+  "seInProgressTime": "Đang thực hiện · {time}",
+  "@seInProgressTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "seTimeUpScanQr": "Hết giờ · Chờ quét QR",
+  "seContinue": "Tiếp tục",
+  "seScanQrShort": "Quét QR"
 }

@@ -2960,26 +2960,61 @@ class AppLocalizationsVi extends AppLocalizations {
   String get pcVerified => 'Đối tác đã xác minh';
 
   @override
-  String get pcOnline => 'Đang trực tuyến';
+  String get pcOnline => 'Đang hoạt động';
+
+  @override
+  String get pcActiveJustNow => 'Hoạt động vài phút trước';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return 'Hoạt động $minutes phút trước';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return 'Hoạt động $hours giờ trước';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return 'Hoạt động $days ngày trước';
+  }
 
   @override
   String get pcReplyFewMinutes => 'Thường trả lời trong vài phút';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return 'Thường trả lời trong khoảng $minutes phút';
+    return 'Thường trả lời trong $minutes phút';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return 'Thường trả lời trong khoảng $hours giờ';
+    return 'Thường trả lời trong $hours giờ';
   }
 
   @override
-  String get pcReplyDay => 'Thường trả lời trong vòng 1 ngày';
+  String get pcReplyDay => 'Thường trả lời trong 1 ngày';
 
   @override
-  String get pcReplyDays => 'Thường trả lời sau vài ngày';
+  String get pcReplyDays => 'Thường trả lời trong vài ngày';
+
+  @override
+  String get pcFilterAll => 'Tất cả';
+
+  @override
+  String get pcFilterUnread => 'Chưa đọc';
+
+  @override
+  String get pcSearchHint => 'Tìm nhà tour, tour, mã đơn…';
+
+  @override
+  String get pcEmptyFilter => 'Không có cuộc trò chuyện nào phù hợp.';
+
+  @override
+  String pcBookingCode(String code) {
+    return 'Đơn $code';
+  }
 
   @override
   String get pcNotifyReply => 'Bạn sẽ nhận thông báo khi nhà tour trả lời';
@@ -4889,6 +4924,24 @@ class AppLocalizationsVi extends AppLocalizations {
   String get scImages => 'Hình ảnh';
 
   @override
+  String get scFunFact => 'Bạn có biết?';
+
+  @override
+  String get scTimeline => 'Dòng thời gian lịch sử';
+
+  @override
+  String get scGlossary => 'Thuật ngữ văn hóa';
+
+  @override
+  String get tkTextAnswerTip =>
+      'Nhập từ khóa ngắn gọn, không phân biệt hoa thường hay dấu.';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    return 'Còn $count lượt thử';
+  }
+
+  @override
   String scImageCount(int count) {
     return '$count ảnh';
   }
@@ -5721,4 +5774,24 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get rvDeletedToast => 'Đã xóa đánh giá.';
+
+  @override
+  String get ovEnableBanner => 'Bật đồng hồ nổi ngoài màn hình chính';
+
+  @override
+  String get ovEnableAction => 'Bật';
+
+  @override
+  String seInProgressTime(String time) {
+    return 'Đang thực hiện · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => 'Hết giờ · Chờ quét QR';
+
+  @override
+  String get seContinue => 'Tiếp tục';
+
+  @override
+  String get seScanQrShort => 'Quét QR';
 }
