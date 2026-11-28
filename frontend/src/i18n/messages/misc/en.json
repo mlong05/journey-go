@@ -77,6 +77,7 @@
   "misc.auth.refreshFailed": "Failed to refresh session",
   "misc.auth.reasonExpired": "Your session has expired. Please sign in again to continue.",
   "misc.auth.reasonRequired": "Please sign in to access this page.",
+  "misc.auth.reasonRevoked": "Your session ended because this account was signed in elsewhere. Please sign in again to continue.",
   "misc.auth.errEmptyEmail": "Please enter your email or username.",
   "misc.auth.errEmptyPassword": "Please enter your password.",
   "misc.auth.errNoUserData": "Did not receive user data from the server.",
