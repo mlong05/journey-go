@@ -56,6 +56,10 @@ class AuthServiceGoogleTest {
     @Mock
     private LoginRateLimiterService loginRateLimiterService;
 
+    /** ⚠️ SECURITY (SESSION-01): quản lý phiên đăng nhập. */
+    @Mock
+    private SessionService sessionService;
+
     /** Phát sự kiện "vừa đăng nhập/đăng ký" (VD: đưa lời mời tour vào thông báo). */
     @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
@@ -82,7 +86,7 @@ class AuthServiceGoogleTest {
     @Test
     void processGoogleAuth_WhenUserDoesNotExist_ShouldRegisterNewUser() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", Role.valueOf(Role.TOURIST));
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", Role.valueOf(Role.TOURIST), null);
 
         when(googleTokenVerifierService.verify("valid-id-token")).thenReturn(sampleGoogleUser);
         when(userRepository.findByEmail(sampleGoogleUser.email())).thenReturn(Optional.empty());
@@ -103,7 +107,7 @@ class AuthServiceGoogleTest {
                 .build();
 
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
-        when(tokenProvider.generateAccessToken(eq(savedUser.getEmail()), eq(savedUser.getId())))
+        when(tokenProvider.generateAccessToken(eq(savedUser.getEmail()), eq(savedUser.getId()), any()))
                 .thenReturn("mock-access-token");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
@@ -111,7 +115,7 @@ class AuthServiceGoogleTest {
                 .token("mock-refresh-token")
                 .user(savedUser)
                 .build();
-        when(refreshTokenService.createRefreshToken(savedUser)).thenReturn(refreshToken);
+        when(refreshTokenService.createRefreshToken(eq(savedUser), any())).thenReturn(refreshToken);
 
         // Act
         AuthResponse response = authService.processGoogleAuth(request);
@@ -135,7 +139,7 @@ class AuthServiceGoogleTest {
     @Test
     void processGoogleAuth_WhenUserExists_ShouldLoginAndUpdateProfile() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null);
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null, null);
 
         User existingUser = User.builder()
                 .id(50L)
@@ -150,7 +154,7 @@ class AuthServiceGoogleTest {
         when(googleTokenVerifierService.verify("valid-id-token")).thenReturn(sampleGoogleUser);
         when(userRepository.findByEmail(sampleGoogleUser.email())).thenReturn(Optional.of(existingUser));
         when(userRepository.save(any(User.class))).thenReturn(existingUser);
-        when(tokenProvider.generateAccessToken(eq(existingUser.getEmail()), eq(existingUser.getId())))
+        when(tokenProvider.generateAccessToken(eq(existingUser.getEmail()), eq(existingUser.getId()), any()))
                 .thenReturn("mock-access-token-2");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
@@ -158,7 +162,7 @@ class AuthServiceGoogleTest {
                 .token("mock-refresh-token-2")
                 .user(existingUser)
                 .build();
-        when(refreshTokenService.createRefreshToken(existingUser)).thenReturn(refreshToken);
+        when(refreshTokenService.createRefreshToken(eq(existingUser), any())).thenReturn(refreshToken);
 
         // Act
         AuthResponse response = authService.processGoogleAuth(request);
@@ -173,7 +177,7 @@ class AuthServiceGoogleTest {
     @Test
     void processGoogleAuth_WhenUserIsInactive_ShouldThrowUnauthorized() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null);
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null, null);
 
         User inactiveUser = User.builder()
                 .id(50L)
