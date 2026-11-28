@@ -5092,6 +5092,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'Chưa xác định được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.';
 
   @override
+  String get locMocked =>
+      'Vị trí đang được giả lập (mock GPS). Hãy tắt chế độ mô phỏng vị trí trong cài đặt nhà phát triển rồi thử lại.';
+
+  @override
   String destLoadFailed(String id) {
     return 'Không thể tải chi tiết điểm đến #$id. Vui lòng kiểm tra kết nối và thử lại.';
   }

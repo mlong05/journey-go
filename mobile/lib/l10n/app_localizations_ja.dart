@@ -4931,6 +4931,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get locUnknown => '現在地を特定できません。開けた場所に移動してもう一度お試しください。';
 
   @override
+  String get locMocked =>
+      '現在地はモック（模擬GPS）になっています。開発者オプションの模擬位置をオフにして、もう一度お試しください。';
+
+  @override
   String destLoadFailed(String id) {
     return '目的地 #$id を読み込めませんでした。接続を確認してもう一度お試しください。';
   }

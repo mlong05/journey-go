@@ -8829,6 +8829,12 @@ abstract class AppLocalizations {
   /// **'Chưa xác định được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.'**
   String get locUnknown;
 
+  /// No description provided for @locMocked.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vị trí đang được giả lập (mock GPS). Hãy tắt chế độ mô phỏng vị trí trong cài đặt nhà phát triển rồi thử lại.'**
+  String get locMocked;
+
   /// No description provided for @destLoadFailed.
   ///
   /// In vi, this message translates to:
