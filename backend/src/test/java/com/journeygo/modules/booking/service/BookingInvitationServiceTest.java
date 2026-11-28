@@ -53,6 +53,9 @@ class BookingInvitationServiceTest {
     private UserRepository userRepository;
     @Mock
     private EmailService emailService;
+    /** (Batch 1.5.4) Bean ghi trạng thái EXPIRED trong giao dịch REQUIRES_NEW. */
+    @Mock
+    private BookingInvitationExpiryMarker expiryMarker;
 
     @InjectMocks
     private BookingInvitationService service;
@@ -336,6 +339,63 @@ class BookingInvitationServiceTest {
                 .build();
 
         when(invitationRepository.findByInvitationTokenHash(anyString())).thenReturn(Optional.of(inv));
+
+        AppException ex = assertThrows(AppException.class, () -> service.accept("raw-token", 555L));
+        assertEquals(ErrorCode.BOOKING_INVITATION_EXPIRED, ex.getErrorCode());
+    }
+
+    /**
+     * (Batch 1.5.4) Lời mời hết hạn ⇒ phải ghi trạng thái EXPIRED trong giao dịch RIÊNG.
+     *
+     * <p>Trước đây việc đánh dấu EXPIRED nằm trong cùng transaction với method cha —
+     * mà method cha ném {@code AppException} ⇒ ROLLBACK ⇒ lời mời vẫn là PENDING trong DB.
+     */
+    @Test
+    void accept_expiredInvitation_marksExpiredInSeparateTransaction() {
+        Booking b = booking();
+        BookingPassenger p = guestPassenger();
+        BookingPassengerInvitation inv = BookingPassengerInvitation.builder()
+                .id(77L)
+                .booking(b)
+                .passenger(p)
+                .invitedBy(TOURIST_ID)
+                .invitedEmail(GUEST_EMAIL)
+                .invitationTokenHash(BookingInvitationService.sha256("raw-token"))
+                .status(InvitationStatus.PENDING)
+                .expiresAt(Instant.now().minusSeconds(60))
+                .build();
+
+        when(invitationRepository.findByInvitationTokenHash(anyString())).thenReturn(Optional.of(inv));
+
+        AppException ex = assertThrows(AppException.class, () -> service.accept("raw-token", 555L));
+        assertEquals(ErrorCode.BOOKING_INVITATION_EXPIRED, ex.getErrorCode());
+
+        // Phải gọi marker (giao dịch REQUIRES_NEW) chứ không tự save trong transaction cha.
+        verify(expiryMarker).markExpired(77L);
+        verify(invitationRepository, never()).save(any());
+    }
+
+    /**
+     * (Batch 1.5.4) Lỗi khi ghi trạng thái EXPIRED không được làm hỏng luồng chính —
+     * vẫn phải trả về lỗi "hết hạn" cho người dùng.
+     */
+    @Test
+    void accept_expiredInvitation_markerFailureStillThrowsExpired() {
+        Booking b = booking();
+        BookingPassenger p = guestPassenger();
+        BookingPassengerInvitation inv = BookingPassengerInvitation.builder()
+                .id(77L)
+                .booking(b)
+                .passenger(p)
+                .invitedBy(TOURIST_ID)
+                .invitedEmail(GUEST_EMAIL)
+                .invitationTokenHash(BookingInvitationService.sha256("raw-token"))
+                .status(InvitationStatus.PENDING)
+                .expiresAt(Instant.now().minusSeconds(60))
+                .build();
+
+        when(invitationRepository.findByInvitationTokenHash(anyString())).thenReturn(Optional.of(inv));
+        doThrow(new RuntimeException("DB down")).when(expiryMarker).markExpired(77L);
 
         AppException ex = assertThrows(AppException.class, () -> service.accept("raw-token", 555L));
         assertEquals(ErrorCode.BOOKING_INVITATION_EXPIRED, ex.getErrorCode());
