@@ -44,12 +44,16 @@ export const VIDEO_SOURCES = [
 
 /** Giới hạn — khớp TourSubmissionValidator ở backend. */
 export const LIMITS = {
+  TITLE_MIN: 10,
   TITLE_MAX: 80,
+  DESCRIPTION_MIN: 30,
+  DAY_TRIP_MIN_MINUTES: 30,
+  MAX_GUESTS_MAX: 500,
   HIGHLIGHTS_MIN: 3,
   HIGHLIGHTS_MAX: 5,
-  /** Ảnh tour (ngoài ảnh bìa): đúng 5 ảnh. */
-  IMAGES_MIN: 5,
-  IMAGES_MAX: 5,
+  /** Ảnh tour (ngoài ảnh bìa): từ 3 đến 8 ảnh. */
+  IMAGES_MIN: 3,
+  IMAGES_MAX: 8,
   QUIZ_MIN: 1,
   QUIZ_MAX: 4,
   EXPERIENCES_MIN: 1,
