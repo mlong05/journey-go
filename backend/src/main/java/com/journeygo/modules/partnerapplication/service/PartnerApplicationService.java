@@ -704,6 +704,23 @@ public class PartnerApplicationService {
     // ═══════════════════════════════════════════════════════════════════════════
 
     /**
+     * Kiểm tra activation token còn hợp lệ (chưa dùng và chưa hết hạn) trước khi hiển thị form đặt mật khẩu.
+     */
+    @Transactional(readOnly = true)
+    public void validateActivationToken(String token) {
+        if (token == null || token.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_TOKEN,
+                    "Link thiết lập mật khẩu không hợp lệ hoặc đã được sử dụng");
+        }
+        PartnerActivationToken activationToken = activationTokenRepository.findByTokenAndUsedFalse(token.trim())
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_TOKEN,
+                        "Link thiết lập mật khẩu không hợp lệ hoặc đã được sử dụng"));
+        if (activationToken.isExpired()) {
+            throw new AppException(ErrorCode.INVALID_TOKEN, "Link thiết lập mật khẩu đã hết hạn");
+        }
+    }
+
+    /**
      * Đối tác thiết lập mật khẩu bằng activation token được nhận qua email.
      */
     @Transactional

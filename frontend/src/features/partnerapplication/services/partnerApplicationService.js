@@ -49,6 +49,14 @@ export async function getMyApplication() {
   return res?.data ?? res;
 }
 
+/** Kiểm tra activation token có còn hợp lệ (chưa dùng, chưa hết hạn) không. */
+export async function checkActivationToken(token) {
+  const res = await apiClient.get(`${ENDPOINT}/activate/check`, {
+    params: { token },
+  });
+  return res?.data ?? res;
+}
+
 /** Thiết lập mật khẩu bằng activation token nhận được qua email duyệt. */
 export async function activateAccount(token, newPassword, confirmPassword) {
   const res = await apiClient.post(`${ENDPOINT}/activate`, {
