@@ -9,6 +9,7 @@ import com.journeygo.modules.tour.entity.GuestTypeConfig;
 import com.journeygo.modules.tour.repository.GuestTypeConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -44,6 +45,9 @@ public class GuestTypeConfigService {
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    @SchedulerLock(name = "guestTypeConfigScheduler",
+            lockAtMostFor = "PT2M",
+            lockAtLeastFor = "PT30S")
     public void refresh() {
         reload();
     }
