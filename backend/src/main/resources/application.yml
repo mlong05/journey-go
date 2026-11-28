@@ -138,6 +138,10 @@ app:
   oauth2:
     default-redirect-uri: ${OAUTH2_DEFAULT_REDIRECT_URI:http://localhost:3000/oauth2/redirect}
     authorized-redirect-uris: ${OAUTH2_AUTHORIZED_REDIRECT_URIS:http://localhost:3000/oauth2/redirect,http://127.0.0.1:3000/oauth2/redirect,journeygo://oauth2/redirect,journeygo://auth/callback}
+    # ⚠️ SECURITY (SEC-02): thời gian sống (giây) của mã đổi token một lần.
+    # Mã chỉ dùng được 1 lần (GETDEL) và tự hết hạn sau 60 giây ⇒ token KHÔNG BAO GIỜ
+    # nằm trên URL.
+    authorization-code-ttl-seconds: ${OAUTH2_AUTHORIZATION_CODE_TTL_SECONDS:60}
   auth:
     google:
       # ⚠️ SECURITY (P1-2): danh sách client id được phép nhận idToken (kiểm tra `aud`/`azp`).
