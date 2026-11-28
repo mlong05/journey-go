@@ -45,6 +45,9 @@ public final class SettlementPeriod {
     /** Ngày bắt đầu chu kỳ 3. */
     private static final int CYCLE_3_START = 21;
 
+    /** Múi giờ chuẩn của hệ thống — giờ Việt Nam. */
+    private static final java.time.ZoneId VIETNAM_ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final YearMonth yearMonth;
     /** Số thứ tự chu kỳ trong tháng: 1, 2 hoặc 3. */
     private final int cycle;
@@ -243,8 +246,37 @@ public final class SettlementPeriod {
      * Kỳ này đã KẾT THÚC chưa (tính tới {@code today}).
      *
      * <p>Một kỳ 10 ngày chỉ coi là đã đóng khi đã qua NGÀY CUỐI của kỳ.
+     *
+     * <p>⚠️ Bản rút gọn theo NGÀY — dùng cho mô tả / hiển thị. Với quyết định nghiệp vụ
+     * (đóng kỳ lúc 23:59:59 ngày cuối theo giờ Việt Nam) hãy dùng
+     * {@link #isClosed(java.time.Clock)}.
      */
     public boolean isClosed(LocalDate today) {
         return today != null && !today.isBefore(getEnd());
     }
+
+    /**
+     * Kỳ này đã đóng CHƯA — theo mốc thời gian thực tế (giờ Việt Nam).
+     *
+     * <p><b>Quy tắc đóng kỳ (quyết định nghiệp vụ):</b> kỳ chỉ đóng sau 23:59:59 của
+     * NGÀY CUỐI kỳ ⇒ tính từ 00:00:00 của ngày kế tiếp.
+     *
+     * <p>⚠️ Vì sao không dùng {@link #isClosed(LocalDate)}? Bản theo ngày coi là đóng
+     * NGAY từ 00:00:00 ngày cuối ⇒ tạo được đợt tất toán khi kỳ chưa kết thúc thật
+     * ⇒ số liệu của các khoản doanh thu phát sinh trong ngày cuối bị bỏ sót.
+     *
+     * @param clock đồng hồ nguồn (mặc định dùng {@link #SYSTEM_VIETNAM_CLOCK})
+     */
+    public boolean isClosed(java.time.Clock clock) {
+        java.time.Clock source = clock != null ? clock : SYSTEM_VIETNAM_CLOCK;
+        java.time.Instant now = java.time.Instant.now(source);
+        // Mốc đóng kỳ = 23:59:59 của ngày cuối (giờ Việt Nam).
+        java.time.ZonedDateTime closingMoment = getEnd().atTime(23, 59, 59)
+                .atZone(VIETNAM_ZONE);
+        return !now.isBefore(closingMoment.toInstant());
+    }
+
+    /** Đồng hồ mặc định — giờ Việt Nam (Asia/Ho_Chi_Minh). */
+    public static final java.time.Clock SYSTEM_VIETNAM_CLOCK =
+            java.time.Clock.system(VIETNAM_ZONE);
 }

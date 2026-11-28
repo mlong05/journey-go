@@ -2,6 +2,7 @@ package com.journeygo.modules.settlement.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.common.security.AuthorizationGuard;
 import com.journeygo.modules.settlement.dto.request.CreateFinancialAdjustmentRequest;
 import com.journeygo.modules.settlement.dto.response.FinancialAdjustmentResponse;
 import com.journeygo.modules.settlement.entity.enums.FinancialAdjustmentStatus;
@@ -74,10 +75,14 @@ public class FinancialAdjustmentController {
     @GetMapping("/{adjustmentId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'CONTENT_PROVIDER')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Chi tiết khoản điều chỉnh tài chính")
-    public ResponseEntity<ApiResponse<FinancialAdjustmentResponse>> getById(@PathVariable Long adjustmentId) {
+    @Operation(summary = "Chi tiết khoản điều chỉnh tài chính",
+            description = "CONTENT_PROVIDER chỉ xem được khoản điều chỉnh của chính mình.")
+    public ResponseEntity<ApiResponse<FinancialAdjustmentResponse>> getById(
+            @PathVariable Long adjustmentId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        boolean isAdmin = AuthorizationGuard.isAdmin();
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin khoản điều chỉnh thành công",
-                adjustmentService.getById(adjustmentId)));
+                adjustmentService.getById(adjustmentId, principal.getId(), isAdmin)));
     }
 
     @GetMapping
@@ -94,11 +99,14 @@ public class FinancialAdjustmentController {
     @GetMapping("/provider-profile/{providerProfileId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'CONTENT_PROVIDER')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Khoản điều chỉnh tài chính của một đối tác")
+    @Operation(summary = "Khoản điều chỉnh tài chính của một đối tác",
+            description = "CONTENT_PROVIDER chỉ xem được khoản điều chỉnh của chính mình.")
     public ResponseEntity<ApiResponse<PageResponse<FinancialAdjustmentResponse>>> getByProviderProfile(
             @PathVariable Long providerProfileId,
+            @AuthenticationPrincipal UserPrincipal principal,
             @ParameterObject @PageableDefault(page = 0, size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        boolean isAdmin = AuthorizationGuard.isAdmin();
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách khoản điều chỉnh thành công",
-                adjustmentService.getByProviderProfile(providerProfileId, pageable)));
+                adjustmentService.getByProviderProfile(providerProfileId, principal.getId(), isAdmin, pageable)));
     }
 }

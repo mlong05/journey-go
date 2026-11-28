@@ -3,11 +3,13 @@ package com.journeygo.modules.settlement.service;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.common.security.AuthorizationGuard;
 import com.journeygo.modules.providerprofile.entity.ProviderProfile;
 import com.journeygo.modules.providerprofile.repository.ProviderProfileRepository;
 import com.journeygo.modules.providerrevenue.repository.ProviderRevenueRepository;
 import com.journeygo.modules.refund.entity.RefundRequest;
 import com.journeygo.modules.refund.entity.enums.RefundStatus;
+import com.journeygo.modules.refund.event.RefundCompletedEvent;
 import com.journeygo.modules.refund.repository.RefundRequestRepository;
 import com.journeygo.modules.settlement.dto.request.CreateFinancialAdjustmentRequest;
 import com.journeygo.modules.settlement.dto.response.FinancialAdjustmentResponse;
@@ -24,12 +26,19 @@ import com.journeygo.modules.wallet.entity.WalletTransaction;
 import com.journeygo.modules.wallet.entity.enums.WalletTransactionType;
 import com.journeygo.modules.wallet.repository.WalletRepository;
 import com.journeygo.modules.wallet.service.WalletService;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 
@@ -64,7 +73,60 @@ public class FinancialAdjustmentService {
     private final WalletService walletService;
     private final NotificationPublisher notifications;
 
+    /**
+     * Transaction manager — dùng để mở giao dịch RIÊNG ({@code REQUIRES_NEW}) cho
+     * listener {@code RefundCompletedEvent} (mục 1.4.8) ⇒ lỗi tạo khoản điều chỉnh
+     * không kéo ngược giao dịch refund đã commit.
+     */
+    private final PlatformTransactionManager transactionManager;
+
+    /** Template chạy trong giao dịch độc lập. */
+    private TransactionTemplate adjustmentTransactionTemplate;
+
+    @PostConstruct
+    void initTransactionTemplate() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.adjustmentTransactionTemplate = template;
+    }
+
     // ── Create ────────────────────────────────────────────────────────────────
+
+    /**
+     * Ghi nhận khoản điều chỉnh tự động khi Refund hoàn thành SAU khi Settlement đã duyệt.
+     *
+     * <p>⚠️ (1.4.8) Trước đây {@link #createAdjustmentForRefund} được viết nhưng KHÔNG
+     * được gọi ở đâu ⇒ khoản doanh thu đã {@code SETTLED} bị refund sau đó KHÔNG BAO GIỜ
+     * được điều chỉnh ⇒ số dư ví đối tác lệch vĩnh viễn với doanh thu đã tất toán.
+     *
+     * <p>⇒ Listener {@code AFTER_COMMIT} + {@code REQUIRES_NEW}: chỉ tạo khoản điều chỉnh
+     * khi khoản doanh thu thực sự đã được tất toán (có {@code settlementId}); nếu chưa
+     * tất toán thì {@link #createAdjustmentForRefund} trả {@code null} và doanh thu được
+     * tính lại bình thường qua {@code ProviderRevenueService}.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onRefundCompleted(RefundCompletedEvent event) {
+        if (event.refundId() == null) {
+            return;
+        }
+        RefundRequest refund = refundRepository.findById(event.refundId()).orElse(null);
+        if (refund == null) {
+            log.warn("[FinancialAdjustment] Không tìm thấy refund {} để tạo khoản điều chỉnh", event.refundId());
+            return;
+        }
+        try {
+            FinancialAdjustment adjustment = adjustmentTransactionTemplate.execute(status ->
+                    createAdjustmentForRefund(refund, null));
+            if (adjustment != null) {
+                log.info("[FinancialAdjustment] Đã tạo khoản điều chỉnh {} cho refund {} (settlement {})",
+                        adjustment.getAmount(), refund.getRefundCode(), adjustment.getSourceSettlementId());
+            }
+        } catch (Exception e) {
+            // ⚠️ CÔ LẬP LỖI — tiền đã hoàn cho khách, không được làm hỏng giao dịch gốc.
+            log.error("[FinancialAdjustment] Không tạo được khoản điều chỉnh cho refund {}: {}",
+                    event.refundId(), e.getMessage(), e);
+        }
+    }
 
     /**
      * Tạo khoản điều chỉnh tài chính ở trạng thái {@code PENDING} — chờ phê duyệt.
@@ -274,16 +336,44 @@ public class FinancialAdjustmentService {
     // ── Read ──────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public FinancialAdjustmentResponse getById(Long adjustmentId) {
-        return FinancialAdjustmentResponse.fromEntity(adjustmentRepository.findById(adjustmentId)
-                .orElseThrow(() -> new AppException(ErrorCode.FINANCIAL_ADJUSTMENT_NOT_FOUND)));
+    public FinancialAdjustmentResponse getById(Long adjustmentId, Long callerId, boolean isAdmin) {
+        FinancialAdjustment adjustment = adjustmentRepository.findById(adjustmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.FINANCIAL_ADJUSTMENT_NOT_FOUND));
+        if (!isAdmin) {
+            requireProviderOwnership(adjustment, callerId);
+        }
+        return FinancialAdjustmentResponse.fromEntity(adjustment);
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<FinancialAdjustmentResponse> getByProviderProfile(Long providerProfileId, Pageable pageable) {
+    public PageResponse<FinancialAdjustmentResponse> getByProviderProfile(Long providerProfileId, Long callerId, boolean isAdmin, Pageable pageable) {
+        if (!isAdmin) {
+            requireProviderProfileOwnership(providerProfileId, callerId);
+        }
         Page<FinancialAdjustment> page = adjustmentRepository
                 .findByProviderProfile_IdOrderByCreatedAtDesc(providerProfileId, pageable);
         return PageResponse.from(page, FinancialAdjustmentResponse::fromEntity);
+    }
+
+    /**
+     * ⚠️ SECURITY (1.1.4): Content Provider chỉ được xem khoản điều chỉnh của CHÍNH MÌNH.
+     *
+     * <p>Trước đây {@code @PreAuthorize("hasAnyRole('ADMIN','CONTENT_PROVIDER)")} cho
+     * phép provider đọc khoản điều chỉnh của bất kỳ đối tác nào chỉ bằng cách đổi
+     * {@code providerProfileId} trong URL — đó là dữ liệu tài chính của đối tác khác.
+     */
+    private void requireProviderOwnership(FinancialAdjustment adjustment, Long callerId) {
+        ProviderProfile profile = adjustment.getProviderProfile();
+        User owner = profile != null ? profile.getUser() : null;
+        AuthorizationGuard.requireFinanceOwnerOrAdmin(owner == null ? null : owner.getId());
+    }
+
+    /** ⚠️ SECURITY (1.1.4): provider chỉ được xem khoản điều chỉnh của hồ sơ CỦA MÌNH. */
+    private void requireProviderProfileOwnership(Long providerProfileId, Long callerId) {
+        ProviderProfile profile = providerProfileRepository.findById(providerProfileId)
+                .orElseThrow(() -> new AppException(ErrorCode.PROVIDER_PROFILE_NOT_FOUND));
+        User owner = profile.getUser();
+        AuthorizationGuard.requireFinanceOwnerOrAdmin(owner == null ? null : owner.getId());
     }
 
     @Transactional(readOnly = true)

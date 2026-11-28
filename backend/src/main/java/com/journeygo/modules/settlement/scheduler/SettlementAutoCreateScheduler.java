@@ -4,6 +4,7 @@ import com.journeygo.modules.finance.config.FinanceProperties;
 import com.journeygo.modules.settlement.service.BatchSettlementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,9 @@ public class SettlementAutoCreateScheduler {
      * (mặc định 6 — đủ để bù cho trường hợp server tắt vài giờ).
      */
     @Scheduled(cron = "${app.finance.settlement-auto-create-cron:0 5 * * * *}")
+    @SchedulerLock(name = "settlementAutoCreateScheduler",
+            lockAtMostFor = "PT55M",
+            lockAtLeastFor = "PT1M")
     public void autoCreateSettlementBatches() {
         try {
             int lookback = financeProperties.getSettlementAutoCreateLookbackPeriods();
