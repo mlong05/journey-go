@@ -94,6 +94,8 @@ final class TourImportLayout {
     static final String[] ITINERARY_COLUMNS = {"Ngày", "Chặng", "Hoạt động chính", "Nội dung"};
     static final String[] STOP_COLUMNS = {"Mã điểm đến", "Tên điểm đến", "Mô tả ngắn", "Lưu ý cho khách",
             "Ảnh (https)", "Video giới thiệu (YouTube / MP4)", "Nội dung văn hóa (câu chuyện)"};
+    /** 3 cột mở rộng không bắt buộc ở cuối sheet Điểm đến (file cũ 7 cột vẫn hợp lệ). */
+    static final String[] STOP_EXTRA_COLUMNS = {"Điểm nhấn / Bạn có biết?", "Dòng thời gian lịch sử", "Thuật ngữ văn hóa"};
     static final String[] QUIZ_COLUMNS = {"Mã điểm đến", "Câu hỏi", "Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D",
             "Đáp án đúng (A–D)"};
     static final String[] EXPERIENCE_COLUMNS = {"Mã điểm đến", "Tên hoạt động", "Vĩ độ", "Kinh độ",

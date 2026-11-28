@@ -128,7 +128,7 @@ final class TourImportTemplateBuilder {
                 "",
                 "CÁC SHEET",
                 "• " + SHEET_GENERAL + ": tên, quyền xem tour (Công khai / Tour riêng), email khách chỉ định, mã yêu cầu tour, hình thức, thời lượng, khu vực, chủ đề, mô tả, điểm nổi bật, số chỗ, các chính sách.",
-                "• " + SHEET_IMAGES + ": mỗi dòng 1 đường dẫn ảnh https: 1 ảnh bìa (đánh \"Có\" ở cột Ảnh bìa; bỏ trống = dòng đầu tiên) + đúng 5 ảnh tour.",
+                "• " + SHEET_IMAGES + ": mỗi dòng 1 đường dẫn ảnh https: 1 ảnh bìa (đánh \"Có\" ở cột Ảnh bìa; bỏ trống = dòng đầu tiên) + từ 3 đến 8 ảnh tour.",
                 "• " + SHEET_PRICES + ": giá cho từng loại khách. Em bé luôn miễn phí.",
                 "• " + SHEET_ITINERARY + ": mỗi dòng 1 ngày, theo thứ tự 1, 2, 3… Tour trong ngày chỉ cần 1 dòng.",
                 "• " + SHEET_STOPS + ": mỗi dòng 1 điểm đến, thứ tự dòng = thứ tự tham quan. Tự đặt Mã điểm đến (D1, D2…).",
@@ -230,15 +230,24 @@ final class TourImportTemplateBuilder {
 
     private void stopsSheet() {
         Sheet sheet = wb.createSheet(SHEET_STOPS);
-        header(sheet, STOP_COLUMNS, new int[]{14, 28, 40, 34, 40, 40, 70});
+        String[] allCols = new String[STOP_COLUMNS.length + STOP_EXTRA_COLUMNS.length];
+        System.arraycopy(STOP_COLUMNS, 0, allCols, 0, STOP_COLUMNS.length);
+        System.arraycopy(STOP_EXTRA_COLUMNS, 0, allCols, STOP_COLUMNS.length, STOP_EXTRA_COLUMNS.length);
+        header(sheet, allCols, new int[]{14, 28, 40, 34, 40, 40, 70, 46, 52, 52});
         if (sample) {
             rowOf(sheet, 1, "D1", "Chùa Cầu", "Biểu tượng của phố cổ, xây dựng từ thế kỷ 17.",
                     "Giữ trật tự khi vào bên trong chùa.", "https://picsum.photos/seed/journeygo-chuacau/1200/800",
                     null,
-                    "Chùa Cầu do các thương nhân Nhật Bản xây dựng để nối khu phố người Nhật với khu phố người Hoa…");
+                    "Chùa Cầu do các thương nhân Nhật Bản góp tiền xây dựng vào đầu thế kỷ XVII để nối hai khu phố người Nhật và người Hoa bên dòng sông Hoài.\n\nHai đầu cầu đặt tượng Thân (khỉ) và Tuất (chó), gắn với tích năm khởi công và năm hoàn thành công trình.",
+                    "Hình ảnh Chùa Cầu Hội An được in trang trọng trên mặt sau tờ tiền polymer mệnh giá 20.000 đồng của Việt Nam.",
+                    "Đầu thế kỷ XVII | Thương nhân Nhật Bản góp tiền dựng cầu có mái che nối hai khu phố.\n1719 | Chúa Nguyễn Phúc Chu tuần du Hội An và ban ba chữ vàng 'Lai Viễn Kiều'.",
+                    "Lai Viễn Kiều | Nghĩa là 'chiếc cầu đón người bạn từ phương xa', do chúa Nguyễn Phúc Chu đặt năm 1719.\nThượng gia hạ kiều | Kiến trúc 'trên là nhà, dưới là cầu' đặc trưng ở Đông Á.");
             rowOf(sheet, 2, "D2", "Nhà cổ Tấn Ký", "Ngôi nhà gỗ hơn 200 năm tuổi của một gia đình thương nhân.",
                     null, "https://picsum.photos/seed/journeygo-tanky/1200/800", null,
-                    "Nhà cổ Tấn Ký là sự giao thoa giữa kiến trúc Việt, Nhật và Hoa…");
+                    "Nhà cổ Tấn Ký được xây dựng năm 1741 mà không dùng một chiếc đinh sắt nào, kết nối khéo léo bằng hệ thống mộng gỗ truyền thống.\n\nNgôi nhà là sự giao thoa hài hòa giữa kiến trúc Việt, Nhật và Hoa qua 7 thế hệ gia tộc họ Lê.",
+                    "Trên cột gỗ gian khách của Nhà cổ Tấn Ký vẫn lưu giữ các vạch đánh dấu mực nước của những trận đại hồng thủy lịch sử tại Hội An, trong đó cao nhất là trận lụt năm 1964.",
+                    "1741 | Gia tộc họ Lê khởi dựng ngôi nhà bằng gỗ lim, gỗ mít và đá Thanh Hóa.\n1990 | Được công nhận là Di tích Lịch sử – Văn hóa cấp Quốc gia đầu tiên trong các nhà cổ Hội An.",
+                    "Chồng rường giả thủ | Kiểu vì kèo gỗ xếp chồng kết hợp thanh chống chạm khắc tinh xảo mang ảnh hưởng Nhật – Việt.\nThiên tỉnh | Sân giếng trời giữa nhà giúp lấy sáng tự nhiên, thông gió và thoát nước mùa lụt.");
         }
     }
 
