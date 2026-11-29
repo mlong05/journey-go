@@ -117,6 +117,11 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/regions/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/themes/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/cultural-contents/**").permitAll()
+                        // ⚠️ SECURITY (BUG-SEC-02): phát nội dung văn hóa (media + toàn văn)
+                        // chỉ mở sau khi du khách check-in tại điểm đến ⇒ bắt buộc đăng nhập.
+                        // Bản xem trước `/cultural-contents/{id}/preview` vẫn công khai.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/cultural-contents/*/play")
+                        .authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2

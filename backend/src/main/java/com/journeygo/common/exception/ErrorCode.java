@@ -17,6 +17,14 @@ public enum ErrorCode {
      * đăng nhập ở nơi khác (chính sách 1 phiên Web / tài khoản).
      */
     SESSION_REVOKED("Phiên đăng nhập của bạn đã kết thúc vì tài khoản được đăng nhập ở nơi khác. Vui lòng đăng nhập lại.", HttpStatus.UNAUTHORIZED),
+    /**
+     * ⚠️ SECURITY (BUG-SES-02): client không khai báo {@code clientType} hợp lệ
+     * (thiếu / sai / {@code UNKNOWN}) khi đăng nhập.
+     *
+     * <p>Chỉ chấp nhận {@code WEB} hoặc {@code MOBILE} — nếu cho phép {@code UNKNOWN}
+     * thì client có thể cố tình lách chính sách "1 tài khoản chỉ 1 phiên Web".
+     */
+    INVALID_CLIENT_TYPE("Thiếu hoặc sai nền tảng client (clientType phải là WEB hoặc MOBILE). Vui lòng cập nhật ứng dụng rồi thử lại.", HttpStatus.BAD_REQUEST),
     REFRESH_TOKEN_NOT_FOUND("Refresh token không tồn tại trong hệ thống", HttpStatus.NOT_FOUND),
     VALIDATION_ERROR("Dữ liệu đầu vào không hợp lệ", HttpStatus.BAD_REQUEST),
     DESTINATION_NOT_FOUND("Điểm đến không tồn tại", HttpStatus.NOT_FOUND),
@@ -44,6 +52,12 @@ public enum ErrorCode {
     THEME_NOT_FOUND("Chủ đề không tồn tại", HttpStatus.NOT_FOUND),
     THEME_EXISTED("Chủ đề đã tồn tại", HttpStatus.CONFLICT),
     CONTENT_NOT_FOUND("Nội dung văn hóa không tồn tại", HttpStatus.NOT_FOUND),
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): nội dung văn hóa đầy đủ (media + toàn văn) chỉ mở sau khi
+     * du khách đã check-in tại điểm đến. Endpoint {@code /play} trả lỗi này cho khách
+     * chưa check-in (hoặc khách vãng lai).
+     */
+    CONTENT_CHECK_IN_REQUIRED("Bạn cần check-in tại điểm đến để xem nội dung này", HttpStatus.FORBIDDEN),
     INVALID_DESTINATION_STATUS("Trạng thái điểm đến không hợp lệ cho thao tác này", HttpStatus.BAD_REQUEST),
     TOUR_NOT_FOUND("Tour không tồn tại", HttpStatus.NOT_FOUND),
     TOUR_EXISTED("Tour với tên này đã tồn tại", HttpStatus.CONFLICT),

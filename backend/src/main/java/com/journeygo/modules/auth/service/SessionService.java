@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -44,6 +45,11 @@ import java.util.List;
 public class SessionService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    /**
+     * Grace period cho token CU khong co claim {@code sid}.
+     */
+    public static final int LEGACY_TOKEN_GRACE_DAYS = 7;
 
     /**
      * ⚠️ SECURITY (SESSION-01): attribute request đánh dấu "phiên đã bị thu hồi vì
@@ -131,6 +137,30 @@ public class SessionService {
     @Transactional(readOnly = true)
     public boolean isSessionValid(String tokenSessionId, User user) {
         return isSessionValid(tokenSessionId, user == null ? null : user.getWebSessionId());
+    }
+
+    /**
+     * ⚠️ SECURITY (BUG-SES-02): token LEGACY (không có claim {@code sid} / {@code ct})
+     * còn nằm trong giai đoạn chuyển tiếp hay không.
+     *
+     * <p>Token cũ được cấp TRƯỚC khi siết chính sách "1 tài khoản chỉ 1 phiên Web"
+     * (thiếu claim {@code sid}) vẫn phải dùng được trong một khoảng thời gian để
+     * người dùng không bị đăng xuất oan khi deploy ⇒ grace period
+     * {@link #LEGACY_TOKEN_GRACE_DAYS} ngày kể từ lúc token được cấp.
+     *
+     * <p>Sau thời hạn ⇒ token bị từ chối ⇒ client buộc đăng nhập lại (nhận token mới
+     * có đầy đủ claim ⇒ áp dụng chính sách đầy đủ).
+     *
+     * @param issuedAt thời điểm cấp token ({@code iat}); null ⇒ coi như hết hạn.
+     * @return true nếu token legacy còn trong grace period.
+     */
+    @Transactional(readOnly = true)
+    public boolean isLegacyTokenWithinGracePeriod(Instant issuedAt) {
+        if (issuedAt == null) {
+            return false;
+        }
+        Instant cutoff = Instant.now().minus(Duration.ofDays(LEGACY_TOKEN_GRACE_DAYS));
+        return issuedAt.isAfter(cutoff);
     }
 
     /**
