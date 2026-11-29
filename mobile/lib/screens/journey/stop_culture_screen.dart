@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +66,34 @@ class StopCultureScreen extends StatefulWidget {
   State<StopCultureScreen> createState() => _StopCultureScreenState();
 }
 
+enum _AudioSectionKind { intro, story, funFact, timeline }
+
+class _NarrationChunk {
+  final _AudioSectionKind kind;
+  final String section;
+  final String text;
+  final int? paragraphIndex;
+  final int? timelineIndex;
+  final bool isHeading;
+  final double startSec;
+  final double durationSec;
+  final int pauseAfterMs;
+
+  const _NarrationChunk({
+    required this.kind,
+    required this.section,
+    required this.text,
+    this.paragraphIndex,
+    this.timelineIndex,
+    this.isHeading = false,
+    required this.startSec,
+    required this.durationSec,
+    this.pauseAfterMs = 0,
+  });
+
+  double get endSec => startSec + durationSec;
+}
+
 class _StopCultureScreenState extends State<StopCultureScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   final PageController _storyPageCtrl = PageController(viewportFraction: 0.92);
@@ -81,7 +110,14 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
   int _artifactPage = 0;
 
   bool _speaking = false;
+  bool _paused = false;
   double _ttsRate = 1.0;
+  List<_NarrationChunk> _chunks = const [];
+  int _chunkIndex = 0;
+  double _elapsedSec = 0;
+  Timer? _audioTimer;
+  Timer? _pauseTimer;
+  int _speakGen = 0;
 
   @override
   void initState() {
@@ -98,13 +134,44 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
 
   void _initTts() {
     _tts.setCompletionHandler(() {
-      if (mounted) setState(() => _speaking = false);
+      if (!mounted || !_speaking) return;
+      final current = _chunkIndex < _chunks.length ? _chunks[_chunkIndex] : null;
+      final next = _chunkIndex + 1;
+      if (next < _chunks.length) {
+        final pauseMs = current?.pauseAfterMs ?? 0;
+        if (pauseMs > 0) {
+          final gen = _speakGen;
+          _pauseTimer?.cancel();
+          _pauseTimer = Timer(Duration(milliseconds: pauseMs), () {
+            if (!mounted || !_speaking || gen != _speakGen) return;
+            _speakChunkAt(next);
+          });
+        } else {
+          _speakChunkAt(next);
+        }
+      } else {
+        _audioTimer?.cancel();
+        _pauseTimer?.cancel();
+        setState(() {
+          _speaking = false;
+          _paused = false;
+          _chunkIndex = 0;
+          _elapsedSec = 0;
+        });
+      }
     });
     _tts.setCancelHandler(() {
-      if (mounted) setState(() => _speaking = false);
+      // Hủy chủ động do tua / đổi tốc độ / tạm dừng: đã xử lý bằng `_speakGen`.
     });
     _tts.setErrorHandler((_) {
-      if (mounted) setState(() => _speaking = false);
+      _audioTimer?.cancel();
+      _pauseTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _speaking = false;
+          _paused = false;
+        });
+      }
     });
   }
 
@@ -119,6 +186,9 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
 
   @override
   void dispose() {
+    _speakGen++;
+    _audioTimer?.cancel();
+    _pauseTimer?.cancel();
     _tts.stop();
     _scrollCtrl.removeListener(_onScroll);
     _scrollCtrl.dispose();
@@ -127,19 +197,211 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     super.dispose();
   }
 
-  Future<void> _stopTts() async {
+  double _estimateDurationSec(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return 1.5;
+    // Nhật/Hoa: đếm ký tự (~4.8 ký tự/giây ở 1.0x); Việt/Anh: đếm từ (~2.7 từ/giây ở 1.0x).
+    final cjkCount = RegExp(r'[\u3040-\u30ff\u3400-\u9fff]').allMatches(trimmed).length;
+    final baseSec = cjkCount > trimmed.length * 0.25
+        ? trimmed.length / 4.8
+        : trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length / 2.7;
+    return (baseSec / _ttsRate).clamp(1.8, 45.0);
+  }
+
+  List<String> _splitSentences(String text) {
+    final cleaned = text.trim();
+    if (cleaned.isEmpty) return const [];
+    final raw = cleaned
+        .split(RegExp(r'(?<=[.!?。！？])\s+|(?<=[。！？])'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return raw.isEmpty ? [cleaned] : raw;
+  }
+
+  List<_NarrationChunk> _buildNarrationChunks(StopCulture c, List<String> paragraphs) {
+    final out = <_NarrationChunk>[];
+    var cursor = 0.0;
+
+    void addChunk(
+      _AudioSectionKind kind,
+      String section,
+      String text, {
+      int? paragraphIndex,
+      int? timelineIndex,
+      bool isHeading = false,
+      int pauseAfterMs = 0,
+    }) {
+      final cleaned = text.trim();
+      if (cleaned.isEmpty) return;
+      final speechDur = isHeading ? (1.2 / _ttsRate).clamp(0.9, 2.2) : _estimateDurationSec(cleaned);
+      final totalDur = speechDur + pauseAfterMs / 1000.0;
+      out.add(_NarrationChunk(
+        kind: kind,
+        section: section,
+        text: cleaned,
+        paragraphIndex: paragraphIndex,
+        timelineIndex: timelineIndex,
+        isHeading: isHeading,
+        startSec: cursor,
+        durationSec: totalDur,
+        pauseAfterMs: pauseAfterMs,
+      ));
+      cursor += totalDur;
+    }
+
+    void addSentences(
+      _AudioSectionKind kind,
+      String section,
+      String source, {
+      int? paragraphIndex,
+      int? timelineIndex,
+      int endPauseMs = 0,
+    }) {
+      final list = _splitSentences(source);
+      for (var i = 0; i < list.length; i++) {
+        addChunk(
+          kind,
+          section,
+          list[i],
+          paragraphIndex: paragraphIndex,
+          timelineIndex: timelineIndex,
+          pauseAfterMs: i == list.length - 1 ? endPauseMs : 0,
+        );
+      }
+    }
+
+    if (c.shortDescription != null && c.shortDescription!.trim().isNotEmpty) {
+      addSentences(_AudioSectionKind.intro, widget.name, c.shortDescription!, endPauseMs: 550);
+    }
+
+    if (paragraphs.isNotEmpty) {
+      addChunk(
+        _AudioSectionKind.story,
+        appL10n.jsStory,
+        '${appL10n.jsStory}.',
+        paragraphIndex: 0,
+        isHeading: true,
+        pauseAfterMs: 650,
+      );
+      for (var i = 0; i < paragraphs.length; i++) {
+        addSentences(
+          _AudioSectionKind.story,
+          appL10n.jsStory,
+          paragraphs[i],
+          paragraphIndex: i,
+          endPauseMs: i == paragraphs.length - 1 ? 550 : 250,
+        );
+      }
+    }
+
+    if (c.funFact != null && c.funFact!.trim().isNotEmpty) {
+      final rawTitle = appL10n.scFunFact.trim();
+      final heading = RegExp(r'[.!?。！？]$').hasMatch(rawTitle) ? rawTitle : '$rawTitle.';
+      addChunk(
+        _AudioSectionKind.funFact,
+        appL10n.scFunFact,
+        heading,
+        isHeading: true,
+        pauseAfterMs: 650,
+      );
+      addSentences(_AudioSectionKind.funFact, appL10n.scFunFact, c.funFact!, endPauseMs: 550);
+    }
+
+    if (c.timeline.isNotEmpty) {
+      final lines = <String>[];
+      for (final item in c.timeline) {
+        final line = [if (item.period != null) item.period!.trim(), if (item.event != null) item.event!.trim()]
+            .where((s) => s.isNotEmpty)
+            .join('. ');
+        if (line.isNotEmpty) lines.add(line);
+      }
+      if (lines.isNotEmpty) {
+        addChunk(
+          _AudioSectionKind.timeline,
+          appL10n.scTimeline,
+          '${appL10n.scTimeline}.',
+          isHeading: true,
+          pauseAfterMs: 650,
+        );
+        for (var i = 0; i < lines.length; i++) {
+          addSentences(
+            _AudioSectionKind.timeline,
+            appL10n.scTimeline,
+            lines[i],
+            timelineIndex: i,
+            endPauseMs: i == lines.length - 1 ? 0 : 400,
+          );
+        }
+      }
+    }
+    return out;
+  }
+
+  double get _totalAudioSec => _chunks.isEmpty ? 0 : _chunks.last.endSec;
+
+  _NarrationChunk? get _activeChunk =>
+      (_speaking || _paused) && _chunks.isNotEmpty && _chunkIndex < _chunks.length
+          ? _chunks[_chunkIndex]
+          : null;
+
+  String _fmtMmSs(double sec) {
+    final s = sec.round().clamp(0, 35999);
+    final m = (s ~/ 60).toString().padLeft(2, '0');
+    final r = (s % 60).toString().padLeft(2, '0');
+    return '$m:$r';
+  }
+
+  Future<void> _pauseTts() async {
+    _speakGen++;
+    _audioTimer?.cancel();
+    _pauseTimer?.cancel();
     try {
       await _tts.stop();
     } catch (_) {}
-    if (mounted && _speaking) setState(() => _speaking = false);
+    if (mounted) {
+      setState(() {
+        _speaking = false;
+        _paused = _chunks.isNotEmpty;
+      });
+    }
   }
 
-  Future<void> _toggleSpeak(String text) async {
-    if (text.trim().isEmpty) return;
-    if (_speaking) {
-      await _stopTts();
-      return;
+  Future<void> _speakChunkAt(int index) async {
+    if (_chunks.isEmpty) return;
+    final target = index.clamp(0, _chunks.length - 1);
+    final gen = ++_speakGen;
+    _audioTimer?.cancel();
+    _pauseTimer?.cancel();
+    try {
+      await _tts.stop();
+    } catch (_) {}
+    if (!mounted || gen != _speakGen) return;
+
+    final chunk = _chunks[target];
+    setState(() {
+      _chunkIndex = target;
+      _elapsedSec = chunk.startSec;
+      _speaking = true;
+      _paused = false;
+    });
+
+    // Nếu đang ở chế độ thẻ vuốt và câu thuộc đoạn khác ⇒ tự lật sang đúng thẻ đang đọc
+    if (_storyCardsMode && chunk.paragraphIndex != null && chunk.paragraphIndex != _storyPage && _storyPageCtrl.hasClients) {
+      _storyPageCtrl.animateToPage(
+        chunk.paragraphIndex!,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
     }
+
+    _audioTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || !_speaking || gen != _speakGen) return;
+      setState(() {
+        _elapsedSec = (_elapsedSec + 0.25).clamp(chunk.startSec, chunk.endSec);
+      });
+    });
+
     try {
       final lang = Localizations.localeOf(context).languageCode;
       final ttsLang = switch (lang) {
@@ -150,19 +412,88 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
       await _tts.setLanguage(ttsLang);
       await _tts.setSpeechRate(_ttsRate * 0.5);
       await _tts.setPitch(1.0);
-      if (mounted) setState(() => _speaking = true);
-      await _tts.speak(text);
+      if (!mounted || gen != _speakGen) return;
+      await _tts.speak(chunk.text);
     } catch (_) {
-      if (mounted) setState(() => _speaking = false);
+      _audioTimer?.cancel();
+      if (mounted && gen == _speakGen) {
+        setState(() {
+          _speaking = false;
+          _paused = false;
+        });
+      }
     }
   }
 
-  Future<void> _cycleTtsRate(String currentText) async {
-    final next = _ttsRate == 1.0 ? 1.25 : (_ttsRate == 1.25 ? 1.5 : 1.0);
-    setState(() => _ttsRate = next);
+  Future<void> _togglePlayPause(List<_NarrationChunk> chunks) async {
+    if (chunks.isEmpty) return;
+    _chunks = chunks;
     if (_speaking) {
-      await _stopTts();
-      await _toggleSpeak(currentText);
+      await _pauseTts();
+      return;
+    }
+    if (_paused && _chunkIndex < _chunks.length) {
+      await _speakChunkAt(_chunkIndex);
+      return;
+    }
+    await _speakChunkAt(0);
+  }
+
+  Future<void> _seekToSeconds(double targetSec, List<_NarrationChunk> chunks) async {
+    if (chunks.isEmpty) return;
+    _chunks = chunks;
+    final clamped = targetSec.clamp(0.0, _totalAudioSec);
+    var idx = _chunks.indexWhere((c) => clamped < c.endSec);
+    if (idx < 0) idx = _chunks.length - 1;
+    if (_speaking) {
+      await _speakChunkAt(idx);
+    } else {
+      setState(() {
+        _chunkIndex = idx;
+        _elapsedSec = _chunks[idx].startSec;
+        _paused = true;
+      });
+    }
+  }
+
+  Future<void> _seekBy(double deltaSec, List<_NarrationChunk> chunks) async {
+    if (chunks.isEmpty) return;
+    _chunks = chunks;
+    final target = (_elapsedSec + deltaSec).clamp(0.0, _totalAudioSec);
+    var idx = _chunks.indexWhere((c) => target < c.endSec);
+    if (idx < 0) idx = _chunks.length - 1;
+    // Nếu câu dài hơn 5s mà bấm tua vẫn nằm trong cùng câu ⇒ nhảy sang câu trước/sau để có phản hồi tức thì
+    if (idx == _chunkIndex) {
+      if (deltaSec < 0 && _chunkIndex > 0) idx = _chunkIndex - 1;
+      if (deltaSec > 0 && _chunkIndex < _chunks.length - 1) idx = _chunkIndex + 1;
+    }
+    if (_speaking) {
+      await _speakChunkAt(idx);
+    } else {
+      setState(() {
+        _chunkIndex = idx;
+        _elapsedSec = _chunks[idx].startSec;
+        _paused = true;
+      });
+    }
+  }
+
+  Future<void> _cycleTtsRate(StopCulture c, List<String> paragraphs) async {
+    final next = _ttsRate == 0.75
+        ? 1.0
+        : (_ttsRate == 1.0 ? 1.25 : (_ttsRate == 1.25 ? 1.5 : 0.75));
+    final keepIdx = _chunkIndex;
+    final wasSpeaking = _speaking;
+    setState(() {
+      _ttsRate = next;
+      _chunks = _buildNarrationChunks(c, paragraphs);
+      if (_chunks.isNotEmpty) {
+        _chunkIndex = keepIdx.clamp(0, _chunks.length - 1);
+        _elapsedSec = _chunks[_chunkIndex].startSec;
+      }
+    });
+    if (wasSpeaking) {
+      await _speakChunkAt(_chunkIndex);
     }
   }
 
@@ -354,11 +685,8 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
         .where((p) => p.isNotEmpty)
         .toList();
 
-    final fullNarration = [
-      if (c.shortDescription != null && c.shortDescription!.trim().isNotEmpty) c.shortDescription!.trim(),
-      ...paragraphs,
-      if (c.funFact != null && c.funFact!.trim().isNotEmpty) c.funFact!.trim(),
-    ].join('. ');
+    final chunks = _chunks.isNotEmpty ? _chunks : _buildNarrationChunks(c, paragraphs);
+    final activeParagraph = _activeChunk?.paragraphIndex;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 16, 0, 32),
@@ -384,12 +712,12 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
                 ),
               ),
             ),
-          if (fullNarration.isNotEmpty)
+          if (chunks.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Reveal(
                 order: 1,
-                child: _audioGuideBar(fullNarration),
+                child: _audioGuideBar(c, paragraphs, chunks),
               ),
             ),
           if (paragraphs.isNotEmpty) ...[
@@ -404,7 +732,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
               ),
             ),
             if (_storyCardsMode && paragraphs.length > 1)
-              _storyCarousel(paragraphs)
+              _storyCarousel(paragraphs, chunks)
             else
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -412,9 +740,20 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (var i = 0; i < paragraphs.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: i == 0 ? _dropCapParagraph(paragraphs[i]) : Text(paragraphs[i], style: AppType.reading(size: 16)),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: activeParagraph == i
+                            ? const EdgeInsets.fromLTRB(12, 10, 12, 10)
+                            : EdgeInsets.zero,
+                        decoration: activeParagraph == i
+                            ? BoxDecoration(
+                                color: AppInk.accentSoft,
+                                borderRadius: BorderRadius.circular(12),
+                                border: const Border(left: BorderSide(color: AppInk.accent, width: 3)),
+                              )
+                            : null,
+                        child: Text(paragraphs[i], style: AppType.reading(size: 16)),
                       ),
                   ],
                 ),
@@ -435,7 +774,10 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             const SizedBox(height: 22),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _funFactCard(c.funFact!),
+              child: _funFactCard(
+                c.funFact!,
+                highlighted: _activeChunk?.kind == _AudioSectionKind.funFact,
+              ),
             ),
           ],
           if (c.timeline.isNotEmpty) ...[
@@ -449,7 +791,11 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _timelineSection(c.timeline),
+              child: _timelineSection(
+                c.timeline,
+                activeTimelineIndex:
+                    _activeChunk?.kind == _AudioSectionKind.timeline ? _activeChunk?.timelineIndex : null,
+              ),
             ),
           ],
           if (c.glossary.isNotEmpty) ...[
@@ -489,63 +835,213 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     );
   }
 
-  Widget _audioGuideBar(String narration) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: _speaking ? AppInk.accentSoft : AppInk.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _speaking ? AppInk.accent.withValues(alpha: 0.4) : AppInk.border),
-      ),
-      child: Row(
-        children: [
-          InkWell(
-            onTap: () => _toggleSpeak(narration),
-            borderRadius: BorderRadius.circular(24),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: const BoxDecoration(color: AppInk.accent, shape: BoxShape.circle),
-              child: Icon(
-                _speaking ? Icons.stop_rounded : Icons.headphones_rounded,
-                color: Colors.white,
-                size: 20,
+  Widget _audioGuideBar(StopCulture c, List<String> paragraphs, List<_NarrationChunk> chunks) {
+    final total = chunks.isEmpty ? 1.0 : chunks.last.endSec;
+    final current = _elapsedSec.clamp(0.0, total);
+    final active = _activeChunk;
+    final activeSection = active?.section ?? appL10n.jsStory;
+    final isActive = _speaking || _paused;
+
+    final sectionChips = <({_AudioSectionKind kind, String label, int firstIdx})>[];
+    for (final item in [
+      (_AudioSectionKind.story, appL10n.jsStory),
+      (_AudioSectionKind.funFact, appL10n.scFunFact),
+      (_AudioSectionKind.timeline, appL10n.scTimeline),
+    ]) {
+      final firstIdx = chunks.indexWhere((ch) => ch.kind == item.$1);
+      if (firstIdx >= 0) {
+        sectionChips.add((kind: item.$1, label: item.$2, firstIdx: firstIdx));
+      }
+    }
+
+    Widget seekBtn(String label, double delta) => InkWell(
+          onTap: () => _seekBy(delta, chunks),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppInk.border),
+            ),
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppInk.ink,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _speaking ? 'Đang phát thuyết minh...' : 'Nghe thuyết minh văn hóa',
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppInk.ink),
+        );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: isActive ? AppInk.accentSoft : AppInk.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isActive ? AppInk.accent.withValues(alpha: 0.4) : AppInk.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Material(
+                color: AppInk.accent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: () => _togglePlayPause(chunks),
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Icon(
+                      _speaking ? Icons.pause_rounded : Icons.headphones_rounded,
+                      color: Colors.white,
+                      size: 21,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  _speaking ? 'Chạm nút dừng hoặc đổi tốc độ đọc' : 'Audio Guide tự động đọc theo ngôn ngữ app',
-                  style: const TextStyle(fontSize: 11.5, color: AppInk.muted),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _speaking
+                          ? appL10n.scAudioReading(activeSection)
+                          : _paused
+                              ? appL10n.scAudioPaused(activeSection)
+                              : appL10n.scAudioTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppInk.ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isActive && active != null
+                          ? active.text
+                          : appL10n.scAudioSubtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: AppInk.muted),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          InkWell(
-            onTap: () => _cycleTtsRate(narration),
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
+              ),
+              const SizedBox(width: 8),
+              Material(
                 color: AppInk.soft,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppInk.border),
+                child: InkWell(
+                  onTap: () => _cycleTtsRate(c, paragraphs),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppInk.border),
+                    ),
+                    child: Text(
+                      '${_ttsRate}x',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppInk.ink),
+                    ),
+                  ),
+                ),
               ),
-              child: Text(
-                '${_ttsRate}x',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppInk.ink),
-              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3.5,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              activeTrackColor: AppInk.accent,
+              inactiveTrackColor: AppInk.border,
+              thumbColor: AppInk.accent,
+            ),
+            child: Slider(
+              min: 0,
+              max: total,
+              value: current,
+              onChanged: (v) => setState(() => _elapsedSec = v),
+              onChangeEnd: (v) => _seekToSeconds(v, chunks),
             ),
           ),
+          Row(
+            children: [
+              Text(
+                _fmtMmSs(current),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppInk.muted,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const Spacer(),
+              seekBtn('-10s', -10),
+              const SizedBox(width: 6),
+              seekBtn('-5s', -5),
+              const SizedBox(width: 6),
+              seekBtn('+5s', 5),
+              const SizedBox(width: 6),
+              seekBtn('+10s', 10),
+              const Spacer(),
+              Text(
+                _fmtMmSs(total),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppInk.muted,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          if (sectionChips.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final chip in sectionChips)
+                  Builder(builder: (_) {
+                    final selected = isActive && active?.kind == chip.kind;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () {
+                        _chunks = chunks;
+                        _speakChunkAt(chip.firstIdx);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: selected ? AppInk.accent : Colors.white,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: selected ? AppInk.accent : AppInk.border,
+                          ),
+                        ),
+                        child: Text(
+                          chip.label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : AppInk.muted,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -582,14 +1078,15 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          btn('Thẻ vuốt', _storyCardsMode, () => setState(() => _storyCardsMode = true)),
-          btn('Toàn văn', !_storyCardsMode, () => setState(() => _storyCardsMode = false)),
+          btn(appL10n.scModeCards, _storyCardsMode, () => setState(() => _storyCardsMode = true)),
+          btn(appL10n.scModeFull, !_storyCardsMode, () => setState(() => _storyCardsMode = false)),
         ],
       ),
     );
   }
 
-  Widget _storyCarousel(List<String> paragraphs) {
+  Widget _storyCarousel(List<String> paragraphs, List<_NarrationChunk> chunks) {
+    final activeParagraph = _activeChunk?.paragraphIndex;
     return Column(
       children: [
         SizedBox(
@@ -600,14 +1097,15 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             onPageChanged: (i) => setState(() => _storyPage = i),
             itemBuilder: (_, i) {
               final text = paragraphs[i];
+              final isReadingThis = activeParagraph == i;
               return Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppInk.surface,
+                    color: isReadingThis ? AppInk.accentSoft : AppInk.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppInk.border),
+                    border: Border.all(color: isReadingThis ? AppInk.accent : AppInk.border),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.04),
@@ -628,19 +1126,30 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              'PHẦN ${(i + 1).toString().padLeft(2, '0')} / ${paragraphs.length.toString().padLeft(2, '0')}',
+                              appL10n.scPartOf(
+                                (i + 1).toString().padLeft(2, '0'),
+                                paragraphs.length.toString().padLeft(2, '0'),
+                              ),
                               style: AppType.eyebrow(color: AppInk.accent),
                             ),
                           ),
                           const Spacer(),
                           InkWell(
-                            onTap: () => _toggleSpeak(text),
+                            onTap: () {
+                              _chunks = chunks;
+                              final firstIdx = chunks.indexWhere((ch) => ch.paragraphIndex == i);
+                              if (_speaking && isReadingThis) {
+                                _pauseTts();
+                              } else if (firstIdx >= 0) {
+                                _speakChunkAt(firstIdx);
+                              }
+                            },
                             borderRadius: BorderRadius.circular(16),
                             child: Padding(
                               padding: const EdgeInsets.all(4),
                               child: Icon(
-                                _speaking ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                                size: 18,
+                                _speaking && isReadingThis ? Icons.pause_circle_filled_rounded : Icons.volume_up_rounded,
+                                size: 20,
                                 color: AppInk.accent,
                               ),
                             ),
@@ -650,7 +1159,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
                       const SizedBox(height: 10),
                       Expanded(
                         child: SingleChildScrollView(
-                          child: i == 0 ? _dropCapParagraph(text) : Text(text, style: AppType.reading(size: 15.5)),
+                          child: Text(text, style: AppType.reading(size: 15.5)),
                         ),
                       ),
                     ],
@@ -678,26 +1187,6 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _dropCapParagraph(String text) {
-    if (text.length < 2) return Text(text, style: AppType.reading(size: 16));
-    final first = text[0];
-    final rest = text.substring(1);
-    return RichText(
-      text: TextSpan(
-        children: [
-          TextSpan(
-            text: first,
-            style: AppType.display(size: 28, color: AppInk.lacquer),
-          ),
-          TextSpan(
-            text: rest,
-            style: AppType.reading(size: 15.5),
-          ),
-        ],
-      ),
     );
   }
 
@@ -733,164 +1222,201 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     );
   }
 
-  /// Thẻ hiện vật dạng bảo tàng vuốt ngang.
+  /// Thẻ hiện vật dạng bảo tàng:
+  /// - 1 hiện vật: thẻ full-width căn thẳng lề `horizontal: 20` với toàn trang, không hiện badge số thừa.
+  /// - ≥ 2 hiện vật: danh sách vuốt ngang căn thẳng lề trái `20`, hé mép thẻ kế tiếp ở bên phải.
   Widget _artifactShowcase(List<TourArtifact> artifacts) {
-    return Column(
-      children: [
-        SizedBox(
-          height: 235,
-          child: PageView.builder(
-            controller: _artifactPageCtrl,
-            itemCount: artifacts.length,
-            onPageChanged: (i) => setState(() => _artifactPage = i),
-            itemBuilder: (_, i) {
-              final a = artifacts[i];
-              final label = appL10n.scArtifactNumber((i + 1).toString().padLeft(2, '0'));
-              return Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Pressable(
-                  onTap: () => _showArtifact(a, label),
-                  child: Container(
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: AppInk.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppInk.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+    Widget buildCard(TourArtifact a, int index, {required bool single}) {
+      final label = appL10n.scArtifactNumber((index + 1).toString().padLeft(2, '0'));
+      final compactBadge = '${(index + 1).toString().padLeft(2, '0')} / ${artifacts.length.toString().padLeft(2, '0')}';
+      return Pressable(
+        onTap: () => _showArtifact(a, label),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppInk.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppInk.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: single ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: single ? 156 : 126,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (a.imageUrl != null)
+                      Photo(url: a.imageUrl, width: single ? 420 : 320, semanticLabel: a.name)
+                    else
+                      Container(
+                        color: AppInk.soft,
+                        child: const Icon(Icons.museum_outlined, size: 36, color: AppInk.muted),
+                      ),
+                    if (!single)
+                      Positioned(
+                        left: 10,
+                        top: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.62),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(compactBadge, style: AppType.eyebrow(color: Colors.white)),
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          height: 118,
-                          width: double.infinity,
-                          child: Stack(
-                            fit: StackFit.expand,
+                      ),
+                    if (a.videoUrl != null)
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppInk.accent,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (a.imageUrl != null)
-                                Photo(url: a.imageUrl, width: 320, semanticLabel: a.name)
-                              else
-                                Container(
-                                  color: AppInk.soft,
-                                  child: const Icon(Icons.museum_outlined, size: 36, color: AppInk.muted),
-                                ),
-                              Positioned(
-                                left: 10,
-                                top: 10,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.62),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(label, style: AppType.eyebrow(color: Colors.white)),
-                                ),
-                              ),
-                              if (a.videoUrl != null)
-                                Positioned(
-                                  right: 10,
-                                  top: 10,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: AppInk.accent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.play_arrow_rounded, size: 14, color: Colors.white),
-                                        const SizedBox(width: 2),
-                                        Text(appL10n.scHasVideo, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                              const Icon(Icons.play_arrow_rounded, size: 14, color: Colors.white),
+                              const SizedBox(width: 2),
+                              Text(appL10n.scHasVideo, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
                             ],
                           ),
                         ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppType.display(size: 16)),
-                                if (a.shortDescription != null) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    a.shortDescription!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppInk.muted),
-                                  ),
-                                ],
-                                const Spacer(),
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Chạm để khám phá chi tiết',
-                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppInk.accent),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.arrow_forward_rounded, size: 13, color: AppInk.accent),
-                                  ],
-                                ),
-                              ],
-                            ),
+                      ),
+                  ],
+                ),
+              ),
+              if (single)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.display(size: 16),
+                      ),
+                      if (a.shortDescription != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          a.shortDescription!,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, height: 1.4, color: AppInk.muted),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Text(
+                            appL10n.scExploreDetail,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppInk.accent),
                           ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.arrow_forward_rounded, size: 14, color: AppInk.accent),
+                        ],
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.display(size: 15.5),
+                        ),
+                        if (a.shortDescription != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            a.shortDescription!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppInk.muted),
+                          ),
+                        ],
+                        const Spacer(),
+                        Row(
+                          children: [
+                            Text(
+                              appL10n.scExploreDetail,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppInk.accent),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.arrow_forward_rounded, size: 13, color: AppInk.accent),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        if (artifacts.length > 1) ...[
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < artifacts.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: _artifactPage == i ? 18 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: _artifactPage == i ? AppInk.accent : AppInk.border,
-                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
             ],
           ),
-        ],
-      ],
+        ),
+      );
+    }
+
+    if (artifacts.length == 1) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: buildCard(artifacts.first, 0, single: true),
+      );
+    }
+
+    final cardWidth = (MediaQuery.sizeOf(context).width * 0.80).clamp(240.0, 340.0);
+    return SizedBox(
+      height: 262,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: artifacts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) => SizedBox(
+          width: cardWidth,
+          child: buildCard(artifacts[i], i, single: false),
+        ),
+      ),
     );
   }
 
-  Widget _funFactCard(String fact) {
-    return Container(
+  Widget _funFactCard(String fact, {bool highlighted = false}) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppInk.brass.withValues(alpha: 0.13),
-            AppInk.brass.withValues(alpha: 0.05),
+            (highlighted ? AppInk.accent : AppInk.brass).withValues(alpha: highlighted ? 0.14 : 0.13),
+            (highlighted ? AppInk.accent : AppInk.brass).withValues(alpha: 0.05),
           ],
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppInk.brass.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: (highlighted ? AppInk.accent : AppInk.brass).withValues(alpha: highlighted ? 0.7 : 0.35),
+          width: highlighted ? 1.6 : 1,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -919,7 +1445,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     );
   }
 
-  Widget _timelineSection(List<CulturalTimelineItem> items) {
+  Widget _timelineSection(List<CulturalTimelineItem> items, {int? activeTimelineIndex}) {
     return Column(
       children: [
         for (var i = 0; i < items.length; i++)
@@ -954,13 +1480,17 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
                     margin: EdgeInsets.only(bottom: i < items.length - 1 ? 14 : 0),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppInk.surface,
+                      color: activeTimelineIndex == i ? AppInk.accentSoft : AppInk.surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppInk.border),
+                      border: Border.all(
+                        color: activeTimelineIndex == i ? AppInk.accent : AppInk.border,
+                        width: activeTimelineIndex == i ? 1.5 : 1,
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
