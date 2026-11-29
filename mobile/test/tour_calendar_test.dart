@@ -77,6 +77,19 @@ int _lines(RenderParagraph p) {
   return n;
 }
 
+/// Tháng đang hiển thị trên lịch — đọc từ tiêu đề "Tháng M, YYYY".
+///
+/// ⚠️ Không được giả định tháng hiển thị = tháng của hôm nay: màn lịch tự nhảy
+/// sang tháng chứa ngày có tour đầu tiên, nên khi hôm nay ở cuối tháng thì
+/// tháng hiển thị là tháng kế tiếp.
+DateTime _shownMonth(WidgetTester tester) {
+  final header = find.textContaining(RegExp(r'^Tháng \d{1,2}, \d{4}$'));
+  expect(header, findsOneWidget, reason: 'phải tìm thấy tiêu đề tháng trên lịch');
+  final raw = (tester.widget<Text>(header).data)!;
+  final m = RegExp(r'^Tháng (\d{1,2}), (\d{4})$').firstMatch(raw)!;
+  return DateTime(int.parse(m.group(2)!), int.parse(m.group(1)!));
+}
+
 void main() {
   setUpAll(_loadNunito);
 
@@ -92,9 +105,18 @@ void main() {
   testWidgets('bấm ngày khác thì đổi danh sách; tour hết chỗ hiện "Hết chỗ"', (tester) async {
     await _pump(tester);
     final d2 = DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 5));
-    final today = DateUtils.dateOnly(DateTime.now());
-    if (d2.month != today.month) {
-      await tester.tap(find.byTooltip('Tháng sau'));
+    // ⚠️ Màn lịch tự nhảy sang tháng chứa ngày có tour đầu tiên (today+2).
+    // Nếu hôm nay ở cuối tháng thì today+2 / today+5 rơi sang tháng kế tiếp ⇒
+    // tháng đang hiển thị KHÔNG phải tháng của hôm nay. Vì vậy phải xác định
+    // tháng đang hiển thị thực tế, rồi điều hướng tới đúng tháng của `d2`.
+    // (Trước đây test giả định tháng hiện tại = tháng của hôm nay ⇒ fail mỗi
+    // khi chạy vào ngày 25 trở đi trong tháng.)
+    final targetMonth = DateTime(d2.year, d2.month);
+    for (var guard = 0; guard < 4; guard++) {
+      final shown = _shownMonth(tester);
+      if (shown.year == targetMonth.year && shown.month == targetMonth.month) break;
+      final forward = shown.isBefore(targetMonth);
+      await tester.tap(find.byTooltip(forward ? 'Tháng sau' : 'Tháng trước'));
       await tester.pumpAndSettle();
     }
     await tester.tap(find.text('${d2.day}').last);
