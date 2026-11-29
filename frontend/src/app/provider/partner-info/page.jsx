@@ -113,7 +113,7 @@ const BANK_ALIASES = {
   "DongA Bank": "Ngân hàng TMCP Đông Á (DongA Bank)",
   LienVietPostBank: "Ngân hàng TMCP Bưu điện Liên Việt (LienVietPostBank)",
   "Nam A Bank": "Ngân hàng TMCP Nam Á (Nam A Bank)",
-  VietinBank: "Ngân hàng TMCP Đại Đồng Tiến (BIDV) / VietinBank",
+  VietinBank: "Ngân hàng TMCP Đại Đồng Tiến (VietinBank)",
 };
 
 /** Trả về tên ngân hàng chuẩn nếu khớp alias, ngược lại giữ nguyên giá trị gốc. */
@@ -492,7 +492,10 @@ function ProfileEditModal({
 }) {
   return (
     <div className="fixed inset-0 z-[350] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm" onClick={onClose} />
+      <div
+        className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm"
+        onClick={() => !submitting && onClose()}
+      />
       <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
           <div>
@@ -504,9 +507,10 @@ function ProfileEditModal({
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             aria-label="Đóng"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-40"
           >
             <X size={15} />
           </button>

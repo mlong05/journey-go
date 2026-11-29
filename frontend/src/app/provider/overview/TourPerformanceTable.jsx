@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, MapPin, Route, Users } from "lucide-react";
+import { ChevronRight, MapPin, Route } from "lucide-react";
 import { CARD, TABLE } from "../overview.tokens";
 import Hint from "@/app/admin/overview/Hint";
 import { formatDateVN, formatVNDNumber } from "@/lib/money";
@@ -107,7 +107,7 @@ export default function TourPerformanceTable({ tours, isLoading, onSelect }) {
                     <td className={TABLE.td + " text-right tabular-nums text-slate-600"}>
                       {tour.stopCount > 0 ? (
                         <span className="inline-flex items-center gap-1">
-                          <Users size={11} className="text-slate-400" />
+                          <MapPin size={11} className="text-slate-400" />
                           {tour.stopCount}
                         </span>
                       ) : (
