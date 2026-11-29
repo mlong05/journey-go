@@ -5,6 +5,7 @@ const ENDPOINTS = {
   MANAGE_BY_DESTINATION: (destinationId) => `/destinations/${destinationId}/contents/manage`,
   DELETED_BY_DESTINATION: (destinationId) => `/destinations/${destinationId}/contents/deleted`,
   BY_ID: (id) => `/cultural-contents/${id}`,
+  PREVIEW: (id) => `/cultural-contents/${id}/preview`,
   PLAY: (id) => `/cultural-contents/${id}/play`,
   RESTORE: (id) => `/cultural-contents/${id}/restore`,
 };
@@ -44,7 +45,10 @@ export async function getDeletedContentsByDestination(destinationId) {
 }
 
 /**
- * Lấy chi tiết một nội dung văn hóa theo ID (PUBLIC)
+ * Lấy chi tiết một nội dung văn hóa theo ID.
+ *
+ * ⚠️ SECURITY (BUG-SEC-02): nếu chưa check-in tại điểm đến, backend chỉ trả phần
+ * giới thiệu (`locked = true`, `contentText`/`mediaUrl` = null).
  * GET /api/v1/cultural-contents/{id}
  */
 export async function getContentById(id) {
@@ -53,7 +57,17 @@ export async function getContentById(id) {
 }
 
 /**
- * Phát / xem nội dung (play) - tăng playCount và trả về media
+ * Xem trước nội dung văn hóa (PUBLIC) — không bao giờ lộ toàn văn / media.
+ * GET /api/v1/cultural-contents/{id}/preview
+ */
+export async function previewContent(id) {
+  const res = await apiClient.get(ENDPOINTS.PREVIEW(id));
+  return unwrap(res);
+}
+
+/**
+ * Phát / xem nội dung (play) - tăng playCount và trả về media.
+ * ⚠️ SECURITY (BUG-SEC-02): cần đăng nhập + đã check-in tại điểm đến.
  * GET /api/v1/cultural-contents/{id}/play
  */
 export async function playContent(id) {
@@ -130,6 +144,7 @@ export const culturalContentService = {
   getManageByDestination: getManageContentsByDestination,
   getDeletedByDestination: getDeletedContentsByDestination,
   getById: getContentById,
+  preview: previewContent,
   play: playContent,
   create: createContent,
   update: updateContent,
