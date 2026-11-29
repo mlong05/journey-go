@@ -162,7 +162,13 @@ public class VoucherService {
 
     @Transactional(readOnly = true)
     public List<VoucherResponse> getApplicableVouchers(Long partnerId) {
-        return voucherRepository.findApplicableVouchersForTour(partnerId, LocalDate.now())
+        Long partnerProfileId = partnerId;
+        if (partnerProfileId != null) {
+            partnerProfileId = providerProfileRepository.findByUserId(partnerProfileId)
+                    .map(ProviderProfile::getId)
+                    .orElse(partnerProfileId);
+        }
+        return voucherRepository.findApplicableVouchersForTour(partnerProfileId, LocalDate.now())
                 .stream()
                 .map(VoucherResponse::fromEntity)
                 .toList();
@@ -310,10 +316,19 @@ public class VoucherService {
         }
 
         Voucher voucher = userVoucher.getVoucher();
+        // Tour detail responses expose providerId as the owning user ID, while
+        // Voucher.partnerId stores ProviderProfile.id. Resolve that public
+        // providerId before validating the partner-scoped voucher.
+        Long partnerProfileId = request.partnerId();
+        if (partnerProfileId != null) {
+            partnerProfileId = providerProfileRepository.findByUserId(partnerProfileId)
+                    .map(ProviderProfile::getId)
+                    .orElse(partnerProfileId);
+        }
         VoucherCalculationResult result = calculateAndValidateVoucher(ValidateVoucherRequest.builder()
                 .voucherCode(voucher.getCode())
                 .tourPrice(request.tourPrice())
-                .partnerId(request.partnerId())
+                .partnerId(partnerProfileId)
                 .build());
 
         // Ghi đè voucherCode trả về là userVoucherCode để UI hiển thị chuẩn mã người dùng đã nhập/chọn
