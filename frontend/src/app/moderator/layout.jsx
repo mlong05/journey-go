@@ -74,7 +74,8 @@ const MODERATOR_NAV_ITEMS = [
 
 function ModeratorLayoutInner({ children }) {
   const pathname = usePathname();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ CONTENT_MODERATOR mới được vào khu vực /moderator.
+  const authData = useRequireLogin({ allowedRoles: ["CONTENT_MODERATOR"], areaPath: "/moderator" });
   const { performLogout, logoutModal } = useLogout();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarWide, setIsSidebarWide] = useState(true);

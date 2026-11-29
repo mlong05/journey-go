@@ -101,7 +101,8 @@ const PROVIDER_NAV_ITEMS = [
 
 function ProviderLayoutInner({ children }) {
   const pathname = usePathname();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ CONTENT_PROVIDER mới được vào khu vực /provider.
+  const authData = useRequireLogin({ allowedRoles: ["CONTENT_PROVIDER"], areaPath: "/provider" });
   const { performLogout, logoutModal } = useLogout();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarWide, setIsSidebarWide] = useState(true);

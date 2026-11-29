@@ -199,7 +199,8 @@ const ADMIN_NAV_ITEMS = [
 export default function AdminLayout({ children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ ADMIN mới được vào khu vực /admin.
+  const authData = useRequireLogin({ allowedRoles: ["ADMIN"], areaPath: "/admin" });
   const { performLogout, logoutModal } = useLogout();
 
   // Khóa triệt để thanh cuộn của window/body để loại bỏ hoàn toàn thanh cuộn ngoài cùng của cả trang
