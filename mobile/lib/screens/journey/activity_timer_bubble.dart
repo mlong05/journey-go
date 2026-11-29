@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/experience_feedback.dart';
 import '../../core/services/notification_alerts.dart';
 import '../../l10n/locale_controller.dart';
 import 'activity_overlay.dart';
@@ -163,6 +164,28 @@ class ActiveActivityTimer {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefsKey);
       await prefs.remove(OverlayPayload.prefsKey);
+    } catch (_) {}
+  }
+
+  /// Xoá toàn bộ hoạt động đang đếm (dùng khi đăng xuất để không rò rỉ bong bóng sang tài khoản khác).
+  Future<void> clearAll() async {
+    final a = current.value;
+    current.value = null;
+    openTaskId.value = null;
+    bubbleHidden.value = false;
+    _overlayDismissed = false;
+    _dueTimer?.cancel();
+    _dueTimer = null;
+    if (a != null) {
+      NotificationAlerts.instance.cancelReminder(NotificationAlerts.activityCountdownId(a.journeyId, a.taskId));
+      NotificationAlerts.instance.cancelReminder(NotificationAlerts.activityReminderId(a.journeyId, a.taskId));
+    }
+    await closeOverlay();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefsKey);
+      await prefs.remove(OverlayPayload.prefsKey);
+      await prefs.remove(OverlayPayload.dismissedEndsAtKey);
     } catch (_) {}
   }
 
@@ -534,10 +557,9 @@ class _TimerBubbleState extends State<_TimerBubble> {
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted) return;
       final done = widget.activity.isDone;
-      // Hết giờ khi đang ở màn khác trong app ⇒ rung mạnh để du khách biết quay lại quét QR
+      // Hết giờ khi đang ở màn khác trong app ⇒ phát âm thanh + rung để du khách biết quay lại quét QR
       if (done && !_wasDone) {
-        HapticFeedback.heavyImpact();
-        Future.delayed(const Duration(milliseconds: 180), HapticFeedback.heavyImpact);
+        ExperienceFeedback.instance.onComplete();
       }
       _wasDone = done;
       setState(() {});

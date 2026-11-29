@@ -13,6 +13,7 @@ import '../../core/models/gamification_model.dart'
 import '../../core/models/journey_model.dart';
 import '../../core/models/booking_model.dart' show BookingModel;
 import '../../core/services/auth_service.dart';
+import '../../core/services/experience_feedback.dart';
 import '../../core/models/refund_model.dart';
 import '../../core/services/progress_service.dart';
 import '../../core/services/refund_service.dart';
@@ -20,7 +21,9 @@ import '../../core/services/notification_service.dart';
 import '../../core/services/realtime_service.dart';
 import '../../core/services/token_storage.dart';
 import '../../l10n/locale_controller.dart';
+import '../../main.dart' show JourneyGoTouristApp;
 import '../../tourist_auth_screen.dart' show TouristAuthScreen;
+import '../journey/activity_timer_bubble.dart' show ActiveActivityTimer;
 import '../account/password_screens.dart';
 import '../common/bright.dart';
 import '../common/heritage_motion.dart';
@@ -280,8 +283,9 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
     );
 
     if (confirm == true) {
-      // Ngắt luồng và xoá thông báo của tài khoản này trước khi rời phiên
+      // Ngắt luồng và xoá thông báo + đồng hồ hoạt động thực địa của tài khoản cũ trước khi rời phiên
       NotificationCenter.instance.clear();
+      await ActiveActivityTimer.instance.clearAll();
       // Ngắt kết nối chat tức thời (WebSocket) của tài khoản cũ
       await RealtimeService.instance.disconnect();
       try {
@@ -289,6 +293,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
       } catch (_) {
         await TokenStorage.clear();
       }
+      JourneyGoTouristApp.currentUser.value = null;
 
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
@@ -784,23 +789,28 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
                 value: l10n.badgesUnlocked(_badges.length),
                 preview: _badges.isEmpty
                     ? null
-                    : Row(
-                        children: [
-                          for (final b in _badges.take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: SizedBox(
-                                width: 26,
-                                height: 26,
-                                child: FittedBox(
-                                  child: BadgeIcon(
-                                    iconUrl: b.imageUrl,
-                                    earned: true,
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final b in _badges.take(3))
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: FittedBox(
+                                    child: BadgeIcon(
+                                      iconUrl: b.imageUrl,
+                                      earned: true,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                 onTap: _openBadges,
               ),
@@ -1422,6 +1432,42 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
               AppCultureColors.rewardText,
             ),
             onTap: _showLanguageSheet,
+          ),
+          _tileDivider(),
+          ValueListenableBuilder<bool>(
+            valueListenable: ExperienceFeedback.instance.soundEnabled,
+            builder: (context, enabled, _) => _buildSettingTile(
+              icon: enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              iconColor: AppCultureColors.jadeDark,
+              iconBg: AppCultureColors.jadeLight,
+              title: l10n.settingsSoundTitle,
+              subtitle: l10n.settingsSoundSubtitle,
+              trailing: Switch.adaptive(
+                value: enabled,
+                activeThumbColor: AppCultureColors.heritageJade,
+                activeTrackColor: AppCultureColors.jadeLight,
+                onChanged: ExperienceFeedback.instance.setSoundEnabled,
+              ),
+              onTap: () => ExperienceFeedback.instance.setSoundEnabled(!enabled),
+            ),
+          ),
+          _tileDivider(),
+          ValueListenableBuilder<bool>(
+            valueListenable: ExperienceFeedback.instance.hapticsEnabled,
+            builder: (context, enabled, _) => _buildSettingTile(
+              icon: Icons.vibration_rounded,
+              iconColor: AppCultureColors.oceanBlue,
+              iconBg: AppCultureColors.oceanLight,
+              title: l10n.settingsHapticsTitle,
+              subtitle: l10n.settingsHapticsSubtitle,
+              trailing: Switch.adaptive(
+                value: enabled,
+                activeThumbColor: AppCultureColors.heritageJade,
+                activeTrackColor: AppCultureColors.jadeLight,
+                onChanged: ExperienceFeedback.instance.setHapticsEnabled,
+              ),
+              onTap: () => ExperienceFeedback.instance.setHapticsEnabled(!enabled),
+            ),
           ),
           _tileDivider(),
           _buildSettingTile(
