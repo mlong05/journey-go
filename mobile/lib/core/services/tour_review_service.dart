@@ -22,7 +22,7 @@ class TourReviewService {
       if (rating != null) 'rating=$rating',
       if (hasPhotos) 'hasPhotos=true',
     ].join('&');
-    final data = await ApiClient.request('GET', '/tours/$tourId/reviews?$query');
+    final data = await ApiClient.request('GET', '/tours/$tourId/reviews?$query', auth: false);
     final items = ApiClient.asList(data).map(TourReviewModel.fromJson).toList();
     final meta = ApiClient.asPageMeta(data);
     final last = meta['last'] == true;
@@ -31,7 +31,7 @@ class TourReviewService {
   }
 
   Future<TourRatingSummaryModel> getTourSummary(int tourId) async {
-    final data = await ApiClient.request('GET', '/tours/$tourId/reviews/summary');
+    final data = await ApiClient.request('GET', '/tours/$tourId/reviews/summary', auth: false);
     return TourRatingSummaryModel.fromJson(data as Map<String, dynamic>);
   }
 

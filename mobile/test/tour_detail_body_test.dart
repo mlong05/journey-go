@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/constants/app_theme.dart';
 import 'package:mobile/core/models/tour_detail_model.dart';
 import 'package:mobile/l10n/app_localizations.dart';
@@ -64,7 +65,10 @@ Future<void> _loadNunito() async {
 }
 
 void main() {
-  setUpAll(_loadNunito);
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({'jg_mobile_api_base_url': 'http://localhost:8080/api/v1'});
+    await _loadNunito();
+  });
 
   for (final scale in [1.0, 1.3]) {
     for (final days in [1, 3]) {

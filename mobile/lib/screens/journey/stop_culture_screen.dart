@@ -97,7 +97,6 @@ class _NarrationChunk {
 class _StopCultureScreenState extends State<StopCultureScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   final PageController _storyPageCtrl = PageController(viewportFraction: 0.92);
-  final PageController _artifactPageCtrl = PageController(viewportFraction: 0.86);
   final FlutterTts _tts = FlutterTts();
 
   StopCulture? _culture;
@@ -107,7 +106,6 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
   double _readProgress = 0;
   bool _storyCardsMode = true;
   int _storyPage = 0;
-  int _artifactPage = 0;
 
   bool _speaking = false;
   bool _paused = false;
@@ -193,7 +191,6 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     _scrollCtrl.removeListener(_onScroll);
     _scrollCtrl.dispose();
     _storyPageCtrl.dispose();
-    _artifactPageCtrl.dispose();
     super.dispose();
   }
 
