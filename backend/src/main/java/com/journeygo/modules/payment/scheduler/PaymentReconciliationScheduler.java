@@ -4,6 +4,7 @@ import com.journeygo.modules.finance.config.FinanceProperties;
 import com.journeygo.modules.payment.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +56,9 @@ public class PaymentReconciliationScheduler {
     @Scheduled(fixedDelayString = "${app.finance.payment-reconcile-interval-seconds:300}",
             initialDelayString = "${app.finance.payment-reconcile-interval-seconds:300}",
             timeUnit = TimeUnit.SECONDS)
+    @SchedulerLock(name = "paymentReconciliationScheduler",
+            lockAtMostFor = "PT5M",
+            lockAtLeastFor = "PT30S")
     public void reconcileStuckPayments() {
         try {
             int resolved = paymentService.reconcileStuckPayments(

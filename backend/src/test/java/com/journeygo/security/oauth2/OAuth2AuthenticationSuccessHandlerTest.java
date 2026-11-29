@@ -1,13 +1,10 @@
 package com.journeygo.security.oauth2;
 
-import com.journeygo.modules.auth.entity.RefreshToken;
-import com.journeygo.modules.auth.service.RefreshTokenService;
 import com.journeygo.modules.user.entity.AuthProvider;
 import com.journeygo.modules.user.entity.Role;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.RoleRepository;
 import com.journeygo.modules.user.repository.UserRepository;
-import com.journeygo.security.JwtTokenProvider;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,18 +23,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OAuth2AuthenticationSuccessHandlerTest {
 
-    @Mock
-    private JwtTokenProvider tokenProvider;
-
-    @Mock
-    private RefreshTokenService refreshTokenService;
+    private static final String TEST_SECRET =
+            "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
 
     @Mock
     private UserRepository userRepository;
@@ -50,6 +49,12 @@ class OAuth2AuthenticationSuccessHandlerTest {
 
     @Mock
     private HttpCookieOAuth2AuthorizationRequestRepository httpCookieOAuth2AuthorizationRequestRepository;
+
+    @Mock
+    private OAuth2AuthorizationCodeService authorizationCodeService;
+
+    @Mock
+    private OAuth2RedirectUriValidator redirectUriValidator;
 
     @Mock
     private HttpServletRequest request;
@@ -66,55 +71,130 @@ class OAuth2AuthenticationSuccessHandlerTest {
     @InjectMocks
     private OAuth2AuthenticationSuccessHandler successHandler;
 
-    private final String[] authorizedUris = {
-            "http://localhost:3000/oauth2/redirect",
-            "http://127.0.0.1:3000/oauth2/redirect",
-            "journeygo://oauth2/redirect",
-            "journeygo://auth/callback"
-    };
-
     @BeforeEach
     void setUp() {
+        CookieUtils.configureSigningKey(TEST_SECRET);
         ReflectionTestUtils.setField(successHandler, "defaultRedirectUri", "http://localhost:3000/oauth2/redirect");
-        ReflectionTestUtils.setField(successHandler, "authorizedRedirectUris", authorizedUris);
     }
 
-    @Test
-    @DisplayName("Kiểm tra URI được phép: Web hợp lệ")
-    void testIsAuthorizedRedirectUri_WebValid() {
-        assertTrue(successHandler.isAuthorizedRedirectUri("http://localhost:3000/oauth2/redirect"));
-        assertTrue(successHandler.isAuthorizedRedirectUri("http://127.0.0.1:3000/oauth2/redirect"));
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    private Cookie signedRedirectCookie(String redirectUri) {
+        return new Cookie(
+                HttpCookieOAuth2AuthorizationRequestRepository.REDIRECT_URI_PARAM_COOKIE_NAME,
+                CookieUtils.serialize(redirectUri));
     }
 
-    @Test
-    @DisplayName("Kiểm tra URI được phép: Mobile Deep Link hợp lệ")
-    void testIsAuthorizedRedirectUri_MobileDeepLinkValid() {
-        assertTrue(successHandler.isAuthorizedRedirectUri("journeygo://oauth2/redirect"));
-        assertTrue(successHandler.isAuthorizedRedirectUri("journeygo://auth/callback"));
+    private void mockOAuth2User(String email, String name, String sub) {
+        when(authentication.getPrincipal()).thenReturn(oAuth2User);
+        Map<String, Object> attributes = new java.util.HashMap<>();
+        attributes.put("email", email);
+        attributes.put("name", name);
+        attributes.put("sub", sub);
+        attributes.put("email_verified", true);
+        when(oAuth2User.getAttributes()).thenReturn(attributes);
     }
 
-    @Test
-    @DisplayName("Kiểm tra URI không được phép: Tấn công Open Redirect")
-    void testIsAuthorizedRedirectUri_UnauthorizedRejected() {
-        assertFalse(successHandler.isAuthorizedRedirectUri("https://evil.com/phishing"));
-        assertFalse(successHandler.isAuthorizedRedirectUri("journeygo://malicious/path"));
-        assertFalse(successHandler.isAuthorizedRedirectUri(""));
-        assertFalse(successHandler.isAuthorizedRedirectUri(null));
-    }
+    // ---------------------------------------------------------------------
+    // SEC-02: Email verified
+    // ---------------------------------------------------------------------
 
     @Test
-    @DisplayName("Đăng nhập Mobile thành công và chuyển hướng về Custom Scheme journeygo://")
-    void testDetermineTargetUrl_MobileCustomScheme() {
-        Cookie redirectCookie = new Cookie(HttpCookieOAuth2AuthorizationRequestRepository.REDIRECT_URI_PARAM_COOKIE_NAME, "journeygo://oauth2/redirect");
-        when(request.getCookies()).thenReturn(new Cookie[]{redirectCookie});
+    @DisplayName("SEC-02: Tu choi dang nhap khi email Google chua xac minh")
+    void testUnverifiedEmailRejected() {
+        when(request.getCookies()).thenReturn(new Cookie[]{signedRedirectCookie("http://localhost:3000/oauth2/redirect")});
+        when(redirectUriValidator.isAuthorized(anyString())).thenReturn(true);
 
         when(authentication.getPrincipal()).thenReturn(oAuth2User);
         when(oAuth2User.getAttributes()).thenReturn(Map.of(
-                "email", "tourist.mobile@gmail.com",
-                "name", "Mobile Tourist",
-                "sub", "google-sub-12345",
-                "picture", "https://avatar.google.com/pic.jpg"
+                "email", "unverified@gmail.com",
+                "name", "Unverified User",
+                "sub", "sub-unverified"
         ));
+
+        String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
+
+        assertNotNull(targetUrl);
+        assertTrue(targetUrl.contains("error="));
+        assertTrue(targetUrl.contains("ch"));
+        verify(userRepository, org.mockito.Mockito.never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("SEC-02: Tu choi dang nhap khi provider khong cung cap email_verified")
+    void testMissingEmailVerifiedRejected() {
+        when(request.getCookies()).thenReturn(new Cookie[]{signedRedirectCookie("http://localhost:3000/oauth2/redirect")});
+        when(redirectUriValidator.isAuthorized(anyString())).thenReturn(true);
+
+        when(authentication.getPrincipal()).thenReturn(oAuth2User);
+        when(oAuth2User.getAttributes()).thenReturn(Map.of(
+                "email", "noverify@gmail.com",
+                "name", "No Verify",
+                "sub", "sub-noverify"
+        ));
+
+        String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
+        assertNotNull(targetUrl);
+        assertTrue(targetUrl.contains("error="));
+    }
+
+    // ---------------------------------------------------------------------
+    // SEC-02: Role escalation
+    // ---------------------------------------------------------------------
+
+    @Test
+    @DisplayName("SEC-02: Tai khoan moi qua OAuth2 LUON la TOURIST, khong doc role tu cookie")
+    void testNewUserAlwaysTourist() {
+        when(request.getCookies()).thenReturn(new Cookie[]{
+                signedRedirectCookie("http://localhost:3000/oauth2/redirect"),
+                // Client cố gắng leo thang quyen qua cookie "role".
+                new Cookie(HttpCookieOAuth2AuthorizationRequestRepository.ROLE_PARAM_COOKIE_NAME, "CONTENT_PROVIDER")
+        });
+        when(redirectUriValidator.isAuthorized(anyString())).thenReturn(true);
+        mockOAuth2User("new.tourist@gmail.com", "New Tourist", "google-new-999");
+
+        when(userRepository.findByEmail("new.tourist@gmail.com")).thenReturn(Optional.empty());
+        Role touristRole = new Role(Role.TOURIST, "Khách du lịch");
+        when(roleRepository.findByName(Role.TOURIST)).thenReturn(Optional.of(touristRole));
+        when(passwordEncoder.encode(anyString())).thenReturn("hashed-pass");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(101L);
+            return u;
+        });
+        when(authorizationCodeService.issueCode(101L)).thenReturn("one-time-code-abc");
+
+        String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
+
+        assertNotNull(targetUrl);
+        assertTrue(targetUrl.startsWith("http://localhost:3000/oauth2/redirect"));
+        // Chỉ có mã một lần, KHÔNG có JWT trên URL.
+        assertTrue(targetUrl.contains("code=one-time-code-abc"));
+        assertFalse(targetUrl.contains("token="));
+        assertFalse(targetUrl.contains("refreshToken="));
+
+        // Role phải là TOURIST, không phải CONTENT_PROVIDER.
+        verify(userRepository).save(org.mockito.Mockito.argThat(u ->
+                "new.tourist@gmail.com".equals(u.getEmail())
+                        && u.getRole() != null
+                        && Role.TOURIST.equals(u.getRole().getName())
+                        && u.getAuthProvider() == AuthProvider.GOOGLE));
+        // Không được tìm role CONTENT_PROVIDER trong DB (tránh cấp quyền vô tình).
+        verify(roleRepository, org.mockito.Mockito.never()).findByName(Role.CONTENT_PROVIDER);
+    }
+
+    // ---------------------------------------------------------------------
+    // SEC-02: Token leak qua URL
+    // ---------------------------------------------------------------------
+
+    @Test
+    @DisplayName("SEC-02: Redirect chi kem ma mot lan, khong kem JWT")
+    void testRedirectContainsOnlyOneTimeCode() {
+        when(request.getCookies()).thenReturn(new Cookie[]{signedRedirectCookie("journeygo://oauth2/redirect")});
+        when(redirectUriValidator.isAuthorized(anyString())).thenReturn(true);
+        mockOAuth2User("tourist.mobile@gmail.com", "Mobile Tourist", "google-sub-12345");
 
         User existingUser = User.builder()
                 .id(99L)
@@ -126,53 +206,69 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .active(true)
                 .build();
         when(userRepository.findByEmail("tourist.mobile@gmail.com")).thenReturn(Optional.of(existingUser));
-
-        when(tokenProvider.generateAccessToken("tourist.mobile@gmail.com", 99L)).thenReturn("jwt-access-token-123");
-        RefreshToken refreshToken = RefreshToken.builder().token("mock-refresh-token-456").build();
-        when(refreshTokenService.createRefreshToken(existingUser)).thenReturn(refreshToken);
+        when(authorizationCodeService.issueCode(99L)).thenReturn("one-time-code-xyz");
 
         String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
 
         assertNotNull(targetUrl);
         assertTrue(targetUrl.startsWith("journeygo://oauth2/redirect"));
-        assertTrue(targetUrl.contains("token=jwt-access-token-123"));
-        assertTrue(targetUrl.contains("refreshToken=mock-refresh-token-456"));
+        assertTrue(targetUrl.contains("code=one-time-code-xyz"));
+        assertFalse(targetUrl.contains("token="));
+    }
+
+    // ---------------------------------------------------------------------
+    // SEC-02: Redirect URI tam truc
+    // ---------------------------------------------------------------------
+
+    @Test
+    @DisplayName("SEC-02: Redirect URI khong hop le (open redirect) bi bo qua, dung mac dinh")
+    void testUnauthorizedRedirectUriFallsBackToDefault() {
+        // Cookie redirect_uri chi co gia tri khi duoc ky dung => nhung o day client sua tay
+        // (gia mao) => khong xac thuc duoc => dung URI mac dinh.
+        Cookie forged = new Cookie(
+                HttpCookieOAuth2AuthorizationRequestRepository.REDIRECT_URI_PARAM_COOKIE_NAME,
+                "http://evil.com/steal");
+        when(request.getCookies()).thenReturn(new Cookie[]{forged});
+
+        mockOAuth2User("tourist@gmail.com", "Tourist", "sub-1");
+
+        User existingUser = User.builder()
+                .id(5L)
+                .email("tourist@gmail.com")
+                .fullName("Tourist")
+                .role(new Role(Role.TOURIST, "Khách du lịch"))
+                .active(true)
+                .build();
+        when(userRepository.findByEmail("tourist@gmail.com")).thenReturn(Optional.of(existingUser));
+        when(authorizationCodeService.issueCode(5L)).thenReturn("code-default");
+
+        String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
+
+        assertNotNull(targetUrl);
+        assertTrue(targetUrl.startsWith("http://localhost:3000/oauth2/redirect"));
+        assertFalse(targetUrl.contains("evil.com"));
     }
 
     @Test
-    @DisplayName("Đăng ký mới du khách qua Mobile Deep Link thành công")
-    void testDetermineTargetUrl_CreateNewUser() {
-        Cookie redirectCookie = new Cookie(HttpCookieOAuth2AuthorizationRequestRepository.REDIRECT_URI_PARAM_COOKIE_NAME, "journeygo://oauth2/redirect");
-        Cookie roleCookie = new Cookie(HttpCookieOAuth2AuthorizationRequestRepository.ROLE_PARAM_COOKIE_NAME, "TOURIST");
-        when(request.getCookies()).thenReturn(new Cookie[]{redirectCookie, roleCookie});
+    @DisplayName("SEC-02: Tai khoan bi vo hieu hoa bi tu choi")
+    void testInactiveUserRejected() {
+        when(request.getCookies()).thenReturn(new Cookie[]{signedRedirectCookie("http://localhost:3000/oauth2/redirect")});
+        when(redirectUriValidator.isAuthorized(anyString())).thenReturn(true);
+        mockOAuth2User("blocked@gmail.com", "Blocked", "sub-blocked");
 
-        when(authentication.getPrincipal()).thenReturn(oAuth2User);
-        when(oAuth2User.getAttributes()).thenReturn(Map.of(
-                "email", "new.tourist@gmail.com",
-                "name", "New Tourist",
-                "sub", "google-new-999"
-        ));
-
-        when(userRepository.findByEmail("new.tourist@gmail.com")).thenReturn(Optional.empty());
-        Role touristRole = new Role(Role.TOURIST, "Khách du lịch");
-        when(roleRepository.findByName(Role.TOURIST)).thenReturn(Optional.of(touristRole));
-        when(passwordEncoder.encode(anyString())).thenReturn("hashed-pass");
-
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
-            User u = invocation.getArgument(0);
-            u.setId(101L);
-            return u;
-        });
-
-        when(tokenProvider.generateAccessToken(eq("new.tourist@gmail.com"), eq(101L))).thenReturn("jwt-new-token");
-        RefreshToken refreshToken = RefreshToken.builder().token("mock-refresh-token-789").build();
-        when(refreshTokenService.createRefreshToken(any(User.class))).thenReturn(refreshToken);
+        User blocked = User.builder()
+                .id(7L)
+                .email("blocked@gmail.com")
+                .fullName("Blocked")
+                .role(new Role(Role.TOURIST, "Khách du lịch"))
+                .active(false)
+                .build();
+        when(userRepository.findByEmail("blocked@gmail.com")).thenReturn(Optional.of(blocked));
 
         String targetUrl = successHandler.determineTargetUrl(request, response, authentication);
 
         assertNotNull(targetUrl);
-        assertTrue(targetUrl.startsWith("journeygo://oauth2/redirect"));
-        assertTrue(targetUrl.contains("token=jwt-new-token"));
-        verify(userRepository).save(argThat(u -> u.getEmail().equals("new.tourist@gmail.com") && u.getAuthProvider() == AuthProvider.GOOGLE));
+        assertTrue(targetUrl.contains("error="));
+        verify(authorizationCodeService, org.mockito.Mockito.never()).issueCode(org.mockito.ArgumentMatchers.anyLong());
     }
 }

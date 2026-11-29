@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import Script from "next/script";
 import LocaleSync from "@/components/common/LocaleSync";
+import SessionHeartbeat from "@/components/common/SessionHeartbeat";
 import "./globals.css";
 
 /**
@@ -56,6 +57,10 @@ export default function RootLayout({ children }) {
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <Suspense fallback={null}>
           <LocaleSync />
+        </Suspense>
+        <Suspense fallback={null}>
+          {/* ⚠️ SECURITY (SESSION-01): phát hiện phiên bị đá mà không cần reload trang. */}
+          <SessionHeartbeat />
         </Suspense>
         {children}
         <Script

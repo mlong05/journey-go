@@ -555,6 +555,9 @@
   "tdContinuePayment": "Tiếp tục thanh toán",
   "tdBookAgain": "Đặt lại",
   "tdBookNow": "Đặt tour ngay",
+  "tdPreviewOnlyTitle": "Bạn đang xem trước thông tin tour",
+  "tdPreviewOnlyDesc": "Bạn được mời tham gia chuyến đi này. Hãy xác nhận lời mời để được tham gia.",
+  "tdPreviewOnlyButton": "Chỉ xem — chưa thể đặt tour",
   "tdRefundProcessingTitle": "Đang trong quá trình hoàn tiền",
   "tdRefundDoneTitle": "Đã xử lý hoàn tiền",
   "tdRefundProcessingMessage": "Đơn đặt tour này đang được xử lý hoàn tiền.",
@@ -1164,6 +1167,7 @@
   "bdOrderInfoTitle": "Thông tin đơn",
   "bdRowCode": "Mã đơn",
   "bdRowTour": "Tour",
+  "bdViewTourDetail": "Xem chi tiết tour",
   "bdRowExperienceCount": "Số trải nghiệm",
   "bdRowPaidAt": "Thanh toán lúc",
   "bdRowBookedAt": "Đặt lúc",
@@ -1488,6 +1492,7 @@
   "invJoinedDetail": "Hành khách đã được liên kết với đơn đặt tour. Bạn có thể xem chi tiết booking và truy cập tour.",
   "invNoneLeft": "Không còn lời mời nào",
   "invNoneLeftHint": "Bạn không có lời mời tham gia tour nào đang chờ xác nhận.",
+  "invPreviewNotice": "Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi",
   "invLoginSnack": "Bạn được mời tham gia tour. Vui lòng đăng nhập để xác nhận lời mời.",
   "invTagSent": "Đã gửi lời mời",
   "invTagJoined": "Đã tham gia",
@@ -1893,9 +1898,34 @@
   "chatAskHint": "Bạn có thể hỏi về lịch trình, giá, điều kiện thời tiết hoặc thủ tục đặt tour — trước khi quyết định đặt vé.",
   "chatInputHint": "Nhắn tin cho nhà tour…",
   "pcVerified": "Đối tác đã xác minh",
-  "pcOnline": "Đang trực tuyến",
+  "pcOnline": "Đang hoạt động",
+  "pcActiveJustNow": "Hoạt động vài phút trước",
+  "pcActiveMinutes": "Hoạt động {minutes} phút trước",
+  "@pcActiveMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveHours": "Hoạt động {hours} giờ trước",
+  "@pcActiveHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveDays": "Hoạt động {days} ngày trước",
+  "@pcActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "pcReplyFewMinutes": "Thường trả lời trong vài phút",
-  "pcReplyMinutes": "Thường trả lời trong khoảng {minutes} phút",
+  "pcReplyMinutes": "Thường trả lời trong {minutes} phút",
   "@pcReplyMinutes": {
     "placeholders": {
       "minutes": {
@@ -1903,7 +1933,7 @@
       }
     }
   },
-  "pcReplyHours": "Thường trả lời trong khoảng {hours} giờ",
+  "pcReplyHours": "Thường trả lời trong {hours} giờ",
   "@pcReplyHours": {
     "placeholders": {
       "hours": {
@@ -1911,8 +1941,20 @@
       }
     }
   },
-  "pcReplyDay": "Thường trả lời trong vòng 1 ngày",
-  "pcReplyDays": "Thường trả lời sau vài ngày",
+  "pcReplyDay": "Thường trả lời trong 1 ngày",
+  "pcReplyDays": "Thường trả lời trong vài ngày",
+  "pcFilterAll": "Tất cả",
+  "pcFilterUnread": "Chưa đọc",
+  "pcSearchHint": "Tìm nhà tour, tour, mã đơn…",
+  "pcEmptyFilter": "Không có cuộc trò chuyện nào phù hợp.",
+  "pcBookingCode": "Đơn {code}",
+  "@pcBookingCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "pcNotifyReply": "Bạn sẽ nhận thông báo khi nhà tour trả lời",
   "pcAskingAbout": "Đang hỏi về: {tour}",
   "@pcAskingAbout": {
@@ -3416,6 +3458,18 @@
   },
   "scVideo": "Video thuyết minh",
   "scImages": "Hình ảnh",
+  "scFunFact": "Bạn có biết?",
+  "scTimeline": "Dòng thời gian lịch sử",
+  "scGlossary": "Thuật ngữ văn hóa",
+  "tkTextAnswerTip": "Nhập từ khóa ngắn gọn, không phân biệt hoa thường hay dấu.",
+  "tkAttemptsLeft": "Còn {count} lượt thử",
+  "@tkAttemptsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "scImageCount": "{count} ảnh",
   "@scImageCount": {
     "placeholders": {
@@ -3538,6 +3592,7 @@
   "locPermissionNeeded": "Bạn cần cho phép truy cập vị trí để check-in tại điểm đến.",
   "locPermissionBlocked": "Quyền vị trí đã bị chặn. Hãy cấp lại trong Cài đặt của ứng dụng.",
   "locUnknown": "Chưa xác định được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.",
+  "locMocked": "Vị trí đang được giả lập (mock GPS). Hãy tắt chế độ mô phỏng vị trí trong cài đặt nhà phát triển rồi thử lại.",
   "destLoadFailed": "Không thể tải chi tiết điểm đến #{id}. Vui lòng kiểm tra kết nối và thử lại.",
   "@destLoadFailed": {
     "placeholders": {
@@ -3856,10 +3911,142 @@
       }
     }
   },
-  "tkMatchingHint": "Chọn một mục ở cột A rồi chạm mục tương ứng ở cột B để nối. Đúng toàn bộ mới có điểm.",
+  "tkMatchingHint": "Vuốt kéo nối hoặc chạm mục ở cột A rồi chạm mục tương ứng ở cột B. Đúng toàn bộ mới có điểm.",
   "tkMatchingColA": "Cột A",
   "tkMatchingColB": "Cột B",
   "tkMatchingTapZoom": "Chạm ảnh để phóng to",
   "tkMatchingCorrectPairs": "Cặp nối đúng",
-  "tkMatchingClear": "Bỏ nối"
+  "tkMatchingClear": "Bỏ nối",
+  "rvTabLabel": "Đánh giá",
+  "rvSectionTitle": "Đánh giá từ khách đã trải nghiệm",
+  "rvVerifiedBadge": "Đã trải nghiệm tour",
+  "rvVerifiedDate": "Đi tour ngày {date}",
+  "@rvVerifiedDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "rvEditedLabel": "Đã chỉnh sửa",
+  "rvEmptyTitle": "Chưa có đánh giá nào",
+  "rvEmptyDesc": "Những đánh giá xác thực đầu tiên từ du khách hoàn thành chuyến đi sẽ hiển thị tại đây.",
+  "rvTotalCount": "{count} đánh giá xác thực",
+  "@rvTotalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rvReplyRate": "{rate}% phản hồi từ nhà tour",
+  "@rvReplyRate": {
+    "placeholders": {
+      "rate": {
+        "type": "int"
+      }
+    }
+  },
+  "rvFilterAll": "Tất cả",
+  "rvFilterStars": "{star} sao",
+  "@rvFilterStars": {
+    "placeholders": {
+      "star": {
+        "type": "int"
+      }
+    }
+  },
+  "rvFilterPhotos": "Có ảnh",
+  "rvSortNewest": "Mới nhất",
+  "rvSortHighest": "Điểm cao nhất",
+  "rvSortLowest": "Điểm thấp nhất",
+  "rvCriteriaGuide": "Hướng dẫn viên",
+  "rvCriteriaCulture": "Nội dung văn hóa",
+  "rvCriteriaSchedule": "Đúng lịch trình",
+  "rvCriteriaValue": "Đáng giá tiền",
+  "rvProviderReplyTitle": "Phản hồi từ nhà tour",
+  "rvWriteReview": "Viết đánh giá chuyến đi",
+  "rvEditReview": "Chỉnh sửa",
+  "rvDeleteReview": "Xóa",
+  "rvDeleteConfirmTitle": "Xóa đánh giá của bạn?",
+  "rvDeleteConfirmDesc": "Đánh giá sẽ bị xóa khỏi trang chi tiết tour và không thể khôi phục.",
+  "rvTripCardTitle": "Đánh giá trải nghiệm của bạn",
+  "rvTripEligibleDesc": "Chuyến đi đã hoàn thành! Chia sẻ cảm nhận thực tế để giúp cộng đồng du khách khác.",
+  "rvModalCreateTitle": "Đánh giá tour đã trải nghiệm",
+  "rvModalEditTitle": "Chỉnh sửa đánh giá (trong 7 ngày)",
+  "rvOverallLabel": "Đánh giá tổng thể *",
+  "rvCriteriaOptional": "Đánh giá chi tiết theo tiêu chí (tùy chọn)",
+  "rvTitleLabel": "Tiêu đề ngắn (tùy chọn)",
+  "rvTitlePlaceholder": "Ví dụ: Hành trình di sản rất giàu cảm xúc",
+  "rvCommentLabel": "Cảm nhận chi tiết *",
+  "rvCommentPlaceholder": "Chia sẻ trải nghiệm về lịch trình, hướng dẫn viên (tối thiểu 10 ký tự)...",
+  "rvPhotosLabel": "Ảnh thực tế chuyến đi (tối đa 5 ảnh)",
+  "rvAddPhoto": "Thêm ảnh",
+  "rvUploading": "Đang tải ảnh...",
+  "rvSubmit": "Gửi đánh giá",
+  "rvSaveChanges": "Lưu thay đổi",
+  "rvCancel": "Đóng",
+  "rvLoadMore": "Xem thêm đánh giá",
+  "rvErrMinComment": "Vui lòng nhập nội dung đánh giá tối thiểu 10 ký tự",
+  "rvErrRating": "Vui lòng chọn số sao tổng thể từ 1 đến 5",
+  "rvErrMaxPhotos": "Tối đa 5 ảnh cho mỗi đánh giá",
+  "rvHiddenNotice": "Đánh giá đang bị ẩn bởi kiểm duyệt viên: {reason}",
+  "@rvHiddenNotice": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "rvSavedToast": "Đã lưu đánh giá xác thực của bạn!",
+  "rvDeletedToast": "Đã xóa đánh giá.",
+  "ovEnableBanner": "Bật đồng hồ nổi ngoài màn hình chính",
+  "ovEnableAction": "Bật",
+  "seInProgressTime": "Đang thực hiện · {time}",
+  "@seInProgressTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "seTimeUpScanQr": "Hết giờ · Chờ quét QR",
+  "seContinue": "Tiếp tục",
+  "seScanQrShort": "Quét QR",
+  "settingsSoundTitle": "Âm thanh hiệu ứng",
+  "settingsSoundSubtitle": "Phát tiếng khi nhận thông báo, check-in và hoàn thành thử thách",
+  "settingsHapticsTitle": "Rung phản hồi",
+  "settingsHapticsSubtitle": "Rung nhẹ khi nhận thông báo và tương tác trải nghiệm",
+  "scAudioTitle": "Nghe thuyết minh văn hóa",
+  "scAudioSubtitle": "Tự động đọc theo ngôn ngữ ứng dụng",
+  "scAudioReading": "Đang đọc: {section}",
+  "@scAudioReading": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "scAudioPaused": "Tạm dừng: {section}",
+  "@scAudioPaused": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "scModeCards": "Thẻ vuốt",
+  "scModeFull": "Toàn văn",
+  "scPartOf": "PHẦN {current} / {total}",
+  "@scPartOf": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "scExploreDetail": "Chạm để khám phá chi tiết"
 }

@@ -7,6 +7,7 @@ import com.journeygo.modules.reward.entity.RewardSettingCode;
 import com.journeygo.modules.reward.service.RewardSettingService;
 import com.journeygo.modules.tour.dto.wizard.TourValidationIssue;
 import com.journeygo.modules.tour.entity.*;
+import com.journeygo.modules.tour.entity.enums.TourVisibility;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Kiểm tra toàn bộ dữ liệu tour trước khi gửi duyệt và trước khi Moderator duyệt (mục 7.2).
@@ -28,14 +30,19 @@ import java.util.Locale;
 public class TourSubmissionValidator {
 
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    public static final int TITLE_MIN = 10;
     public static final int TITLE_MAX = 80;
+    public static final int DESCRIPTION_MIN = 30;
     public static final int HIGHLIGHTS_MIN = 3;
     public static final int HIGHLIGHTS_MAX = 5;
-    /** Ảnh tour (ngoài ảnh bìa): đúng 5 ảnh. */
-    public static final int IMAGES_MIN = 5;
-    public static final int IMAGES_MAX = 5;
-    /** Tour trong ngày phải dưới 24 giờ (tối đa 23 giờ 59 phút). */
+    /** Ảnh tour (ngoài ảnh bìa): từ 3 đến 8 ảnh. */
+    public static final int IMAGES_MIN = 3;
+    public static final int IMAGES_MAX = 8;
+    /** Tour trong ngày: từ 30 phút đến dưới 24 giờ (tối đa 23 giờ 59 phút). */
+    public static final int DAY_TRIP_MIN_MINUTES = 30;
     public static final int DAY_TRIP_MAX_MINUTES = 24 * 60;
+    public static final int MAX_GUESTS_PER_SLOT_LIMIT = 500;
+    private static final Pattern SIMPLE_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     public static final int QUIZ_MIN = 1;
     public static final int QUIZ_MAX = 4;
     public static final int ORDERING_MIN = 3;
@@ -84,6 +91,7 @@ public class TourSubmissionValidator {
     public static String titleError(String title) {
         if (title == null || title.isBlank()) return "Tên tour không được để trống";
         String trimmed = title.trim();
+        if (trimmed.length() < TITLE_MIN) return "Tên tour cần ít nhất " + TITLE_MIN + " ký tự";
         if (trimmed.length() > TITLE_MAX) return "Tên tour tối đa " + TITLE_MAX + " ký tự";
         long letters = trimmed.chars().filter(Character::isLetter).count();
         if (letters >= 4 && trimmed.equals(trimmed.toUpperCase(Locale.ROOT))
@@ -111,11 +119,25 @@ public class TourSubmissionValidator {
         String titleError = titleError(tour.getTitle());
         if (titleError != null) issues.add(TourValidationIssue.of(step, "title", titleError));
 
+        if (tour.getVisibility() == TourVisibility.SPECIFIC_USER) {
+            String targetEmail = tour.getSpecificUserEmail();
+            if (isBlank(targetEmail)) {
+                issues.add(TourValidationIssue.of(step, "specificUserEmail",
+                        "Vui lòng nhập email khách hàng cho tour riêng theo yêu cầu"));
+            } else if (!SIMPLE_EMAIL.matcher(targetEmail.trim()).matches()) {
+                issues.add(TourValidationIssue.of(step, "specificUserEmail",
+                        "Email khách hàng không đúng định dạng"));
+            }
+        }
+
         if (tour.getTourFormat() == null) {
             issues.add(TourValidationIssue.of(step, "tourFormat", "Vui lòng chọn hình thức tour"));
         } else if (tour.getTourFormat() == TourFormat.DAY_TRIP) {
             if (tour.getDurationMinutes() == null || tour.getDurationMinutes() <= 0) {
                 issues.add(TourValidationIssue.of(step, "durationMinutes", "Vui lòng nhập thời lượng tour"));
+            } else if (tour.getDurationMinutes() < DAY_TRIP_MIN_MINUTES) {
+                issues.add(TourValidationIssue.of(step, "durationMinutes",
+                        "Tour trong ngày cần thời lượng ít nhất " + DAY_TRIP_MIN_MINUTES + " phút"));
             } else if (tour.getDurationMinutes() >= DAY_TRIP_MAX_MINUTES) {
                 issues.add(TourValidationIssue.of(step, "durationMinutes",
                         "Tour trong ngày phải dưới 24 giờ — tour dài hơn hãy chọn \"Nhiều ngày\""));
@@ -140,6 +162,9 @@ public class TourSubmissionValidator {
         }
         if (isBlank(tour.getDescription())) {
             issues.add(TourValidationIssue.of(step, "description", "Vui lòng nhập mô tả tour"));
+        } else if (tour.getDescription().trim().length() < DESCRIPTION_MIN) {
+            issues.add(TourValidationIssue.of(step, "description",
+                    "Mô tả tour cần ít nhất " + DESCRIPTION_MIN + " ký tự để du khách hiểu rõ trải nghiệm"));
         }
 
         long highlights = tour.getHighlights().stream().filter(h -> !isBlank(h)).count();
@@ -149,8 +174,9 @@ public class TourSubmissionValidator {
         }
 
         List<String> images = tour.getImages();
-        if (images.size() != IMAGES_MIN) {
-            issues.add(TourValidationIssue.of(step, "images", "Cần đúng " + IMAGES_MIN + " ảnh tour (hiện có " + images.size() + " ảnh)"));
+        if (images.size() < IMAGES_MIN || images.size() > IMAGES_MAX) {
+            issues.add(TourValidationIssue.of(step, "images",
+                    "Cần từ " + IMAGES_MIN + " đến " + IMAGES_MAX + " ảnh tour (hiện có " + images.size() + " ảnh)"));
         }
         if (images.stream().anyMatch(url -> !isHttps(url))) {
             issues.add(TourValidationIssue.of(step, "images", "Ảnh tour phải là đường dẫn https hợp lệ"));
@@ -160,7 +186,7 @@ public class TourSubmissionValidator {
         } else if (!isHttps(tour.getCoverImageUrl())) {
             issues.add(TourValidationIssue.of(step, "coverImageUrl", "Ảnh bìa phải là đường dẫn https hợp lệ"));
         } else if (images.contains(tour.getCoverImageUrl())) {
-            issues.add(TourValidationIssue.of(step, "coverImageUrl", "Ảnh bìa là ảnh riêng, không trùng với 5 ảnh tour"));
+            issues.add(TourValidationIssue.of(step, "coverImageUrl", "Ảnh bìa là ảnh riêng, không trùng với các ảnh tour"));
         }
     }
 
@@ -182,8 +208,9 @@ public class TourSubmissionValidator {
         if (!anyCountsSlot) {
             issues.add(TourValidationIssue.of(step, "prices.countsTowardSlot", "Cần ít nhất 1 loại khách tính slot"));
         }
-        if (tour.getMaxGuestsPerSlot() == null || tour.getMaxGuestsPerSlot() <= 0) {
-            issues.add(TourValidationIssue.of(step, "maxGuestsPerSlot", "Số chỗ tối đa mỗi slot phải lớn hơn 0"));
+        if (tour.getMaxGuestsPerSlot() == null || tour.getMaxGuestsPerSlot() <= 0 || tour.getMaxGuestsPerSlot() > MAX_GUESTS_PER_SLOT_LIMIT) {
+            issues.add(TourValidationIssue.of(step, "maxGuestsPerSlot",
+                    "Số chỗ tối đa mỗi slot phải từ 1 đến " + MAX_GUESTS_PER_SLOT_LIMIT));
         }
         if (isBlank(tour.getCancellationPolicy())) {
             issues.add(TourValidationIssue.of(step, "cancellationPolicy", "Vui lòng nhập chính sách hủy"));

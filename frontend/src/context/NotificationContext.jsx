@@ -7,6 +7,8 @@ import {
   streamNotifications,
 } from "@/services/notificationService";
 import { subscribeRealtime } from "@/services/realtimeService";
+import { apiClient } from "@/services/apiClient";
+import { redirectToLogin } from "@/services/authRedirect";
 
 /**
  * Thông báo thời gian thực cho dashboard (admin / provider / moderator).
@@ -119,6 +121,13 @@ export function NotificationProvider({ children }) {
           });
         } catch (err) {
           if (stopped || err?.name === "AbortError") break;
+          // ⚠️ SECURITY (BUG-SES-03): phiên bị ĐÁ (đăng nhập ở nơi khác) ⇒ điều
+          // hướng về trang đăng nhập kèm lý do đúng, KHÔNG cố refresh token vô ích.
+          if (err?.sessionRevoked) {
+            apiClient.clearSession();
+            redirectToLogin("revoked");
+            break;
+          }
           if (err?.status === 401 || err?.status === 403) {
             const token = await refreshAccessToken().catch(() => null);
             if (!token) delay = 60_000; // phiên hết hạn: chờ người dùng đăng nhập lại

@@ -6,6 +6,7 @@ import { Loader2, Bell, CheckCheck, ArrowRight } from "lucide-react";
 import AccountLayout from "./AccountLayout";
 import { useNotifications } from "@/context/NotificationContext";
 import { categoryLabel, metaOf, timeAgo } from "@/components/notifications/notificationMeta";
+import { ROUTES } from "@/constants/routes";
 import { useT, useI18n } from "@/i18n";
 
 /**
@@ -86,15 +87,18 @@ function NotificationList() {
           {items.map((n) => {
             const meta = metaOf(n.category);
             const Icon = meta.icon;
-            const Row = n.link ? Link : "div";
+            // ⚠️ BUG-BIZ-06: thông báo lời mời (TOUR_INVITATION) phải dẫn tới màn
+            // "Lời mời tham gia tour" — kể cả khi `link` còn null (thông báo cũ).
+            const href = n.link || (n.refType === "TOUR_INVITATION" ? ROUTES.ACCOUNT_INVITATIONS : null);
+            const Row = href ? Link : "div";
             return (
               <li key={n.id}>
                 <Row
-                  {...(n.link ? { href: n.link } : {})}
+                  {...(href ? { href } : {})}
                   onClick={() => ctx?.markRead(n.id)}
                   className={`flex w-full cursor-pointer gap-3 rounded-2xl border bg-white p-4 text-left transition-colors ${
                     n.read ? "border-slate-200" : "border-teal-200 bg-teal-50/30"
-                  } ${n.link ? "hover:border-teal-300" : ""}`}
+                  } ${href ? "hover:border-teal-300" : ""}`}
                 >
                   <span className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${meta.tone}`}>
                     <Icon size={18} strokeWidth={1.9} />
@@ -111,7 +115,7 @@ function NotificationList() {
                       <span>{categoryLabel(t, n.category)}</span>
                       <span aria-hidden="true">·</span>
                       <time dateTime={n.createdAt}>{timeAgo(n.createdAt, t, locale)}</time>
-                      {n.link && (
+                      {href && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="inline-flex items-center gap-0.5 font-semibold text-teal-700">

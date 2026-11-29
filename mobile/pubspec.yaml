@@ -67,6 +67,8 @@ dependencies:
     sdk: flutter
   intl: any
   flutter_overlay_window: ^1.0.2
+  flutter_tts: ^4.2.5
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -97,6 +99,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/sounds/
     - .env
 
   # Nunito (Google Fonts, giấy phép OFL): font giao diện chính — bo tròn, thân thiện, đủ dấu tiếng Việt.

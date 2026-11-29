@@ -69,10 +69,15 @@ class TourSubmissionValidatorTest {
     }
 
     @Test
-    @DisplayName("Ảnh tour phải đúng 5 ảnh: 6 ảnh cũng báo lỗi; thiếu ảnh bìa báo lỗi")
+    @DisplayName("Ảnh tour từ 3 đến 8 ảnh: 9 ảnh báo lỗi; thiếu ảnh bìa báo lỗi")
     void exactlyFiveImagesAndSeparateCover() {
         Tour tour = validTour();
-        tour.getImages().add("https://cdn/anh-6.jpg");
+        tour.getImages().addAll(List.of(
+                "https://cdn/anh-6.jpg",
+                "https://cdn/anh-7.jpg",
+                "https://cdn/anh-8.jpg",
+                "https://cdn/anh-9.jpg"
+        ));
         assertTrue(hasIssue(validator.validate(tour), "BASIC_INFO", "images"));
 
         Tour noCover = validTour();
@@ -81,10 +86,10 @@ class TourSubmissionValidatorTest {
     }
 
     @Test
-    @DisplayName("Thiếu ảnh tour, thiếu điểm nổi bật, ảnh bìa trùng với ảnh tour")
+    @DisplayName("Thiếu ảnh tour (<3 ảnh), thiếu điểm nổi bật, ảnh bìa trùng với ảnh tour")
     void basicInfoRules() {
         Tour tour = validTour();
-        tour.getImages().subList(0, 2).clear();
+        tour.getImages().subList(0, 3).clear();
         tour.getHighlights().subList(0, 1).clear();
         tour.setCoverImageUrl(tour.getImages().get(0));
         List<TourValidationIssue> issues = validator.validate(tour);

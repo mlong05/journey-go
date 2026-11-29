@@ -57,6 +57,7 @@ export function transitionNavigate(router, href, { type = "forward", morphEl = n
   const go = () => (historyBack ? router.back() : replace ? router.replace(href) : router.push(href));
   if (!canAnimate()) { go(); return; }
   const pathname = new URL(href, window.location.href).pathname;
+  if (!historyBack && pathname === window.location.pathname) { go(); return; }
   const root = document.documentElement;
   root.dataset.nav = type;
   if (morphEl && morphName) {

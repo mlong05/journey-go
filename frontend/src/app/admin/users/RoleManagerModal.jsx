@@ -433,10 +433,10 @@ export default function RoleManagerModal({ isOpen, onClose, onRoleCreated }) {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-rose-600 hover:bg-rose-700 active:bg-indigo-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer active:scale-95"
+                    className="px-5 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-md shadow-rose-600/20 transition-all cursor-pointer active:scale-95"
                   >
                     <Check size={14} />
-                    <span>Xác nhận giao diện tạo vai trò</span>
+                    <span>Xác nhận tạo vai trò</span>
                   </button>
                 </div>
               </form>

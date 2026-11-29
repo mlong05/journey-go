@@ -13,6 +13,10 @@ class CulturalContentModel {
   final int? duration; // giây
   final List<String> imageUrls; // thư viện ảnh kèm nội dung
 
+  /// ⚠️ SECURITY (BUG-SEC-02): nội dung đang bị khoá (du khách chưa check-in tại điểm đến)
+  /// ⇒ [contentText] / [mediaUrl] rỗng, chỉ còn phần giới thiệu.
+  final bool locked;
+
   const CulturalContentModel({
     required this.id,
     required this.destinationId,
@@ -25,6 +29,7 @@ class CulturalContentModel {
     required this.mediaUrl,
     required this.duration,
     this.imageUrls = const [],
+    this.locked = false,
   });
 
   factory CulturalContentModel.fromJson(Map<String, dynamic> j) {
@@ -45,6 +50,7 @@ class CulturalContentModel {
               .where((u) => u.startsWith('http'))
               .toList() ??
           const [],
+      locked: j['locked'] == true,
     );
   }
 

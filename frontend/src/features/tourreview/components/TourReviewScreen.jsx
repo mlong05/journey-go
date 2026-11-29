@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Loader2, Flag, BadgeCheck, MessageSquareWarning, Ban, Eye, FileText, History, CheckCircle2, XCircle, AlertTriangle, Info, Sparkles, Mail, Lock,
+  ArrowLeft, Loader2, Flag, BadgeCheck, MessageSquareWarning, Ban, Eye, FileText, History, CheckCircle2, XCircle, AlertTriangle, Info, Sparkles, Lock, CheckCheck, X,
 } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { LimitedField } from "@/components/ui/LimitedField";
 import TourContentView from "@/features/tourwizard/components/TourContentView";
-import { TOUR_STATUS, REVIEW_CRITERIA, CRITERIA_MIN_TO_APPROVE, REJECTION_REASONS, STEP_LABEL } from "@/features/tourwizard/constants";
+import { TOUR_STATUS, REVIEW_CRITERIA, CRITERIA_MIN_TO_APPROVE, REJECTION_REASONS, STEP_LABEL, formatReviewField } from "@/features/tourwizard/constants";
 import { tourReviewService } from "../services/tourReviewService";
 import FlaggableBlock, { ReviewNotesContext, anchorId } from "./FlaggableBlock";
 import CustomerPreview from "./CustomerPreview";
@@ -16,7 +16,59 @@ import { formatDateTimeVN } from "@/lib/money";
 
 /** Chuẩn thời gian CHUNG: "14:19 15/11/2026" (giờ Việt Nam). */
 const fmt = (iso) => (iso ? formatDateTimeVN(iso) || "" : "");
-const ACTION_LABEL = { SUBMITTED: "Gửi duyệt", APPROVED: "Đồng ý", CHANGES_REQUESTED: "Yêu cầu chỉnh sửa", REJECTED: "Từ chối" };
+const ACTION_META = {
+  SUBMITTED: { label: "Gửi duyệt", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+  RESUBMITTED: { label: "Gửi duyệt lại", cls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  APPROVED: { label: "Phê duyệt", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  CHANGES_REQUESTED: { label: "Yêu cầu chỉnh sửa", cls: "bg-orange-50 text-orange-700 border-orange-200" },
+  REJECTED: { label: "Từ chối", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+};
+
+function describeHistory(h, providerName) {
+  const actor = h.actorName || "Hệ thống";
+  const partner = providerName || "đối tác";
+  const isResubmit = h.action === "SUBMITTED" && h.fromStatus === "CHANGES_REQUESTED";
+  if (h.action === "SUBMITTED") {
+    return {
+      badge: isResubmit ? ACTION_META.RESUBMITTED : ACTION_META.SUBMITTED,
+      summary: isResubmit
+        ? <>Đối tác <b className="text-slate-900">{actor}</b> đã gửi lại tour sau chỉnh sửa cho <b className="text-slate-900">Bộ phận kiểm duyệt</b></>
+        : <>Đối tác <b className="text-slate-900">{actor}</b> đã gửi tour cho <b className="text-slate-900">Bộ phận kiểm duyệt</b></>,
+      noteLabel: "Ghi chú của đối tác",
+      hideAutoNote: isResubmit && (h.note || "").trim().toLowerCase() === "gửi lại sau chỉnh sửa",
+    };
+  }
+  if (h.action === "CHANGES_REQUESTED") {
+    return {
+      badge: ACTION_META.CHANGES_REQUESTED,
+      summary: <>Kiểm duyệt viên <b className="text-slate-900">{actor}</b> đã gửi yêu cầu chỉnh sửa tới đối tác <b className="text-slate-900">{partner}</b></>,
+      noteLabel: "Nội dung yêu cầu chỉnh sửa",
+      hideAutoNote: false,
+    };
+  }
+  if (h.action === "APPROVED") {
+    return {
+      badge: ACTION_META.APPROVED,
+      summary: <>Kiểm duyệt viên <b className="text-slate-900">{actor}</b> đã phê duyệt tour cho đối tác <b className="text-slate-900">{partner}</b></>,
+      noteLabel: "Ghi chú phê duyệt",
+      hideAutoNote: false,
+    };
+  }
+  if (h.action === "REJECTED") {
+    return {
+      badge: ACTION_META.REJECTED,
+      summary: <>Kiểm duyệt viên <b className="text-slate-900">{actor}</b> đã từ chối duyệt tour của đối tác <b className="text-slate-900">{partner}</b></>,
+      noteLabel: "Ghi chú từ chối",
+      hideAutoNote: false,
+    };
+  }
+  return {
+    badge: { label: h.action || "Cập nhật", cls: "bg-slate-100 text-slate-700 border-slate-200" },
+    summary: <><b className="text-slate-900">{actor}</b> thực hiện thao tác</>,
+    noteLabel: "Ghi chú",
+    hideAutoNote: false,
+  };
+}
 const statusLabel = (s) => (s ? TOUR_STATUS[s]?.label || s : "—");
 const STEP_SHORT = { BASIC_INFO: "Thông tin cơ bản", PRICING: "Giá vé", STOPS: "Điểm đến", ITINERARY: "Lịch trình", SCHEDULE: "Lịch khởi hành" };
 /** Lịch sử cũ lưu dạng "STOPS info: …" → "Điểm đến: …" (bản mới backend đã ghi tiếng Việt). */
@@ -25,10 +77,14 @@ const readableNote = (text) =>
 let noteSeq = 0;
 
 /** Ghi chú đã lưu ở backend → dạng ghi chú hiển thị (FlaggableBlock khớp theo step/stopId/field). */
-const savedNote = (n) => ({
-  step: n.step, stopId: n.stopId ?? null, field: n.field || "", note: n.note,
-  label: STEP_SHORT[n.step] || n.step, localId: `saved-${n.id}`,
-});
+const savedNote = (n) => {
+  const stepText = STEP_SHORT[n.step] || n.step;
+  const fieldText = formatReviewField(n.field);
+  return {
+    step: n.step, stopId: n.stopId ?? null, field: n.field || "", note: n.note,
+    label: fieldText ? `${stepText} · ${fieldText}` : stepText, localId: `saved-${n.id}`,
+  };
+};
 const DECISION_RESULT = {
   APPROVED: { label: "Đồng ý duyệt", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", Icon: BadgeCheck },
   CHANGES_REQUESTED: { label: "Yêu cầu chỉnh sửa", cls: "bg-orange-50 text-orange-700 border-orange-200", Icon: MessageSquareWarning },
@@ -124,6 +180,8 @@ export default function TourReviewScreen({ tourId }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [done, setDone] = useState(null);
+  const [activeSection, setActiveSection] = useState("BASIC_INFO");
+  const scrollRef = useRef(null);
   const { confirm, confirmDialog } = useConfirm();
 
   // Tải trước Bàn làm việc để sau khi duyệt chuyển trang gần như tức thì.
@@ -192,7 +250,39 @@ export default function TourReviewScreen({ tourId }) {
   };
 
   const jumpToSection = (secId) => {
+    const key = secId.replace(/^sec-/, "");
+    setActiveSection(key);
     document.getElementById(secId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // ScrollSpy: tự động cập nhật mục đang xem trên thanh mục lục khi Moderator cuộn hồ sơ.
+  useEffect(() => {
+    if (tab !== "content" && tab !== "preview") return undefined;
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const keys = ["BASIC_INFO", "PRICING", "STOPS", "ITINERARY", "SCHEDULE", "NOTES"];
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const top = el.getBoundingClientRect().top + 96;
+        let current = keys[0];
+        for (const k of keys) {
+          const node = document.getElementById(`sec-${k}`);
+          if (node && node.getBoundingClientRect().top <= top) current = k;
+        }
+        setActiveSection(current);
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [tab, tour?.tourId]);
+
+  const markAllPassed = () => {
+    setCriteria(Object.fromEntries(REVIEW_CRITERIA.map((c) => [c.key, true])));
   };
 
   const criteriaBody = () => Object.fromEntries(REVIEW_CRITERIA.map((c) => [c.key, criteria[c.key]]));
@@ -301,18 +391,23 @@ export default function TourReviewScreen({ tourId }) {
           </div>
         )}
 
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5">
+        {/* Tách rõ 2 tầng điều hướng: hàng 1 là Tab chính, hàng 2 là Mục lục hồ sơ có ScrollSpy */}
+        <div className="shrink-0 space-y-2">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
             {[["content", "Nội dung tour", FileText], ["preview", "Xem trước phía khách", Eye], ["history", "Lịch sử kiểm duyệt", History]].map(([k, l, Icon]) => (
               <button key={k} type="button" onClick={() => setTab(k)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${tab === k ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  tab === k
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                }`}>
                 <Icon size={13} />{l}
               </button>
             ))}
           </div>
 
           {(tab === "content" || tab === "preview") && (
-            <nav aria-label="Mục lục hồ sơ tour" className="flex flex-wrap items-center gap-1">
+            <nav aria-label="Mục lục hồ sơ tour" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 shadow-2xs">
               {[
                 ["BASIC_INFO", "1. Thông tin"],
                 ["PRICING", "2. Giá vé"],
@@ -321,12 +416,18 @@ export default function TourReviewScreen({ tourId }) {
                 ["SCHEDULE", "5. Khởi hành"],
               ].map(([stepKey, secLabel]) => {
                 const stepFlags = notes.filter((n) => n.step === stepKey).length;
+                const isActive = activeSection === stepKey;
                 return (
                   <button
                     key={stepKey}
                     type="button"
                     onClick={() => jumpToSection(`sec-${stepKey}`)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/60 hover:text-teal-800 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
+                    aria-current={isActive ? "true" : undefined}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                      isActive
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-800 shadow-2xs"
+                        : "border-transparent bg-slate-50 text-slate-600 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
                   >
                     <span>{secLabel}</span>
                     {stepFlags > 0 && (
@@ -340,10 +441,13 @@ export default function TourReviewScreen({ tourId }) {
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-NOTES")}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                aria-current={activeSection === "NOTES" ? "true" : undefined}
+                className={`ml-auto inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
                   notes.length > 0
                     ? "border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100"
-                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                    : activeSection === "NOTES"
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                      : "border-transparent bg-slate-50 text-slate-500 hover:bg-slate-100"
                 }`}
               >
                 <Flag size={11} className={notes.length > 0 ? "text-orange-600" : "text-slate-400"} />
@@ -353,7 +457,7 @@ export default function TourReviewScreen({ tourId }) {
           )}
         </div>
 
-          <div className={`min-w-0 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 pb-6 ${SCROLL}`}>
+          <div ref={scrollRef} className={`min-w-0 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 pb-6 ${SCROLL}`}>
             {/* Tab "Xem trước": cột trái vẫn hiện nội dung để đối chiếu, điện thoại nằm ở cột phải */}
             {(tab === "content" || tab === "preview") && (
               <>
@@ -390,33 +494,69 @@ export default function TourReviewScreen({ tourId }) {
               </>
             )}
             {tab === "history" && (
-              <ol className="space-y-2">
-                {(review?.history || []).slice().reverse().map((h, i) => (
-                  <li key={i} className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-0.5">
-                    <p className="font-bold text-slate-800">{ACTION_LABEL[h.action] || h.action} · {h.actorName || "—"} · {fmt(h.createdAt)}</p>
-                    <p className="text-slate-500">{statusLabel(h.fromStatus)} → {statusLabel(h.toStatus)}</p>
-                    {h.note && <p className="text-slate-700">{readableNote(h.note)}</p>}
-                    {h.reason && <p className="text-rose-700">Lý do: {h.reason}{h.otherReason ? ` (${h.otherReason})` : ""}</p>}
-                  </li>
-                ))}
-                {!(review?.history || []).length && <p className="text-xs text-slate-400">Chưa có lịch sử.</p>}
+              <ol className="space-y-2.5">
+                {(review?.history || []).slice().reverse().map((h, i) => {
+                  const info = describeHistory(h, submitterName);
+                  const noteBody = h.note && !info.hideAutoNote ? readableNote(h.note) : "";
+                  return (
+                    <li key={i} className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-2 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold ${info.badge.cls}`}>
+                            {info.badge.label}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-50 border border-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            {statusLabel(h.fromStatus)} → {statusLabel(h.toStatus)}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-medium text-slate-400 tabular-nums">{fmt(h.createdAt)}</span>
+                      </div>
+                      <p className="text-slate-700 leading-relaxed">{info.summary}</p>
+                      {h.reason && (
+                        <div className="rounded-lg bg-rose-50/70 border border-rose-200/80 px-3 py-2 text-rose-800 whitespace-pre-line break-words">
+                          <span className="font-bold">Lý do từ chối: </span>
+                          {reasonText(h.reason)}
+                          {h.otherReason ? ` (${h.otherReason})` : ""}
+                        </div>
+                      )}
+                      {noteBody && (
+                        <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2 text-slate-700 whitespace-pre-line break-words leading-relaxed">
+                          <span className="font-bold text-slate-800">{info.noteLabel}: </span>
+                          {noteBody}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+                {!(review?.history || []).length && <p className="text-xs text-slate-400">Chưa có lịch sử kiểm duyệt.</p>}
               </ol>
             )}
           </div>
         </div>
 
-          {/* Cột phải (cao hết màn hình, không cuộn):
-              - Tab "Xem trước phía khách": điện thoại mô phỏng (thay cho tiêu chí → máy lớn hơn).
-              - Tab khác: tiêu chí + ghi chú chung + nút thao tác. */}
-          <aside className="flex flex-col gap-3 xl:min-h-0 xl:h-full xl:overflow-hidden pb-6 xl:pb-0">
+          {/* Cột phải: cho phép cuộn dọc khi màn hình thấp để không bao giờ bị cắt nút thao tác */}
+          <aside className={`flex flex-col gap-3 xl:min-h-0 xl:h-full xl:overflow-y-auto xl:pr-0.5 pb-6 xl:pb-2 ${SCROLL}`}>
             {tab === "preview" ? (
               <CustomerPreview tour={tour} />
             ) : (
             <>
-            <div className="shrink-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="shrink-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 space-y-1.5 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">{pending ? "Tiêu chí kiểm duyệt" : "Kết quả tiêu chí"}</h3>
-                <span className={`text-xs font-bold ${passed >= CRITERIA_MIN_TO_APPROVE ? "text-emerald-700" : "text-slate-500"}`}>Đạt {passed}/5</span>
+                <div className="flex items-center gap-2">
+                  {pending && passed < REVIEW_CRITERIA.length && (
+                    <button
+                      type="button"
+                      onClick={markAllPassed}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+                    >
+                      <CheckCheck size={12} /> Đạt tất cả
+                    </button>
+                  )}
+                  <span className={`text-xs font-extrabold tabular-nums ${passed >= CRITERIA_MIN_TO_APPROVE ? "text-emerald-700" : "text-slate-500"}`}>
+                    Đạt {passed}/5
+                  </span>
+                </div>
               </div>
               <p className="text-[11px] text-slate-500">
                 {pending
@@ -489,7 +629,17 @@ export default function TourReviewScreen({ tourId }) {
 
                 {rejectMode && (
                   <div className="p-2.5 rounded-lg border border-rose-200 bg-rose-50/50 space-y-1.5">
-                    <p className="text-[11px] font-bold text-rose-700">Lý do từ chối (chọn mã hoặc nhập ghi chú chung)</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold text-rose-700">Lý do từ chối (chọn mã hoặc nhập ghi chú chung)</p>
+                      <button
+                        type="button"
+                        onClick={() => setRejectMode(false)}
+                        aria-label="Đóng khung lý do từ chối"
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-white hover:text-slate-800 cursor-pointer"
+                      >
+                        <X size={12} /> Đóng
+                      </button>
+                    </div>
                     <RejectReasons value={reasons} onChange={setReasons} other={otherReason} onOther={setOtherReason} />
                   </div>
                 )}
@@ -501,7 +651,16 @@ export default function TourReviewScreen({ tourId }) {
                   className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
                   {busy ? <Loader2 size={15} className="animate-spin" /> : <BadgeCheck size={15} />} Đồng ý
                 </button>
-                {notes.length > 0 && <p className="text-[11px] text-orange-700 -mt-1.5">Nút Đồng ý bị khóa vì còn {notes.length} ghi chú lỗi.</p>}
+                {notes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => jumpToSection("sec-NOTES")}
+                    className="w-full flex items-center justify-between gap-2 rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] font-bold text-orange-800 hover:bg-orange-100 transition cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1"><Flag size={11} /> Có {notes.length} ghi chú gắn cờ</span>
+                    <span className="underline">Xem ngay</span>
+                  </button>
+                )}
                 <button type="button" disabled={!canRequest || busy} onClick={() => runAction("changes")}
                   className="w-full py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
                   <MessageSquareWarning size={15} /> Gửi yêu cầu sửa đổi

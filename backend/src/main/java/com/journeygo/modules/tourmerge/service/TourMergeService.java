@@ -75,6 +75,7 @@ public class TourMergeService {
     private final BookingPassengerRepository bookingPassengerRepository;
     private final ProviderProfileRepository providerProfileRepository;
     private final UserRepository userRepository;
+    private final TourMergeNotifier notifier;
 
     @Transactional(readOnly = true)
     public List<MergeableOwnSlotResponse> listEligibleOwnSlots(Long providerId) {
@@ -199,8 +200,13 @@ public class TourMergeService {
             throw new AppException(ErrorCode.TOUR_MERGE_SAME_SLOT);
         }
 
-        TourSlot hostSlot = loadSlotOrThrow(request.hostSlotId(), "Host");
-        TourSlot guestSlot = loadSlotOrThrow(request.guestSlotId(), "Guest");
+        // (CON-02 / Batch 0.4.5) Khoá CẢ HAI slot theo id TĂNG DẦN TRƯỚC khi insert.
+        // Nhờ vậy 2 slot không thể cùng lúc bị 2 yêu cầu ghép khác nhau chiếm
+        // (race condition 1-1) VÀ thứ tự khoá thống nhất với BookingService
+        // (TourSlot → TourMerge) ⇒ không deadlock AB-BA.
+        Map<Long, TourSlot> lockedSlots = lockSlotsAscending(request.hostSlotId(), request.guestSlotId());
+        TourSlot hostSlot = lockedSlots.get(request.hostSlotId());
+        TourSlot guestSlot = lockedSlots.get(request.guestSlotId());
 
         Long hostOwnerId = extractOwnerId(hostSlot);
         Long guestOwnerId = extractOwnerId(guestSlot);
@@ -244,6 +250,10 @@ public class TourMergeService {
         TourMerge saved = tourMergeRepository.save(merge);
         log.info("Created tour merge id={} hostSlot={} guestSlot={} initiator={} target={}",
                 saved.getId(), hostSlot.getId(), guestSlot.getId(), initiator.getId(), target.getId());
+
+        // Batch 2.8 — Báo cho đối tác NHẬN yêu cầu (chưa phải người gửi).
+        notifier.notifyTargetOfNewRequest(saved, initiator);
+
         return toSingleResponse(saved);
     }
 
@@ -287,6 +297,7 @@ public class TourMergeService {
         }
 
         TourMerge saved = tourMergeRepository.save(merge);
+        notifier.notifyMergeStatusChange(saved, merge.getTargetProvider());
         return toSingleResponse(saved);
     }
 
@@ -299,6 +310,17 @@ public class TourMergeService {
 
     @Transactional
     public TourMergeResponse reviewByMod(Long mergeId, ReviewTourMergeRequest request, Long modId) {
+        // (CON-02 / Batch 0.4.3) THỨ TỰ KHOÁ: TourSlot (id TĂNG DẦN) → TourMerge.
+        // Trước đây khoá TourMerge TRƯỚC rồi mới khoá slot ⇒ AB-BA với
+        // BookingService (khoá TourMerge trước, slot sau) ⇒ deadlock DB.
+        // Đọc merge KHÔNG khoá để lấy ID 2 slot, khoá slot, rồi mới khoá merge.
+        TourMerge mergePreview = tourMergeRepository.findById(mergeId)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_NOT_FOUND));
+
+        Long hostSlotId = mergePreview.getHostSlot().getId();
+        Long guestSlotId = mergePreview.getGuestSlot().getId();
+        Map<Long, TourSlot> lockedSlots = lockSlotsAscending(hostSlotId, guestSlotId);
+
         TourMerge merge = tourMergeRepository.findByIdForUpdate(mergeId)
                 .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_NOT_FOUND));
 
@@ -317,21 +339,13 @@ public class TourMergeService {
             merge.setStatus(TourMergeStatus.REJECTED);
             merge.setRejectReason(request.rejectReason().trim());
             merge.setApprovedByMod(modUser);
-            return toSingleResponse(tourMergeRepository.save(merge));
+            TourMerge rejected = tourMergeRepository.save(merge);
+            notifier.notifyModeratorRejection(rejected, modUser);
+            return toSingleResponse(rejected);
         }
 
-        Long hostSlotId = merge.getHostSlot().getId();
-        Long guestSlotId = merge.getGuestSlot().getId();
-        Long firstId = Math.min(hostSlotId, guestSlotId);
-        Long secondId = Math.max(hostSlotId, guestSlotId);
-
-        TourSlot firstLocked = tourSlotRepository.findByIdForUpdate(firstId)
-                .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN));
-        TourSlot secondLocked = tourSlotRepository.findByIdForUpdate(secondId)
-                .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN));
-
-        TourSlot lockedHost = hostSlotId.equals(firstId) ? firstLocked : secondLocked;
-        TourSlot lockedGuest = guestSlotId.equals(firstId) ? firstLocked : secondLocked;
+        TourSlot lockedHost = lockedSlots.get(hostSlotId);
+        TourSlot lockedGuest = lockedSlots.get(guestSlotId);
 
         validationService.validateOrThrow(lockedHost, lockedGuest, merge.getMergedCapacity(), merge.getId());
 
@@ -341,6 +355,7 @@ public class TourMergeService {
 
         log.info("Moderator id={} approved tour merge id={} (hostSlot={}, guestSlot={}, capacity={})",
                 modId, saved.getId(), hostSlotId, guestSlotId, saved.getMergedCapacity());
+        notifier.notifyMergeApproved(saved, modUser);
         return toSingleResponse(saved);
     }
 
@@ -444,6 +459,7 @@ public class TourMergeService {
         }
         TourMerge saved = tourMergeRepository.save(merge);
         log.info("Cancelled tour merge id={} by userId={} (moderator={})", mergeId, requesterId, isModerator);
+        notifier.notifyMergeCancelled(saved);
         return toSingleResponse(saved);
     }
 
@@ -451,6 +467,31 @@ public class TourMergeService {
         return tourSlotRepository.findById(slotId)
                 .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN,
                         label + " slot (id=" + slotId + ") không tồn tại"));
+    }
+
+    /**
+     * Khoá 2 {@link TourSlot} theo {@code id} TĂNG DẦN — thứ tự khoá thống nhất toàn hệ
+     * thống (CON-02 / Batch 0.4.3 & 0.4.5).
+     *
+     * <p>Thứ tự {@code TourSlot → TourMerge} được áp dụng ở MỌI nơi:
+     * {@code BookingService.reserveWizardTourSlot}, {@code TourMergeService.createMergeRequest}
+     * và {@code TourMergeService.reviewByMod} ⇒ không còn deadlock AB-BA.
+     */
+    private Map<Long, TourSlot> lockSlotsAscending(Long firstId, Long secondId) {
+        Long low = Math.min(firstId, secondId);
+        Long high = Math.max(firstId, secondId);
+
+        TourSlot lowSlot = tourSlotRepository.findByIdForUpdate(low)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN,
+                        "Slot (id=" + low + ") không tồn tại"));
+        TourSlot highSlot = tourSlotRepository.findByIdForUpdate(high)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_MERGE_SLOT_NOT_OPEN,
+                        "Slot (id=" + high + ") không tồn tại"));
+
+        Map<Long, TourSlot> result = new HashMap<>();
+        result.put(low, lowSlot);
+        result.put(high, highSlot);
+        return result;
     }
 
     private void verifyOwnerOfEitherSlot(TourSlot hostSlot, TourSlot guestSlot, Long providerId) {

@@ -754,15 +754,21 @@ function ProviderBookingDetail({ booking, onChanged }) {
     }
   };
 
+  const [sending, setSending] = useState(false);
+
   const handleSend = async () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body || sending) return;
+    setSending(true);
+    setError("");
     try {
       const created = await sendBookingMessage(booking.id, body);
       appendMessage(created);
       setText("");
     } catch (err) {
       setError(err?.message || "Không gửi được tin nhắn.");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -929,8 +935,8 @@ function ProviderBookingDetail({ booking, onChanged }) {
             <p className="py-4 text-center text-xs text-slate-500">Chưa có tin nhắn.</p>
           ) : (
             <>
-              {/* Đầu danh sách: nút load thêm lịch sử cũ / dòng "đã xem hết". */}
-              {hasMore ? (
+              {/* Đầu danh sách: nút load thêm lịch sử cũ. */}
+              {hasMore && (
                 <div className="flex justify-center pb-1">
                   <button
                     type="button"
@@ -949,10 +955,6 @@ function ProviderBookingDetail({ booking, onChanged }) {
                     )}
                   </button>
                 </div>
-              ) : (
-                <p className="pb-1 text-center text-[11px] text-slate-400">
-                  Bạn đã xem hết lịch sử tin nhắn
-                </p>
               )}
 
               <ul className="space-y-2">

@@ -20,4 +20,21 @@ public interface JourneyDestinationProgressRepository extends JpaRepository<Jour
 
     @Query("SELECT jdp FROM JourneyDestinationProgress jdp LEFT JOIN FETCH jdp.tasks WHERE jdp.id = :id")
     Optional<JourneyDestinationProgress> findByIdWithTasks(@Param("id") Long id);
+
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): du khách đã check-in tại điểm đến hay chưa.
+     * Dùng để mở khoá nội dung văn hóa đầy đủ (media + toàn văn).
+     */
+    @Query("SELECT COUNT(jdp) FROM JourneyDestinationProgress jdp "
+            + "WHERE jdp.journey.userId = :userId AND jdp.destinationId = :destinationId AND jdp.checkedIn = true")
+    long countCheckedInByUserIdAndDestinationId(@Param("userId") Long userId,
+                                                @Param("destinationId") Long destinationId);
+
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): danh sách id điểm đến mà du khách đã check-in
+     * (dùng để quyết định nội dung nào được mở khoá đầy đủ cho họ).
+     */
+    @Query("SELECT DISTINCT jdp.destinationId FROM JourneyDestinationProgress jdp "
+            + "WHERE jdp.journey.userId = :userId AND jdp.checkedIn = true")
+    List<Long> findCheckedInDestinationIdsByUserId(@Param("userId") Long userId);
 }

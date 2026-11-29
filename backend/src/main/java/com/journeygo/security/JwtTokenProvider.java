@@ -1,5 +1,6 @@
 package com.journeygo.security;
 
+import com.journeygo.modules.auth.entity.enums.ClientType;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -41,16 +42,46 @@ public class JwtTokenProvider {
     }
 
     public String generateAccessToken(String email, Long userId) {
+        return generateAccessToken(email, userId, null);
+    }
+
+    /**
+     * Cấp access token kèm claim {@code sid} (sessionId) và {@code ct} (clientType).
+     *
+     * <p>⚠️ SECURITY (SESSION-01): claim {@code sid} cho phép server phát hiện phiên đã
+     * bị "đá" (đăng nhập ở nơi khác) kể cả khi access token chưa hết hạn.
+     *
+     * <p>⚠️ SECURITY (BUG-SES-02): claim {@code ct} cho biết token thuộc nền tảng nào
+     * (WEB / MOBILE) mà KHÔNG cần tin {@code User-Agent} (có thể giả mạo). Token MOBILE
+     * không bao giờ mang {@code sid} ⇒ đăng nhập/đăng xuất trên Mobile KHÔNG ảnh hưởng
+     * phiên Web.
+     *
+     * @param sessionId sessionId của phiên hiện tại, null nếu không áp dụng chính sách phiên.
+     * @param clientType nền tảng client, null nếu không xác định.
+     */
+    public String generateAccessToken(String email, Long userId, String sessionId) {
+        return generateAccessToken(email, userId, sessionId, null);
+    }
+
+    /**
+     * Cấp access token kèm claim {@code sid} (sessionId) và {@code ct} (clientType).
+     */
+    public String generateAccessToken(String email, Long userId, String sessionId, ClientType clientType) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + accessTokenExpirationMs);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
                 .issuedAt(now)
-                .expiration(expiryDate)
-                .signWith(getSigningKey())
-                .compact();
+                .expiration(expiryDate);
+        if (sessionId != null && !sessionId.isBlank()) {
+            builder.claim("sid", sessionId);
+        }
+        if (clientType != null) {
+            builder.claim("ct", clientType.name());
+        }
+        return builder.signWith(getSigningKey()).compact();
     }
 
     public String generateRefreshToken(String email) {
@@ -95,6 +126,41 @@ public class JwtTokenProvider {
         return userId instanceof Number number ? number.longValue() : Long.valueOf(userId.toString());
     }
 
+    /**
+     * Lấy {@code sid} (sessionId) trong claims của access token.
+     *
+     * <p>⚠️ SECURITY (SESSION-01): dùng để kiểm tra phiên còn hiệu lực hay không.
+     * Trả về null nghĩa là token không mang claim này ⇒ không áp dụng chính sách phiên.
+     */
+    public String getSessionIdFromToken(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+
+        Object sid = claims.get("sid");
+        return sid == null ? null : String.valueOf(sid);
+    }
+
+    /**
+     * Lấy {@code ct} (clientType) trong claims của access token.
+     *
+     * <p>⚠️ SECURITY (BUG-SES-02): nền tảng client đã cấp token. KHÔNG dùng
+     * {@code User-Agent} (có thể giả mạo). Trả về null nghĩa là token cũ (không có
+     * claim này) ⇒ coi như {@code UNKNOWN}.
+     */
+    public ClientType getClientTypeFromToken(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+
+        Object ct = claims.get("ct");
+        return ct == null ? ClientType.UNKNOWN : ClientType.from(String.valueOf(ct));
+    }
+
     public Date getExpirationFromToken(String token) {
         Claims claims = Jwts.parser()
                 .verifyWith(getSigningKey())
@@ -103,6 +169,22 @@ public class JwtTokenProvider {
                 .getPayload();
 
         return claims.getExpiration();
+    }
+
+    /**
+     * Lấy thời điểm cấp token ({@code iat}).
+     *
+     * <p>⚠️ SECURITY (BUG-SES-02): dùng để kiểm tra token LEGACY (không có claim
+     * {@code sid} / {@code ct}) còn nằm trong giai đoạn chuyển tiếp hay không.
+     */
+    public Date getIssuedAtFromToken(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+
+        return claims.getIssuedAt();
     }
 
     public boolean validateToken(String token) {

@@ -106,6 +106,29 @@ public class RefundRequest {
     @Column(name = "proposed_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal proposedAmount;
 
+    /**
+     * ⚠️ (BUG-FIN-01) Số tiền GỐC để áp chính sách hoàn tiền — KHÁC với
+     * {@link #proposedAmount} khi yêu cầu hoàn sinh ra từ một giao dịch KHÁC
+     * với việc hoàn toàn bộ thanh toán.
+     *
+     * <p>Ví dụ: khách thanh toán 2.000.000đ (2 người lớn), đổi 1 người lớn sang trẻ em
+     * ⇒ chênh lệch giảm 400.000đ ⇒ tạo yêu cầu hoàn 400.000đ. Chính sách cá nhân
+     * (80%/50%/0%) phải áp trên **400.000đ** (tiền gốc), KHÔNG phải trên 2.000.000đ.
+     *
+     * <p>Null ⇒ yêu cầu hoàn thông thường ⇒ dùng {@code payment.getAmount()}.
+     */
+    @Column(name = "policy_base_amount", precision = 14, scale = 2)
+    private BigDecimal policyBaseAmount;
+
+    /**
+     * ⚠️ (BUG-FIN-01) Mốc thời gian dùng để xếp BẬC chính sách hoàn (80%/50%/0%) —
+     * là thời điểm KHÁCH GỞI YÊU CẦU, KHÔNG phải lúc Admin duyệt.
+     *
+     * <p>Null ⇒ dùng {@link #createdAt} (thời điểm tạo yêu cầu).
+     */
+    @Column(name = "policy_request_time")
+    private Instant policyRequestTime;
+
     /** Số tiền thực tế được Admin duyệt. */
     @Column(name = "approved_amount", precision = 14, scale = 2)
     private BigDecimal approvedAmount;

@@ -477,6 +477,37 @@ class TaskContent {
   bool get isFailed => status == ProgressStatus.failed;
   bool get isFinished => isCompleted || isFailed;
 
+  TaskContent withProgress({
+    required int attempts,
+    required int attemptsRemaining,
+    required String status,
+  }) =>
+      TaskContent(
+        taskId: taskId,
+        name: name,
+        type: type,
+        description: description,
+        pointsReward: pointsReward,
+        maxAttempts: maxAttempts,
+        attempts: attempts,
+        attemptsRemaining: attemptsRemaining,
+        status: status,
+        requiresLocation: requiresLocation,
+        sequential: sequential,
+        questionIndex: questionIndex,
+        totalQuestions: totalQuestions,
+        unlocked: unlocked,
+        station: station,
+        stations: stations,
+        distanceMeters: distanceMeters,
+        questions: questions,
+        durationSeconds: durationSeconds,
+        qrRequired: qrRequired,
+        perQuestionPoints: perQuestionPoints,
+        correctCount: correctCount,
+        pointsSoFar: pointsSoFar,
+      );
+
   /// Câu đố trả lời từng câu: đã trả lời ít nhất 1 câu và chưa xong ⇒ "Tiếp tục từ câu N".
   bool get isInProgressQuiz =>
       perQuestionPoints && !requiresLocation && !isFinished && questionIndex > 0 && questionIndex < totalQuestions;

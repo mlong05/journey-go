@@ -16,7 +16,11 @@ import { PAGE_SIZE } from "@/lib/pagination";
  * Bấm vào một kỳ sẽ xổ ra danh sách giao dịch tour của đối tác trong kỳ đó.
  */
 export default function ProviderFinanceSettlementsPage() {
-  const { providerProfileId, loading: loadingProfile } = useProviderProfileContext();
+  const {
+    providerProfileId,
+    loading: loadingProfile,
+    error: profileError,
+  } = useProviderProfileContext();
 
   const [periods, setPeriods] = useState([]);
   const [page, setPage] = useState(0);
@@ -27,7 +31,10 @@ export default function ProviderFinanceSettlementsPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    if (!providerProfileId) return;
+    if (!providerProfileId) {
+      if (!loadingProfile) setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -43,7 +50,7 @@ export default function ProviderFinanceSettlementsPage() {
     } finally {
       setLoading(false);
     }
-  }, [providerProfileId, page]);
+  }, [providerProfileId, page, loadingProfile]);
 
   useEffect(() => {
     // Gọi trong IIFE bất đồng bộ ⇒ không `setState` đồng bộ trong effect.
@@ -70,9 +77,9 @@ export default function ProviderFinanceSettlementsPage() {
         </p>
       </div>
 
-      {error && (
+      {(profileError || error) && (
         <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
+          {profileError || error}
         </div>
       )}
 

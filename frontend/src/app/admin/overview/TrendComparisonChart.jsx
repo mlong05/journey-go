@@ -317,15 +317,24 @@ export default function TrendComparisonChart({
         )}
       </CardHeader>
 
-      <div className="p-4 flex-1 min-h-[210px]">
+      {/* ⚠️ CHIỀU CAO CỐ ĐỊNH (không dùng "100%" + minHeight).
+          *
+          * Vì sao? ResponsiveContainer với height="100%" đo chiều cao CHA (flex-1
+          * trong section flex-col h-full) rồi vẽ SVG đúng bằng chiều cao đó. Nhưng
+          * khi `minHeight` của container LỚN HƠN `min-h` của cha, container ép tối
+          * thiểu cỡ đó ⇒ SVG tràn RA NGOÀI card ⇒ vỡ bố cục (thấy rõ trên production
+          * khi thẻ bên cạnh cao hơn ⇒ chênh lệch càng lớn).
+          *
+          * ⇒ Đặt CHIỀU CAO CỐ ĐỊNH cho cả cha lẫn container, bằng nhau. Chart luôn
+          *   vừa khít card, không bao giờ tràn.
+          */}
+      <div className="p-4 flex-1 min-h-0">
         {isLoading && !data.length ? (
-          <div className="h-[210px] flex items-center justify-center">
+          <div className="h-full min-h-[225px] flex items-center justify-center">
             <Skeleton className="h-full w-full rounded-xl bg-slate-50" />
           </div>
         ) : (
-          // ⚠️ height="100%": biểu đồ co giãn theo chiều cao thực của card ⇒ 2 ô
-          // trong cùng hàng luôn cao bằng nhau, không để lại khoảng trống.
-          <ResponsiveContainer width="100%" height="100%" minHeight={225}>
+          <ResponsiveContainer width="100%" height={225}>
             <LineChart data={chartData} margin={{ top: 6, right: 8, bottom: 4, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis

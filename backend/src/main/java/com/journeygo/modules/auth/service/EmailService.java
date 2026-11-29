@@ -2,6 +2,8 @@ package com.journeygo.modules.auth.service;
 
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.common.service.EmailHtmlEscaper;
+import com.journeygo.common.service.LogMasker;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,8 +59,10 @@ public class EmailService {
     }
 
     public void sendPasswordResetOtp(String toEmail, String fullName, String otp, int expiryMinutes) {
+        // ⚠️ SECURITY (1.2.3): KHÔNG ghi OTP dạng rõ vào log (log thường bị thu thập /
+        // lưu lâu dài, ai đọc được log là đọc được mã reset mật khẩu).
         log.info("===> [OTP RESET PASSWORD] Đang gửi mã OTP đến email: {} | OTP: {} (Thời hạn: {} phút)",
-                toEmail, otp, expiryMinutes);
+                toEmail, LogMasker.maskOtp(otp), expiryMinutes);
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -136,8 +140,8 @@ public class EmailService {
                 """;
 
         return template
-                .replace("{{displayName}}", displayName)
-                .replace("{{otp}}", otp)
+                .replace("{{displayName}}", EmailHtmlEscaper.esc(displayName))
+                .replace("{{otp}}", EmailHtmlEscaper.esc(otp))
                 .replace("{{expiryMinutes}}", String.valueOf(expiryMinutes));
     }
 }

@@ -43,6 +43,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -75,6 +77,7 @@ public class TourModerationService {
     private final TourSlotService slotService;
     private final RewardSettingService rewardSettingService;
     private final TourModerationMailer mailer;
+    private final com.journeygo.modules.booking.repository.BookingRepository bookingRepository;
 
     // ── Gửi duyệt ────────────────────────────────────────────────────────────
 
@@ -319,6 +322,9 @@ public class TourModerationService {
         TourReview review = findReviewOrThrow(tourId);
         requirePending(review);
         Tour tour = review.getTour();
+        // (Batch 1.5.1 – BIZ-03) Không hạ tour xuống REJECTED khi còn đơn đặt hoạt động
+        // hoặc sắp diễn ra — du khách đã thanh toán sẽ mất quyền truy cập chuyến đi.
+        assertNoActiveUpcomingBookings(tourId);
         if (tour.isWizardTour()) applyCriteria(review, requireCriteria(request));
         if (request != null && request.notes() != null) attachNotes(review, request.notes());
 
@@ -470,6 +476,17 @@ public class TourModerationService {
     private void requirePending(TourReview review) {
         if (review.getStatus() != TourReviewStatus.PENDING)
             throw new AppException(ErrorCode.INVALID_TOUR_STATUS, "Tour không còn trong hàng chờ kiểm duyệt");
+    }
+
+    /**
+     * (Batch 1.5.1 – BIZ-03) Chặn hạ tour khi còn đơn đặt đang hoạt động / sắp diễn ra.
+     */
+    private void assertNoActiveUpcomingBookings(Long tourId) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (bookingRepository.existsActiveUpcomingBookingForTour(tourId, today)) {
+            throw new AppException(ErrorCode.TOUR_HAS_ACTIVE_BOOKINGS,
+                    "Tour còn đơn đặt đang hoạt động hoặc sắp diễn ra — không thể hạ tour");
+        }
     }
 
     private User findUserOrThrow(Long id) {

@@ -31,7 +31,8 @@ public class UserCheckInPointController {
     @SecurityRequirement(name = "Bearer Authentication")
     @PreAuthorize("hasAnyRole('TOURIST', 'ADMIN')")
     @Operation(summary = "Tourist check-in tại CheckInPoint",
-            description = "GPS: gửi latitude/longitude; QR: gửi qrValue; MANUAL: admin duyệt")
+            description = "GPS: gửi latitude/longitude; QR: gửi qrValue. "
+                    + "Chỉ hai phương thức này được chấp nhận — MANUAL/BEACON bị từ chối.")
     public ResponseEntity<ApiResponse<UserCheckInResponse>> checkIn(
             @PathVariable Long id,
             @Valid @RequestBody CheckInRequest request,

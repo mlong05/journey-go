@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, CalendarDays, Loader2, AlertTriangle, Lock, UserRound, Timer, CreditCard, CheckCircle2, Ticket, Check, X,
+  ArrowLeft, CalendarDays, Loader2, AlertTriangle, Lock, UserRound, Timer, CreditCard, CheckCircle2, Ticket, Check, X, ChevronRight,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import TouristShell from "./TouristShell";
@@ -17,6 +17,7 @@ import { usePurchasedBooking } from "../hooks/usePurchasedBooking";
 import { PaymentCountdown, usePendingBooking } from "./PendingBooking";
 import { GUEST_TYPES, ageAt, durationLabel, longDate, vnd } from "../utils";
 import { LimitedField } from "@/components/ui/LimitedField";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useGuestTypes } from "@/lib/guestTypes";
 import { getLocale, translate, useI18n } from "@/i18n";
 
@@ -88,6 +89,8 @@ function CheckoutForm({ tourId }) {
   const [voucherResult, setVoucherResult] = useState(null);
   const [voucherError, setVoucherError] = useState("");
   const [myVouchersList, setMyVouchersList] = useState([]);
+  const [voucherPickerOpen, setVoucherPickerOpen] = useState(false);
+  const [pickingCode, setPickingCode] = useState("");
 
   // Đơn giữ chỗ từ lần đặt trước (đã thoát / quay lại từ VNPay chưa trả tiền): backend không cho tạo
   // đơn thứ hai cho cùng tour ⇒ mời tiếp tục đơn đó hoặc hủy để đặt lại theo thông tin mới.
@@ -109,8 +112,19 @@ function CheckoutForm({ tourId }) {
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+
   const cancelHeld = async () => {
     if (!held) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: t("checkout.cancelHeldReason"),
+      subject: held.bookingCode ? `#${held.bookingCode}` : "",
+      confirmLabel: t("common.confirm"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
     setHeldBusy("cancel");
     setError("");
     try {
@@ -185,12 +199,15 @@ function CheckoutForm({ tourId }) {
       const res = await touristService.validateVoucher({
         userVoucherCode: code,
         tourPrice: total,
-        partnerId: tour?.providerId,
+        // ⚠️ API-01 (1.3.3): truyền `providerProfileId` (provider_profiles.id) —
+        // `providerId` là users.id nên KHÔNG dùng để đối chiếu voucher đối tác.
+        partnerId: tour?.providerProfileId ?? tour?.providerId,
       });
       if (res?.valid) {
         setVoucherResult(res);
         setVoucherError("");
         setVoucherInput(res.voucherCode || code);
+        setVoucherPickerOpen(false);
       } else {
         setVoucherResult(null);
         setVoucherError(res?.errorMessage || t("checkout.voucherErrInvalid"));
@@ -200,6 +217,7 @@ function CheckoutForm({ tourId }) {
       setVoucherError(err?.message || t("checkout.voucherErrCheckFailed"));
     } finally {
       setValidatingVoucher(false);
+      setPickingCode("");
     }
   };
 
@@ -306,6 +324,7 @@ function CheckoutForm({ tourId }) {
   const typeIndex = {};
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-page px-4 py-6 sm:px-6 lg:px-8 lg:pt-0">
+      {confirmDialog}
       {/* Breadcrumb cách header ~10px (pt-1) để không bị dính sát mép trên. */}
       <div className="pt-1">
         <Breadcrumbs fallback={ROUTES.TOUR_DETAIL(tourId)} items={[{ label: t("nav.explore"), href: ROUTES.HOME }, { label: tour.title, href: ROUTES.TOUR_DETAIL(tourId) }, { label: t("checkout.passengerInfo") }]} />
@@ -435,15 +454,24 @@ function CheckoutForm({ tourId }) {
 
               {/* ── Khối mã giảm giá / Voucher ── */}
               <div className="mt-4 border-t border-dashed border-slate-200 pt-4">
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <label htmlFor="voucher-code-input" className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                     <Ticket size={14} className="text-teal-700" />
                     {t("checkout.voucherLabel")}
                   </label>
-                  {myVouchersList.length > 0 && !voucherResult && (
-                    <span className="text-[11px] font-medium text-teal-700">
-                      {t("checkout.voucherAvailableCount", { count: myVouchersList.length })}
-                    </span>
+                  {myVouchersList.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={validatingVoucher}
+                      onClick={() => {
+                        setVoucherError("");
+                        setVoucherPickerOpen(true);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50"
+                    >
+                      <span>{t("checkout.voucherAvailableCount", { count: myVouchersList.length })}</span>
+                      <ChevronRight size={13} />
+                    </button>
                   )}
                 </div>
 
@@ -471,36 +499,37 @@ function CheckoutForm({ tourId }) {
                         type="button"
                         onClick={() => handleValidateVoucher()}
                         disabled={validatingVoucher || !voucherInput.trim()}
-                        className="inline-flex items-center justify-center rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                        className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed transition"
                       >
-                        {validatingVoucher ? <Loader2 size={13} className="animate-spin" /> : t("checkout.voucherApply")}
+                        {validatingVoucher && !pickingCode ? <Loader2 size={13} className="animate-spin" /> : t("checkout.voucherApply")}
                       </button>
                     </div>
 
-                    {/* Gợi ý voucher trong ví */}
+                    {/* Nút mở hộp chọn voucher từ ví (gọn, không liệt kê dàn hàng gây rối) */}
                     {myVouchersList.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        <p className="text-[11px] text-slate-500">{t("checkout.voucherFromWallet")}</p>
-                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
-                          {myVouchersList.map((v) => (
-                            <button
-                              key={v.userVoucherCode}
-                              type="button"
-                              onClick={() => {
-                                setVoucherInput(v.userVoucherCode);
-                                handleValidateVoucher(v.userVoucherCode);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50/70 px-2 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-100 transition"
-                            >
-                              <span className="font-mono font-bold">{v.userVoucherCode}</span>
-                              <span className="text-teal-600 truncate max-w-[120px]">({v.voucherTitle})</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        disabled={validatingVoucher}
+                        onClick={() => {
+                          setVoucherError("");
+                          setVoucherPickerOpen(true);
+                        }}
+                        className="mt-2.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-teal-200/90 bg-teal-50/60 px-3 py-2.5 text-left transition hover:border-teal-300 hover:bg-teal-50 disabled:opacity-50"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-teal-800">
+                          <Ticket size={15} className="shrink-0 text-teal-700" />
+                          <span className="truncate">{t("checkout.voucherFromWallet").replace(/:$/, "")}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-teal-700">
+                          <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10.5px] font-bold text-white tabular-nums">
+                            {myVouchersList.length}
+                          </span>
+                          <ChevronRight size={15} />
+                        </span>
+                      </button>
                     )}
 
-                    {voucherError && (
+                    {voucherError && !voucherPickerOpen && (
                       <p className="mt-2 text-xs font-semibold text-rose-600 flex items-start gap-1">
                         <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                         {voucherError}
@@ -509,15 +538,16 @@ function CheckoutForm({ tourId }) {
                   </div>
                 ) : (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                        <Check size={14} className="text-emerald-600" />
-                        <span>{t("checkout.voucherApplied")}<span className="font-mono">{activeVoucher.voucherCode || voucherInput}</span></span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-emerald-800">
+                        <Check size={14} className="shrink-0 text-emerald-600" />
+                        <span className="truncate">{t("checkout.voucherApplied")}<span className="font-mono">{activeVoucher.voucherCode || voucherInput}</span></span>
                       </div>
                       <button
                         type="button"
+                        aria-label={t("checkout.voucherRemove")}
                         onClick={handleRemoveVoucher}
-                        className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                        className="shrink-0 cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                         title={t("checkout.voucherRemove")}
                       >
                         <X size={14} />
@@ -594,6 +624,103 @@ function CheckoutForm({ tourId }) {
           </div>
         </aside>
       </div>
+
+      {/* ── Hộp chọn voucher từ ví (mở ra khi bấm "Chọn từ ví của bạn" hoặc "Có N voucher khả dụng") ── */}
+      {voucherPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+          onClick={() => !validatingVoucher && setVoucherPickerOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("checkout.voucherLabel")}
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[min(520px,80vh)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-teal-50 text-teal-700">
+                  <Ticket size={16} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">{t("checkout.voucherLabel")}</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {t("checkout.voucherAvailableCount", { count: myVouchersList.length })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={validatingVoucher}
+                onClick={() => setVoucherPickerOpen(false)}
+                aria-label={t("common.close")}
+                className="grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 disabled:opacity-40"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {voucherError && (
+              <div role="alert" className="mx-5 mt-3 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <span>{voucherError}</span>
+              </div>
+            )}
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
+              {myVouchersList.map((v) => {
+                const isSelected = activeVoucher && (activeVoucher.voucherCode || voucherInput) === v.userVoucherCode;
+                const isPickingThis = validatingVoucher && pickingCode === v.userVoucherCode;
+                return (
+                  <button
+                    key={v.userVoucherCode}
+                    type="button"
+                    disabled={validatingVoucher}
+                    onClick={() => {
+                      setPickingCode(v.userVoucherCode);
+                      setVoucherInput(v.userVoucherCode);
+                      handleValidateVoucher(v.userVoucherCode);
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition disabled:opacity-60 ${
+                      isSelected
+                        ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30"
+                        : "border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/40"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-900 leading-snug">
+                        {v.voucherTitle}
+                      </p>
+                      <p className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                        {v.userVoucherCode}
+                      </p>
+                      {v.expiresAt && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {longDate(v.expiresAt, locale)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="shrink-0">
+                      {isPickingThis ? (
+                        <Loader2 size={16} className="animate-spin text-teal-700" />
+                      ) : isSelected ? (
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-600 text-white">
+                          <Check size={14} />
+                        </span>
+                      ) : (
+                        <span className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white">
+                          {t("checkout.voucherApply")}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -59,6 +59,20 @@ public class User {
     @Builder.Default
     private boolean active = true;
 
+    /**
+     * ⚠️ SECURITY (SESSION-01): sessionId của phiên đăng nhập WEB đang hoạt động.
+     *
+     * <p>Chính sách "1 tài khoản chỉ 1 phiên Web": mỗi lần đăng nhập Web sinh một
+     * sessionId mới và ghi đè giá trị này. Access token mang claim {@code sid} —
+     * khi request đến, server so sánh {@code sid} với giá trị này; lệch ⇒ phiên đã
+     * bị đá ⇒ 401.
+     *
+     * <p>null = chưa có phiên Web nào (hoặc client không khai báo Web) ⇒ không áp dụng
+     * chính sách (fail-safe, không đá phiên người dùng ngoài ý muốn).
+     */
+    @Column(name = "web_session_id", length = 64)
+    private String webSessionId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

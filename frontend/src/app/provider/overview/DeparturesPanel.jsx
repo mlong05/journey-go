@@ -128,7 +128,7 @@ export default function DeparturesPanel({ departures, isLoading }) {
                   </div>
 
                   <div className="mt-2 flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                    <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                       <div className="h-full bg-emerald-500" style={{ width: `${confirmedPct}%` }} />
                       <div className="h-full bg-amber-300" style={{ width: `${pendingPct}%` }} />
                     </div>

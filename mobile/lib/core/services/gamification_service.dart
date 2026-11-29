@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../models/gamification_model.dart';
+import 'api_client.dart';
+import 'session_expiry.dart';
 import 'token_storage.dart';
 import '../../l10n/locale_controller.dart';
 
@@ -32,6 +34,7 @@ class GamificationService {
     String path, {
     bool auth = true,
     String base = _base,
+    bool isRetry = false,
   }) async {
     final baseUrl = await TokenStorage.getBaseUrl();
     final uri = Uri.parse('$baseUrl$base$path');
@@ -63,6 +66,24 @@ class GamificationService {
       final map = decoded is Map ? decoded : const {};
       final serverMessage = map['message']?.toString();
       if (response.statusCode == 401) {
+        // ⚠️ BUG-MOB-01: 401 ⇒ refresh MỘT lần rồi retry MỘT lần, DÙNG CHUNG cơ chế
+        // với `ApiClient` (`ApiClient.refreshTokens`). Trước đây service này ném
+        // `sessionExpired` thẳng ⇒ mỗi lần access token hết hạn, người dùng bị
+        // đá ra màn đăng nhập dù phiên còn hợp lệ.
+        if (auth && !isRetry) {
+          final refreshed = await ApiClient.refreshTokens();
+          if (refreshed) {
+            return await _request(
+              method,
+              path,
+              auth: auth,
+              base: base,
+              isRetry: true,
+            );
+          }
+          // Refresh thất bại ⇒ phiên thật sự đã hết ⇒ xoá phiên + mở màn đăng nhập.
+          unawaited(SessionExpiry.expire());
+        }
         throw GamificationException(
           appL10n.sessionExpired,
           statusCode: 401,

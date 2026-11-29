@@ -777,6 +777,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get tdBookNow => 'Đặt tour ngay';
 
   @override
+  String get tdPreviewOnlyTitle => 'Bạn đang xem trước thông tin tour';
+
+  @override
+  String get tdPreviewOnlyDesc =>
+      'Bạn được mời tham gia chuyến đi này. Hãy xác nhận lời mời để được tham gia.';
+
+  @override
+  String get tdPreviewOnlyButton => 'Chỉ xem — chưa thể đặt tour';
+
+  @override
   String get tdRefundProcessingTitle => 'Đang trong quá trình hoàn tiền';
 
   @override
@@ -1670,6 +1680,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get bdRowTour => 'Tour';
 
   @override
+  String get bdViewTourDetail => 'Xem chi tiết tour';
+
+  @override
   String get bdRowExperienceCount => 'Số trải nghiệm';
 
   @override
@@ -2263,6 +2276,10 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get invNoneLeftHint =>
       'Bạn không có lời mời tham gia tour nào đang chờ xác nhận.';
+
+  @override
+  String get invPreviewNotice =>
+      'Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi';
 
   @override
   String get invLoginSnack =>
@@ -2960,26 +2977,61 @@ class AppLocalizationsVi extends AppLocalizations {
   String get pcVerified => 'Đối tác đã xác minh';
 
   @override
-  String get pcOnline => 'Đang trực tuyến';
+  String get pcOnline => 'Đang hoạt động';
+
+  @override
+  String get pcActiveJustNow => 'Hoạt động vài phút trước';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return 'Hoạt động $minutes phút trước';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return 'Hoạt động $hours giờ trước';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return 'Hoạt động $days ngày trước';
+  }
 
   @override
   String get pcReplyFewMinutes => 'Thường trả lời trong vài phút';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return 'Thường trả lời trong khoảng $minutes phút';
+    return 'Thường trả lời trong $minutes phút';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return 'Thường trả lời trong khoảng $hours giờ';
+    return 'Thường trả lời trong $hours giờ';
   }
 
   @override
-  String get pcReplyDay => 'Thường trả lời trong vòng 1 ngày';
+  String get pcReplyDay => 'Thường trả lời trong 1 ngày';
 
   @override
-  String get pcReplyDays => 'Thường trả lời sau vài ngày';
+  String get pcReplyDays => 'Thường trả lời trong vài ngày';
+
+  @override
+  String get pcFilterAll => 'Tất cả';
+
+  @override
+  String get pcFilterUnread => 'Chưa đọc';
+
+  @override
+  String get pcSearchHint => 'Tìm nhà tour, tour, mã đơn…';
+
+  @override
+  String get pcEmptyFilter => 'Không có cuộc trò chuyện nào phù hợp.';
+
+  @override
+  String pcBookingCode(String code) {
+    return 'Đơn $code';
+  }
 
   @override
   String get pcNotifyReply => 'Bạn sẽ nhận thông báo khi nhà tour trả lời';
@@ -4889,6 +4941,24 @@ class AppLocalizationsVi extends AppLocalizations {
   String get scImages => 'Hình ảnh';
 
   @override
+  String get scFunFact => 'Bạn có biết?';
+
+  @override
+  String get scTimeline => 'Dòng thời gian lịch sử';
+
+  @override
+  String get scGlossary => 'Thuật ngữ văn hóa';
+
+  @override
+  String get tkTextAnswerTip =>
+      'Nhập từ khóa ngắn gọn, không phân biệt hoa thường hay dấu.';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    return 'Còn $count lượt thử';
+  }
+
+  @override
   String scImageCount(int count) {
     return '$count ảnh';
   }
@@ -5090,6 +5160,10 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get locUnknown =>
       'Chưa xác định được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.';
+
+  @override
+  String get locMocked =>
+      'Vị trí đang được giả lập (mock GPS). Hãy tắt chế độ mô phỏng vị trí trong cài đặt nhà phát triển rồi thử lại.';
 
   @override
   String destLoadFailed(String id) {
@@ -5542,7 +5616,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get tkMatchingHint =>
-      'Chọn một mục ở cột A rồi chạm mục tương ứng ở cột B để nối. Đúng toàn bộ mới có điểm.';
+      'Vuốt kéo nối hoặc chạm mục ở cột A rồi chạm mục tương ứng ở cột B. Đúng toàn bộ mới có điểm.';
 
   @override
   String get tkMatchingColA => 'Cột A';
@@ -5558,4 +5632,227 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get tkMatchingClear => 'Bỏ nối';
+
+  @override
+  String get rvTabLabel => 'Đánh giá';
+
+  @override
+  String get rvSectionTitle => 'Đánh giá từ khách đã trải nghiệm';
+
+  @override
+  String get rvVerifiedBadge => 'Đã trải nghiệm tour';
+
+  @override
+  String rvVerifiedDate(String date) {
+    return 'Đi tour ngày $date';
+  }
+
+  @override
+  String get rvEditedLabel => 'Đã chỉnh sửa';
+
+  @override
+  String get rvEmptyTitle => 'Chưa có đánh giá nào';
+
+  @override
+  String get rvEmptyDesc =>
+      'Những đánh giá xác thực đầu tiên từ du khách hoàn thành chuyến đi sẽ hiển thị tại đây.';
+
+  @override
+  String rvTotalCount(int count) {
+    return '$count đánh giá xác thực';
+  }
+
+  @override
+  String rvReplyRate(int rate) {
+    return '$rate% phản hồi từ nhà tour';
+  }
+
+  @override
+  String get rvFilterAll => 'Tất cả';
+
+  @override
+  String rvFilterStars(int star) {
+    return '$star sao';
+  }
+
+  @override
+  String get rvFilterPhotos => 'Có ảnh';
+
+  @override
+  String get rvSortNewest => 'Mới nhất';
+
+  @override
+  String get rvSortHighest => 'Điểm cao nhất';
+
+  @override
+  String get rvSortLowest => 'Điểm thấp nhất';
+
+  @override
+  String get rvCriteriaGuide => 'Hướng dẫn viên';
+
+  @override
+  String get rvCriteriaCulture => 'Nội dung văn hóa';
+
+  @override
+  String get rvCriteriaSchedule => 'Đúng lịch trình';
+
+  @override
+  String get rvCriteriaValue => 'Đáng giá tiền';
+
+  @override
+  String get rvProviderReplyTitle => 'Phản hồi từ nhà tour';
+
+  @override
+  String get rvWriteReview => 'Viết đánh giá chuyến đi';
+
+  @override
+  String get rvEditReview => 'Chỉnh sửa';
+
+  @override
+  String get rvDeleteReview => 'Xóa';
+
+  @override
+  String get rvDeleteConfirmTitle => 'Xóa đánh giá của bạn?';
+
+  @override
+  String get rvDeleteConfirmDesc =>
+      'Đánh giá sẽ bị xóa khỏi trang chi tiết tour và không thể khôi phục.';
+
+  @override
+  String get rvTripCardTitle => 'Đánh giá trải nghiệm của bạn';
+
+  @override
+  String get rvTripEligibleDesc =>
+      'Chuyến đi đã hoàn thành! Chia sẻ cảm nhận thực tế để giúp cộng đồng du khách khác.';
+
+  @override
+  String get rvModalCreateTitle => 'Đánh giá tour đã trải nghiệm';
+
+  @override
+  String get rvModalEditTitle => 'Chỉnh sửa đánh giá (trong 7 ngày)';
+
+  @override
+  String get rvOverallLabel => 'Đánh giá tổng thể *';
+
+  @override
+  String get rvCriteriaOptional => 'Đánh giá chi tiết theo tiêu chí (tùy chọn)';
+
+  @override
+  String get rvTitleLabel => 'Tiêu đề ngắn (tùy chọn)';
+
+  @override
+  String get rvTitlePlaceholder => 'Ví dụ: Hành trình di sản rất giàu cảm xúc';
+
+  @override
+  String get rvCommentLabel => 'Cảm nhận chi tiết *';
+
+  @override
+  String get rvCommentPlaceholder =>
+      'Chia sẻ trải nghiệm về lịch trình, hướng dẫn viên (tối thiểu 10 ký tự)...';
+
+  @override
+  String get rvPhotosLabel => 'Ảnh thực tế chuyến đi (tối đa 5 ảnh)';
+
+  @override
+  String get rvAddPhoto => 'Thêm ảnh';
+
+  @override
+  String get rvUploading => 'Đang tải ảnh...';
+
+  @override
+  String get rvSubmit => 'Gửi đánh giá';
+
+  @override
+  String get rvSaveChanges => 'Lưu thay đổi';
+
+  @override
+  String get rvCancel => 'Đóng';
+
+  @override
+  String get rvLoadMore => 'Xem thêm đánh giá';
+
+  @override
+  String get rvErrMinComment =>
+      'Vui lòng nhập nội dung đánh giá tối thiểu 10 ký tự';
+
+  @override
+  String get rvErrRating => 'Vui lòng chọn số sao tổng thể từ 1 đến 5';
+
+  @override
+  String get rvErrMaxPhotos => 'Tối đa 5 ảnh cho mỗi đánh giá';
+
+  @override
+  String rvHiddenNotice(String reason) {
+    return 'Đánh giá đang bị ẩn bởi kiểm duyệt viên: $reason';
+  }
+
+  @override
+  String get rvSavedToast => 'Đã lưu đánh giá xác thực của bạn!';
+
+  @override
+  String get rvDeletedToast => 'Đã xóa đánh giá.';
+
+  @override
+  String get ovEnableBanner => 'Bật đồng hồ nổi ngoài màn hình chính';
+
+  @override
+  String get ovEnableAction => 'Bật';
+
+  @override
+  String seInProgressTime(String time) {
+    return 'Đang thực hiện · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => 'Hết giờ · Chờ quét QR';
+
+  @override
+  String get seContinue => 'Tiếp tục';
+
+  @override
+  String get seScanQrShort => 'Quét QR';
+
+  @override
+  String get settingsSoundTitle => 'Âm thanh hiệu ứng';
+
+  @override
+  String get settingsSoundSubtitle =>
+      'Phát tiếng khi nhận thông báo, check-in và hoàn thành thử thách';
+
+  @override
+  String get settingsHapticsTitle => 'Rung phản hồi';
+
+  @override
+  String get settingsHapticsSubtitle =>
+      'Rung nhẹ khi nhận thông báo và tương tác trải nghiệm';
+
+  @override
+  String get scAudioTitle => 'Nghe thuyết minh văn hóa';
+
+  @override
+  String get scAudioSubtitle => 'Tự động đọc theo ngôn ngữ ứng dụng';
+
+  @override
+  String scAudioReading(String section) {
+    return 'Đang đọc: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return 'Tạm dừng: $section';
+  }
+
+  @override
+  String get scModeCards => 'Thẻ vuốt';
+
+  @override
+  String get scModeFull => 'Toàn văn';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'PHẦN $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'Chạm để khám phá chi tiết';
 }

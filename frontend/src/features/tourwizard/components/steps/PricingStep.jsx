@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Users } from "lucide-react";
+import { Users, AlertTriangle } from "lucide-react";
 import { Field, TextArea, NumberInput, MoneyInput } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { GUEST_TYPES, LIMITS } from "../../constants";
@@ -32,20 +32,35 @@ const POLICY_SAMPLE =
   "Hủy trước 24 giờ hoàn 100%. Hủy trong vòng 24 giờ hoàn 50%. Không đến không hoàn. " +
   "Tour bị hủy do thời tiết hoặc di tích đóng cửa hoàn 100%.";
 
-export default function PricingStep({ tour, issues, readOnly, isLive, onSave }) {
+export default function PricingStep({ tour, issues, showErrors = true, readOnly, isLive, onSave }) {
   const guestTypes = useGuestTypes();
   const [form, setForm] = useState(() => fromTour(tour));
+  const [touched, setTouched] = useState({});
 
-  const update = (patch) => {
+  const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  const shouldShow = (field) => showErrors || Boolean(touched[field]);
+
+  const update = (patch, field = null) => {
     const next = { ...form, ...patch };
     setForm(next);
+    if (field) markTouched(field);
     if (!readOnly) onSave(next);
   };
   const setPrice = (key, patch) =>
-    update({ prices: form.prices.map((p) => (p.guestType === key ? { ...p, ...patch } : p)) });
+    update({ prices: form.prices.map((p) => (p.guestType === key ? { ...p, ...patch } : p)) }, `prices.${key}`);
 
-  const err = (field) => issueFor(issues, "PRICING", field);
+  const err = (field) => (shouldShow(field) ? issueFor(issues, "PRICING", field) : null);
   const slotCount = form.prices.filter((p) => p.countsTowardSlot).length;
+
+  // Cảnh báo mềm (không chặn lưu): giá trẻ em > người lớn hoặc toàn bộ 4 mức giá đều 0đ.
+  const adultPrice = form.prices.find((p) => p.guestType === "ADULT")?.price;
+  const childPrice = form.prices.find((p) => p.guestType === "CHILD")?.price;
+  const toddlerPrice = form.prices.find((p) => p.guestType === "TODDLER")?.price;
+  const allZero = form.prices.every((p) => p.price != null && Number(p.price) === 0);
+  const higherChildWarning = adultPrice != null && (
+    (childPrice != null && Number(childPrice) > Number(adultPrice)) ||
+    (toddlerPrice != null && Number(toddlerPrice) > Number(adultPrice))
+  );
 
   return (
     <div className="space-y-6">
@@ -102,19 +117,28 @@ export default function PricingStep({ tour, issues, readOnly, isLive, onSave }) 
         {(slotCount === 0 || err("prices.countsTowardSlot")) && (
           <p className="text-[11px] font-bold text-rose-600">Cần ít nhất 1 loại khách tính slot.</p>
         )}
+        {(higherChildWarning || allZero) && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+            <div className="space-y-0.5">
+              {higherChildWarning && <p><b>Lưu ý giá vé:</b> Giá Trẻ em / Trẻ nhỏ đang cao hơn giá Người lớn. Vui lòng kiểm tra lại nếu không có chủ ý.</p>}
+              {allZero && <p><b>Lưu ý tour miễn phí:</b> Tất cả các loại khách đều đang đặt 0đ.</p>}
+            </div>
+          </div>
+        )}
       </section>
 
       <Field label="Số chỗ tối đa mỗi slot" required error={err("maxGuestsPerSlot")}
-        hint="Mỗi ngày khởi hành là một slot. Chỉ loại khách được tích 'Tính slot' mới chiếm chỗ.">
+        hint={`Từ 1 đến ${LIMITS.MAX_GUESTS_MAX} chỗ. Mỗi ngày khởi hành là một slot; chỉ loại khách được tích 'Tính slot' mới chiếm chỗ.`}>
         <div className="max-w-[200px]">
-          <NumberInput value={form.maxGuestsPerSlot} min={1} max={10000} suffix="chỗ" disabled={readOnly}
-            error={err("maxGuestsPerSlot")} onChange={(v) => update({ maxGuestsPerSlot: v })} />
+          <NumberInput value={form.maxGuestsPerSlot} min={1} max={LIMITS.MAX_GUESTS_MAX} suffix="chỗ" disabled={readOnly}
+            error={err("maxGuestsPerSlot")} onBlur={() => markTouched("maxGuestsPerSlot")} onChange={(v) => update({ maxGuestsPerSlot: v }, "maxGuestsPerSlot")} />
         </div>
       </Field>
 
       <Field label="Chính sách hủy" required error={err("cancellationPolicy")}>
         <TextArea rows={4} value={form.cancellationPolicy} limit={LIMITS.TEXT.CANCELLATION} disabled={readOnly} placeholder={POLICY_SAMPLE}
-          error={err("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value })} />
+          error={err("cancellationPolicy")} onBlur={() => markTouched("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value }, "cancellationPolicy")} />
         {!readOnly && !form.cancellationPolicy && (
           <button type="button" onClick={() => update({ cancellationPolicy: POLICY_SAMPLE })}
             className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer inline-flex items-center gap-1">

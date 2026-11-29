@@ -133,11 +133,27 @@ app:
     allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:*}
   booking:
     # Deep link mở app để hành khách xác nhận lời mời tham gia tour.
-    # (Web KHÔNG có trang xác nhận lời mời — luồng du khách nằm trên mobile.)
     invitation-app-url: ${BOOKING_INVITATION_APP_URL:journeygo://booking/invitations/accept}
+    # ⚠️ BUG-BIZ-05: link WEB dự phòng cho người được mời CHƯA cài app.
+    # Deep link `journeygo://` chỉ mở được khi đã cài app ⇒ cần 1 link http(s) nữa.
+    invitation-web-url: ${BOOKING_INVITATION_WEB_URL:}
+    # ⚠️ BUG-BIZ-06: GỐC web du khách — dùng dựng 2 link trong email mời:
+    #   • {web-base}/login?email=...&callbackUrl=/invitations/{token}  (đăng nhập/đăng ký)
+    #   • {web-base}/invitations/{token}                             (mở thẳng trang xác nhận)
+    invitation-web-base-url: ${BOOKING_WEB_BASE_URL:http://localhost:3000}
   oauth2:
     default-redirect-uri: ${OAUTH2_DEFAULT_REDIRECT_URI:http://localhost:3000/oauth2/redirect}
     authorized-redirect-uris: ${OAUTH2_AUTHORIZED_REDIRECT_URIS:http://localhost:3000/oauth2/redirect,http://127.0.0.1:3000/oauth2/redirect,journeygo://oauth2/redirect,journeygo://auth/callback}
+    # ⚠️ SECURITY (SEC-02): thời gian sống (giây) của mã đổi token một lần.
+    # Mã chỉ dùng được 1 lần (GETDEL) và tự hết hạn sau 60 giây ⇒ token KHÔNG BAO GIỜ
+    # nằm trên URL.
+    authorization-code-ttl-seconds: ${OAUTH2_AUTHORIZATION_CODE_TTL_SECONDS:60}
+  auth:
+    google:
+      # ⚠️ SECURITY (P1-2): danh sách client id được phép nhận idToken (kiểm tra `aud`/`azp`).
+      # Mặc định dùng client id của Spring OAuth2 ở trên (Web Client ID — Mobile cũng dùng
+      # chung Web Client ID làm audience). Thêm client id khác bằng dấu phẩy.
+      allowed-client-ids: ${GOOGLE_ALLOWED_CLIENT_IDS:}
   mail:
     from-name: ${MAIL_FROM_NAME:JourneyGo Platform}
     otp-expiration-minutes: ${MAIL_OTP_EXPIRATION_MINUTES:10}
@@ -167,8 +183,10 @@ app:
 
   # ── Finance (Booking / Payment / Refund / Wallet & Settlement) ────────────
   finance:
-    # Thời hạn gửi yêu cầu hoàn tiền kể từ thời điểm thanh toán thành công đã xác minh.
-    refund-window-hours: ${REFUND_WINDOW_HOURS:24}
+    # ⚠️ KHÔNG dùng `refund-window-hours` nữa — thời hạn gửi yêu cầu hoàn tiền
+    # được quyết định bởi 3 BẬC chính sách V50 (80% / 50% / 0%) tính theo thời điểm
+    # hủy so với ngày trải nghiệm (xem PersonalRefundPolicy). Cấu hình thời hạn
+    # riêng biệt chỉ tạo mâu thuẫn giữa tài liệu, UI và code thực thi.
     # Tỷ lệ hoa hồng nền tảng mặc định (0.20 = 20%).
     default-commission-rate: ${DEFAULT_COMMISSION_RATE:0.2000}
     # Tỷ lệ hoàn tiền theo nguyên nhân.
@@ -199,7 +217,11 @@ app:
     # ── Chính sách hoàn tiền (mới) ──────────────────────────────────────────────
     # Cửa sổ no-show: yêu cầu của nhóm cá nhân gửi trong vòng N giờ trước ngày trải
     # nghiệm (hoặc muộn hơn) sẽ bị tính tỷ lệ hoàn 0%.
-    refund-no-show-window-hours: ${REFUND_NO_SHOW_WINDOW_HOURS:48}
+    # ⚠️ KHÔNG đặt override 48 ở đây — mặc định 72 giờ nằm trong FinanceProperties và
+    # phải khớp với PersonalRefundPolicy.LATE_CANCEL_HOURS (72) + bảng chính sách V50.
+    # Nếu đặt 48 ⇒ backend tính 0% trong khoảng 48-72h trong khi frontend hiển thị 72h
+    # ⇒ số tiền hiện ra lệch với số tiền thực hoàn.
+    refund-no-show-window-hours: ${REFUND_NO_SHOW_WINDOW_HOURS:72}
     # Số giờ trước ngày trải nghiệm mà Tourist được gửi lại yêu cầu sau khi bị từ chối
     # (0 = không cho gửi lại).
     refund-resubmit-hours-before-start: ${REFUND_RESUBMIT_HOURS_BEFORE_START:0}

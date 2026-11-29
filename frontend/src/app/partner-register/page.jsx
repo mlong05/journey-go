@@ -1,17 +1,16 @@
 "use client";
 
 /**
- * Biểu mẫu đăng ký trở thành đối tác của JourneyGo — 4 giai đoạn theo đặc tả.
+ * Biểu mẫu đăng ký trở thành đối tác của JourneyGo.
  *
- *  Giai đoạn 1 — Thông tin người đại diện (email + OTP 6 số, sđt, họ tên, chức vụ)
- *  Giai đoạn 2 — Xác minh hồ sơ doanh nghiệp (tên, loại hình, MST, giấy tờ, địa chỉ, phạm vi)
- *  Giai đoạn 3 — Thiết lập thanh toán (ngân hàng, số tài khoản, chủ tài khoản)
- *  Giai đoạn 4 — Xác nhận & đồng ý (3 checkbox bắt buộc)
+ *  1. Thông tin người đại diện (email + OTP 6 số, sđt, họ tên, chức vụ)
+ *  2. Hồ sơ doanh nghiệp (tên, loại hình, MST, giấy tờ, địa chỉ, phạm vi)
+ *  3. Thiết lập thanh toán (ngân hàng, số tài khoản, chủ tài khoản)
+ *  4. Xác nhận & gửi đăng ký (tóm tắt hồ sơ + 3 cam kết bắt buộc)
  *
- *  Đặc tả:
- *   • Lưu nháp tự động khi điền nhiều giai đoạn; có thể quay lại giai đoạn trước để sửa.
- *   • Chỉ cho phép gửi đơn khi tất cả dữ liệu bắt buộc hợp lệ.
- *   • Cảnh báo khi rời trang mà còn thay đổi chưa được lưu.
+ *  • Lưu nháp tự động khi chuyển mục; có thể quay lại các mục đã điền để sửa.
+ *  • Chỉ cho phép gửi đơn khi tất cả dữ liệu bắt buộc hợp lệ.
+ *  • Cảnh báo khi rời trang mà còn thay đổi chưa được lưu.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,16 +20,23 @@ import { ROUTES } from "@/constants/routes";
 import {
   ArrowLeft,
   ArrowRight,
+  Briefcase,
   Building2,
   Check,
   CheckCircle2,
   CircleAlert,
+  Clock,
+  Compass,
   FileText,
   Landmark,
   Loader2,
+  Lock,
   Mail,
   MapPin,
+  Pencil,
   Phone,
+  RefreshCw,
+  Shield,
   ShieldCheck,
   UserRound,
   Wallet,
@@ -50,6 +56,7 @@ import {
   Field,
   FileField,
   OptionCard,
+  SearchableSelect,
   Select,
   TextArea,
   TextInput,
@@ -63,10 +70,10 @@ import { BANKS } from "@/constants/banks";
 import { useT } from "@/i18n";
 
 const STEPS = [
-  { id: 1, labelKey: "home.pr.step.1", icon: UserRound },
-  { id: 2, labelKey: "home.pr.step.2", icon: Building2 },
-  { id: 3, labelKey: "home.pr.step.3", icon: Wallet },
-  { id: 4, labelKey: "home.pr.step.4", icon: ShieldCheck },
+  { id: 1, labelKey: "home.pr.step.1", subKey: "home.pr.step.1.sub", icon: UserRound },
+  { id: 2, labelKey: "home.pr.step.2", subKey: "home.pr.step.2.sub", icon: Building2 },
+  { id: 3, labelKey: "home.pr.step.3", subKey: "home.pr.step.3.sub", icon: Wallet },
+  { id: 4, labelKey: "home.pr.step.4", subKey: "home.pr.step.4.sub", icon: ShieldCheck },
 ];
 
 const PARTNER_TYPES = [
@@ -74,11 +81,13 @@ const PARTNER_TYPES = [
     value: "TRAVEL_AGENCY",
     labelKey: "home.pr.type.TRAVEL_AGENCY.label",
     hintKey: "home.pr.type.TRAVEL_AGENCY.hint",
+    icon: Briefcase,
   },
   {
     value: "EXPERIENCE_PROVIDER",
     labelKey: "home.pr.type.EXPERIENCE_PROVIDER.label",
     hintKey: "home.pr.type.EXPERIENCE_PROVIDER.hint",
+    icon: Compass,
   },
 ];
 
@@ -117,7 +126,7 @@ const EMPTY_FORM = {
   agreedPrivacyPolicy: false,
 };
 
-/** Kiểm tra hợp lệ theo giai đoạn — trả về map field → lỗi. */
+/** Kiểm tra hợp lệ theo mục — trả về map field → lỗi. */
 function validateStep(step, form, t) {
   const errors = {};
 
@@ -185,11 +194,54 @@ function validateStep(step, form, t) {
   return errors;
 }
 
-/** Kiểm tra hợp lệ toàn bộ 4 giai đoạn. */
+/** Kiểm tra hợp lệ toàn bộ hồ sơ. */
 function validateAll(form, t) {
   return [1, 2, 3, 4].reduce(
     (acc, step) => ({ ...acc, ...validateStep(step, form, t) }),
     {}
+  );
+}
+
+/** Tiêu đề nhóm con bên trong form để phân tách trực quan các khối thông tin. */
+function SectionGroupHeader({ title, subtitle }) {
+  return (
+    <div className="border-b border-slate-100 pb-2.5">
+      <h3 className="text-sm font-bold text-slate-800">{title}</h3>
+      {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+    </div>
+  );
+}
+
+/** Khối tóm tắt 1 nhóm thông tin ở mục Xác nhận, có nút Chỉnh sửa nhanh. */
+function SummaryCard({ title, onEdit, editLabel, rows }) {
+  return (
+    <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-3 border-b border-slate-200/70 pb-2.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+          {title}
+        </h3>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+        >
+          <Pencil size={12} />
+          {editLabel}
+        </button>
+      </div>
+      <dl className="grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-4 py-0.5">
+            <dt className="shrink-0 text-xs font-medium text-slate-500">{k}</dt>
+            <dd className="min-w-0 truncate text-right text-xs font-bold text-slate-800">
+              <Tooltip content={v || "—"} className="block">
+                <span className="block truncate">{v || "—"}</span>
+              </Tooltip>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -198,22 +250,25 @@ export default function PartnerRegisterPage() {
   const router = useRouter();
 
   const [step, setStep] = useState(1);
+  const [maxReachedStep, setMaxReachedStep] = useState(1);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingField, setUploadingField] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  // ── Văn bản pháp lý (Giai đoạn 4) ─────────────────────────────────────────
+  // ── Văn bản pháp lý ────────────────────────────────────────────────────────
   const [legalDoc, setLegalDoc] = useState(null); // "terms" | "privacy" | null
 
-  // ── Giai đoạn 1: OTP ───────────────────────────────────────────────────────
+  // ── Xác minh email & OTP ───────────────────────────────────────────────────
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [verificationToken, setVerificationToken] = useState("");
   const [, setEmailExists] = useState(false);
 
@@ -225,8 +280,18 @@ export default function PartnerRegisterPage() {
     setTimeout(() => setToast(null), 5000);
   }, []);
 
+  // Đếm ngược gửi lại OTP (60 giây).
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   const setField = useCallback((key, value) => {
     dirtyRef.current = true;
+    setDraftSaved(false);
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => {
       if (!prev[key]) return prev;
@@ -271,7 +336,6 @@ export default function PartnerRegisterPage() {
 
   const persistDraft = useCallback(
     async (silent = true) => {
-      // Chỉ lưu nháp khi đã verify email — backend yêu cầu bằng chứng xác minh.
       if (!verificationToken || !form.email.trim()) return false;
       const payload = JSON.stringify(buildPayload());
       if (payload === lastSavedRef.current) return true;
@@ -281,6 +345,7 @@ export default function PartnerRegisterPage() {
         await saveDraft(buildPayload());
         lastSavedRef.current = payload;
         dirtyRef.current = false;
+        setDraftSaved(true);
         if (!silent) showToast("success", t("home.pr.toast.draftSaved"));
         return true;
       } catch (err) {
@@ -306,7 +371,7 @@ export default function PartnerRegisterPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, []);
 
-  // ── Giai đoạn 1: gửi & xác minh OTP ───────────────────────────────────────
+  // ── Gửi & xác minh OTP ─────────────────────────────────────────────────────
   const handleSendOtp = async () => {
     const email = form.email.trim();
     if (!email) {
@@ -324,12 +389,20 @@ export default function PartnerRegisterPage() {
       await sendOtp(email);
       setOtpSent(true);
       setOtpCode("");
+      setResendCooldown(60);
       showToast("success", t("home.pr.toast.otpSent"));
     } catch (err) {
       setOtpError(err?.message || t("home.pr.err.otpSendFailed"));
     } finally {
       setOtpLoading(false);
     }
+  };
+
+  const handleChangeEmail = () => {
+    setOtpSent(false);
+    setOtpCode("");
+    setOtpError("");
+    setResendCooldown(0);
   };
 
   const handleVerifyOtp = async () => {
@@ -382,7 +455,13 @@ export default function PartnerRegisterPage() {
     }
   };
 
-  // ── Điều hướng giữa các giai đoạn ─────────────────────────────────────────
+  // ── Điều hướng giữa các mục ───────────────────────────────────────────────
+  const goToStep = (targetStep) => {
+    setErrors({});
+    setStep(targetStep);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const goNext = async () => {
     if (step === 1 && !verificationToken) {
       setOtpError(t("home.pr.err.verifyEmailFirst"));
@@ -397,14 +476,15 @@ export default function PartnerRegisterPage() {
     }
 
     setErrors({});
-    // Tự động lưu nháp khi rời giai đoạn.
     await persistDraft(true);
-    setStep((s) => Math.min(4, s + 1));
+    const nextStep = Math.min(4, step + 1);
+    setStep(nextStep);
+    setMaxReachedStep((prev) => Math.max(prev, nextStep));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const goBack = () => {
-    setErrors({});
-    setStep((s) => Math.max(1, s - 1));
+    goToStep(Math.max(1, step - 1));
   };
 
   // ── Gửi đơn ───────────────────────────────────────────────────────────────
@@ -436,777 +516,1012 @@ export default function PartnerRegisterPage() {
     }
   };
 
-  // ── Render helpers ────────────────────────────────────────────────────────
-  /*
-   * Mọi kiểu dùng của form đều lấy từ PartnerFormKit để 4 giai đoạn có cùng
-   * chiều cao ô nhập, cùng kiểu nhãn và cùng kiểu lỗi.
-   */
-
-  const stepProgress = useMemo(() => ((step - 1) / 3) * 100, [step]);
+  const stepProgress = useMemo(() => (step / STEPS.length) * 100, [step]);
   const partnerTermsDoc = useMemo(() => getPartnerTerms(t), [t]);
   const privacyPolicyDoc = useMemo(() => getPrivacyPolicy(t), [t]);
   const selectedPartnerType = PARTNER_TYPES.find((item) => item.value === form.partnerType);
+  const currentStepMeta = STEPS.find((s) => s.id === step) ?? STEPS[0];
+
+  const fullAddress = [form.addressDetail, form.ward, form.province]
+    .filter((part) => part && part.trim())
+    .join(", ");
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50 text-slate-800">
-      {/* Header */}
-      <header className="shrink-0 border-b border-slate-200 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+    <div className="flex min-h-dvh w-full flex-col bg-white text-slate-800 lg:flex-row">
+      {/* ── Mobile Header (< lg) ── */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md lg:hidden">
+        <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <BrandLogo compact />
-          <div className="flex items-center gap-3">
-            <span className="hidden text-xs font-bold uppercase tracking-wider text-emerald-700 sm:inline">
-              {t("home.pr.header.badge")}
-            </span>
-            <Link href={ROUTES.PARTNER_PROGRAM} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-700 hover:border-teal-300">
-              <ArrowLeft size={15} className="text-slate-400" />
-              {t("home.pr.header.backPartner")}
-            </Link>
-          </div>
+          <Link
+            href={ROUTES.PARTNER_PROGRAM}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50/40 hover:text-emerald-800"
+          >
+            <ArrowLeft size={14} className="text-slate-400" />
+            {t("home.pr.header.backPartner")}
+          </Link>
         </div>
       </header>
 
-      {/*
-        main — chiếm đúng phần chiều cao còn lại của màn hình.
-        `min-h-0` là mấu chốt: nó cho phép vùng cuộn bên trong co lại đúng bằng
-        chiều cao khung thay vì đẩy trang dài ra ngoài viewport.
-      */}
-      <main className="mx-auto flex w-full max-w-4xl min-h-0 flex-1 flex-col px-4 py-3 sm:px-6 sm:py-4">
-        {/* Hero — thu gọn để mọi thứ vừa một màn hình */}
-        <div className="flex shrink-0 items-center gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-lg shadow-emerald-600/20">
-            <Landmark size={20} />
+      {/* ── Sidebar trái (Desktop): Nền xanh bạc hà dịu nhẹ, gọn gàng không hiện thanh cuộn cắt ngang trang ── */}
+      <aside className="hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-r border-emerald-900/[0.08] bg-gradient-to-b from-[#f4f9f6] via-[#eff6f2] to-[#e9f2ed] text-slate-800 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[320px] lg:shrink-0 lg:flex-col lg:justify-between lg:px-6 lg:py-4 xl:w-[370px] xl:px-8 xl:py-5 2xl:w-[420px] 2xl:px-9 2xl:py-7">
+        <div>
+          {/* Logo thương hiệu cố định góc trên trái */}
+          <div className="flex items-center justify-between">
+            <BrandLogo />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+
+          {/* Tiêu đề & mô tả */}
+          <div className="mt-4 2xl:mt-7">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-orange-500" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-800">
+                {t("home.pr.header.badge")}
+              </span>
+            </div>
+            <h1 className="mt-1.5 text-lg font-bold tracking-tight text-slate-900 xl:text-xl 2xl:text-2xl">
               {t("home.pr.hero.title")}
             </h1>
-            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 2xl:mt-2 2xl:text-[13px]">
               {t("home.pr.hero.desc")}
             </p>
           </div>
-        </div>
 
-        {/* Thanh tiến trình */}
-        <div className="mt-3 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
-          <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full rounded-full bg-emerald-600 transition-all duration-500"
-              style={{ width: `${stepProgress}%` }}
-            />
-          </div>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {STEPS.map((s) => {
-              const Icon = s.icon;
-              const isDone = step > s.id;
-              const isActive = step === s.id;
-              return (
-                <li key={s.id} className="flex items-center gap-2">
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold transition ${
-                      isDone
-                        ? "bg-emerald-600 text-white"
-                        : isActive
-                        ? "bg-emerald-700 text-white ring-4 ring-emerald-100"
-                        : "bg-slate-100 text-slate-400"
-                    }`}
-                  >
-                    {isDone ? <Check size={15} /> : <Icon size={15} />}
-                  </span>
-                  <span
-                    className={`hidden text-[11px] font-semibold leading-tight sm:block ${
-                      isActive
-                        ? "text-emerald-700"
-                        : isDone
-                        ? "text-slate-700"
-                        : "text-slate-400"
-                    }`}
-                  >
-                    {t(s.labelKey)}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+          {/* Vertical Stepper phong cách Editorial (đánh số 01–04) */}
+          <nav aria-label="Tiến trình đăng ký" className="mt-4 2xl:mt-7">
+            <ol className="space-y-0.5 2xl:space-y-1">
+              {STEPS.map((s, idx) => {
+                const isDone = step > s.id;
+                const isActive = step === s.id;
+                const canJump = s.id <= maxReachedStep && s.id !== step;
+                const isLast = idx === STEPS.length - 1;
+                const stepNum = String(s.id).padStart(2, "0");
 
-        {/*
-          Thẻ form — luôn cùng một bề rộng và cùng một cấu trúc ở cả 4 giai đoạn.
-
-          `min-h-0 flex-1` cho phép khung co giãn theo phần chiều cao còn lại của
-          màn hình, còn `overflow-hidden` trên khung + `overflow-y-auto` trên vùng
-          nội dung ⇒ nội dung dài cuộn BÊN TRONG khung, trang ngoài không bao giờ
-          phải cuộn. Nhờ vậy cả 4 giai đoạn có cùng chiều cao và bề rộng, không
-          còn tình trạng giai đoạn 1 co lại còn giai đoạn 2 tràn rộng.
-        */}
-        <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Vùng nội dung: cuộn nội bộ khi nội dung dài hơn khung */}
-          <div
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7"
-          >
-          {/* ── GIAI ĐOẠN 1 ── */}
-          {step === 1 && (
-            <section className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {t("home.pr.s1.title")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {t("home.pr.s1.desc")}
-                </p>
-              </div>
-
-              {/* Email + OTP */}
-              <Field label={t("home.pr.s1.email")} required htmlFor="email" error={errors.email}>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="flex-1">
-                    <TextInput
-                      id="email"
-                      limit={150} counter="never"
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => setField("email", e.target.value)}
-                      disabled={otpSent}
-                      placeholder={t("home.pr.s1.emailPlaceholder")}
-                      error={errors.email}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={otpLoading || otpSent}
-                    className={buttonCls("primary")}
-                  >
-                    {otpLoading ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <Mail size={15} />
-                    )}
-                    {otpSent ? t("home.pr.s1.otpSentBtn") : t("home.pr.s1.sendOtpBtn")}
-                  </button>
-                </div>
-              </Field>
-
-              {otpSent && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-                  <Field label={t("home.pr.s1.otpLabel")} required htmlFor="otp">
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <TextInput
-                        id="otp"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                        placeholder="123456"
-                        className="flex-1 text-center font-mono text-lg tracking-[0.5em]"
+                return (
+                  <li key={s.id} className="relative">
+                    {!isLast && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-[22px] top-9 h-[calc(100%-20px)] w-px transition-colors 2xl:left-[23px] 2xl:top-11 2xl:h-[calc(100%-26px)] ${
+                          isDone ? "bg-emerald-500/70" : "bg-slate-300/70"
+                        }`}
                       />
-                      <button
-                        type="button"
-                        onClick={handleVerifyOtp}
-                        disabled={otpLoading}
-                        className={buttonCls("success")}
+                    )}
+                    <button
+                      type="button"
+                      disabled={!canJump}
+                      onClick={() => canJump && goToStep(s.id)}
+                      aria-current={isActive ? "step" : undefined}
+                      className={`group relative flex w-full items-start gap-3 rounded-xl px-2.5 py-1.5 text-left transition 2xl:gap-3.5 2xl:py-2.5 ${
+                        isActive
+                          ? "bg-white/85 shadow-xs ring-1 ring-emerald-900/[0.06]"
+                          : canJump
+                          ? "cursor-pointer hover:bg-white/50"
+                          : "cursor-default"
+                      }`}
+                    >
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-full bg-emerald-700 2xl:bottom-2.5 2xl:top-2.5"
+                        />
+                      )}
+                      <span
+                        className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums transition 2xl:h-8 2xl:w-8 2xl:text-xs ${
+                          isDone
+                            ? "bg-emerald-100 text-emerald-800"
+                            : isActive
+                            ? "bg-emerald-700 text-white"
+                            : "border border-slate-200/90 bg-white/80 text-slate-400"
+                        }`}
                       >
-                        {otpLoading ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : (
-                          <ShieldCheck size={15} />
-                        )}
-                        {t("home.pr.s1.verifyBtn")}
-                      </button>
-                    </div>
-                  </Field>
-                  <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                    {t("home.pr.s1.otpHint")}
+                        {isDone ? <Check size={13} strokeWidth={2.5} /> : stepNum}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`block text-[13px] font-bold leading-snug ${
+                            isActive
+                              ? "text-slate-900"
+                              : isDone
+                              ? "text-slate-700 group-hover:text-emerald-800"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {t(s.labelKey)}
+                        </span>
+                        <span
+                          className={`block text-[11px] leading-snug 2xl:mt-0.5 2xl:text-xs ${
+                            isActive
+                              ? "text-slate-600"
+                              : isDone
+                              ? "text-slate-500"
+                              : "text-slate-400/80"
+                          }`}
+                        >
+                          {t(s.subKey)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        </div>
+
+        {/* Khối cam kết minh bạch tinh gọn, phân tách bằng đường kẻ mảnh */}
+        <div className="mt-3 border-t border-emerald-900/10 pt-3 2xl:mt-7 2xl:pt-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-800/80 2xl:text-[11px]">
+            {t("home.pr.sidebar.trustTitle")}
+          </p>
+          <ul className="mt-1.5 space-y-1 text-[11px] text-slate-600 2xl:mt-3 2xl:space-y-2.5 2xl:text-xs">
+            <li className="flex items-start gap-2">
+              <Clock size={13} className="mt-0.5 shrink-0 text-emerald-700" />
+              <span>{t("home.pr.sidebar.trust1")}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Shield size={13} className="mt-0.5 shrink-0 text-emerald-700" />
+              <span>{t("home.pr.sidebar.trust2")}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-emerald-700" />
+              <span>{t("home.pr.sidebar.trust3")}</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+
+      {/* ── Vùng phải: Clean Canvas trắng sạch, trải đều không đóng hộp lồng nhau ── */}
+      <div className="flex min-w-0 flex-1 flex-col bg-white">
+        {/* Desktop Top Bar */}
+        <div className="sticky top-0 z-20 hidden items-center justify-between border-b border-slate-100 bg-white/95 px-8 py-3.5 backdrop-blur-md lg:flex xl:px-14">
+          <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
+            <span>{t("home.pr.header.badge")}</span>
+            <span className="text-slate-300">/</span>
+            <span className="font-semibold text-slate-800">{t(currentStepMeta.labelKey)}</span>
+            {savingDraft ? (
+              <span className="ml-3 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                <Loader2 size={12} className="animate-spin text-emerald-600" />
+                {t("home.pr.nav.savingDraft")}
+              </span>
+            ) : draftSaved ? (
+              <span className="ml-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <CheckCircle2 size={12} />
+                {t("home.pr.nav.draftSaved")}
+              </span>
+            ) : null}
+          </div>
+
+          <Link
+            href={ROUTES.PARTNER_PROGRAM}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50/40 hover:text-emerald-800"
+          >
+            <ArrowLeft size={15} className="text-slate-400" />
+            {t("home.pr.header.backPartner")}
+          </Link>
+        </div>
+
+        {/* Main Form Canvas */}
+        <main className="flex flex-1 flex-col justify-between">
+          <div className="w-full px-5 py-6 sm:px-8 lg:px-12 lg:py-9 xl:px-16 2xl:px-20">
+            {/* Mobile Progress Bar (< lg) */}
+            <div className="mx-auto mb-6 w-full max-w-4xl rounded-2xl border border-emerald-900/10 bg-[#f4f9f6] p-4 lg:hidden">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-base font-bold text-slate-900">
+                    {t("home.pr.hero.title")}
+                  </h1>
+                  <p className="mt-0.5 text-xs font-semibold text-emerald-800">
+                    {t(currentStepMeta.labelKey)} · {String(step).padStart(2, "0")} /{" "}
+                    {String(STEPS.length).padStart(2, "0")}
                   </p>
                 </div>
-              )}
-
-              {/* Lỗi gửi mã OTP — hiển thị NGAY cả khi chưa hiện box OTP
-                  (trường hợp đã gửi đủ 3 lần/ngày ⇒ server trả 429) */}
-              {otpError && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] font-semibold leading-relaxed text-rose-700">
-                  <CircleAlert size={13} className="mt-px shrink-0" />
-                  <span>{otpError}</span>
-                </div>
-              )}
-
-              {verificationToken && (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
-                  <CheckCircle2 size={16} className="shrink-0" />
-                  {t("home.pr.s1.emailVerified")}
-                </div>
-              )}
-
-              {!verificationToken && !otpError && (
-                <p className="text-[11px] font-semibold text-slate-500">
-                  {t("home.pr.err.verifyEmailFirst")}
-                </p>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label={t("home.pr.s1.phone")} required htmlFor="phone" error={errors.phone}>
-                  <div className="relative">
-                    <Phone
-                      size={15}
-                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
-                    <TextInput
-                      id="phone"
-                      limit={20} counter="never"
-                      value={form.phone}
-                      onChange={(e) => setField("phone", e.target.value)}
-                      placeholder="0901234567"
-                      error={errors.phone}
-                      disabled={!verificationToken}
-                      className="pl-10 disabled:cursor-not-allowed disabled:opacity-60"
-                    />
-                  </div>
-                </Field>
-
-                <Field
-                  label={t("home.pr.s1.repName")}
-                  required
-                  htmlFor="representativeName"
-                  error={errors.representativeName}
-                >
-                  <TextInput
-                    id="representativeName"
-                    limit={150}
-                    value={form.representativeName}
-                    onChange={(e) => setField("representativeName", e.target.value)}
-                    placeholder={t("home.pr.s1.repNamePlaceholder")}
-                    error={errors.representativeName}
-                    disabled={!verificationToken}
-                    className="disabled:cursor-not-allowed disabled:opacity-60"
-                  />
-                </Field>
               </div>
-
-              <Field
-                label={t("home.pr.s1.position")}
-                required
-                htmlFor="representativePosition"
-                error={errors.representativePosition}
-              >
-                <Select
-                  id="representativePosition"
-                  value={form.representativePosition}
-                  onChange={(e) => setField("representativePosition", e.target.value)}
-                  error={errors.representativePosition}
-                  disabled={!verificationToken}
-                  className="disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <option value="">{t("home.pr.s1.positionPlaceholder")}</option>
-                  {POSITIONS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {t(p.labelKey)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </section>
-          )}
-
-          {/* ── GIAI ĐOẠN 2 ── */}
-          {step === 2 && (
-            <section className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {t("home.pr.s2.title")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {t("home.pr.s2.desc")}
-                </p>
-              </div>
-
-              <Field
-                label={t("home.pr.s2.businessName")}
-                required
-                htmlFor="businessName"
-                error={errors.businessName}
-              >
-                <TextInput
-                  id="businessName"
-                  limit={200}
-                  value={form.businessName}
-                  onChange={(e) => setField("businessName", e.target.value)}
-                  placeholder={t("home.pr.s2.businessNamePlaceholder")}
-                  error={errors.businessName}
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-emerald-900/10">
+                <div
+                  className="h-full rounded-full bg-emerald-700 transition-all duration-300"
+                  style={{ width: `${stepProgress}%` }}
                 />
-              </Field>
+              </div>
+            </div>
 
-              <Field label={t("home.pr.s2.partnerType")} required error={errors.partnerType}>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {PARTNER_TYPES.map((item) => (
-                    <OptionCard
-                      key={item.value}
-                      selected={form.partnerType === item.value}
-                      onClick={() => setField("partnerType", item.value)}
-                      title={t(item.labelKey)}
-                      hint={t(item.hintKey)}
-                    />
-                  ))}
+            <div className="mx-auto w-full max-w-4xl 2xl:max-w-5xl">
+              {/* Header của mục hiện tại */}
+              <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-5">
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                    {t(`home.pr.s${step}.title`)}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                    {t(`home.pr.s${step}.desc`)}
+                  </p>
                 </div>
-              </Field>
+                <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold tabular-nums text-slate-600">
+                  {String(step).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
+                </span>
+              </div>
 
-              {form.partnerType === "TRAVEL_AGENCY" && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-                  <Field
-                    label={t("home.pr.s2.travelScope")}
-                    required
-                    error={errors.travelScope}
-                  >
-                    <div className="flex flex-wrap gap-4">
-                      {["INTERNATIONAL", "DOMESTIC"].map((scopeVal) => (
-                        <label
-                          key={scopeVal}
-                          className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700"
+              {/* Nội dung biểu mẫu */}
+              <div className="pt-6 sm:pt-7">
+                {/* ── MỤC 1: THÔNG TIN NGƯỜI ĐẠI DIỆN ── */}
+                {step === 1 && (
+                  <section className="space-y-6">
+                    {/* Sub-card Xác minh Email & OTP */}
+                    <div
+                      className={`rounded-2xl border p-5 transition ${
+                        verificationToken
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-slate-200 bg-slate-50/50"
+                      }`}
+                    >
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Mail size={16} className="text-emerald-700" />
+                          <h3 className="text-sm font-bold text-slate-800">
+                            {t("home.pr.s1.verifyCardTitle")}
+                          </h3>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            verificationToken
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100/80 text-amber-800"
+                          }`}
                         >
-                          <input
-                            type="checkbox"
-                            checked={form.travelScope === scopeVal}
-                            onChange={() =>
-                              setField(
-                                "travelScope",
-                                form.travelScope === scopeVal ? "" : scopeVal
-                              )
-                            }
-                            className="h-4 w-4 accent-emerald-600"
+                          {verificationToken ? (
+                            <>
+                              <CheckCircle2 size={13} />
+                              {t("home.pr.s1.statusVerified")}
+                            </>
+                          ) : (
+                            t("home.pr.s1.statusUnverified")
+                          )}
+                        </span>
+                      </div>
+
+                      <Field
+                        label={t("home.pr.s1.email")}
+                        required
+                        htmlFor="email"
+                        error={errors.email}
+                      >
+                        <div className="flex flex-col gap-2.5 sm:flex-row">
+                          <div className="flex-1">
+                            <TextInput
+                              id="email"
+                              limit={150}
+                              counter="never"
+                              type="email"
+                              value={form.email}
+                              onChange={(e) => setField("email", e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && !otpSent && !otpLoading) {
+                                  e.preventDefault();
+                                  handleSendOtp();
+                                }
+                              }}
+                              disabled={otpSent || Boolean(verificationToken)}
+                              placeholder={t("home.pr.s1.emailPlaceholder")}
+                              error={errors.email}
+                            />
+                          </div>
+
+                          {!verificationToken && !otpSent && (
+                            <button
+                              type="button"
+                              onClick={handleSendOtp}
+                              disabled={otpLoading}
+                              className={`${buttonCls("primary")} shrink-0`}
+                            >
+                              {otpLoading ? (
+                                <Loader2 size={15} className="animate-spin" />
+                              ) : (
+                                <Mail size={15} />
+                              )}
+                              {t("home.pr.s1.sendOtpBtn")}
+                            </button>
+                          )}
+
+                          {!verificationToken && otpSent && (
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleSendOtp}
+                                disabled={otpLoading || resendCooldown > 0}
+                                className={buttonCls("subtle")}
+                              >
+                                <RefreshCw size={14} className={otpLoading ? "animate-spin" : ""} />
+                                {resendCooldown > 0
+                                  ? `${t("home.pr.s1.resendIn")} ${resendCooldown}s`
+                                  : t("home.pr.s1.resendOtp")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleChangeEmail}
+                                disabled={otpLoading}
+                                className={buttonCls("outline")}
+                              >
+                                {t("home.pr.s1.changeEmail")}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </Field>
+
+                      {/* Ô nhập OTP khi đã gửi mã & chưa xác minh */}
+                      {otpSent && !verificationToken && (
+                        <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
+                          <Field label={t("home.pr.s1.otpLabel")} required htmlFor="otp">
+                            <div className="flex flex-col gap-2.5 sm:flex-row">
+                              <TextInput
+                                id="otp"
+                                inputMode="numeric"
+                                maxLength={6}
+                                autoFocus
+                                value={otpCode}
+                                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" && !otpLoading) {
+                                    e.preventDefault();
+                                    handleVerifyOtp();
+                                  }
+                                }}
+                                placeholder="000000"
+                                className="flex-1 text-center font-mono text-lg font-bold tracking-[0.5em]"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleVerifyOtp}
+                                disabled={otpLoading || otpCode.length < 6}
+                                className={`${buttonCls("success")} shrink-0`}
+                              >
+                                {otpLoading ? (
+                                  <Loader2 size={15} className="animate-spin" />
+                                ) : (
+                                  <ShieldCheck size={16} />
+                                )}
+                                {t("home.pr.s1.verifyBtn")}
+                              </button>
+                            </div>
+                          </Field>
+                          <p className="mt-2.5 text-xs leading-relaxed text-slate-500">
+                            {t("home.pr.s1.otpHint")}
+                          </p>
+                        </div>
+                      )}
+
+                      {otpError && (
+                        <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold leading-relaxed text-rose-700">
+                          <CircleAlert size={15} className="mt-0.5 shrink-0" />
+                          <span>{otpError}</span>
+                        </div>
+                      )}
+
+                      {verificationToken && (
+                        <div className="mt-3.5 flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                          <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                          <span>{t("home.pr.s1.emailVerified")}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Nhóm Thông tin liên hệ người đại diện */}
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                        <h3 className="text-sm font-bold text-slate-800">
+                          {t("home.pr.s1.repSectionTitle")}
+                        </h3>
+                        {!verificationToken && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                            <Lock size={13} className="text-slate-400" />
+                            {t("home.pr.s1.repLockedHint")}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <Field
+                          label={t("home.pr.s1.repName")}
+                          required
+                          htmlFor="representativeName"
+                          error={errors.representativeName}
+                        >
+                          <TextInput
+                            id="representativeName"
+                            limit={150}
+                            value={form.representativeName}
+                            onChange={(e) => setField("representativeName", e.target.value)}
+                            placeholder={t("home.pr.s1.repNamePlaceholder")}
+                            error={errors.representativeName}
+                            disabled={!verificationToken}
                           />
-                          {t(`home.pr.s2.travelScope.${scopeVal}`)}
-                        </label>
+                        </Field>
+
+                        <Field
+                          label={t("home.pr.s1.phone")}
+                          required
+                          htmlFor="phone"
+                          error={errors.phone}
+                        >
+                          <div className="relative">
+                            <Phone
+                              size={15}
+                              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                            />
+                            <TextInput
+                              id="phone"
+                              limit={20}
+                              counter="never"
+                              value={form.phone}
+                              onChange={(e) => setField("phone", e.target.value)}
+                              placeholder="0901234567"
+                              error={errors.phone}
+                              disabled={!verificationToken}
+                              className="pl-10"
+                            />
+                          </div>
+                        </Field>
+                      </div>
+
+                      <Field
+                        label={t("home.pr.s1.position")}
+                        required
+                        htmlFor="representativePosition"
+                        error={errors.representativePosition}
+                      >
+                        <Select
+                          id="representativePosition"
+                          value={form.representativePosition}
+                          onChange={(e) => setField("representativePosition", e.target.value)}
+                          error={errors.representativePosition}
+                          disabled={!verificationToken}
+                        >
+                          <option value="">{t("home.pr.s1.positionPlaceholder")}</option>
+                          {POSITIONS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {t(p.labelKey)}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+                  </section>
+                )}
+
+                {/* ── MỤC 2: HỒ SƠ DOANH NGHIỆP ── */}
+                {step === 2 && (
+                  <section className="space-y-7">
+                    {/* Nhóm 1: Thông tin pháp lý */}
+                    <div className="space-y-5">
+                      <SectionGroupHeader title={t("home.pr.s2.groupLegal")} />
+
+                      <Field
+                        label={t("home.pr.s2.businessName")}
+                        required
+                        htmlFor="businessName"
+                        error={errors.businessName}
+                      >
+                        <TextInput
+                          id="businessName"
+                          limit={200}
+                          value={form.businessName}
+                          onChange={(e) => setField("businessName", e.target.value)}
+                          placeholder={t("home.pr.s2.businessNamePlaceholder")}
+                          error={errors.businessName}
+                        />
+                      </Field>
+
+                      <Field
+                        label={t("home.pr.s2.partnerType")}
+                        required
+                        error={errors.partnerType}
+                      >
+                        <div className="grid gap-3.5 sm:grid-cols-2">
+                          {PARTNER_TYPES.map((item) => (
+                            <OptionCard
+                              key={item.value}
+                              icon={item.icon}
+                              selected={form.partnerType === item.value}
+                              onClick={() => setField("partnerType", item.value)}
+                              title={t(item.labelKey)}
+                              hint={t(item.hintKey)}
+                            />
+                          ))}
+                        </div>
+                      </Field>
+
+                      {form.partnerType === "TRAVEL_AGENCY" && (
+                        <div className="rounded-xl border border-amber-200/90 bg-amber-50/50 p-4">
+                          <Field
+                            label={t("home.pr.s2.travelScope")}
+                            required
+                            error={errors.travelScope}
+                          >
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              {["INTERNATIONAL", "DOMESTIC"].map((scopeVal) => {
+                                const active = form.travelScope === scopeVal;
+                                return (
+                                  <button
+                                    key={scopeVal}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    onClick={() => setField("travelScope", scopeVal)}
+                                    className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-xs font-semibold transition ${
+                                      active
+                                        ? "border-emerald-500 bg-white text-emerald-800 shadow-sm ring-2 ring-emerald-200/70"
+                                        : "border-amber-200/80 bg-white/70 text-slate-700 hover:border-emerald-300 hover:bg-white"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                        active ? "border-emerald-600" : "border-slate-300"
+                                      }`}
+                                    >
+                                      {active && (
+                                        <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                                      )}
+                                    </span>
+                                    <span>{t(`home.pr.s2.travelScope.${scopeVal}`)}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </Field>
+                        </div>
+                      )}
+
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <Field
+                          label={t("home.pr.s2.taxCode")}
+                          required
+                          htmlFor="taxCode"
+                          error={errors.taxCode}
+                        >
+                          <TextInput
+                            id="taxCode"
+                            limit={10}
+                            counter="never"
+                            value={form.taxCode}
+                            onChange={(e) => setField("taxCode", e.target.value)}
+                            placeholder="0101234567"
+                            error={errors.taxCode}
+                            className="tabular-nums"
+                          />
+                        </Field>
+                        <Field
+                          label={t("home.pr.s2.bizRegInfo")}
+                          required
+                          htmlFor="businessRegistrationInfo"
+                          error={errors.businessRegistrationInfo}
+                        >
+                          <TextInput
+                            id="businessRegistrationInfo"
+                            limit={500}
+                            value={form.businessRegistrationInfo}
+                            onChange={(e) =>
+                              setField("businessRegistrationInfo", e.target.value)
+                            }
+                            placeholder={t("home.pr.s2.bizRegInfoPlaceholder")}
+                            error={errors.businessRegistrationInfo}
+                          />
+                        </Field>
+                      </div>
+                    </div>
+
+                    {/* Nhóm 2: Tài liệu đính kèm */}
+                    <div className="space-y-4">
+                      <SectionGroupHeader
+                        title={t("home.pr.s2.groupDocs")}
+                        subtitle={t("home.pr.s2.groupDocsHint")}
+                      />
+
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <FileField
+                          t={t}
+                          label={t("home.pr.s2.opLicense")}
+                          required
+                          field="operationLicenseUrl"
+                          value={form.operationLicenseUrl}
+                          fileName={
+                            form.operationLicenseUrl
+                              ? form.operationLicenseUrl.split("/").pop()
+                              : ""
+                          }
+                          uploading={uploadingField === "operationLicenseUrl"}
+                          onSelect={(file) => handleUpload("operationLicenseUrl", file)}
+                          onClear={() => setField("operationLicenseUrl", "")}
+                          error={errors.operationLicenseUrl}
+                        />
+                        <FileField
+                          t={t}
+                          label={t("home.pr.s2.bizRegDoc")}
+                          required
+                          field="businessRegistrationUrl"
+                          value={form.businessRegistrationUrl}
+                          fileName={
+                            form.businessRegistrationUrl
+                              ? form.businessRegistrationUrl.split("/").pop()
+                              : ""
+                          }
+                          uploading={uploadingField === "businessRegistrationUrl"}
+                          onSelect={(file) => handleUpload("businessRegistrationUrl", file)}
+                          onClear={() => setField("businessRegistrationUrl", "")}
+                          error={errors.businessRegistrationUrl}
+                        />
+                      </div>
+
+                      {form.partnerType === "TRAVEL_AGENCY" && (
+                        <div className="grid gap-5 sm:grid-cols-2">
+                          <FileField
+                            t={t}
+                            label={t("home.pr.s2.travelLicense")}
+                            required
+                            field="travelLicenseUrl"
+                            value={form.travelLicenseUrl}
+                            fileName={
+                              form.travelLicenseUrl
+                                ? form.travelLicenseUrl.split("/").pop()
+                                : ""
+                            }
+                            uploading={uploadingField === "travelLicenseUrl"}
+                            onSelect={(file) => handleUpload("travelLicenseUrl", file)}
+                            onClear={() => setField("travelLicenseUrl", "")}
+                            error={errors.travelLicenseUrl}
+                          />
+                          <FileField
+                            t={t}
+                            label={t("home.pr.s2.signatureDoc")}
+                            required
+                            field="signatureDocumentUrl"
+                            value={form.signatureDocumentUrl}
+                            fileName={
+                              form.signatureDocumentUrl
+                                ? form.signatureDocumentUrl.split("/").pop()
+                                : ""
+                            }
+                            uploading={uploadingField === "signatureDocumentUrl"}
+                            onSelect={(file) => handleUpload("signatureDocumentUrl", file)}
+                            onClear={() => setField("signatureDocumentUrl", "")}
+                            error={errors.signatureDocumentUrl}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Nhóm 3: Địa chỉ & Phạm vi hoạt động */}
+                    <div className="space-y-5">
+                      <SectionGroupHeader title={t("home.pr.s2.groupAddress")} />
+
+                      <PartnerAddressFields
+                        t={t}
+                        accent="emerald"
+                        value={{
+                          province: form.province,
+                          ward: form.ward,
+                        }}
+                        onChange={({ province, ward }) => {
+                          setField("province", province ?? "");
+                          setField("ward", ward ?? "");
+                        }}
+                        errors={errors}
+                      />
+
+                      <Field
+                        label={t("home.pr.s2.addressDetail")}
+                        required
+                        htmlFor="addressDetail"
+                        error={errors.addressDetail}
+                        hint={
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin size={12} /> {t("home.pr.s2.addressDetailHint")}
+                          </span>
+                        }
+                      >
+                        <TextInput
+                          id="addressDetail"
+                          limit={255}
+                          value={form.addressDetail}
+                          onChange={(e) => setField("addressDetail", e.target.value)}
+                          placeholder={t("home.pr.s2.addressDetailPlaceholder")}
+                          error={errors.addressDetail}
+                        />
+                      </Field>
+
+                      <Field
+                        label={t("home.pr.s2.businessScope")}
+                        required
+                        htmlFor="businessScope"
+                        error={errors.businessScope}
+                      >
+                        <TextArea
+                          id="businessScope"
+                          limit={1000}
+                          rows={3}
+                          value={form.businessScope}
+                          onChange={(e) => setField("businessScope", e.target.value)}
+                          placeholder={t("home.pr.s2.businessScopePlaceholder")}
+                          error={errors.businessScope}
+                          className="resize-none"
+                        />
+                      </Field>
+                    </div>
+                  </section>
+                )}
+
+                {/* ── MỤC 3: THIẾT LẬP THANH TOÁN ── */}
+                {step === 3 && (
+                  <section className="space-y-5">
+                    <Field
+                      label={t("home.pr.s3.bankName")}
+                      required
+                      htmlFor="bankName"
+                      error={errors.bankName}
+                    >
+                      <SearchableSelect
+                        id="bankName"
+                        options={BANKS}
+                        value={form.bankName}
+                        onChange={(val) => setField("bankName", val)}
+                        placeholder={t("home.pr.s3.bankSearchPlaceholder")}
+                        emptyText={t("home.pr.s3.bankNoResults")}
+                        error={errors.bankName}
+                      />
+                    </Field>
+
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field
+                        label={t("home.pr.s3.bankAccount")}
+                        required
+                        htmlFor="bankAccountNumber"
+                        error={errors.bankAccountNumber}
+                      >
+                        <TextInput
+                          id="bankAccountNumber"
+                          limit={20}
+                          counter="never"
+                          value={form.bankAccountNumber}
+                          onChange={(e) =>
+                            setField("bankAccountNumber", e.target.value.toUpperCase())
+                          }
+                          placeholder="0123456789"
+                          error={errors.bankAccountNumber}
+                          className="font-mono tabular-nums"
+                        />
+                      </Field>
+
+                      <Field
+                        label={t("home.pr.s3.bankHolder")}
+                        required
+                        htmlFor="bankAccountHolder"
+                        error={errors.bankAccountHolder}
+                        hint={t("home.pr.s3.bankHolderHint")}
+                      >
+                        <TextInput
+                          id="bankAccountHolder"
+                          limit={150}
+                          value={form.bankAccountHolder}
+                          onChange={(e) =>
+                            setField("bankAccountHolder", e.target.value.toUpperCase())
+                          }
+                          placeholder="NGUYEN VAN A"
+                          error={errors.bankAccountHolder}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="flex items-start gap-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4">
+                      <Landmark size={19} className="mt-0.5 shrink-0 text-emerald-700" />
+                      <p className="text-[13px] leading-relaxed text-slate-700">
+                        {t("home.pr.s3.bankNote")}
+                      </p>
+                    </div>
+                  </section>
+                )}
+
+                {/* ── MỤC 4: XÁC NHẬN & GỬI ĐĂNG KÝ ── */}
+                {step === 4 && (
+                  <section className="space-y-6">
+                    {/* Tóm tắt chia 3 nhóm có nút Chỉnh sửa nhanh */}
+                    <div className="space-y-3.5">
+                      <SummaryCard
+                        title={t("home.pr.step.1")}
+                        editLabel={t("home.pr.s4.edit")}
+                        onEdit={() => goToStep(1)}
+                        rows={[
+                          [t("home.pr.s4.summary.email"), form.email],
+                          [t("home.pr.s4.summary.rep"), form.representativeName],
+                          [t("home.pr.s4.summary.phone"), form.phone],
+                        ]}
+                      />
+
+                      <SummaryCard
+                        title={t("home.pr.step.2")}
+                        editLabel={t("home.pr.s4.edit")}
+                        onEdit={() => goToStep(2)}
+                        rows={[
+                          [t("home.pr.s4.summary.business"), form.businessName],
+                          [
+                            t("home.pr.s4.summary.type"),
+                            selectedPartnerType ? t(selectedPartnerType.labelKey) : "—",
+                          ],
+                          [t("home.pr.s4.summary.taxCode"), form.taxCode],
+                          [t("home.pr.s4.summary.address"), fullAddress],
+                        ]}
+                      />
+
+                      <SummaryCard
+                        title={t("home.pr.step.3")}
+                        editLabel={t("home.pr.s4.edit")}
+                        onEdit={() => goToStep(3)}
+                        rows={[
+                          [t("home.pr.s4.summary.bank"), form.bankName],
+                          [t("home.pr.s4.summary.bankAcc"), form.bankAccountNumber],
+                          [t("home.pr.s4.summary.bankHolder"), form.bankAccountHolder],
+                        ]}
+                      />
+                    </div>
+
+                    {/* 3 Checkbox cam kết */}
+                    <div className="space-y-3">
+                      <SectionGroupHeader title={t("home.pr.s4.consentTitle")} />
+                      {[
+                        {
+                          field: "confirmedAuthority",
+                          label: t("home.pr.s4.confirmAuthority"),
+                        },
+                        {
+                          field: "agreedPartnerTerms",
+                          label: (
+                            <>
+                              {t("home.pr.s4.agreeTermsBefore")}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setLegalDoc("terms");
+                                }}
+                                className="font-bold text-emerald-700 underline decoration-2 underline-offset-2 transition hover:text-emerald-900"
+                              >
+                                {t("home.pr.s4.agreeTermsLink")}
+                              </button>
+                              {t("home.pr.s4.agreeTermsAfter")}
+                            </>
+                          ),
+                        },
+                        {
+                          field: "agreedPrivacyPolicy",
+                          label: (
+                            <>
+                              {t("home.pr.s4.agreePrivacyBefore")}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setLegalDoc("privacy");
+                                }}
+                                className="font-bold text-emerald-700 underline decoration-2 underline-offset-2 transition hover:text-emerald-900"
+                              >
+                                {t("home.pr.s4.agreePrivacyLink")}
+                              </button>
+                              {t("home.pr.s4.agreePrivacyAfter")}
+                            </>
+                          ),
+                        },
+                      ].map((c) => (
+                        <div key={c.field}>
+                          <CheckRow
+                            checked={form[c.field]}
+                            onChange={(e) => setField(c.field, e.target.checked)}
+                          >
+                            {c.label}
+                          </CheckRow>
+                          {errors[c.field] && (
+                            <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium leading-relaxed text-rose-600">
+                              <CircleAlert size={13} className="mt-0.5 shrink-0" />
+                              <span>{errors[c.field]}</span>
+                            </p>
+                          )}
+                        </div>
                       ))}
                     </div>
-                  </Field>
-                </div>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label={t("home.pr.s2.taxCode")} required htmlFor="taxCode" error={errors.taxCode}>
-                  <TextInput
-                    id="taxCode"
-                    limit={10} counter="never"
-                    value={form.taxCode}
-                    onChange={(e) => setField("taxCode", e.target.value)}
-                    placeholder="0101234567"
-                    error={errors.taxCode}
-                    className="tabular-nums"
-                  />
-                </Field>
-                <Field
-                  label={t("home.pr.s2.bizRegInfo")}
-                  required
-                  htmlFor="businessRegistrationInfo"
-                  error={errors.businessRegistrationInfo}
-                >
-                  <TextInput
-                    id="businessRegistrationInfo"
-                    limit={500}
-                    value={form.businessRegistrationInfo}
-                    onChange={(e) => setField("businessRegistrationInfo", e.target.value)}
-                    placeholder={t("home.pr.s2.bizRegInfoPlaceholder")}
-                    error={errors.businessRegistrationInfo}
-                  />
-                </Field>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FileField
-                  t={t}
-                  label={t("home.pr.s2.opLicense")}
-                  required
-                  field="operationLicenseUrl"
-                  value={form.operationLicenseUrl}
-                  fileName={
-                    form.operationLicenseUrl
-                      ? form.operationLicenseUrl.split("/").pop()
-                      : ""
-                  }
-                  uploading={uploadingField === "operationLicenseUrl"}
-                  onSelect={(file) => handleUpload("operationLicenseUrl", file)}
-                  onClear={() => setField("operationLicenseUrl", "")}
-                  error={errors.operationLicenseUrl}
-                />
-                <FileField
-                  t={t}
-                  label={t("home.pr.s2.bizRegDoc")}
-                  required
-                  field="businessRegistrationUrl"
-                  value={form.businessRegistrationUrl}
-                  fileName={
-                    form.businessRegistrationUrl
-                      ? form.businessRegistrationUrl.split("/").pop()
-                      : ""
-                  }
-                  uploading={uploadingField === "businessRegistrationUrl"}
-                  onSelect={(file) => handleUpload("businessRegistrationUrl", file)}
-                  onClear={() => setField("businessRegistrationUrl", "")}
-                  error={errors.businessRegistrationUrl}
-                />
-              </div>
-
-              {form.partnerType === "TRAVEL_AGENCY" && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FileField
-                    t={t}
-                    label={t("home.pr.s2.travelLicense")}
-                    required
-                    field="travelLicenseUrl"
-                    value={form.travelLicenseUrl}
-                    fileName={
-                      form.travelLicenseUrl ? form.travelLicenseUrl.split("/").pop() : ""
-                    }
-                    uploading={uploadingField === "travelLicenseUrl"}
-                    onSelect={(file) => handleUpload("travelLicenseUrl", file)}
-                    onClear={() => setField("travelLicenseUrl", "")}
-                    error={errors.travelLicenseUrl}
-                  />
-                  <FileField
-                    t={t}
-                    label={t("home.pr.s2.signatureDoc")}
-                    required
-                    field="signatureDocumentUrl"
-                    value={form.signatureDocumentUrl}
-                    fileName={
-                      form.signatureDocumentUrl
-                        ? form.signatureDocumentUrl.split("/").pop()
-                        : ""
-                    }
-                    uploading={uploadingField === "signatureDocumentUrl"}
-                    onSelect={(file) => handleUpload("signatureDocumentUrl", file)}
-                    onClear={() => setField("signatureDocumentUrl", "")}
-                    error={errors.signatureDocumentUrl}
-                  />
-                </div>
-              )}
-
-              {/* Địa chỉ */}
-              <PartnerAddressFields
-                t={t}
-                accent="emerald"
-                value={{
-                  province: form.province,
-                  ward: form.ward,
-                }}
-                onChange={({ province, ward }) => {
-                  setField("province", province ?? "");
-                  setField("ward", ward ?? "");
-                }}
-                errors={errors}
-              />
-
-              <Field
-                label={t("home.pr.s2.addressDetail")}
-                required
-                htmlFor="addressDetail"
-                error={errors.addressDetail}
-                hint={
-                  <span className="flex items-center gap-1">
-                    <MapPin size={11} /> {t("home.pr.s2.addressDetailHint")}
-                  </span>
-                }
-              >
-                <TextInput
-                  id="addressDetail"
-                  limit={255}
-                  value={form.addressDetail}
-                  onChange={(e) => setField("addressDetail", e.target.value)}
-                  placeholder={t("home.pr.s2.addressDetailPlaceholder")}
-                  error={errors.addressDetail}
-                />
-              </Field>
-
-              <Field
-                label={t("home.pr.s2.businessScope")}
-                required
-                htmlFor="businessScope"
-                error={errors.businessScope}
-              >
-                <TextArea
-                  id="businessScope"
-                  limit={1000}
-                  rows={3}
-                  value={form.businessScope}
-                  onChange={(e) => setField("businessScope", e.target.value)}
-                  placeholder={t("home.pr.s2.businessScopePlaceholder")}
-                  error={errors.businessScope}
-                  className="resize-none"
-                />
-              </Field>
-            </section>
-          )}
-
-          {/* ── GIAI ĐOẠN 3 ── */}
-          {step === 3 && (
-            <section className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {t("home.pr.s3.title")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {t("home.pr.s3.desc")}
-                </p>
-              </div>
-
-              <Field
-                label={t("home.pr.s3.bankName")}
-                required
-                htmlFor="bankName"
-                error={errors.bankName}
-              >
-                <Select
-                  id="bankName"
-                  value={form.bankName}
-                  onChange={(e) => setField("bankName", e.target.value)}
-                  error={errors.bankName}
-                >
-                  <option value="">{t("home.pr.s3.bankPlaceholder")}</option>
-                  {BANKS.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field
-                  label={t("home.pr.s3.bankAccount")}
-                  required
-                  htmlFor="bankAccountNumber"
-                  error={errors.bankAccountNumber}
-                >
-                  <TextInput
-                    id="bankAccountNumber"
-                    limit={20} counter="never"
-                    value={form.bankAccountNumber}
-                    onChange={(e) => setField("bankAccountNumber", e.target.value)}
-                    placeholder="0123456789"
-                    error={errors.bankAccountNumber}
-                    className="tabular-nums"
-                  />
-                </Field>
-                <Field
-                  label={t("home.pr.s3.bankHolder")}
-                  required
-                  htmlFor="bankAccountHolder"
-                  error={errors.bankAccountHolder}
-                >
-                  <TextInput
-                    id="bankAccountHolder"
-                    limit={150}
-                    value={form.bankAccountHolder}
-                    onChange={(e) => setField("bankAccountHolder", e.target.value)}
-                    placeholder="NGUYEN VAN A"
-                    error={errors.bankAccountHolder}
-                  />
-                </Field>
-              </div>
-
-              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <Landmark size={18} className="mt-0.5 shrink-0 text-emerald-600" />
-                <p className="text-xs leading-relaxed text-slate-600">
-                  {t("home.pr.s3.bankNote")}
-                </p>
-              </div>
-            </section>
-          )}
-
-          {/* ── GIAI ĐOẠN 4 ── */}
-          {step === 4 && (
-            <section className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {t("home.pr.s4.title")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {t("home.pr.s4.desc")}
-                </p>
-              </div>
-
-              {/* Tóm tắt */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {t("home.pr.s4.summaryTitle")}
-                </p>
-                <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                  {[
-                    [t("home.pr.s4.summary.email"), form.email],
-                    [t("home.pr.s4.summary.rep"), form.representativeName],
-                    [t("home.pr.s4.summary.business"), form.businessName],
-                    [
-                      t("home.pr.s4.summary.type"),
-                      selectedPartnerType ? t(selectedPartnerType.labelKey) : "—",
-                    ],
-                    [t("home.pr.s4.summary.taxCode"), form.taxCode],
-                    [t("home.pr.s4.summary.bank"), form.bankName],
-                  ].map(([k, v]) => (
-                    <div key={k} className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 py-1.5">
-                      <dt className="shrink-0 text-[11px] font-semibold text-slate-500">{k}</dt>
-                      <dd className="min-w-0 truncate text-xs font-bold text-slate-800">
-                        {/* Rê chuột lên giá trị bị cắt để xem toàn bộ nội dung. */}
-                        <Tooltip content={v || "—"} className="block">
-                          <span className="block truncate">{v || "—"}</span>
-                        </Tooltip>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-
-              {/* Checkbox */}
-              {[
-                {
-                  field: "confirmedAuthority",
-                  label: t("home.pr.s4.confirmAuthority"),
-                },
-                {
-                  field: "agreedPartnerTerms",
-                  label: (
-                    <>
-                      {t("home.pr.s4.agreeTermsBefore")}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setLegalDoc("terms");
-                        }}
-                        className="font-bold text-emerald-700 underline decoration-2 underline-offset-2 transition hover:text-emerald-900"
-                      >
-                        {t("home.pr.s4.agreeTermsLink")}
-                      </button>
-                      {t("home.pr.s4.agreeTermsAfter")}
-                    </>
-                  ),
-                },
-                {
-                  field: "agreedPrivacyPolicy",
-                  label: (
-                    <>
-                      {t("home.pr.s4.agreePrivacyBefore")}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setLegalDoc("privacy");
-                        }}
-                        className="font-bold text-emerald-700 underline decoration-2 underline-offset-2 transition hover:text-emerald-900"
-                      >
-                        {t("home.pr.s4.agreePrivacyLink")}
-                      </button>
-                      {t("home.pr.s4.agreePrivacyAfter")}
-                    </>
-                  ),
-                },
-              ].map((c) => (
-                <div key={c.field}>
-                  <CheckRow
-                    checked={form[c.field]}
-                    onChange={(e) => setField(c.field, e.target.checked)}
-                  >
-                    {c.label}
-                  </CheckRow>
-                  {errors[c.field] && (
-                    <p className="mt-1.5 flex items-start gap-1 text-[11px] font-semibold leading-relaxed text-rose-600">
-                      <CircleAlert size={12} className="mt-px shrink-0" />
-                      <span>{errors[c.field]}</span>
-                    </p>
-                  )}
-                </div>
-              ))}
-            </section>
-          )}
-
-          </div>
-
-          {/* ── Popup "đăng ký thành công" — nổi trên form, chỉ có nút về trang chủ ── */}
-          {submitted && (
-            <div
-              className="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/50 p-4"
-              role="alertdialog"
-              aria-modal="true"
-              aria-label={t("home.pr.submitted.title")}
-            >
-              <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-2xl">
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-100">
-                  <CheckCircle2 size={30} />
-                </div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  {t("home.pr.submitted.title")}
-                </h2>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                  {t("home.pr.submitted.desc")}
-                </p>
-                <Link
-                  href="/"
-                  autoFocus
-                  className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-xs font-bold text-white transition hover:bg-emerald-800"
-                >
-                  <ArrowLeft size={15} /> {t("home.pr.submitted.backHome")}
-                </Link>
+                  </section>
+                )}
               </div>
             </div>
-          )}
+          </div>
 
-          {/* ── Thanh điều hướng — ghim đáy khung form, luôn nhìn thấy ── */}
-          {(
-          <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <div className="flex items-center gap-3">
-              {step > 1 && (
-                <button type="button" onClick={goBack} className={buttonCls("outline")}>
-                  <ArrowLeft size={15} /> {t("home.pr.nav.back")}
+          {/* Thanh điều hướng & hỗ trợ ghim gọn ở đáy vùng làm việc */}
+          <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-4 sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
+            <div className="mx-auto flex w-full max-w-4xl flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between 2xl:max-w-5xl">
+              <div className="flex flex-wrap items-center gap-4">
+                {step > 1 && (
+                  <button
+                    type="button"
+                    onClick={goBack}
+                    className={`${buttonCls("outline")} w-full sm:w-auto`}
+                  >
+                    <ArrowLeft size={16} /> {t("home.pr.nav.back")}
+                  </button>
+                )}
+                <p className="text-xs text-slate-500">
+                  {t("home.pr.footer.haveAccount")}{" "}
+                  <Link
+                    href={ROUTES.LOGIN}
+                    className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
+                  >
+                    {t("common.login")}
+                  </Link>{" "}
+                  ·{" "}
+                  <Link
+                    href={ROUTES.LOGIN}
+                    className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
+                  >
+                    {t("home.pr.footer.forgotPassword")}
+                  </Link>
+                </p>
+              </div>
+
+              {step < 4 ? (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={step === 1 && !verificationToken}
+                  className={`${buttonCls("primary")} w-full sm:w-auto`}
+                >
+                  {t("home.pr.nav.next")} <ArrowRight size={16} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={submitting}
+                  className={`${buttonCls("success")} w-full sm:w-auto`}
+                >
+                  {submitting ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <FileText size={16} />
+                  )}
+                  {submitting ? t("home.pr.nav.submitting") : t("home.pr.nav.submit")}
                 </button>
               )}
-              {savingDraft && (
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
-                  <Loader2 size={12} className="animate-spin" /> {t("home.pr.nav.savingDraft")}
-                </span>
-              )}
             </div>
-
-            {step < 4 ? (
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={step === 1 && !verificationToken}
-                className={buttonCls("primary")}
-              >
-                {t("home.pr.nav.next")} <ArrowRight size={15} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={submitting}
-                className={buttonCls("success")}
-              >
-                {submitting ? (
-                  <Loader2 size={15} className="animate-spin" />
-                ) : (
-                  <FileText size={15} />
-                )}
-                {submitting ? t("home.pr.nav.submitting") : t("home.pr.nav.submit")}
-              </button>
-            )}
           </div>
-          )}
+        </main>
+      </div>
+
+      {/* Popup "đăng ký thành công" */}
+      {submitted && (
+        <div
+          className="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={t("home.pr.submitted.title")}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-100">
+              <CheckCircle2 size={30} />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">
+              {t("home.pr.submitted.title")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              {t("home.pr.submitted.desc")}
+            </p>
+            <Link
+              href={ROUTES.HOME}
+              autoFocus
+              className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white transition hover:bg-emerald-800"
+            >
+              <ArrowLeft size={16} /> {t("home.pr.submitted.backHome")}
+            </Link>
+          </div>
         </div>
+      )}
 
-        {/* Link hỗ trợ */}
-        <p className="mt-2.5 shrink-0 text-center text-[11px] text-slate-400">
-          {t("home.pr.footer.haveAccount")}{" "}
-          <Link href="/login" className="font-bold text-emerald-700 underline">
-            {t("common.login")}
-          </Link>{" "}
-          · {t("home.pr.footer.recoverPassword")}{" "}
-          <Link href="/login" className="font-bold text-emerald-700 underline">
-            {t("home.pr.footer.forgotPassword")}
-          </Link>
-        </p>
-      </main>
-
-      {/* Modal văn bản pháp lý — Điều khoản hợp tác & Chính sách bảo vệ dữ liệu cá nhân */}
+      {/* Modal văn bản pháp lý */}
       <LegalDocumentModal
         open={legalDoc === "terms"}
         title={partnerTermsDoc.title}

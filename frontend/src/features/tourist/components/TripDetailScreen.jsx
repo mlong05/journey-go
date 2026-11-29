@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, CalendarDays, Loader2, AlertTriangle, Timer, CreditCard, Smartphone, Ban,
-  UserPlus, UserCog, Send, X, RotateCcw, UserRoundPlus, MapPin, Clock, Bus,
+  UserPlus, UserCog, Send, X, RotateCcw, UserRoundPlus, MapPin, Clock, Bus, CheckCircle2,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -13,6 +13,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import { RefundPanel } from "./RefundsScreen";
 import PassengerGroupPanel from "./PassengerGroupPanel";
 import BookingChatPanel from "./TripChatPanel";
+import { TripReviewCard } from "@/features/tourreviews";
 import { touristService } from "../services/touristService";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { BOOKING_STATUS, dateTime, longDate, vnd } from "../utils";
@@ -56,18 +57,17 @@ function TripDetail({ bookingId }) {
   useEffect(() => { load(); }, [load]);
 
   /**
-   * Kiểm tra đơn đã hoàn tiền xong chưa.
+   * Kiểm tra đơn đã hoàn tiền thành công chưa.
    *
-   * <p>Chỉ tính trạng thái ĐÃ CÓ KẾT QUẢ CUỐI (đã hoàn / bị từ chối / lỗi / huỷ)
-   * ⇒ yêu cầu đang chờ duyệt vẫn phải hiện nhắc nhở đi tour (chưa chắc chắn mất tiền).
+   * <p>Chỉ đánh dấu đã hoàn tiền khi có yêu cầu ở trạng thái REFUNDED.
+   * Các yêu cầu bị từ chối / lỗi / huỷ (REJECTED, FAILED, CANCELLED) không làm mất hiệu lực chuyến đi.
    */
   useEffect(() => {
     let alive = true;
     touristService.refundsForBooking(bookingId)
       .then((refunds) => {
         if (!alive) return;
-        const done = (refunds || []).some((r) =>
-          ["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(r.status));
+        const done = (refunds || []).some((r) => r.status === "REFUNDED");
         setRefunded(done);
       })
       .catch(() => {});
@@ -108,6 +108,20 @@ function TripDetail({ bookingId }) {
   const passengers = (booking.passengers || []).filter((p) => p.status !== "REVOKED" && p.status !== "REPLACED");
   // Người đặt tour (chủ đơn) vs hành khách được mời — quyền khác nhau.
   const isOwner = Boolean(user?.id) && String(user.id) === String(booking.touristId);
+  // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận lời mời được xem thông tin tour
+  // (chế độ XEM TRƯỚC / read-only): KHÔNG thanh toán, KHÔNG hủy, KHÔNG hoàn tiền.
+  // ⇒ Các nút hành động của chủ đơn chỉ hiện khi `isOwner`.
+  //
+  // ⚠️ Nếu lời mời ĐÃ được xác nhận ⇒ hành khách đã tham gia ⇒ không còn ở
+  // chế độ xem trước.
+  const myEmail = String(user?.email || "").trim().toLowerCase();
+  const myPassenger = myEmail
+    ? (booking.passengers || []).find(
+        (p) => String(p.email || "").trim().toLowerCase() === myEmail,
+      )
+    : null;
+  const invitationAccepted = Boolean(myPassenger && myPassenger.invitationStatus === "ACCEPTED");
+  const isPreviewOnly = !isOwner && !invitationAccepted;
 
   const discount = Number(booking.discountAmount || 0);
   const finalTotal = Number(booking.totalAmount || 0);
@@ -151,7 +165,7 @@ function TripDetail({ bookingId }) {
         </section>
       )}
 
-      {pending && (
+      {pending && isOwner && (
         <div className="mt-5 rounded-3xl border border-amber-200 bg-amber-50 p-5">
           <p className="flex items-center gap-2 text-sm font-bold text-amber-800"><Timer size={16} />{t("trips.detailHoldBefore")}<Countdown deadline={booking.paymentDeadline} onExpire={onExpire} />{t("trips.detailHoldAfter")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -162,6 +176,23 @@ function TripDetail({ bookingId }) {
               {busy === "cancel" ? <Loader2 size={16} className="animate-spin" /> : <Ban size={16} />}{t("trips.cancelBooking")}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận (xem trước) ⇒ nhắc xác nhận lời mời,
+          không cho thanh toán / hủy (sẽ bị backend từ chối với 403). */}
+      {isPreviewOnly && (
+        <div className="mt-5 rounded-3xl border border-violet-200 bg-violet-50 p-5 text-sm text-violet-900">
+          <p className="flex items-start gap-3">
+            <UserRoundPlus size={18} className="mt-0.5 shrink-0" />
+            <span>{t("trips.invPreviewNotice")}</span>
+          </p>
+          <Link
+            href={ROUTES.ACCOUNT_INVITATIONS}
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800"
+          >
+            <CheckCircle2 size={15} />{t("trips.invConfirmBtn")}
+          </Link>
         </div>
       )}
       {actionError && <p role="alert" className="mt-3 flex items-start gap-1.5 text-sm font-semibold text-rose-600"><AlertTriangle size={15} className="mt-0.5 shrink-0" />{actionError}</p>}
@@ -176,8 +207,11 @@ function TripDetail({ bookingId }) {
             <Smartphone size={20} className="mt-0.5 shrink-0" />
             <p>{booking.daysUntilExperience > 0 ? t("trips.daysUntilPrefix", { count: booking.daysUntilExperience }) : ""}{t("trips.tourDayReminder")}</p>
           </div>
-          {/* Xem lại toàn bộ thông tin tour như lúc người dùng xem trước khi mua. */}
-          {booking.tourId != null && (
+          {/* Xem lại toàn bộ thông tin tour như lúc người dùng xem trước khi mua.
+              ⚠️ BUG-BIZ-06: KHÔNG render ở đây khi là người được mời (chưa xác
+              nhận) — nút "Xem chi tiết tour" đã render ở khối `isPreviewOnly`
+              bên dưới ⇒ tránh hiện 2 nút. */}
+          {booking.tourId != null && !isPreviewOnly && (
             <div className="mt-3">
               <Link
                 href={`${ROUTES.TOUR_DETAIL(booking.tourId)}?bookingId=${booking.id}`}
@@ -189,6 +223,20 @@ function TripDetail({ bookingId }) {
             </div>
           )}
         </>
+      )}
+
+      {/* ⚠️ BUG-BIZ-06: người được mời (chưa xác nhận) — vẫn xem được thông tin
+          tour ở chế độ CHỈ XEM ⇒ luôn hiện link "Xem chi tiết tour". */}
+      {isPreviewOnly && booking.tourId != null && (
+        <div className="mt-3">
+          <Link
+            href={`${ROUTES.TOUR_DETAIL(booking.tourId)}?bookingId=${booking.id}`}
+            className="inline-flex items-center gap-2 rounded-xl border border-teal-600 bg-white px-4 py-2.5 text-sm font-extrabold text-teal-700 transition hover:bg-teal-50"
+          >
+            <MapPin size={16} />
+            {t("trips.viewTourDetail")}
+          </Link>
+        </div>
       )}
 
       {/* Đơn đã hoàn tiền — thông báo rõ ràng thay cho nhắc nhở đi tour. */}
@@ -257,8 +305,15 @@ function TripDetail({ bookingId }) {
       {/* Đơn đã thanh toán: xem / gửi yêu cầu hoàn tiền (chỉ chủ đơn được yêu cầu hoàn). */}
       {booking.paidAt && isOwner && <RefundPanel booking={booking} />}
 
-      {/* Chat hỗ trợ gắn với đơn (khách ↔ nhà tour) — mở sẵn khi đơn đã xác nhận. */}
-      {booking.status !== "PENDING_PAYMENT" && (
+      {/* Đánh giá xác thực sau khi hoàn thành chuyến đi. */}
+      {!refunded && (booking.status === "COMPLETED" || booking.status === "CONFIRMED") && (
+        <TripReviewCard booking={booking} />
+      )}
+
+      {/* Chat hỗ trợ gắn với đơn (khách ↔ nhà tour) — mở sẵn khi đơn đã xác nhận.
+          ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận lời mời không có quyền chat
+          (backend chặn) ⇒ không hiện khung chat cho họ. */}
+      {booking.status !== "PENDING_PAYMENT" && !isPreviewOnly && (
         <div className="mt-5">
           <BookingChatPanel
             bookingId={booking.id}

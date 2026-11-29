@@ -1,16 +1,54 @@
 import { apiClient } from "@/services/apiClient";
 
+/**
+ * ⚠️ SECURITY (SESSION-01): nền tảng client đang đăng nhập.
+ *
+ * <p>Chỉ `WEB` mới chịu chính sách "1 tài khoản chỉ 1 phiên Web" (đăng nhập ở nơi
+ * khác ⇒ phiên cũ bị đá). `MOBILE` đăng nhập độc lập, không bị ảnh hưởng.
+ */
+export const CLIENT_TYPE = {
+  WEB: "WEB",
+  MOBILE: "MOBILE",
+};
+
 export const authService = {
   login: async (credentials) => {
-    return apiClient.post("/auth/login", credentials);
+    return apiClient.post("/auth/login", {
+      ...credentials,
+      clientType: CLIENT_TYPE.WEB,
+    });
   },
 
   loginWithGoogle: async (idToken, role = "TOURIST") => {
-    return apiClient.post("/auth/google", { idToken, role });
+    return apiClient.post("/auth/google", {
+      idToken,
+      role,
+      clientType: CLIENT_TYPE.WEB,
+    });
+  },
+
+  /**
+   * ⚠️ SECURITY (SEC-02): đổi mã OAuth2 một lần lấy token.
+   *
+   * Mã do backend cấp trên query string sau khi đăng nhập OAuth2 (`?code=...`),
+   * hạn 60 giây & chỉ dùng được 1 lần. Token được trả về trong BODY của
+   * response ⇒ token KHÔNG BAO GIỜ nằm trên URL (tránh rò rỉ qua lịch sử
+   * trình duyệt, header `Referer`, log của proxy/CDN/analytics).
+   *
+   *   @param {string} code mã một lần lấy từ query string.
+   */
+  exchangeOAuth2Code: async (code) => {
+    return apiClient.post("/auth/oauth2/exchange", {
+      code,
+      clientType: CLIENT_TYPE.WEB,
+    });
   },
 
   register: async (userData) => {
-    return apiClient.post("/auth/register", userData);
+    return apiClient.post("/auth/register", {
+      ...userData,
+      clientType: CLIENT_TYPE.WEB,
+    });
   },
 
   getProfile: async () => {
@@ -70,4 +108,3 @@ export const authService = {
     });
   },
 };
-

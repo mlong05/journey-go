@@ -286,7 +286,7 @@ Base prefix: `/api/v1`
 | GET | `/refunds/my` | authenticated | Yêu cầu của tôi |
 | GET | `/refunds/payments/{paymentId}` | chủ sở hữu / ADMIN | Refund của 1 payment |
 | GET | `/refunds/{refundId}` | chủ sở hữu / ADMIN | Chi tiết + audit log |
-| GET | `/refunds/code/{refundCode}` | authenticated | Tra cứu theo mã |
+| GET | `/refunds/code/{refundCode}` | chủ sở hữu / ADMIN | Tra cứu theo mã (IDOR fix 0.5.1) |
 | GET | `/refunds?status=` | ADMIN | Toàn bộ yêu cầu |
 | POST | `/refunds/{refundId}/review` | ADMIN | Duyệt / từ chối |
 | POST | `/refunds/{refundId}/manual-transfer` | ADMIN | Ghi nhận chuyển khoản tay |

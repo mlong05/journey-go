@@ -1,5 +1,6 @@
 package com.journeygo.modules.booking.service;
 
+import com.journeygo.common.service.EmailHtmlEscaper;
 import com.journeygo.modules.auth.service.EmailService;
 import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
@@ -143,11 +144,12 @@ public class BookingReminderService {
                     </body>
                     </html>
                     """;
-            html = html.replace("{{fullName}}", fullName == null ? "" : fullName)
-                    .replace("{{tourTitle}}", tourTitle)
+            // ⚠️ SECURITY (1.2.2): escape HTML cho tên / tên tour do người dùng nhập.
+            html = html.replace("{{fullName}}", EmailHtmlEscaper.esc(fullName == null ? "" : fullName))
+                    .replace("{{tourTitle}}", EmailHtmlEscaper.esc(tourTitle))
                     .replace("{{daysLeft}}", String.valueOf(daysLeft))
                     .replace("{{experienceDate}}", experienceDate.toString())
-                    .replace("{{bookingCode}}", booking.getBookingCode());
+                    .replace("{{bookingCode}}", EmailHtmlEscaper.esc(booking.getBookingCode()));
             emailService.sendHtml(email, "Nhắc nhở: chuyến đi “" + tourTitle + "” sắp tới", html);
         } catch (Exception ex) {
             log.error("Không gửi được email nhắc nhở tới {}: {}", email, ex.getMessage());

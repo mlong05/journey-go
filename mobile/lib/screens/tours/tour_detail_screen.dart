@@ -22,6 +22,7 @@ import '../culture/cultural_stories.dart';
 import '../rewards/rewards_widgets.dart' show buildRewardsAppBar;
 import 'booking_group_sheet.dart';
 import 'tour_detail_sections.dart';
+import 'tour_reviews_widgets.dart';
 import 'tour_route_map.dart';
 import 'tour_style.dart';
 import 'experience_date_calendar.dart';
@@ -71,6 +72,21 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
   /// Du khách đang đi dở hoặc đã đi xong tour này; null nếu chưa đi.
   TourProgress? _myProgress;
 
+  /// Id người đang đăng nhập — dùng để biết mình có phải NGƯỜI ĐẶT đơn này
+  /// không (người được mời ⇒ chỉ xem trước, không đặt tour được).
+  int? _myUserId;
+
+  /// Email người đang đăng nhập — dùng để tìm hành khách của MÌNH trong đơn
+  /// (người được mời chưa xác nhận ⇒ chỉ xem trước).
+  String? _myEmail;
+
+  /// ⚠️ BUG-BIZ-06: ID các tour mà tôi đang được MỜI (chưa xác nhận lời mời).
+  ///
+  /// <p>Nguồn: API `/bookings/my-invitations` (lời mời đang chờ xác nhận của tôi).
+  /// <p>Dùng để khoá nút "Đặt tour" kể cả khi màn chi tiết tour được mở KHÔNG
+  /// từ đơn mời (điều hướng trong app không luôn mang theo đơn).
+  final Set<int> _pendingInvitationTourIds = <int>{};
+
   /// Trạng thái hoàn tiền của booking đã mua (null = không có booking, hoặc
   /// tải lỗi ⇒ coi như chưa có hoàn tiền).
   ///
@@ -92,6 +108,49 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     return booked != null && !_isClosedBooking(booked) && !_bookedHasRefund;
   }
 
+  /// ⚠️ BUG-BIZ-06: người được MỜI (chưa xác nhận lời mời) mở màn chi tiết tour
+  /// từ đơn mời ⇒ chỉ được XEM, KHÔNG có nút "Đặt tour".
+  ///
+  /// <p>Cách nhận biết: đơn được mở KHÔNG phải do chính mình đặt (mình không
+  /// phải người đặt) ⇒ đó là hành khách được mời.
+  bool get _isInvitedPassenger {
+    final booked = widget.bookedBooking;
+    if (booked == null) return false;
+    // Mình là người đặt ⇒ không phải chế độ xem trước.
+    final myId = _myUserId;
+    if (myId != null && booked.touristId != null) return myId != booked.touristId;
+    // Dự phòng: không có touristId ⇒ coi như người đặt khi chính họ đặt.
+    return !booked.passengers.any((p) => p.bookingCustomer);
+  }
+
+  /// Lời mời của tôi (hành khách được mời) vẫn CHƯA được xác nhận.
+  ///
+  /// <p>Sau khi xác nhận ⇒ hành khách đã tham gia ⇒ hiện thẻ vé / bắt đầu trải
+  /// nghiệm như bình thường, không còn ở chế độ "xem trước".
+  bool get _isPendingInvitee {
+    // ⚠️ BUG-BIZ-06: nguồn quyết định ĐÁNG TIN CẬY là danh sách lời mời đang
+    // chờ xác nhận của tôi (API `/bookings/my-invitations`) — KHÔNG phụ thuộc
+    // việc màn chi tiết tour có được mở từ đơn mời hay không (điều hướng
+    // trong app không luôn mang theo đơn ⇒ trước đây hiện nhầm nút "Đặt tour").
+    if (_hasPendingInvitationForTour) return true;
+    if (!_isInvitedPassenger) return false;
+    final myEmail = _myEmail?.trim().toLowerCase();
+    if (myEmail == null || myEmail.isEmpty) return true;
+    final mine = widget.bookedBooking?.passengers
+        .where((p) => (p.email ?? '').trim().toLowerCase() == myEmail)
+        .firstOrNull;
+    // Không tìm thấy hành khách của mình ⇒ coi như chưa xác nhận (chỉ xem).
+    if (mine == null) return true;
+    return !mine.invitationAccepted;
+  }
+
+  /// Tôi có đang được mời (chưa xác nhận) tham gia CHÍNH tour này không?
+  ///
+  /// <p>Nguồn: API `/bookings/my-invitations` (lời mời đang chờ xác nhận của tôi).
+  bool get _hasPendingInvitationForTour {
+    return _pendingInvitationTourIds.contains(widget.tour.id);
+  }
+
   // ── Chọn ngày trải nghiệm còn chỗ ────────────────────────────────────────
   List<TourAvailableDate> _availableDates = [];
   String? _selectedDate;
@@ -108,9 +167,11 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    _loadMyUser();
     _loadMyProgress();
     _loadBookedRefund();
     _loadPending();
+    _loadPendingInvitations();
 
     // Làm mới thông tin tour (giá có thể đã đổi), nếu lỗi thì dùng bản từ danh sách.
     final detailFuture = _loadDetail();
@@ -189,6 +250,45 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
   Future<void> _loadMyProgress() async {
     final byTour = await TourProgress.load();
     if (mounted) setState(() => _myProgress = byTour[widget.tour.id]);
+  }
+
+  /// Nạp id + email người đang đăng nhập — dùng để phân biệt "tôi đặt tour" với
+  /// "tôi được mời tham gia" (chế độ chỉ xem trước).
+  Future<void> _loadMyUser() async {
+    final user = await TokenStorage.getUser();
+    if (mounted) {
+      setState(() {
+        _myUserId = user?.id;
+        _myEmail = user?.email;
+      });
+    }
+  }
+
+  /// ⚠️ BUG-BIZ-06: nạp các tour mà tôi đang được MỜI (chưa xác nhận lời mời).
+  ///
+  /// <p>Nguồn: API `/bookings/my-invitations`. Dùng để khoá nút "Đặt tour" kể cả
+  /// khi màn chi tiết tour được mở KHÔNG từ đơn mời (điều hướng trong app
+  /// không luôn mang theo đơn ⇒ trước đây hiện nhầm nút "Đặt tour").
+  Future<void> _loadPendingInvitations() async {
+    try {
+      final invitations = await BookingService().getMyPendingInvitations();
+      if (!mounted) return;
+      final ids = <int>{};
+      for (final inv in invitations) {
+        final tourId = inv['tourId'];
+        final status = inv['status'];
+        final usable = inv['usable'];
+        if (tourId == null) continue;
+        if (status != 'PENDING' || usable == false) continue;
+        final parsed = tourId is int ? tourId : int.tryParse('$tourId');
+        if (parsed != null) ids.add(parsed);
+      }
+      setState(() => _pendingInvitationTourIds
+        ..clear()
+        ..addAll(ids));
+    } catch (_) {
+      // Lỗi tải ⇒ không khoá (giữ hành vi cũ).
+    }
   }
 
   /// Tải trạng thái hoàn tiền của booking đã mua (nếu có) — để ẩn thanh
@@ -285,10 +385,15 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     String? voucherCode;
     VoucherSelectionResult? voucherResult;
     try {
+      // ⚠️ API-01 (1.3.4): `providerProfileId` (provider_profiles.id) là id ĐÚNG để
+      // đối chiếu voucher phạm vi đối tác; `providerId` là users.id (sai kiểu).
+      // `group.total` là tổng tiền THỰC TẾ của nhóm hành khách (khác giá list tour).
+      final partnerId =
+          detail?.providerProfileId ?? _tour.providerProfileId ?? _tour.providerId;
       voucherResult = await showVoucherSelectionSheet(
         context: context,
-        tourPrice: _tour.price,
-        partnerId: _tour.providerId,
+        tourPrice: group.total > 0 ? group.total : _tour.price,
+        partnerId: partnerId,
       );
     } catch (_) {
       // Lỗi khi mở bottom sheet ⇒ bỏ qua voucher, tiếp tục đặt tour.
@@ -648,6 +753,8 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
                   isLast: e.key == _tour.destinations.length - 1,
                 ),
               ),
+            const SizedBox(height: 22),
+            TourReviewsSection(tourId: _tour.id),
           ],
         ),
       ),
@@ -1063,6 +1170,12 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     final active = progress?.inProgress ?? false;
     final booked = widget.bookedBooking;
 
+    // ⚠️ BUG-BIZ-06: người được MỜI (chưa xác nhận lời mời) xem màn chi tiết
+    // tour từ đơn mời ⇒ CHỈ XEM, KHÔNG có nút "Đặt tour".
+    if (_isPendingInvitee && !active) {
+      return _buildPreviewOnlyBar();
+    }
+
     // ⚠️ Đơn đang hoàn tiền / đã xử lý hoàn tiền xong ⇒ KHÔNG hiện thanh
     // "Bạn đã mua tour này / Còn N ngày nữa lên đường" (đơn đó không còn hiệu
     // lực trải nghiệm, đếm ngày là thông tin sai). Thay bằng thông báo trạng
@@ -1335,12 +1448,74 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     );
   }
 
+  /// ⚠️ BUG-BIZ-06: thanh CHỈ XEM cho người được MỜI (chưa xác nhận lời mời).
+  ///
+  /// <p>Thay cho nút "Đặt tour": chỉ nhắc xác nhận lời mời, KHÔNG cho đặt tour.
+  Widget _buildPreviewOnlyBar() {
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: AppCultureColors.border)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.lock_outline_rounded,
+                    size: 18, color: Color(0xFF6D28D9)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.l10n.tdPreviewOnlyTitle,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF4C1D95),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              context.l10n.tdPreviewOnlyDesc,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: AppCultureColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: Text(
+                context.l10n.tdPreviewOnlyButton,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF6D28D9),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Thanh thông báo cho đơn đang/đã hoàn tiền.
   ///
   /// ⚠️ Thay thế thanh "Bạn đã mua tour này / Còn N ngày nữa lên đường" — đơn đã
   /// dính hoàn tiền thì không còn hiệu lực trải nghiệm, đếm ngày là thông tin sai.
-  Widget _buildRefundNoticeBar(BookingModel booked) {
-    final processing = _bookedRefundState == RefundSummaryState.processing;
+  Widget _buildRefundNoticeBar(BookingModel booked) {    final processing = _bookedRefundState == RefundSummaryState.processing;
     final color =
         processing ? AppCultureColors.rewardText : AppCultureColors.oceanBlue;
     final bg =

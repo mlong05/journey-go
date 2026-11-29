@@ -45,6 +45,9 @@ public final class SettlementPeriod {
     /** Ngày bắt đầu chu kỳ 3. */
     private static final int CYCLE_3_START = 21;
 
+    /** Múi giờ chuẩn của hệ thống — giờ Việt Nam. */
+    private static final java.time.ZoneId VIETNAM_ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final YearMonth yearMonth;
     /** Số thứ tự chu kỳ trong tháng: 1, 2 hoặc 3. */
     private final int cycle;
@@ -243,8 +246,46 @@ public final class SettlementPeriod {
      * Kỳ này đã KẾT THÚC chưa (tính tới {@code today}).
      *
      * <p>Một kỳ 10 ngày chỉ coi là đã đóng khi đã qua NGÀY CUỐI của kỳ.
+     *
+     * <p>⚠️ Bản rút gọn theo NGÀY — dùng cho mô tả / hiển thị. Với quyết định nghiệp vụ
+     * (đóng kỳ lúc 23:59:59 ngày cuối theo giờ Việt Nam) hãy dùng
+     * {@link #isClosed(java.time.Clock)}.
      */
     public boolean isClosed(LocalDate today) {
         return today != null && !today.isBefore(getEnd());
     }
+
+    /**
+     * Kỳ này đã đóng CHƯA — theo mốc thời gian thực tế (giờ Việt Nam).
+     *
+     * <p><b>Quy tắc đóng kỳ (quyết định nghiệp vụ):</b> kỳ chỉ đóng sau HẾT ngày cuối
+     * kỳ ⇒ tính từ 00:00:00 của ngày kế tiếp.
+     *
+     * <p>⚠️ BUG-BIZ-06 — vì sao KHÔNG dùng {@code 23:59:59}?
+     * Mốc {@code getEnd().atTime(23, 59, 59)} để lọt 1 giây: từ 23:59:59.000
+     * tới 23:59:59.999 kỳ đã bị coi là "đóng" ⇒ Admin bấm "Tất toán" đúng giờ
+     * cuối ngày 10 sẽ KHÔNG tạo được đợt tất toán (bị coi là kỳ đã đóng), hoặc
+     * tạo được kỳ nhưng bỏ sót doanh thu phát sinh đúng 23:59:59.x.
+     *
+     * <p>⇒ Mốc đóng = {@code getEnd().plusDays(1).atStartOfDay(zone)} — tức 00:00:00
+     * của ngày kế tiếp. Kỳ chỉ "đóng" khi đã qua trọn ngày cuối.
+     *
+     * <p>⚠️ Vì sao không dùng {@link #isClosed(LocalDate)}? Bản theo ngày coi là đóng
+     * NGAY từ 00:00:00 ngày cuối ⇒ tạo được đợt tất toán khi kỳ chưa kết thúc thật
+     * ⇒ số liệu của các khoản doanh thu phát sinh trong ngày cuối bị bỏ sót.
+     *
+     * @param clock đồng hồ nguồn (mặc định dùng {@link #SYSTEM_VIETNAM_CLOCK})
+     */
+    public boolean isClosed(java.time.Clock clock) {
+        java.time.Clock source = clock != null ? clock : SYSTEM_VIETNAM_CLOCK;
+        java.time.Instant now = java.time.Instant.now(source);
+        // ⚠️ BUG-BIZ-06: mốc đóng kỳ = 00:00:00 của NGÀY KẾ TIẾP (không phải
+        // 23:59:59 của ngày cuối ⇒ tránh lọt 1 giây).
+        java.time.ZonedDateTime closingMoment = getEnd().plusDays(1).atStartOfDay(VIETNAM_ZONE);
+        return !now.isBefore(closingMoment.toInstant());
+    }
+
+    /** Đồng hồ mặc định — giờ Việt Nam (Asia/Ho_Chi_Minh). */
+    public static final java.time.Clock SYSTEM_VIETNAM_CLOCK =
+            java.time.Clock.system(VIETNAM_ZONE);
 }

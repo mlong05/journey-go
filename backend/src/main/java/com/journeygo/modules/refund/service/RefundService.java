@@ -63,8 +63,10 @@ import java.util.UUID;
  * <p>Các quy tắc được cài đặt (theo tài liệu "Refund Processing Policy"):
  * <ul>
  *   <li><b>Quy tắc 1</b> — chỉ hoàn tiền cho Payment có trạng thái SUCCESS.</li>
- *   <li><b>Quy tắc 2</b> — thời hạn 24 giờ kể từ thời điểm thanh toán thành công <b>đã được
- *       xác minh</b> ({@code paidAt}), không dùng thời điểm tạo Booking/Payment.</li>
+ *   <li><b>Quy tắc 2</b> — thời hạn gửi yêu cầu hoàn tiền do 3 BẬC chính sách V50 quyết
+ *       định theo thời điểm hủy so với ngày trải nghiệm
+ *       (xem {@link PersonalRefundPolicy}); thời điểm thanh toán thành công đã được
+ *       xác minh ({@code paidAt}) là mốc bắt buộc để tính tỷ lệ.</p>
  *   <li><b>Quy tắc 3</b> — mỗi Payment chỉ có tối đa một yêu cầu Refund đang xử lý hoặc đã hoàn
  *       tất.</li>
  *   <li><b>Quy tắc 5</b> — số tiền do hệ thống tính: nhóm cá nhân theo 3 bậc thời gian
@@ -118,7 +120,7 @@ public class RefundService {
      * <ol>
      *   <li>Payment thuộc về Tourist đang đăng nhập.</li>
      *   <li>Payment có trạng thái SUCCESS (đã xác minh).</li>
-     *   <li>Còn trong thời hạn 24 giờ kể từ {@code paidAt}.</li>
+     *   <li>Còn trong thời hạn áp dụng theo 3 bậc chính sách V50.</li>
      *   <li>Chưa có yêu cầu Refund đang mở / đã hoàn tất cho Payment này.</li>
      * </ol>
      */
@@ -428,6 +430,42 @@ public class RefundService {
         return paymentAmount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 
+    /**
+     * ⚠️ (BUG-FIN-01) Số tiền GỐC để áp chính sách hoàn cho một yêu cầu.
+     *
+     * <p>Yêu cầu hoàn thông thường (khách hủy tour) ⇒ gốc là TOÀN BỘ số tiền đã
+     * thanh toán ({@code payment.getAmount()}).
+     *
+     * <p>Yêu cầu hoàn sinh ra từ ĐỔI HÀNH KHÁCH chỉ là phần CHÊNH LỆCH
+     * (VD: 400.000đ) trong khi khách đã trả 2.000.000đ ⇒ gốc phải là khoản chênh
+     * lệch đã lưu ở {@link RefundRequest#getPolicyBaseAmount()}.
+     */
+    private BigDecimal resolvePolicyBaseAmount(RefundRequest refund) {
+        BigDecimal base = refund.getPolicyBaseAmount();
+        if (base != null && base.compareTo(BigDecimal.ZERO) > 0) {
+            return base;
+        }
+        return refund.getPayment() != null ? refund.getPayment().getAmount() : BigDecimal.ZERO;
+    }
+
+    /**
+     * ⚠️ (BUG-FIN-01) Mốc thời gian dùng để xếp BẬC chính sách cá nhân (80/50/0).
+     *
+     * <p>Mặc định = thời điểm tạo yêu cầu ({@code refund.getCreatedAt()}) — đúng với
+     * yêu cầu hủy tour do khách gửi.
+     *
+     * <p>Yêu cầu sinh ra từ đổi hành khách ⇒ mốc là lúc KHÁCH gửi yêu cầu đổi
+     * (lưu ở {@link RefundRequest#getPolicyRequestTime()}) — vì yêu cầu hoàn chỉ
+     * được tạo khi Provider duyệt, tức là LÂU HƠN thời điểm khách gửi.
+     */
+    private Instant resolvePolicyRequestTime(RefundRequest refund) {
+        Instant time = refund.getPolicyRequestTime();
+        if (time != null) {
+            return time;
+        }
+        return refund.getCreatedAt();
+    }
+
     // ── Review (Admin) ────────────────────────────────────────────────────────
 
     /**
@@ -534,12 +572,25 @@ public class RefundService {
         // (3 bậc theo thời điểm hủy: 80% / 50% / 0%) — nếu dùng "lúc Admin duyệt"
         // thì một yêu cầu hợp lệ gửi từ 7 ngày trước sẽ bị tính thành 0% chỉ vì
         // Admin duyệt chậm.
+        //
+        // ⚠️ (BUG-FIN-01) Gốc tiền & mốc thời gian phải lấy theo ngữ cảnh của yêu
+        // cầu, KHÔNG phải mặc định `payment.getAmount()` / `refund.getCreatedAt()`:
+        //
+        //   • Yêu cầu hoàn phát sinh từ ĐỔI HÀNH KHÁCH chỉ là phần CHÊNH LỆCH
+        //     (VD: 400.000đ) trong khi khách đã trả 2.000.000đ ⇒ áp chính sách trên
+        //     2.000.000đ là SAI (Admin duyệt 320k/400k đều bị chặn
+        //     REFUND_AMOUNT_MISMATCH, còn để trống thì hoàn nhầm 2.000.000đ).
+        //   • Mốc thời gian phải là lúc KHÁCH gửi yêu cầu đổi hành khách, KHÔNG phải
+        //     lúc Provider bấm duyệt / lúc Admin duyệt ⇒ nếu lấy sai mốc thì bậc
+        //     chính sách bị lệch (80% → 50% hoặc 0%).
+        BigDecimal policyBaseAmount = resolvePolicyBaseAmount(refund);
+        Instant policyRequestTime = resolvePolicyRequestTime(refund);
         LocalDate experienceDate = refund.getPayment().getBooking() != null
                 ? refund.getPayment().getBooking().getExperienceDate()
                 : null;
         BigDecimal policyAmount = calculateRefundAmount(
-                refund.getPayment().getAmount(), approvedReason,
-                experienceDate, refund.getCreatedAt());
+                policyBaseAmount, approvedReason,
+                experienceDate, policyRequestTime);
 
         if (request.amount() != null && request.amount().compareTo(policyAmount) != 0) {
             throw new AppException(ErrorCode.REFUND_AMOUNT_MISMATCH,
@@ -549,10 +600,25 @@ public class RefundService {
                             + "Hệ thống tự tính số tiền theo nguyên nhân — vui lòng chọn đúng nguyên nhân.");
         }
 
-        // UC-06 — không cho vượt quá số tiền còn có thể hoàn
-        BigDecimal alreadyRefunded = refundRepository.sumRefundedAmountByPayment(refund.getPayment().getId());
-        BigDecimal pending = sumPendingAmounts(refund.getPayment().getId(), refund.getId());
-        BigDecimal maxRefundable = refund.getPayment().getAmount().subtract(alreadyRefunded);
+        // UC-06 — không cho vượt quá số tiền còn có thể hoàn.
+        //
+        // ⚠️ Mục 0.3.1 — chống HOÀN VƯỢT (over-refund) khi có nhiều Admin duyệt đồng thời:
+        //   • Khoá dòng Payment (PESSIMISTIC_WRITE) TRƯỚC khi tính toán ⇒ hai giao
+        //     dịch duyệt refund cùng lúc sẽ bị xếp hàng, không tính trùng.
+        //   • Trừ CẢ số tiền refund ĐANG CHỜ (pending) — trước đây chỉ trừ số tiền
+        //     đã hoàn xong ⇒ hai yêu cầu 50% cho cùng một payment đều được duyệt
+        //     ⇒ tổng hoàn 100% > số tiền thanh toán.
+        Payment lockedPayment = paymentRepository.findByIdForUpdate(refund.getPayment().getId())
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        BigDecimal alreadyRefunded = refundRepository.sumRefundedAmountByPayment(lockedPayment.getId());
+        BigDecimal pending = sumPendingAmounts(lockedPayment.getId(), refund.getId());
+        BigDecimal paymentAmount = lockedPayment.getAmount() != null
+                ? lockedPayment.getAmount()
+                : BigDecimal.ZERO;
+        BigDecimal maxRefundable = paymentAmount.subtract(alreadyRefunded).subtract(pending);
+        if (maxRefundable.compareTo(BigDecimal.ZERO) < 0) {
+            maxRefundable = BigDecimal.ZERO;
+        }
         if (policyAmount.compareTo(maxRefundable) > 0) {
             throw new AppException(ErrorCode.REFUND_EXCEEDS_PAYMENT_AMOUNT,
                     "Tổng số tiền hoàn vượt quá số tiền thanh toán. Số tiền còn có thể hoàn: "
@@ -1080,17 +1146,40 @@ public class RefundService {
             return toResponse(refund);
         }
 
+        // ⚠️ Mục 0.3.2 — phải truy vấn ĐÚNG GIAO DỊCH HOÀN, không phải giao dịch thanh toán gốc.
+        //
+        // QueryDR trả về trạng thái của giao dịch được truy vấn:
+        //   • truy vấn theo {@code payment.getVnpTransactionNo()} ⇒ trả trạng thái giao
+        //     dịch THANH TOÁN (luôn 00/00 vì khách đã trả) ⇒ hệ thống tưởng yêu cầu
+        //     hoàn đã thành công và đánh dấu REFUNDED giả ⇒ tiền CHƯA về tài khoản
+        //     khách nhưng hệ thống đã ghi nhận hoàn xong.
+        //   • truy vấn theo {@code refund.getVnpTransactionNo()} (mã giao dịch HOÀN do
+        //     VNPay cấp) ⇒ trả đúng trạng thái yêu cầu hoàn.
+        //
+        // ⇒ Chỉ khi đã có mã giao dịch hoàn RIÊNG thì kết quả truy vấn mới là nguồn
+        //   sự thật (authoritative) cho yêu cầu hoàn. Nếu chưa có mã giao dịch hoàn
+        //   thì rơi về hành vi cũ: giữ trạng thái chờ xử minh, không ghi đè mã phản hồi.
         Payment payment = refund.getPayment();
-        String transactionDate = payment.getCreatedAt() != null
-                ? vnPayClient.formatDate(LocalDateTime.ofInstant(payment.getCreatedAt(), VIETNAM_ZONE))
-                : null;
+        String refundTxnNo = refund.getVnpTransactionNo();
+        boolean queriedRefundTransaction = refundTxnNo != null && !refundTxnNo.isBlank()
+                && !refundTxnNo.equals(payment.getVnpTransactionNo());
 
-        // QueryDR trả về trạng thái giao dịch GỐC. Với yêu cầu hoàn tiền, VNPay Sandbox
-        // hiển thị "Chờ duyệt" — vì vậy trạng thái cuối cùng của yêu cầu hoàn chỉnh được
-        // xác minh qua phản hồi refund đã lưu, hoặc qua trạng thái giao dịch gốc.
+        String queryTxnRef = refund.getVnpTxnRef() != null && !refund.getVnpTxnRef().isBlank()
+                ? refund.getVnpTxnRef()
+                : payment.getTxnRef();
+        String queryTxnNo = queriedRefundTransaction ? refundTxnNo : payment.getVnpTransactionNo();
+
+        // Ngày giao dịch: ưu tiên thời điểm GỬI yêu cầu hoàn (mốc của giao dịch hoàn),
+        // fallback về thời điểm tạo giao dịch thanh toán gốc.
+        String transactionDate = refund.getVnpRequestedAt() != null
+                ? vnPayClient.formatDate(LocalDateTime.ofInstant(refund.getVnpRequestedAt(), VIETNAM_ZONE))
+                : (payment.getCreatedAt() != null
+                ? vnPayClient.formatDate(LocalDateTime.ofInstant(payment.getCreatedAt(), VIETNAM_ZONE))
+                : null);
+
         Map<String, String> response = vnPayClient.queryTransaction(
-                payment.getTxnRef(),
-                payment.getVnpTransactionNo(),
+                queryTxnRef,
+                queryTxnNo,
                 transactionDate,
                 "Kiem tra hoan tien " + refund.getRefundCode(),
                 null);
@@ -1101,15 +1190,81 @@ public class RefundService {
             return toResponse(refund);
         }
 
-        String transactionStatus = response.get("vnp_TransactionStatus");
-        refund.setVnpResponseCode(response.get("vnp_ResponseCode"));
-        refund.setVnpTransactionStatus(transactionStatus);
-        refund.setVnpMessage(userFacingVnPayMessage(response.get("vnp_ResponseCode"),
-                response.get("vnp_Message")));
+        // Lưu kết quả truy vấn vào raw response để tra cứu.
         refund.setVnpRawResponse(response.toString());
 
-        // Trạng thái giao dịch gốc vẫn là 00 (đã thanh toán) — không phải trạng thái hoàn tiền.
-        // Vì vậy chỉ khi chính phản hồi refund đã ghi nhận thành công mới chuyển REFUNDED.
+        // Mã phản hồi của CHÍNH YÊU CẦU HOÀN (lưu từ lúc gửi lệnh refund) là nguồn
+        // sự thật để quyết định trạng thái — không được ghi đè bằng kết quả truy vấn
+        // của giao dịch thanh toán gốc.
+        String refundResponseCode = refund.getVnpResponseCode();
+
+        if (!queriedRefundTransaction) {
+            // Chưa có mã giao dịch hoàn riêng ⇒ kết quả truy vấn KHÔNG nói về yêu cầu
+            // hoàn ⇒ chỉ lưu để tra cứu, tuyệt đối không cập nhật trạng thái.
+            if (!"00".equals(refundResponseCode)) {
+                // Chưa từng nhận được phản hồi thành công từ lệnh refund ⇒ vẫn đang xử lý.
+                refund.setVnpMessage("Chưa xác minh được kết quả hoàn tiền từ VNPay — yêu cầu vẫn đang được xử lý.");
+                refundRepository.save(refund);
+                audit(refund, RefundAuditLog.Action.VNPAY_STATUS_UPDATED, refund.getStatus(),
+                        RefundStatus.VNPAY_PROCESSING, null, null, refund.getVnpRequestId(),
+                        "Đã kiểm tra lại trạng thái hoàn tiền với VNPay. Yêu cầu vẫn đang được xử lý.",
+                        true);
+                return toResponse(refund);
+            }
+
+            audit(refund, RefundAuditLog.Action.VNPAY_STATUS_UPDATED, RefundStatus.VNPAY_PROCESSING,
+                    RefundStatus.VNPAY_PROCESSING, null, null, refund.getVnpRequestId(),
+                    "Đã kiểm tra lại trạng thái hoàn tiền với VNPay. Yêu cầu vẫn đang được xử lý.",
+                    true);
+
+            applyVnPayRefundStatus(refund, null);
+
+            return toResponse(refund);
+        }
+
+        // Đã truy vấn đúng giao dịch HOÀN ⇒ kết quả là nguồn sự thật ⇒ cập nhật
+        // vnpResponseCode / vnpTransactionStatus của yêu cầu hoàn.
+        String queryResponseCode = response.get("vnp_ResponseCode");
+        String queryTransactionStatus = response.get("vnp_TransactionStatus");
+        boolean authoritative = "00".equals(queryResponseCode);
+        if (authoritative) {
+            if (queryResponseCode != null) {
+                refund.setVnpResponseCode(queryResponseCode);
+            }
+            if (queryTransactionStatus != null && !queryTransactionStatus.isBlank()) {
+                refund.setVnpTransactionStatus(queryTransactionStatus);
+            }
+            String queryTxnNoFromResponse = response.get("vnp_TransactionNo");
+            if (queryTxnNoFromResponse != null && !queryTxnNoFromResponse.isBlank()) {
+                refund.setVnpTransactionNo(queryTxnNoFromResponse);
+            }
+        }
+        refundRepository.save(refund);
+
+        // ⚠️ SECURITY (BUG-FIN-03): mã phản hồi CÓ HIỆU LỰC sau khi cập nhật ở trên.
+        //
+        // Trước đây hàm này kiểm tra biến CŨ `refundResponseCode` (đọc từ DB trước
+        // khi gán) trong khi đã cập nhật `refund.vnpResponseCode` bằng kết quả truy
+        // vấn mới ⇒ nếu lệnh refund gửi đi bị timeout (vnpResponseCode = null) nhưng
+        // VNPay đã xử lý thành công, truy vấn trả "00" thì hệ thống vẫn rơi vào
+        // nhánh "vẫn đang xử lý" ⇒ đơn hoàn tiền KẸT VĨNH VIỄN ở VNPAY_PROCESSING,
+        // tiền đã về tài khoản khách nhưng hệ thống không ghi nhận.
+        //
+        // ⇒ Chỉ coi là "chưa xác minh được" khi CẢ mã cũ lẫn kết quả truy vấn mới
+        // đều không phải "00".
+        String effectiveResponseCode = authoritative ? queryResponseCode : refundResponseCode;
+
+        if (!"00".equals(effectiveResponseCode)) {
+            // Lệnh refund chưa từng được VNPay chấp nhận ⇒ vẫn đang xử lý.
+            refund.setVnpMessage("Chưa xác minh được kết quả hoàn tiền từ VNPay — yêu cầu vẫn đang được xử lý.");
+            refundRepository.save(refund);
+            audit(refund, RefundAuditLog.Action.VNPAY_STATUS_UPDATED, refund.getStatus(),
+                    RefundStatus.VNPAY_PROCESSING, null, null, refund.getVnpRequestId(),
+                    "Đã kiểm tra lại trạng thái hoàn tiền với VNPay. Yêu cầu vẫn đang được xử lý.",
+                    true);
+            return toResponse(refund);
+        }
+
         audit(refund, RefundAuditLog.Action.VNPAY_STATUS_UPDATED, RefundStatus.VNPAY_PROCESSING,
                 RefundStatus.VNPAY_PROCESSING, null, null, refund.getVnpRequestId(),
                 "Đã kiểm tra lại trạng thái hoàn tiền với VNPay. Yêu cầu vẫn đang được xử lý.",
@@ -1133,11 +1288,29 @@ public class RefundService {
         return withAuditLogs(response, refund.getId());
     }
 
+    /**
+     * Tra cứu yêu cầu hoàn tiền theo MÃ (REF-xxx).
+     *
+     * <p>⚠️ (IDOR / Batch 0.5.1) Endpoint này từng cho phép BẤT KỲ user đã đăng nhập
+     * (kể cả TOURIST) đọc yêu cầu hoàn tiền của người khác chỉ bằng cách đoán/đọc
+     * mã {@code refundCode}. Nay bắt buộc:
+     * <ul>
+     *   <li><b>ADMIN</b> — xem được mọi yêu cầu (dùng để tra cứu khi hỗ trợ khách).</li>
+     *   <li><b>Chủ sở hữu</b> (người gửi yêu cầu) — xem được yêu cầu của mình.</li>
+     * </ul>
+     *
+     * @param callerId id người gọi (từ {@code @AuthenticationPrincipal})
+     * @param isAdmin  có phải Admin hay không
+     */
     @Transactional(readOnly = true)
-    public RefundResponse getByCode(String refundCode) {
+    public RefundResponse getByCode(String refundCode, Long callerId, boolean isAdmin) {
         RefundRequest refund = refundRepository.findByRefundCode(refundCode)
                 .orElseThrow(() -> new AppException(ErrorCode.REFUND_NOT_FOUND));
-        return withAuditLogs(toResponse(refund), refund.getId());
+        if (!isAdmin) {
+            checkOwnership(refund, callerId);
+        }
+        RefundResponse response = toResponse(refund);
+        return withAuditLogs(response, refund.getId());
     }
 
     @Transactional(readOnly = true)
@@ -1254,6 +1427,11 @@ public class RefundService {
     /**
      * Tổng số tiền của các yêu cầu Refund đang chờ xử lý (chưa REFUNDED / REJECTED / FAILED)
      * của một Payment — dùng để kiểm tra tổng số tiền hoàn (UC-06).
+     *
+     * <p>⚠️ Mục 0.3.1 — yêu cầu CHƯA được duyệt (PENDING_REVIEW) chỉ có
+     * {@code proposedAmount} (số tiền hệ thống đề xuất). Nếu bỏ qua số tiền này thì
+     * hai yêu cầu 50% cùng lúc sẽ đều được duyệt ⇒ tổng hoàn vượt số tiền thanh toán.
+     * ⇒ Dùng {@code approvedAmount}, fallback {@code proposedAmount}.
      */
     private BigDecimal sumPendingAmounts(Long paymentId, Long excludeRefundId) {
         return refundRepository.findByPayment_IdOrderByCreatedAtDesc(paymentId).stream()
@@ -1261,7 +1439,7 @@ public class RefundService {
                 .filter(r -> r.getStatus() == RefundStatus.PENDING_REVIEW
                         || r.getStatus() == RefundStatus.APPROVED
                         || r.getStatus().isPendingResult())
-                .map(RefundRequest::getApprovedAmount)
+                .map(r -> r.getApprovedAmount() != null ? r.getApprovedAmount() : r.getProposedAmount())
                 .filter(a -> a != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }

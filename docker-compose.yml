@@ -39,7 +39,10 @@ x-backend-env: &backend-env
   # ── Redis ──────────────────────────────────────────────────────────────────
   SPRING_DATA_REDIS_HOST: redis
   SPRING_DATA_REDIS_PORT: 6379
-  SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  # ⚠️ BUG-OPS-01: fail-fast — thiếu `REDIS_PASSWORD` thì Redis không có
+  # `--requirepass` ⇒ backend không auth được ⇒ deploy hỏng ngay thay vì
+  # chạy với Redis không mật khẩu (lộ refresh token + blacklist).
+  SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD chưa được đặt trong .env}
   # ── Secret ─────────────────────────────────────────────────────────────────
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET chưa được đặt trong .env}
   JWT_ACCESS_EXPIRATION_MS: ${JWT_ACCESS_EXPIRATION_MS:-900000}
@@ -156,19 +159,29 @@ services:
     # ⚠️ KHÔNG publish port ra host.
     expose:
       - "6379"
+    # ⚠️ BUG-OPS-01: Redis PHẢI có mật khẩu. Redis lưu refresh token, token blacklist
+    # và rate-limiter ⇒ nếu ai đó lọt vào Docker network (hoặc port bị publish ra host
+    # do cấu hình sai) ⇒ đọc được toàn bộ phiên đăng nhập và đặt lại rate limit.
+    # `--requirepass` + `REDIS_PASSWORD` khớp với `SPRING_DATA_REDIS_PASSWORD`
+    # mà backend đã nhận (xem `x-backend-env`).
     command: >
       redis-server
       --appendonly yes
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD chưa được đặt trong .env}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # ⚠️ Phải AUTH khi ping, nếu không Redis trả NOAUTH ⇒ container luôn "unhealthy".
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 10s
+    environment:
+      # Healthcheck dùng biến này (`$$` trong compose = escape sang biến của container).
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD chưa được đặt trong .env}
     networks:
       - journeygo-network
 

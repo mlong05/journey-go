@@ -20,6 +20,8 @@ import {
   UsersRound,
   Ticket,
   Bot,
+  Star,
+  Download,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -162,10 +164,26 @@ const ADMIN_NAV_ITEMS = [
     badge: null,
   },
   {
+    id: "reviews",
+    label: "Quản lý đánh giá",
+    href: "/admin/reviews",
+    icon: Star,
+    group: "Giám sát",
+    badge: null,
+  },
+  {
     id: "audit-logs",
     label: "Nhật ký kiểm toán",
     href: "/admin/audit-logs",
     icon: ShieldAlert,
+    group: "Giám sát",
+    badge: null,
+  },
+  {
+    id: "exports",
+    label: "Xuất dữ liệu",
+    href: "/admin/exports",
+    icon: Download,
     group: "Giám sát",
     badge: null,
   },
@@ -178,10 +196,11 @@ const ADMIN_NAV_ITEMS = [
  *   + Cột 2 (Vùng nội dung bên phải): flex-1 min-w-0 h-full flex flex-col overflow-hidden
  * - Khóa triệt để thanh cuộn của window/body để loại bỏ hoàn toàn thanh cuộn ngoài cùng
  */
-export default function AdminLayout({ children }) {
+function AdminLayoutInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ ADMIN mới được vào khu vực /admin.
+  const authData = useRequireLogin({ allowedRoles: ["ADMIN"], areaPath: "/admin" });
   const { performLogout, logoutModal } = useLogout();
 
   // Khóa triệt để thanh cuộn của window/body để loại bỏ hoàn toàn thanh cuộn ngoài cùng của cả trang
@@ -275,26 +294,26 @@ export default function AdminLayout({ children }) {
   const currentGroup = currentItem?.group || "Vận hành";
 
   return (
-    <NotificationProvider>
+    <>
       <div className="fixed inset-0 h-screen h-[100dvh] w-screen max-w-full max-h-full overflow-hidden flex bg-slate-50 m-0 p-0 text-slate-800 font-sans antialiased">
-        <Sidebar
-          role="admin"
-          navItems={navItemsWithBadges}
-          onLogout={performLogout}
-          isOpenMobile={isSidebarOpen}
-          onCloseMobile={() => setIsSidebarOpen(false)}
-          isWide={isSidebarWide}
-          onToggleWide={() => setIsSidebarWide((prev) => !prev)}
-        />
+      <Sidebar
+        role="admin"
+        navItems={navItemsWithBadges}
+        onLogout={performLogout}
+        isOpenMobile={isSidebarOpen}
+        onCloseMobile={() => setIsSidebarOpen(false)}
+        isWide={isSidebarWide}
+        onToggleWide={() => setIsSidebarWide((prev) => !prev)}
+      />
 
-        <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
-          <DashboardHeader
-            role="admin"
-            user={authData?.user}
-            section={currentGroup}
-            title={currentTitle}
-            onOpenMenu={() => setIsSidebarOpen(true)}
-            searchValue={topSearch}
+      <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
+        <DashboardHeader
+          role="admin"
+          user={authData?.user}
+          section={currentGroup}
+          title={currentTitle}
+          onOpenMenu={() => setIsSidebarOpen(true)}
+          searchValue={topSearch}
             onSearchChange={setTopSearch}
             onSearchSubmit={handleTopSearchSubmit}
             searchPlaceholder="Tìm tài khoản, đơn hàng..."
@@ -331,6 +350,14 @@ export default function AdminLayout({ children }) {
         />
       </div>
       <NotificationToaster />
+    </>
+  );
+}
+
+export default function AdminLayout({ children }) {
+  return (
+    <NotificationProvider>
+      <AdminLayoutInner>{children}</AdminLayoutInner>
     </NotificationProvider>
   );
 }

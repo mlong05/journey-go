@@ -286,8 +286,8 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
             ),
           ),
           SliverPadding(
-            // Chừa chỗ cho thanh điều hướng và nút CHECK-IN nổi
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
+            // Chừa đủ chỗ cho thanh điều hướng và nút CHECK-IN nổi ở đáy
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 100),
             sliver: SliverList.list(children: [
           if (_loading)
             const Padding(

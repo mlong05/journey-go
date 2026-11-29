@@ -48,6 +48,15 @@ public record RefundResponse(
         @Schema(description = "Danh sách URL file bằng chứng đính kèm") List<String> evidenceAttachments,
         @Schema(description = "Số tiền gốc của giao dịch thanh toán (100% — cơ sở tính tỷ lệ hoàn)")
         BigDecimal paymentAmount,
+        @Schema(description = "⚠️ (BUG-FIN-01) Số tiền GỐC áp chính sách hoàn — dùng để tính tỷ lệ. "
+                + "Khác với `paymentAmount` khi yêu cầu hoàn chỉ là phần CHÊNH LỆCH "
+                + "(VD: đổi hành khách giảm 400.000đ trong khi khách đã trả 2.000.000đ). "
+                + "Null ⇒ dùng `paymentAmount`")
+        BigDecimal policyBaseAmount,
+        @Schema(description = "⚠️ (BUG-FIN-01) Mốc thời gian xếp BẬC chính sách cá nhân "
+                + "(80%/50%/0%) — thời điểm KHÁCH gửi yêu cầu (không phải lúc Admin duyệt). "
+                + "Null ⇒ dùng `createdAt`")
+        Instant policyRequestTime,
         @Schema(description = "Số tiền đề xuất (hệ thống tự tính)") BigDecimal proposedAmount,
         @Schema(description = "Số tiền được duyệt") BigDecimal approvedAmount,
         @Schema(description = "Số tiền đã hoàn thành thành công") BigDecimal refundedAmount,
@@ -114,6 +123,10 @@ public record RefundResponse(
                         : null)
                 .evidenceAttachments(parseAttachments(r.getEvidenceAttachments()))
                 .paymentAmount(r.getPayment() != null ? r.getPayment().getAmount() : null)
+                // ⚠️ (BUG-FIN-01): gốc tiền & mốc thời gian áp chính sách — Admin UI
+                // dùng đúng 2 trường này để tính số tiền KHỚP với backend.
+                .policyBaseAmount(r.getPolicyBaseAmount())
+                .policyRequestTime(r.getPolicyRequestTime())
                 .proposedAmount(r.getProposedAmount())
                 .approvedAmount(r.getApprovedAmount())
                 .refundedAmount(r.getRefundedAmount())

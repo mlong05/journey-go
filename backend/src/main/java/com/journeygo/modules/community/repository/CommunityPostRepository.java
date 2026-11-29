@@ -29,6 +29,8 @@ public interface CommunityPostRepository extends JpaRepository<CommunityPost, Lo
 
     Page<CommunityPost> findByStatusOrderByCreatedAtAsc(PostStatus status, Pageable pageable);
 
+    Page<CommunityPost> findByStatusOrderByModeratedAtDescCreatedAtDesc(PostStatus status, Pageable pageable);
+
     @Query("SELECT p FROM CommunityPost p LEFT JOIN FETCH p.mediaList WHERE p.id = :id")
     Optional<CommunityPost> findByIdWithMedia(@Param("id") Long id);
 }

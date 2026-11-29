@@ -5,7 +5,7 @@ import {
   CheckCircle2, Circle, Trash2, ListChecks, PenLine, Image as ImageIcon, ArrowDownUp,
   ChevronUp, ChevronDown, Plus, Link2,
 } from "lucide-react";
-import { TextInput, TextArea, PointsBadge, SingleImage } from "../FormKit";
+import { TextInput, TextArea, PointsBadge, SingleImage, CompactImageButton } from "../FormKit";
 import { LimitedField } from "@/components/ui/LimitedField";
 import { LIMITS } from "../../constants";
 
@@ -20,7 +20,7 @@ export const QUIZ_TYPES = [
   { key: "MULTIPLE_CHOICE", label: "Chọn đáp án", Icon: ListChecks, hint: "4 đáp án chữ, 1 đáp án đúng." },
   { key: "IMAGE_CHOICE", label: "Chọn ảnh", Icon: ImageIcon, hint: "4 ảnh đáp án, 1 ảnh đúng. Hợp với câu \"đâu là…?\"." },
   { key: "ORDERING", label: "Xếp thứ tự", Icon: ArrowDownUp, hint: "3–5 mục, nhập theo thứ tự ĐÚNG — app tự xáo trộn cho khách sắp xếp lại." },
-  { key: "MATCHING", label: "Nối cột", Icon: Link2, hint: "3–5 cặp đúng (cột A có thể kèm ảnh, cột B là chữ) — app tự xáo cột B, đúng toàn bộ mới có điểm." },
+  { key: "MATCHING", label: "Nối cột", Icon: Link2, hint: "3–5 cặp đúng (cột A dùng ảnh, chữ hoặc cả hai; cột B là chữ) — app tự xáo cột B, đúng toàn bộ mới có điểm." },
 ];
 
 const ORDERING_MIN = 3;
@@ -273,33 +273,39 @@ export default function QuestionEditor({
         </div>
       ) : type === "MATCHING" ? (
         <div className="space-y-2">
-          <div className="grid grid-cols-[24px_1fr_1fr_auto] gap-2 px-1 text-[11px] font-bold text-slate-500">
+          <div className="grid grid-cols-[20px_1fr_16px_1fr_auto] items-center gap-2 px-2 text-[11px] font-bold text-slate-500">
             <span />
-            <span>Cột A (chữ và/hoặc ảnh nhỏ)</span>
+            <span>Cột A (ảnh hoặc chữ)</span>
+            <span />
             <span>Cột B (đáp án ghép đúng)</span>
-            <span />
+            <span className="w-6" />
           </div>
-          <ol className="space-y-2">
+          <ol className="space-y-1.5">
             {q.answers.slice(0, MATCHING_MAX).map((a, i) => (
-              <li key={i} className="grid grid-cols-[24px_1fr_1fr_auto] items-start gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/40">
-                <span className="pt-2 text-center text-xs font-bold text-emerald-700 tabular-nums">{i + 1}</span>
-                <div className="space-y-1.5 min-w-0">
-                  <LimitedField as="input" limit={LIMITS.TEXT.ANSWER} value={a.content} disabled={readOnly}
-                    placeholder={i < MATCHING_MIN ? `Cột A #${i + 1}` : `Cột A #${i + 1} (tùy chọn)`}
+              <li key={i} className="grid grid-cols-[20px_1fr_16px_1fr_auto] items-center gap-2 px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50/40">
+                <span className="text-center text-xs font-bold text-emerald-700 tabular-nums">{i + 1}</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <CompactImageButton
+                    value={a.imageUrl}
+                    disabled={readOnly}
+                    title={`Thêm ảnh cột A #${i + 1} (không bắt buộc)`}
+                    onChange={(imageUrl) => setAnswer(i, { imageUrl })}
+                  />
+                  <LimitedField as="input" limit={LIMITS.TEXT.ANSWER} wrapperClassName="flex-1 min-w-0" value={a.content} disabled={readOnly}
+                    placeholder={a.imageUrl ? "Chú thích (không bắt buộc)" : (i < MATCHING_MIN ? `Cột A #${i + 1}` : `Cột A #${i + 1} (tùy chọn)`)}
                     onChange={(e) => setAnswer(i, { content: e.target.value })}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
-                  <SingleImage value={a.imageUrl} disabled={readOnly} aspect="aspect-[16/9]" label="Ảnh cột A (không bắt buộc)"
-                    onChange={(imageUrl) => setAnswer(i, { imageUrl })} />
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
                 </div>
+                <span className="text-center text-xs font-bold text-slate-400 select-none" aria-hidden="true">↔</span>
                 <div className="min-w-0">
-                  <LimitedField as="input" limit={LIMITS.TEXT.ANSWER} value={a.matchText || ""} disabled={readOnly}
+                  <LimitedField as="input" limit={LIMITS.TEXT.ANSWER} wrapperClassName="w-full" value={a.matchText || ""} disabled={readOnly}
                     placeholder={i < MATCHING_MIN ? `Cột B #${i + 1}` : `Cột B #${i + 1} (tùy chọn)`}
                     onChange={(e) => setAnswer(i, { matchText: e.target.value })}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
                 </div>
                 {!readOnly && q.answers.length > MATCHING_MIN ? (
                   <button type="button" title="Xóa cặp" onClick={() => onChange({ ...q, answers: q.answers.filter((_, j) => j !== i) })}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"><Trash2 size={13} /></button>
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"><Trash2 size={14} /></button>
                 ) : <span className="w-6" />}
               </li>
             ))}

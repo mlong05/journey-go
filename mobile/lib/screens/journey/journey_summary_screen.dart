@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/tour_journey_model.dart';
 import '../common/photo.dart';
+import '../tours/tour_reviews_widgets.dart';
 import 'heritage_passport.dart';
 import 'journey_map.dart';
 import 'journey_share_card.dart';
@@ -78,55 +79,72 @@ class JourneySummaryScreen extends StatelessWidget {
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: 420,
-            backgroundColor: AppCultureColors.background,
+            backgroundColor: rank.tone.tint,
             foregroundColor: AppCultureColors.textDark,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0.5,
             title: Text(appL10n.sumTitle, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-            flexibleSpace: FlexibleSpaceBar(
-              collapseMode: CollapseMode.pin,
-              background: _Hero(journey: journey, rank: rank, coverImage: coverImage),
-            ),
+          ),
+          SliverToBoxAdapter(
+            child: _Hero(journey: journey, rank: rank, coverImage: coverImage),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             sliver: SliverToBoxAdapter(
-              child: GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.75,
+              child: Column(
                 children: [
-                  _StatTile(
-                    icon: Icons.stars_rounded,
-                    value: '${journey.totalPoints}',
-                    label: appL10n.sumPointsEarned,
-                    tone: AppCultureColors.amberDark,
-                    background: AppCultureColors.rewardBg,
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.stars_rounded,
+                            value: '${journey.totalPoints}',
+                            label: appL10n.sumPointsEarned,
+                            tone: AppCultureColors.amberDark,
+                            background: AppCultureColors.rewardBg,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.place_rounded,
+                            value: '${journey.doneCount - journey.skippedCount}/${journey.totalDestinations}',
+                            label: appL10n.sumDestinationsVisited,
+                            tone: AppCultureColors.jadeDark,
+                            background: AppCultureColors.jadeLight,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  _StatTile(
-                    icon: Icons.place_rounded,
-                    value: '${journey.doneCount - journey.skippedCount}/${journey.totalDestinations}',
-                    label: appL10n.sumDestinationsVisited,
-                    tone: AppCultureColors.jadeDark,
-                    background: AppCultureColors.jadeLight,
-                  ),
-                  _StatTile(
-                    icon: Icons.task_alt_rounded,
-                    value: '${journey.passedTaskCount}/${tasks.length}',
-                    label: appL10n.sumPerfectChallenges,
-                    tone: AppCultureColors.oceanDark,
-                    background: AppCultureColors.oceanLight,
-                  ),
-                  _StatTile(
-                    icon: Icons.schedule_rounded,
-                    value: duration == null ? '—' : formatDuration(duration.inSeconds),
-                    label: appL10n.sumDuration,
-                    tone: AppCultureColors.textDark,
-                    background: AppCultureColors.surfaceSubtle,
+                  const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.task_alt_rounded,
+                            value: '${journey.passedTaskCount}/${tasks.length}',
+                            label: appL10n.sumPerfectChallenges,
+                            tone: AppCultureColors.oceanDark,
+                            background: AppCultureColors.oceanLight,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.schedule_rounded,
+                            value: duration == null ? '—' : formatDuration(duration.inSeconds),
+                            label: appL10n.sumDuration,
+                            tone: AppCultureColors.textDark,
+                            background: AppCultureColors.surfaceSubtle,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -177,6 +195,13 @@ class JourneySummaryScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (journey.bookingId != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                child: BookingReviewCard(bookingId: journey.bookingId!),
+              ),
+            ),
           SliverToBoxAdapter(
             child: SafeArea(
               top: false,
@@ -280,12 +305,11 @@ class _Hero extends StatelessWidget {
           colors: [tone.tint, AppCultureColors.background],
         ),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 4, 16, 16),
-          child: Column(
-            children: [
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
               // Ảnh tour + cúp đè mép dưới ảnh
               SizedBox(
                 height: 176,
@@ -374,7 +398,6 @@ class _Hero extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -406,9 +429,10 @@ class _StatTile extends StatelessWidget {
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 20, color: tone),
+          const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -417,9 +441,10 @@ class _StatTile extends StatelessWidget {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: tone),
             ),
           ),
+          const SizedBox(height: 2),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, color: AppCultureColors.textMuted),
           ),

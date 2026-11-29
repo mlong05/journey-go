@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Trash2, Link2, Upload, AlertCircle } from "lucide-react";
+import { ImagePlus, Loader2, Trash2, Link2, Upload, AlertCircle, X } from "lucide-react";
 import { uploadMedia } from "../services/providerTourService";
 import { LIMITS, VIDEO_SOURCES } from "../constants";
 import VideoPreview from "./VideoPreview";
@@ -486,11 +486,69 @@ export function SingleImage({ value, onChange, disabled, label = "Tải ảnh l�
   );
 }
 
+/** Ô chọn ảnh thu gọn (36×36px) đặt cạnh ô chữ — dùng cho Cột A câu hỏi Nối cột. */
+export function CompactImageButton({ value, onChange, disabled, title = "Thêm ảnh (không bắt buộc)" }) {
+  const ref = useRef(null);
+  const { busy, error, upload } = useUploader("image", LIMITS.IMAGE_MAX_BYTES, isImage);
+  const pick = async (e) => {
+    const url = await upload(e.target.files?.[0]);
+    e.target.value = "";
+    if (url) onChange(url);
+  };
+  return (
+    <div className="relative shrink-0">
+      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
+      {value ? (
+        <div className="relative h-9 w-9 rounded-lg border border-slate-200 bg-slate-100 group">
+          <button
+            type="button"
+            disabled={disabled || busy}
+            onClick={() => ref.current?.click()}
+            title="Bấm để đổi ảnh"
+            className="block h-full w-full overflow-hidden rounded-lg cursor-pointer disabled:cursor-default"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={value} alt="" className="h-full w-full object-cover" />
+            {busy && (
+              <span className="absolute inset-0 grid place-items-center bg-slate-900/45 text-white rounded-lg">
+                <Loader2 size={14} className="animate-spin" />
+              </span>
+            )}
+          </button>
+          {!disabled && (
+            <button
+              type="button"
+              onClick={() => onChange("")}
+              title="Bỏ ảnh"
+              aria-label="Bỏ ảnh"
+              className="absolute -top-1.5 -right-1.5 grid h-4 w-4 place-items-center rounded-full bg-slate-800 text-white shadow-xs hover:bg-rose-600 transition cursor-pointer"
+            >
+              <X size={10} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled || busy}
+          onClick={() => ref.current?.click()}
+          title={title}
+          aria-label={title}
+          className="grid h-9 w-9 place-items-center rounded-lg border border-dashed border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-50/50 hover:text-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={15} />}
+        </button>
+      )}
+      {error && <p className="mt-0.5 text-[10px] font-bold text-rose-600 max-w-[140px] leading-tight">{error}</p>}
+    </div>
+  );
+}
+
 /**
- * Ảnh tour (không gồm ảnh bìa): đúng `count` ô (mặc định 5). Ô trống bấm để tải ảnh (chọn được nhiều ảnh
- * cùng lúc, tự điền vào các ô còn trống); ảnh đã có thì đổi / xóa từng ảnh. value = string[]
+ * Ảnh tour (không gồm ảnh bìa): từ `min` đến `max` ảnh (mặc định 3–8 ảnh).
+ * Hiển thị tối thiểu `min` ô ban đầu; khi đã đủ `min` và chưa tới `max` hiện 1 ô "+ Thêm ảnh".
  */
-export function ImageGallery({ value = [], onChange, disabled, count = LIMITS.IMAGES_MAX }) {
+export function ImageGallery({ value = [], onChange, disabled, min = LIMITS.IMAGES_MIN, max = LIMITS.IMAGES_MAX }) {
   const ref = useRef(null);
   const replaceAt = useRef(null);
   const { busy, error, upload } = useUploader("image", LIMITS.IMAGE_MAX_BYTES, isImage);
@@ -498,7 +556,7 @@ export function ImageGallery({ value = [], onChange, disabled, count = LIMITS.IM
   const open = (index = null) => { replaceAt.current = index; ref.current?.click(); };
   const pick = async (e) => {
     const at = replaceAt.current;
-    const room = at != null ? 1 : Math.max(0, count - value.length);
+    const room = at != null ? 1 : Math.max(0, max - value.length);
     const files = Array.from(e.target.files || []).slice(0, room);
     e.target.value = "";
     const urls = [];
@@ -508,16 +566,24 @@ export function ImageGallery({ value = [], onChange, disabled, count = LIMITS.IM
     }
     if (!urls.length) return;
     if (at != null) onChange(value.map((u, i) => (i === at ? urls[0] : u)));
-    else onChange([...value, ...urls].slice(0, count));
+    else onChange([...value, ...urls].slice(0, max));
   };
-  const over = value.length > count;
+  const over = value.length > max;
+  const enough = value.length >= min && !over;
+  const emptySlots = disabled
+    ? 0
+    : value.length < min
+      ? min - value.length
+      : value.length < max
+        ? 1
+        : 0;
 
   return (
     <div className="space-y-2">
       <input ref={ref} type="file" multiple accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {value.map((url, i) => (
-          <div key={url} className={`relative aspect-[4/3] rounded-xl overflow-hidden border-2 ${i >= count ? "border-rose-400" : "border-transparent"} bg-slate-100 group`}>
+          <div key={url} className={`relative aspect-[4/3] rounded-xl overflow-hidden border-2 ${i >= max ? "border-rose-400" : "border-transparent"} bg-slate-100 group`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt="" className="w-full h-full object-cover" />
             <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/70 text-[10px] font-bold text-white">Ảnh {i + 1}</span>
@@ -533,16 +599,16 @@ export function ImageGallery({ value = [], onChange, disabled, count = LIMITS.IM
             )}
           </div>
         ))}
-        {Array.from({ length: Math.max(0, count - value.length) }, (_, k) => (
+        {Array.from({ length: emptySlots }, (_, k) => (
           <button key={`empty-${k}`} type="button" onClick={() => open()} disabled={disabled || busy}
-            className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 flex flex-col items-center justify-center gap-1 text-slate-500 text-[11px] font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+            className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 hover:border-emerald-300 hover:bg-emerald-50/40 flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-emerald-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
             {busy && k === 0 ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
-            {busy && k === 0 ? "Đang tải…" : `Ảnh ${value.length + k + 1}`}
+            {busy && k === 0 ? "Đang tải…" : value.length >= min ? "Thêm ảnh" : `Ảnh ${value.length + k + 1}`}
           </button>
         ))}
       </div>
-      <p className={`text-[11px] font-semibold ${over ? "text-rose-600" : value.length === count ? "text-emerald-600" : "text-slate-500"}`}>
-        {value.length}/{count} ảnh{over ? ` · thừa ${value.length - count} ảnh, hãy xóa bớt (ô viền đỏ)` : ""} · JPG/PNG/WEBP ≤ 10MB
+      <p className={`text-[11px] font-semibold ${over ? "text-rose-600" : enough ? "text-emerald-700" : "text-slate-500"}`}>
+        {value.length}/{max} ảnh (tối thiểu {min} ảnh){over ? ` · thừa ${value.length - max} ảnh, hãy xóa bớt` : ""} · JPG/PNG/WEBP ≤ 10MB
       </p>
       {error && <p className="text-[11px] font-bold text-rose-600">{error}</p>}
     </div>

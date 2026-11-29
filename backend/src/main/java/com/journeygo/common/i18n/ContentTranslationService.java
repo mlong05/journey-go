@@ -3,6 +3,8 @@ package com.journeygo.common.i18n;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.journeygo.modules.aiguide.config.GeminiAiProperties;
 import com.journeygo.modules.aiguide.service.GeminiChatClient;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +15,9 @@ import org.springframework.util.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Dịch vụ dịch tự động + cache bền vững trong DB ({@code content_translations})
@@ -31,7 +35,44 @@ public class ContentTranslationService {
     private final GeminiAiProperties geminiProperties;
     private final ObjectMapper objectMapper;
 
-    private final ConcurrentHashMap<String, Object> inFlightLocks = new ConcurrentHashMap<>();
+    /**
+     * Batch 2.3 — Khoa "dang dich" theo (entityType, entityId, lang) / (BATCH, entityType, lang).
+     *
+     * <p>⚠️ Vì sao KHONG dung {@code synchronized (lockObject)} nua?
+     * <ul>
+     *   <li>{@code synchronized} tren mot object dung chung se GHEP (pin) carrier thread
+     *       cua virtual thread trong suot thoi gian cho khoa ⇒ khi nhieu request dich
+     *       cung mot entity, het virtual thread trong pool van bi block.</li>
+     *   <li>Map {@code inFlightLocks} cu khong gioi han ⇒ moi (entityType, entityId, lang)
+     *       tao ra mot object khoa moi ⇒ leak bo nho tang dan theo so entity da dich.</li>
+     * </ul>
+     *
+     * <p>Giai phap: {@link ReentrantLock} + Caffeine cache CO GIAN HAN (số phần tử tối đa
+     * + TTL). Khi khoa het han, muc do se bi evic ⇒ khong con "khoa zombie" gay can
+     * chong. Cach nay KHONG ghep virtual thread (ReentrantLock khong ghep carrier thread).
+     */
+    private final Cache<String, ReentrantLock> translationLocks = Caffeine.newBuilder()
+            .maximumSize(2_000)
+            .expireAfterAccess(5, TimeUnit.MINUTES)
+            .build();
+
+    /**
+     * Chay {@code action} duoi khoa cho {@code key} — dung ReentrantLock thay cho
+     * {@code synchronized} de khong ghep virtual thread.
+     *
+     * @param key    khoa duy nhat
+     * @param action hanh dong can bao ve
+     * @return ket qua cua {@code action}
+     */
+    private <T> T withLock(String key, Supplier<T> action) {
+        ReentrantLock lock = translationLocks.get(key, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
+    }
 
     /** Trả về mã ngôn ngữ mục tiêu ("en" / "ja") nếu cần dịch, ngược lại trả null. */
     public String resolveTargetLang(Locale locale) {
@@ -73,32 +114,44 @@ public class ContentTranslationService {
                 return null;
             }
 
-            Object lock = inFlightLocks.computeIfAbsent(entityType + ":" + entityId + ":" + lang, k -> new Object());
-            synchronized (lock) {
-                Optional<ContentTranslation> rechecked = repository
-                        .findByEntityTypeAndEntityIdAndLocale(entityType, entityId, lang);
-                if (rechecked.isPresent() && sourceHash.equals(rechecked.get().getSourceHash())) {
-                    return objectMapper.readTree(rechecked.get().getTranslatedJson());
-                }
+            String lockKey = entityType + ":" + entityId + ":" + lang;
+            return withLock(lockKey, () -> {
+                try {
+                    Optional<ContentTranslation> rechecked = repository
+                            .findByEntityTypeAndEntityIdAndLocale(entityType, entityId, lang);
+                    if (rechecked.isPresent() && sourceHash.equals(rechecked.get().getSourceHash())) {
+                        return objectMapper.readTree(rechecked.get().getTranslatedJson());
+                    }
 
-                JsonNode translated = callGeminiForJson(sourceJson, lang, 4096);
-                if (translated == null || !translated.isObject()) {
-                    return null;
-                }
+                    JsonNode translated = callGeminiForJson(sourceJson, lang, 4096);
+                    if (translated == null || !translated.isObject()) {
+                        return null;
+                    }
 
-                ContentTranslation entity = rechecked.orElseGet(() -> ContentTranslation.builder()
-                        .entityType(entityType)
-                        .entityId(entityId)
-                        .locale(lang)
-                        .build());
-                entity.setSourceHash(sourceHash);
-                entity.setTranslatedJson(objectMapper.writeValueAsString(translated));
-                repository.save(entity);
-                return translated;
-            }
+                    ContentTranslation entity = rechecked.orElseGet(() -> ContentTranslation.builder()
+                            .entityType(entityType)
+                            .entityId(entityId)
+                            .locale(lang)
+                            .build());
+                    entity.setSourceHash(sourceHash);
+                    entity.setTranslatedJson(objectMapper.writeValueAsString(translated));
+                    repository.save(entity);
+                    return translated;
+                } catch (Exception e) {
+                    throw new TranslationException(e);
+                }
+            });
         } catch (Exception e) {
-            log.warn("Không thể dịch {}#{} sang '{}': {}", entityType, entityId, lang, e.getMessage());
+            Throwable cause = (e instanceof TranslationException te) ? te.getCause() : e;
+            log.warn("Không thể dịch {}#{} sang '{}': {}", entityType, entityId, lang, cause.getMessage());
             return null;
+        }
+    }
+
+    /** Bọc lỗi để truyền ra ngoài {@link #withLock} mà không mất nguyên nhân gốc. */
+    private static class TranslationException extends RuntimeException {
+        TranslationException(Throwable cause) {
+            super(cause);
         }
     }
 
@@ -154,8 +207,8 @@ public class ContentTranslationService {
             return result;
         }
 
-        Object lock = inFlightLocks.computeIfAbsent("BATCH:" + entityType + ":" + lang, k -> new Object());
-        synchronized (lock) {
+        String batchLockKey = "BATCH:" + entityType + ":" + lang;
+        return withLock(batchLockKey, () -> {
             try {
                 // Gửi tối đa 40 mục/lượt để tránh vượt giới hạn token đầu ra
                 List<Map.Entry<Long, String>> entries = new ArrayList<>(missing.entrySet());
@@ -195,8 +248,8 @@ public class ContentTranslationService {
             } catch (Exception e) {
                 log.warn("Không thể dịch hàng loạt {} sang '{}': {}", entityType, lang, e.getMessage());
             }
-        }
-        return result;
+            return result;
+        });
     }
 
     private JsonNode callGeminiForJson(String sourceJson, String lang, int maxTokens) {

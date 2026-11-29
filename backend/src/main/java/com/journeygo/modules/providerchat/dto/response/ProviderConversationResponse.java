@@ -26,7 +26,8 @@ public record ProviderConversationResponse(
         @Schema(description = "Thời điểm tạo") Instant createdAt,
         @Schema(description = "Thời điểm cập nhật") Instant updatedAt,
         @Schema(description = "Nhà tour đang mở trang quản lý (kết nối thông báo thời gian thực)") boolean providerOnline,
-        @Schema(description = "Thời gian nhà tour thường trả lời (phút, trung vị các lần trả lời gần đây; null = chưa đủ dữ liệu)") Integer providerReplyMinutes
+        @Schema(description = "Thời gian nhà tour thường trả lời (phút, trung vị các lần trả lời gần đây; null = chưa đủ dữ liệu)") Integer providerReplyMinutes,
+        @Schema(description = "Thời điểm nhà tour hoạt động gần nhất (SSE hoặc tin nhắn gần nhất)") Instant providerLastActiveAt
 ) {
 
     public static ProviderConversationResponse fromEntity(ProviderConversation c,
@@ -38,6 +39,20 @@ public record ProviderConversationResponse(
                                                            int unreadCount,
                                                            boolean providerOnline,
                                                            Integer providerReplyMinutes) {
+        return fromEntity(c, touristName, providerName, tourTitle, bookingCode, lastMessage, unreadCount,
+                providerOnline, providerReplyMinutes, null);
+    }
+
+    public static ProviderConversationResponse fromEntity(ProviderConversation c,
+                                                           String touristName,
+                                                           String providerName,
+                                                           String tourTitle,
+                                                           String bookingCode,
+                                                           String lastMessage,
+                                                           int unreadCount,
+                                                           boolean providerOnline,
+                                                           Integer providerReplyMinutes,
+                                                           Instant providerLastActiveAt) {
         if (c == null) return null;
         return ProviderConversationResponse.builder()
                 .id(c.getId())
@@ -57,6 +72,7 @@ public record ProviderConversationResponse(
                 .updatedAt(c.getUpdatedAt())
                 .providerOnline(providerOnline)
                 .providerReplyMinutes(providerReplyMinutes)
+                .providerLastActiveAt(providerLastActiveAt)
                 .build();
     }
 }

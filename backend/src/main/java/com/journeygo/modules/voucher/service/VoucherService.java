@@ -162,18 +162,18 @@ public class VoucherService {
 
     @Transactional(readOnly = true)
     public List<VoucherResponse> getApplicableVouchers(Long partnerId) {
-        Long partnerProfileId = partnerId;
-        if (partnerProfileId != null) {
-            partnerProfileId = providerProfileRepository.findByUserId(partnerProfileId)
-                    .map(ProviderProfile::getId)
-                    .orElse(partnerProfileId);
+        // ⚠️ API-01 (1.3.2): normalize về provider_profiles.id trước khi query
+        // (client có thể gửi users.id).
+        Long resolved = resolveProviderProfileId(partnerId);
+        if (resolved == null) {
+            return List.of();
         }
-        return voucherRepository.findApplicableVouchersForTour(partnerProfileId, LocalDate.now())
+        return voucherRepository.findApplicableVouchersForTour(resolved, LocalDate.now())
                 .stream()
                 .map(VoucherResponse::fromEntity)
                 .toList();
     }
-
+  
     /**
      * Tính toán và thẩm định áp dụng Voucher cho Tour:
      * - Voucher Nền tảng: Trừ vào doanh thu nền tảng. Số tiền giảm không được vượt quá doanh thu nền tảng.
@@ -204,8 +204,19 @@ public class VoucherService {
         }
 
         // Kiểm tra phạm vi đối tác
+        //
+        // ⚠️ API-01 (1.3.2): `request.partnerId()` từ client có thể là BẤT KỲ id nào.
+        // Voucher PARTNER gắn với `provider_profiles.id`, còn client thường gửi
+        // `users.id` (providerId của tour) ⇒ so sánh sai kiểu dữ liệu ⇒ voucher
+        // đối tác KHÔNG áp dụng được cho đúng tour của đối tác đó.
+        //
+        // ⇒ Chấp nhận EITHER id và tự resolve về `provider_profiles.id`:
+        //    - nếu id khớp `provider_profiles.id` → dùng luôn;
+        //    - nếu id khớp `users.id` → tra `provider_profiles` theo user.
         if (voucher.getVoucherScope() == VoucherScope.PARTNER) {
-            if (voucher.getPartner() == null || !voucher.getPartner().getId().equals(request.partnerId())) {
+            Long voucherPartnerId = voucher.getPartner() != null ? voucher.getPartner().getId() : null;
+            Long resolvedPartnerId = resolveProviderProfileId(request.partnerId());
+            if (voucherPartnerId == null || !voucherPartnerId.equals(resolvedPartnerId)) {
                 return buildInvalidResult(voucher, request.tourPrice(), "Voucher này chỉ áp dụng cho các tour của đối tác phát hành");
             }
         }
@@ -231,8 +242,9 @@ public class VoucherService {
         //   2. Chính sách hoa hồng hiện hành (CommissionPolicyService.getEffectiveRate)
         //   3. Fallback cấu hình mặc định (FinanceProperties.defaultCommissionRate)
         BigDecimal commissionRate = null;
-        if (request.partnerId() != null) {
-            ProviderProfile partner = providerProfileRepository.findById(request.partnerId()).orElse(null);
+        Long resolvedPartnerId = resolveProviderProfileId(request.partnerId());
+        if (resolvedPartnerId != null) {
+            ProviderProfile partner = providerProfileRepository.findById(resolvedPartnerId).orElse(null);
             if (partner != null) {
                 commissionRate = partner.getEffectiveCommissionRate();
             }
@@ -347,8 +359,32 @@ public class VoucherService {
                 .build();
     }
 
-    private VoucherCalculationResult buildInvalidResult(Voucher voucher, BigDecimal originalPrice, String error) {
-        return VoucherCalculationResult.builder()
+    /**
+     * ⚠️ API-01 (1.3.2): resolve id đối tác từ client về {@code provider_profiles.id}.
+     *
+     * <p>Client có thể gửi:
+     * <ul>
+     *   <li>{@code provider_profiles.id} (đúng) — trả về luôn;</li>
+     *   <li>{@code users.id} (sai kiểu) — tra {@code provider_profiles} theo user.</li>
+     * </ul>
+     *
+     * @return {@code provider_profiles.id} hoặc null nếu không resolve được
+     */
+    private Long resolveProviderProfileId(Long rawPartnerId) {
+        if (rawPartnerId == null) {
+            return null;
+        }
+        // Trường hợp đúng: đã là provider_profiles.id
+        if (providerProfileRepository.findById(rawPartnerId).isPresent()) {
+            return rawPartnerId;
+        }
+        // Trường hợp client gửi users.id
+        return providerProfileRepository.findByUser_Id(rawPartnerId)
+                .map(ProviderProfile::getId)
+                .orElse(null);
+    }
+
+    private VoucherCalculationResult buildInvalidResult(Voucher voucher, BigDecimal originalPrice, String error) {        return VoucherCalculationResult.builder()
                 .voucherId(voucher != null ? voucher.getId() : null)
                 .voucherCode(voucher != null ? voucher.getCode() : null)
                 .title(voucher != null ? voucher.getTitle() : null)

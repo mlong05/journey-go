@@ -77,6 +77,7 @@
   "misc.auth.refreshFailed": "Làm mới phiên làm việc thất bại",
   "misc.auth.reasonExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.",
   "misc.auth.reasonRequired": "Vui lòng đăng nhập để truy cập trang này.",
+  "misc.auth.reasonRevoked": "Phiên đăng nhập của bạn đã kết thúc vì tài khoản này được đăng nhập ở nơi khác. Vui lòng đăng nhập lại để tiếp tục.",
   "misc.auth.errEmptyEmail": "Vui lòng nhập Email hoặc Tên tài khoản.",
   "misc.auth.errEmptyPassword": "Vui lòng nhập Mật khẩu bảo mật.",
   "misc.auth.errNoUserData": "Không nhận được dữ liệu người dùng từ máy chủ.",

@@ -24,10 +24,16 @@ function monthDays(y, m) {
 /** Thứ trong tuần, 0 = Thứ 2 … 6 = Chủ nhật. */
 const weekdayMon0 = (y, m, d) => (new Date(y, m, d).getDay() + 6) % 7;
 
-export default function ScheduleStep({ tour, issues, readOnly, isLive, onSave }) {
+const TIME_PRESETS = ["07:00", "07:30", "08:00", "08:30", "13:30"];
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export default function ScheduleStep({ tour, issues, showErrors = true, readOnly, isLive, onSave }) {
   const today = todayVN();
   const [selected, setSelected] = useState(() => new Set(tour.departureDates || []));
-  // Thông tin khởi hành dùng chung cho mọi ngày (chữ tự do).
+  const [touched, setTouched] = useState({});
+  const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  const shouldShow = (field) => showErrors || Boolean(touched[field]);
+  // Thông tin khởi hành dùng chung cho mọi ngày.
   const [info, setInfo] = useState(() => ({
     departureTime: tour.departureTime || "",
     meetingPoint: tour.meetingPoint || "",
@@ -36,9 +42,10 @@ export default function ScheduleStep({ tour, issues, readOnly, isLive, onSave })
   const save = (dates, nextInfo) => {
     if (!readOnly) onSave({ departureDates: [...dates].sort(), ...nextInfo });
   };
-  const updateInfo = (patch) => {
+  const updateInfo = (patch, field = null) => {
     const next = { ...info, ...patch };
     setInfo(next);
+    if (field) markTouched(field);
     save(selected, next);
   };
   const [cursor, setCursor] = useState(() => {
@@ -90,8 +97,9 @@ export default function ScheduleStep({ tour, issues, readOnly, isLive, onSave })
 
   const futureSelected = [...selected].filter((s) => s > today).sort();
   const leading = weekdayMon0(cursor.y, cursor.m, 1);
-  const error = issueFor(issues, "SCHEDULE", "departureDates");
-  const infoErr = (f) => issueFor(issues, "SCHEDULE", f);
+  const error = shouldShow("departureDates") ? issueFor(issues, "SCHEDULE", "departureDates") : null;
+  const infoErr = (f) => (shouldShow(f) ? issueFor(issues, "SCHEDULE", f) : null);
+  const isStandardTime = !info.departureTime || HHMM_RE.test(info.departureTime.trim());
 
   return (
     <div className="space-y-5">
@@ -100,15 +108,49 @@ export default function ScheduleStep({ tour, issues, readOnly, isLive, onSave })
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><MapPin size={15} className="text-emerald-600" />Thông tin khởi hành</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">Áp dụng cho mọi ngày khởi hành bên dưới. Khách thấy ngay trên trang tour và trong vé.</p>
         </div>
-        <Field label="Giờ khởi hành" required hint='Ghi tự do, ví dụ "08:00 sáng" hoặc "7h30".' error={infoErr("departureTime")}>
-          <TextInput value={info.departureTime} limit={LIMITS.TEXT.DEPARTURE_TIME} disabled={readOnly} placeholder="08:00 sáng"
-            wrapperClassName="sm:max-w-xs" error={infoErr("departureTime")}
-            onChange={(e) => updateInfo({ departureTime: e.target.value })} />
+        <Field label="Giờ khởi hành" required hint="Chọn giờ theo định dạng 24h (HH:mm) hoặc bấm nhanh các mốc phổ biến." error={infoErr("departureTime")}>
+          <div className="space-y-2">
+            {isStandardTime ? (
+              <input
+                type="time"
+                value={info.departureTime}
+                disabled={readOnly}
+                onBlur={() => markTouched("departureTime")}
+                onChange={(e) => updateInfo({ departureTime: e.target.value }, "departureTime")}
+                className={`w-full sm:max-w-[180px] px-3 py-2 rounded-xl border text-sm font-semibold tabular-nums text-slate-800 bg-white focus:outline-none focus:ring-2 disabled:bg-slate-50 disabled:text-slate-500 ${
+                  infoErr("departureTime") ? "border-rose-300 focus:ring-rose-500/20" : "border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20"
+                }`}
+              />
+            ) : (
+              <TextInput value={info.departureTime} limit={LIMITS.TEXT.DEPARTURE_TIME} disabled={readOnly} placeholder="08:00"
+                wrapperClassName="sm:max-w-xs" error={infoErr("departureTime")}
+                onBlur={() => markTouched("departureTime")}
+                onChange={(e) => updateInfo({ departureTime: e.target.value }, "departureTime")} />
+            )}
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TIME_PRESETS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => updateInfo({ departureTime: t }, "departureTime")}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition cursor-pointer ${
+                      info.departureTime === t
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </Field>
         <Field label="Địa điểm tập trung" required error={infoErr("meetingPoint")}>
           <TextArea rows={2} value={info.meetingPoint} limit={LIMITS.TEXT.MEETING_POINT} disabled={readOnly}
             placeholder="Hội quán Phúc Kiến, 46 Trần Phú, phường Hội An, Đà Nẵng. Có mặt trước 15 phút."
-            error={infoErr("meetingPoint")} onChange={(e) => updateInfo({ meetingPoint: e.target.value })} />
+            error={infoErr("meetingPoint")} onBlur={() => markTouched("meetingPoint")} onChange={(e) => updateInfo({ meetingPoint: e.target.value }, "meetingPoint")} />
         </Field>
         <Field label="Giờ đón và điểm đón" hint="Không bắt buộc. Để trống nếu tour không đón tận nơi.">
           <TextArea rows={3} value={info.pickupInfo} limit={LIMITS.TEXT.PICKUP_INFO} disabled={readOnly}

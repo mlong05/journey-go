@@ -43,6 +43,14 @@ public class BookingInvitationNotificationService {
     /** Loại thông báo cho lời mời tour. */
     public static final String REF_TYPE = "TOUR_INVITATION";
 
+    /**
+     * Link web khi bấm vào thông báo lời mời — màn "Lời mời tham gia tour".
+     *
+     * <p>⚠️ BUG-BIZ-06: trước đây {@code link} = null ⇒ bấm chuông thông báo trên web
+     * KHÔNG điều hướng được ⇒ người được mời không tìm ra chỗ xác nhận lời mời.
+     */
+    public static final String WEB_INVITATIONS_LINK = "/account/invitations";
+
     private final BookingPassengerInvitationRepository invitationRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationPublisher notifications;
@@ -95,7 +103,9 @@ public class BookingInvitationNotificationService {
                     .to(userId)
                     .title("Bạn được mời tham gia tour")
                     .body(view.toNotificationBody())
-                    .link(null)
+                    // ⚠️ BUG-BIZ-06: link null ⇒ bấm chuông thông báo trên web không điều
+                    // hướng được. Trỏ về màn "Lời mời tham gia tour" (/account/invitations).
+                    .link(WEB_INVITATIONS_LINK)
                     .ref(REF_TYPE, inv.getId())
                     .publish();
             created++;

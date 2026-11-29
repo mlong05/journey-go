@@ -87,6 +87,7 @@ class AppCultureColors {
 
   /// Vàng sáng — chỉ cho icon/hoạ tiết trang trí, KHÔNG dùng cho chữ.
   static const Color goldBright = Color(0xFFF59E0B);
+  static const Color amberLight = Color(0xFFFEF3C7);
   static const Color amberDark = Color(0xFF854D0E);
 
   // Trạng thái

@@ -51,9 +51,10 @@ spring:
 
   jpa:
     hibernate:
-      # GIỮ NGUYÊN hành vi của hệ thống hiện tại (bảng cũ do Hibernate quản lý,
-      # bảng nghiệp vụ mới do Flyway quản lý).
-      ddl-auto: update
+      # Batch 1.5.2 (DB-01): Prod KHONG dung Hibernate de tao/sua schema.
+      # Schema duoc quan ly hoan toan boi Flyway (V1...Vn).
+      # 'validate' chi kiem tra schema co khop entity hay khong, KHONG sua du lieu.
+      ddl-auto: ${SPRING_JPA_DDL_AUTO:validate}
     properties:
       hibernate:
         # Prod: KHÔNG log SQL (rất nhiều log khi chạy lâu).

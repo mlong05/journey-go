@@ -15,7 +15,7 @@ import { LimitedField } from "@/components/ui/LimitedField";
 import TouristShell from "./TouristShell";
 import CommunityReportDialog from "./CommunityReportDialog";
 import { Avatar, JoinedBadge, ExpandableText, MediaGrid, Lightbox, TourChip, timeAgo, fullDateTime } from "./CommunityUI";
-import { ShareCard, TopToursCard, GuidelinesCard } from "./CommunitySidebar";
+import { ShareCard, CommunityNavCard, TopToursCard, GuidelinesCard } from "./CommunitySidebar";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { touristService } from "../services/touristService";
 
@@ -411,18 +411,28 @@ export default function CommunityScreen() {
 
   return (
     <TouristShell desktopFixed>
-      {/* Kiểu Facebook: cả trang cuộn bằng thanh cuộn của trình duyệt (mép phải màn hình), cột phải dính đứng yên,
-          máy tính không có footer ⇒ cuộn xuống chỉ thấy bài viết. */}
-      <div className="mx-auto w-full max-w-wide px-4 py-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-          {/* Bảng tin */}
+      {/* Bố cục thích ứng: 1 cột (mobile), 2 cột (laptop), 3 cột cân đối (màn hình lớn xl+) giảm khoảng trắng 2 bên */}
+      <div className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_310px] xl:grid-cols-[260px_minmax(0,1fr)_320px] 2xl:grid-cols-[280px_minmax(0,1fr)_340px]">
+          {/* Cột trái (chỉ hiện trên màn hình lớn xl+) */}
+          <aside className="hidden min-w-0 space-y-4 xl:sticky xl:top-20 xl:block xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:pt-2 [scrollbar-width:none]">
+            <CommunityNavCard
+              sort={sort}
+              onSort={changeSort}
+              isTourist={isTourist}
+              onCompose={openComposer}
+            />
+            <GuidelinesCard />
+          </aside>
+
+          {/* Bảng tin chính */}
           <div className="min-w-0 lg:pb-8">
             {/* Thanh sắp xếp / lọc dính dưới menu khi cuộn */}
-            <div className="sticky top-16 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-[#f4f7f6]/95 px-1 py-2 backdrop-blur-sm">
-              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label={t("community.sortPosts")}>
+            <div className="sticky top-16 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-2 border-b border-slate-200/70 bg-[#f4f7f6]/95 px-1 py-2.5 backdrop-blur-md">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs" role="tablist" aria-label={t("community.sortPosts")}>
                 {SORTS.map(([k, labelKey, Icon]) => (
                   <button key={k} type="button" role="tab" aria-selected={sort === k} onClick={() => changeSort(k)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${sort === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${sort === k ? "bg-teal-700 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-50"}`}>
                     <Icon size={14} />{t(labelKey)}
                   </button>
                 ))}
@@ -504,11 +514,15 @@ export default function CommunityScreen() {
           </div>
 
           {/* Cột phải */}
-          {/* Cột phải dính dưới menu; nếu cao hơn màn hình thì tự cuộn riêng (ẩn thanh cuộn) */}
           <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pt-2 [scrollbar-width:none]">
             <div className="hidden lg:block"><ShareCard user={user} onCompose={openComposer} /></div>
-            <TopToursCard tours={stats.tours} activeTourId={tourFilter} onPick={(id) => { changeFilter(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
-            <GuidelinesCard />
+            <TopToursCard
+              tours={stats.tours}
+              publishedTours={tours}
+              activeTourId={tourFilter}
+              onPick={(id) => { changeFilter(id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+            />
+            <div className="xl:hidden"><GuidelinesCard /></div>
           </aside>
         </div>
       </div>

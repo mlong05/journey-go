@@ -8,6 +8,7 @@ import {
   History,
   Route,
   GitMerge,
+  Star,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -54,6 +55,14 @@ const MODERATOR_NAV_ITEMS = [
     badge: null,
   },
   {
+    id: "tour-reviews",
+    label: "Kiểm duyệt Đánh giá",
+    href: "/moderator/reviews",
+    icon: Star,
+    group: "Hàng chờ duyệt",
+    badge: null,
+  },
+  {
     id: "audit-history",
     label: "Nhật ký & Lịch sử duyệt",
     href: "/moderator/history",
@@ -65,7 +74,8 @@ const MODERATOR_NAV_ITEMS = [
 
 function ModeratorLayoutInner({ children }) {
   const pathname = usePathname();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ CONTENT_MODERATOR mới được vào khu vực /moderator.
+  const authData = useRequireLogin({ allowedRoles: ["CONTENT_MODERATOR"], areaPath: "/moderator" });
   const { performLogout, logoutModal } = useLogout();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarWide, setIsSidebarWide] = useState(true);
@@ -112,7 +122,7 @@ function ModeratorLayoutInner({ children }) {
   // Trang khung cố định: tiêu đề, thẻ số liệu, bộ lọc đứng yên, chỉ vùng danh sách tự cuộn
   // (gồm cả trang thẩm định một tour: chỉ cột nội dung tự cuộn)
   // Trang tổng quan (/moderator) cũng khóa khung: chỉ "Hàng chờ cần xử lý" tự cuộn.
-  const isScrollLockedPage = /^\/moderator(\/(tours|tour-merges|community|tours\/[^/]+))?\/?$/.test(pathname || "");
+  const isScrollLockedPage = /^\/moderator(\/(tours|tour-merges|community|reviews|tours\/[^/]+))?\/?$/.test(pathname || "");
 
   const currentItem = [...MODERATOR_NAV_ITEMS]
     .sort((a, b) => b.href.length - a.href.length)

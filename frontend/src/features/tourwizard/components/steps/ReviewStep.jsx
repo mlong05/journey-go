@@ -71,7 +71,7 @@ export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, o
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] text-slate-500 flex items-center gap-1">
               <ShieldCheck size={13} className="text-emerald-600" />
-              Backend kiểm tra lại toàn bộ dữ liệu khi gửi. Sau khi gửi, nội dung bị khóa cho đến khi Moderator xử lý.
+              Hệ thống sẽ kiểm tra lại toàn bộ thông tin khi gửi. Sau khi gửi, nội dung sẽ tạm khóa cho đến khi kiểm duyệt viên xử lý.
             </p>
             <button type="button" onClick={handleSubmit} disabled={!confirmed || submitting}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer shrink-0">

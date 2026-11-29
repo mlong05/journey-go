@@ -756,6 +756,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tdBookNow => '今すぐ予約';
 
   @override
+  String get tdPreviewOnlyTitle => 'ツアーの情報をプレビュー中です';
+
+  @override
+  String get tdPreviewOnlyDesc => 'この旅程に参加招待されています。招待を確認して参加してください。';
+
+  @override
+  String get tdPreviewOnlyButton => 'プレビューのみ — 予約できません';
+
+  @override
   String get tdRefundProcessingTitle => '返金手続き中';
 
   @override
@@ -1618,6 +1627,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bdRowTour => 'ツアー';
 
   @override
+  String get bdViewTourDetail => 'ツアーの詳細を見る';
+
+  @override
   String get bdRowExperienceCount => '体験数';
 
   @override
@@ -2183,6 +2195,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get invNoneLeftHint => '確認待ちのツアー招待はありません。';
+
+  @override
+  String get invPreviewNotice => '承認待ちです。「参加を承認」をタップして旅程に参加してください';
 
   @override
   String get invLoginSnack => 'ツアーに招待されています。ログインして招待を確認してください。';
@@ -2858,16 +2873,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pcOnline => 'オンライン';
 
   @override
+  String get pcActiveJustNow => '数分前にアクティブ';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return '$minutes分前にアクティブ';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return '$hours時間前にアクティブ';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return '$days日前にアクティブ';
+  }
+
+  @override
   String get pcReplyFewMinutes => '通常数分以内に返信';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return '通常約$minutes分で返信';
+    return '通常$minutes分以内に返信';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return '通常約$hours時間で返信';
+    return '通常$hours時間以内に返信';
   }
 
   @override
@@ -2875,6 +2908,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pcReplyDays => '通常数日以内に返信';
+
+  @override
+  String get pcFilterAll => 'すべて';
+
+  @override
+  String get pcFilterUnread => '未読';
+
+  @override
+  String get pcSearchHint => 'ツアー会社・ツアー・予約を検索…';
+
+  @override
+  String get pcEmptyFilter => '該当する会話がありません。';
+
+  @override
+  String pcBookingCode(String code) {
+    return '予約 $code';
+  }
 
   @override
   String get pcNotifyReply => 'ツアー会社から返信があると通知が届きます';
@@ -4744,6 +4794,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scImages => '画像';
 
   @override
+  String get scFunFact => '豆知識';
+
+  @override
+  String get scTimeline => '歴史年表';
+
+  @override
+  String get scGlossary => '文化用語集';
+
+  @override
+  String get tkTextAnswerTip => '短いキーワードを入力してください（大文字・小文字は区別されません）。';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    return '残り$count回';
+  }
+
+  @override
   String scImageCount(int count) {
     return '$count枚';
   }
@@ -4929,6 +4996,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get locUnknown => '現在地を特定できません。開けた場所に移動してもう一度お試しください。';
+
+  @override
+  String get locMocked =>
+      '現在地はモック（模擬GPS）になっています。開発者オプションの模擬位置をオフにして、もう一度お試しください。';
 
   @override
   String destLoadFailed(String id) {
@@ -5366,7 +5437,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get tkMatchingHint => 'A列の項目をタップし、対応するB列の項目をタップして結びます。全問正解でポイント獲得。';
+  String get tkMatchingHint =>
+      'ドラッグでつなぐか、A列の項目をタップしてから対応するB列の項目をタップしてください。全問正解でポイント獲得。';
 
   @override
   String get tkMatchingColA => 'A列';
@@ -5382,4 +5454,220 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tkMatchingClear => '解除';
+
+  @override
+  String get rvTabLabel => 'レビュー';
+
+  @override
+  String get rvSectionTitle => '体験者による認証済みレビュー';
+
+  @override
+  String get rvVerifiedBadge => '体験認証済み';
+
+  @override
+  String rvVerifiedDate(String date) {
+    return '体験日: $date';
+  }
+
+  @override
+  String get rvEditedLabel => '編集済み';
+
+  @override
+  String get rvEmptyTitle => 'まだレビューがありません';
+
+  @override
+  String get rvEmptyDesc => 'ツアーを完了した旅行者の認証済みレビューがここに表示されます。';
+
+  @override
+  String rvTotalCount(int count) {
+    return '認証済みレビュー $count件';
+  }
+
+  @override
+  String rvReplyRate(int rate) {
+    return '事業者返信率 $rate%';
+  }
+
+  @override
+  String get rvFilterAll => 'すべて';
+
+  @override
+  String rvFilterStars(int star) {
+    return '$starつ星';
+  }
+
+  @override
+  String get rvFilterPhotos => '写真あり';
+
+  @override
+  String get rvSortNewest => '新着順';
+
+  @override
+  String get rvSortHighest => '評価が高い順';
+
+  @override
+  String get rvSortLowest => '評価が低い順';
+
+  @override
+  String get rvCriteriaGuide => 'ガイド対応';
+
+  @override
+  String get rvCriteriaCulture => '文化体験の充実度';
+
+  @override
+  String get rvCriteriaSchedule => 'スケジュール遵守';
+
+  @override
+  String get rvCriteriaValue => 'コストパフォーマンス';
+
+  @override
+  String get rvProviderReplyTitle => 'ツアー事業者からの返信';
+
+  @override
+  String get rvWriteReview => 'レビューを書く';
+
+  @override
+  String get rvEditReview => '編集';
+
+  @override
+  String get rvDeleteReview => '削除';
+
+  @override
+  String get rvDeleteConfirmTitle => 'レビューを削除しますか？';
+
+  @override
+  String get rvDeleteConfirmDesc => 'ツアーページから完全に削除され、元に戻せません。';
+
+  @override
+  String get rvTripCardTitle => 'ツアー体験を評価する';
+
+  @override
+  String get rvTripEligibleDesc => 'ツアー完了お疲れさまでした！他の旅行者のために感想を共有しましょう。';
+
+  @override
+  String get rvModalCreateTitle => '体験済みツアーを評価';
+
+  @override
+  String get rvModalEditTitle => 'レビューを編集（7日以内）';
+
+  @override
+  String get rvOverallLabel => '総合評価 *';
+
+  @override
+  String get rvCriteriaOptional => '項目別評価（任意）';
+
+  @override
+  String get rvTitleLabel => 'タイトル（任意）';
+
+  @override
+  String get rvTitlePlaceholder => '例：歴史と文化を深く学べる素晴らしい旅でした';
+
+  @override
+  String get rvCommentLabel => 'レビュー内容 *';
+
+  @override
+  String get rvCommentPlaceholder => 'ガイドの案内や立ち寄り先の感想を10文字以上でご記入ください...';
+
+  @override
+  String get rvPhotosLabel => '現地写真（最大5枚）';
+
+  @override
+  String get rvAddPhoto => '写真を追加';
+
+  @override
+  String get rvUploading => 'アップロード中...';
+
+  @override
+  String get rvSubmit => 'レビューを投稿';
+
+  @override
+  String get rvSaveChanges => '変更を保存';
+
+  @override
+  String get rvCancel => '閉じる';
+
+  @override
+  String get rvLoadMore => 'さらに表示';
+
+  @override
+  String get rvErrMinComment => 'レビュー内容は10文字以上で入力してください';
+
+  @override
+  String get rvErrRating => '総合評価を1〜5つ星で選択してください';
+
+  @override
+  String get rvErrMaxPhotos => '写真は最大5枚まで添付できます';
+
+  @override
+  String rvHiddenNotice(String reason) {
+    return 'このレビューはモデレーターにより非表示にされています: $reason';
+  }
+
+  @override
+  String get rvSavedToast => '認証済みレビューを保存しました！';
+
+  @override
+  String get rvDeletedToast => 'レビューを削除しました。';
+
+  @override
+  String get ovEnableBanner => 'ホーム画面にタイマーを表示';
+
+  @override
+  String get ovEnableAction => 'オンにする';
+
+  @override
+  String seInProgressTime(String time) {
+    return '進行中 · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => '終了 · QRスキャン待ち';
+
+  @override
+  String get seContinue => '続ける';
+
+  @override
+  String get seScanQrShort => 'QRスキャン';
+
+  @override
+  String get settingsSoundTitle => '効果音';
+
+  @override
+  String get settingsSoundSubtitle => '通知・チェックイン・チャレンジ完了時に音を鳴らす';
+
+  @override
+  String get settingsHapticsTitle => 'バイブレーション';
+
+  @override
+  String get settingsHapticsSubtitle => '通知や体験マイルストーンで振動させる';
+
+  @override
+  String get scAudioTitle => '文化オーディオガイド';
+
+  @override
+  String get scAudioSubtitle => 'アプリの言語で自動読み上げ';
+
+  @override
+  String scAudioReading(String section) {
+    return '再生中: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return '一時停止: $section';
+  }
+
+  @override
+  String get scModeCards => 'カード';
+
+  @override
+  String get scModeFull => '全文';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'パート $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'タップして詳細を見る';
 }

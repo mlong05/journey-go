@@ -137,7 +137,7 @@ export default function ToursManager({
 
   /* ── State ──────────────────────────────────────────────────── */
   const [tours, setTours] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
 
   const [searchQuery, setSearchQuery] = useState("");

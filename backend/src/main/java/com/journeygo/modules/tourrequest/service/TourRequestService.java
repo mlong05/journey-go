@@ -16,6 +16,7 @@ import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -207,6 +208,9 @@ public class TourRequestService {
      * Tự động hết hạn các yêu cầu OPEN đã quá ngày khởi hành dự kiến (hoặc quá 30 ngày nếu không chọn ngày).
      */
     @Scheduled(cron = "0 0 * * * *")
+    @SchedulerLock(name = "tourRequestExpiryScheduler",
+            lockAtMostFor = "PT55M",
+            lockAtLeastFor = "PT30S")
     @Transactional
     public void expireOldRequests() {
         Instant now = Instant.now();
