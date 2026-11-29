@@ -362,6 +362,11 @@ export const touristService = {
   async myVouchers() {
     return list(data(await apiClient.get("/gamification/vouchers/my")));
   },
+  /** Lấy danh sách voucher áp dụng được cho tour cụ thể của đối tác. */
+  async applicableVouchers(partnerId) {
+    if (!partnerId) return [];
+    return list(data(await apiClient.get(`/vouchers/applicable?partnerId=${partnerId}`)));
+  },
   async vouchers() {
     return list(data(await apiClient.get("/gamification/vouchers")));
   },
