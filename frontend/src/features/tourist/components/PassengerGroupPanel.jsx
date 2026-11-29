@@ -101,8 +101,19 @@ export default function PassengerGroupPanel({ booking, isOwner }) {
   };
 
   const rows = active();
-  /** Hành khách có thể mời: không phải người đặt, chưa có lời mời đang hiệu lực. */
-  const canInvite = (p) => isOwner && !p.bookingCustomer && p.invitationStatus !== "PENDING" && p.invitationStatus !== "ACCEPTED";
+  /**
+   * Hành khách có thể mời: không phải người đặt, chưa có lời mời đang hiệu lực.
+   *
+   * ⚠️ CHỈ NGƯỜI LỚN được mời tham gia tour. Trẻ em / Trẻ nhỏ / Em bé là hành
+   * khách do người đặt khai báo, không tự đăng ký / đăng nhập được ⇒ không có
+   * tài khoản để xác nhận lời mời ⇒ không hiện nút "Mời tham gia".
+   */
+  const canInvite = (p) =>
+    isOwner &&
+    !p.bookingCustomer &&
+    String(p.guestType || "").toUpperCase() === "ADULT" &&
+    p.invitationStatus !== "PENDING" &&
+    p.invitationStatus !== "ACCEPTED";
   /** Hành khách có thể gửi yêu cầu thay đổi: không phải người đặt. */
   const canChange = (p) => isOwner && !p.bookingCustomer;
 

@@ -136,6 +136,13 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
 
   // Xử lý nộp form đăng nhập / đăng ký
   Future<void> _handleSubmit() async {
+    // ⚠️ BUG-MOB-02: chặn double submit.
+    // Trước đây thiếu guard này ⇒ người dùng chạm nút 2 lần trong lúc mạng
+    // chậm sẽ gửi 2 request SONG SONG. Request 1 thành công, request 2 thất bại
+    // vì "Email đã tồn tại" (đăng ký) ⇒ hiển thị lỗi gây hoang mang dù đã
+    // đăng ký/đăng nhập thành công.
+    if (_isLoading) return;
+
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) {
       return;
@@ -334,6 +341,8 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
 
   // Xử lý đăng nhập Mạng xã hội (chỉ Google) với kiểm tra bảo mật vai trò nghiêm ngặt
   Future<void> _handleSocialLogin(String provider, {String? token}) async {
+    // ⚠️ BUG-MOB-02: chặn double submit cho luồng đăng nhập MXH.
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _isLoading = true;

@@ -185,6 +185,9 @@ export default function AdminTourReviewsScreen() {
   };
 
   const openHistory = useCallback(async (reviewId) => {
+    // ⚠️ BUG-WEB-01: phải CHUYỂN sang tab "history" — trước đây chỉ nạp dữ liệu
+    // ⇒ bấm "Lịch sử" nhưng người dùng vẫn đang ở tab "Đánh giá" ⇒ tưởng không có gì xảy ra.
+    setTab("history");
     setHistoryFor(reviewId);
     setHistoryLoading(true);
     setHistory([]);
@@ -588,13 +591,13 @@ export default function AdminTourReviewsScreen() {
         )}
 
         {tab === "reviews" && totalPages > 1 && (
-          <PaginationBar page={page} totalPages={totalPages} onPageChange={setPage} />
+          <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />
         )}
         {tab === "replies" && repliesTotalPages > 1 && (
-          <PaginationBar page={repliesPage} totalPages={repliesTotalPages} onPageChange={setRepliesPage} />
+          <PaginationBar page={repliesPage} totalPages={repliesTotalPages} onChange={setRepliesPage} />
         )}
         {tab === "reports" && reportsTotalPages > 1 && (
-          <PaginationBar page={reportsPage} totalPages={reportsTotalPages} onPageChange={setReportsPage} />
+          <PaginationBar page={reportsPage} totalPages={reportsTotalPages} onChange={setReportsPage} />
         )}
       </div>
 

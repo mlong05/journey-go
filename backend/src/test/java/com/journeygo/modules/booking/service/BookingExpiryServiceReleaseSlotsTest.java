@@ -4,28 +4,19 @@ import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingSlotHold;
 import com.journeygo.modules.booking.entity.enums.BookingSlotType;
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
-import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.booking.repository.BookingRepository;
 import com.journeygo.modules.booking.repository.BookingSlotHoldRepository;
-import com.journeygo.modules.experience.repository.ExperienceRepository;
 import com.journeygo.modules.experience.repository.ExperienceSlotRepository;
-import com.journeygo.modules.finance.config.FinanceProperties;
 import com.journeygo.modules.gamification.repository.UserVoucherRepository;
-import com.journeygo.modules.providerprofile.repository.ProviderProfileRepository;
 import com.journeygo.modules.tour.entity.TourSlot;
-import com.journeygo.modules.tour.repository.TourRepository;
 import com.journeygo.modules.tour.repository.TourSlotRepository;
-import com.journeygo.modules.tourmerge.repository.TourMergeRepository;
 import com.journeygo.modules.user.entity.User;
-import com.journeygo.modules.user.repository.UserRepository;
-import com.journeygo.modules.voucher.service.VoucherService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -33,7 +24,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,28 +39,21 @@ import static org.mockito.Mockito.when;
  * <p>Trước Batch 0.4: {@code releaseSlots} dùng {@code booking.getSlotCount()} cho MỌI
  * slot của booking ⇒ giải phóng quá số chỗ thực sự đã giữ trên từng slot ⇒
  * {@code bookedCount} âm ⇒ sức chứa thực tế vượt quá {@code capacity} ⇒ overselling.
+ *
+ * <p>⚠️ BUG-BIZ-02: logic giải phóng slot đã được chuyển sang
+ * {@link BookingExpiryService} (bean riêng) để {@code REQUIRES_NEW} có hiệu lực.
  */
 @ExtendWith(MockitoExtension.class)
-class BookingServiceReleaseSlotsTest {
+class BookingExpiryServiceReleaseSlotsTest {
 
     @Mock private BookingRepository bookingRepository;
     @Mock private BookingSlotHoldRepository slotHoldRepository;
-    @Mock private BookingPassengerRepository passengerRepository;
     @Mock private ExperienceSlotRepository experienceSlotRepository;
-    @Mock private ExperienceRepository experienceRepository;
-    @Mock private FinanceProperties financeProperties;
-    @Mock private TourRepository tourRepository;
     @Mock private TourSlotRepository tourSlotRepository;
-    @Mock private UserRepository userRepository;
-    @Mock private TourBookingCatalogService catalogService;
-    @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private BookingInvitationService invitationService;
     @Mock private UserVoucherRepository userVoucherRepository;
-    @Mock private VoucherService voucherService;
-    @Mock private ProviderProfileRepository providerProfileRepository;
-    @Mock private TourMergeRepository tourMergeRepository;
+    @Mock private BookingInvitationService invitationService;
 
-    @InjectMocks private BookingService bookingService;
+    @InjectMocks private BookingExpiryService expiryService;
 
     private Booking booking(int slotCount) {
         User tourist = User.builder().id(100L).email("t@test.com").build();
@@ -100,17 +84,16 @@ class BookingServiceReleaseSlotsTest {
     }
 
     @Test
-    @DisplayName("0.4.2 - hủy booking giải phóng ĐÚNG số chỗ theo từng hold")
-    void cancelBooking_releasesPerHoldSlotCount() {
+    @DisplayName("0.4.2 - giải phóng ĐÚNG số chỗ theo từng hold")
+    void releaseSlots_releasesPerHoldSlotCount() {
         Booking booking = booking(5);
         // Booking giữ 5 chỗ: 3 chỗ trên slot A + 2 chỗ trên slot B.
-        when(bookingRepository.findByIdWithRelations(999L)).thenReturn(Optional.of(booking));
         when(slotHoldRepository.findByBooking_Id(999L)).thenReturn(List.of(
                 hold(1L, 11L, 3, false),
                 hold(2L, 22L, 2, false)));
         when(tourSlotRepository.atomicReleaseSlots(anyLong(), anyInt())).thenReturn(1);
 
-        bookingService.cancelBooking(999L, 100L, false, "Không đi được");
+        expiryService.releaseSlots(booking);
 
         // Phải trừ đúng số chỗ đã giữ trên TỪNG slot, KHÔNG phải booking.slotCount (5).
         verify(tourSlotRepository).atomicReleaseSlots(11L, 3);
@@ -120,28 +103,26 @@ class BookingServiceReleaseSlotsTest {
 
     @Test
     @DisplayName("0.4.2 - hold đã giải phóng trước đó thì KHÔNG giải phóng lần hai (idempotent)")
-    void cancelBooking_doesNotReleaseTwice() {
+    void releaseSlots_doesNotReleaseTwice() {
         Booking booking = booking(2);
-        when(bookingRepository.findByIdWithRelations(999L)).thenReturn(Optional.of(booking));
         when(slotHoldRepository.findByBooking_Id(999L)).thenReturn(List.of(
                 hold(1L, 11L, 2, true)));
 
-        bookingService.cancelBooking(999L, 100L, false, "Hủy");
+        expiryService.releaseSlots(booking);
 
         verify(tourSlotRepository, never()).atomicReleaseSlots(anyLong(), anyInt());
     }
 
     @Test
     @DisplayName("0.4.2 - booking giữ nhiều hold trên CÙNG một slot thì gom thành 1 lần trừ")
-    void cancelBooking_mergesHoldsOnSameSlot() {
+    void releaseSlots_mergesHoldsOnSameSlot() {
         Booking booking = booking(4);
-        when(bookingRepository.findByIdWithRelations(999L)).thenReturn(Optional.of(booking));
         when(slotHoldRepository.findByBooking_Id(999L)).thenReturn(List.of(
                 hold(1L, 11L, 1, false),
                 hold(2L, 11L, 3, false)));
         when(tourSlotRepository.atomicReleaseSlots(anyLong(), anyInt())).thenReturn(1);
 
-        bookingService.cancelBooking(999L, 100L, false, "Hủy");
+        expiryService.releaseSlots(booking);
 
         verify(tourSlotRepository).atomicReleaseSlots(11L, 4);
         verify(tourSlotRepository, never()).atomicReleaseSlots(11L, 1);
@@ -150,7 +131,7 @@ class BookingServiceReleaseSlotsTest {
 
     @Test
     @DisplayName("0.4.2 - booking hết hạn giải phóng slot đúng số chỗ")
-    void expireBooking_releasesCorrectSlotCount() {
+    void expireIfNeeded_releasesCorrectSlotCount() {
         Booking booking = booking(3);
         booking.setPaymentDeadline(Instant.now().minus(5, ChronoUnit.MINUTES));
         when(bookingRepository.findByIdForUpdate(999L)).thenReturn(Optional.of(booking));
@@ -158,9 +139,33 @@ class BookingServiceReleaseSlotsTest {
                 hold(1L, 11L, 3, false)));
         when(tourSlotRepository.atomicReleaseSlots(anyLong(), anyInt())).thenReturn(1);
 
-        assertEquals(true, bookingService.expireIfNeededInCurrentTransaction(999L));
+        assertTrue(expiryService.expireIfNeeded(999L));
 
         verify(tourSlotRepository).atomicReleaseSlots(11L, 3);
         verify(tourSlotRepository, never()).atomicReleaseSlots(11L, 1);
+    }
+
+    @Test
+    @DisplayName("BUG-BIZ-02 - booking CHƯA hết hạn thì KHÔNG expire")
+    void expireIfNeeded_notExpired_returnsFalse() {
+        Booking booking = booking(3);
+        when(bookingRepository.findByIdForUpdate(999L)).thenReturn(Optional.of(booking));
+
+        assertEquals(false, expiryService.expireIfNeeded(999L));
+
+        verify(slotHoldRepository, never()).findByBooking_Id(anyLong());
+    }
+
+    @Test
+    @DisplayName("BUG-BIZ-02 - booking đã THANH TOÁN thì KHÔNG expire (không release slot)")
+    void expireIfNeeded_alreadyPaid_returnsFalse() {
+        Booking booking = booking(3);
+        booking.setStatus(BookingStatus.CONFIRMED);
+        booking.setPaymentDeadline(Instant.now().minus(5, ChronoUnit.MINUTES));
+        when(bookingRepository.findByIdForUpdate(999L)).thenReturn(Optional.of(booking));
+
+        assertEquals(false, expiryService.expireIfNeeded(999L));
+
+        verify(slotHoldRepository, never()).findByBooking_Id(anyLong());
     }
 }

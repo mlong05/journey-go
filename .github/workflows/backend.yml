@@ -110,6 +110,14 @@ jobs:
       - name: Run unit tests
         run: mvn -B -ntp test
 
+      # `mvn verify` chạy thêm integration test (`*IT`) qua maven-failsafe-plugin.
+      # Surefire mặc định KHÔNG gom file `*IT` ⇒ nếu chỉ chạy `mvn test` thì
+      # các test Testcontainers (SoftDeletedTourBookingReadIT, BookingOversellingIT,
+      # TourSlotOversellingIT, AiRateLimiterRedisIT) bị bỏ qua im lặng.
+      # GitHub Actions runner có sẵn Docker ⇒ Testcontainers chạy được.
+      - name: Run integration tests
+        run: mvn -B -ntp verify -DskipTests=false -Dsurefire.skip=true
+
       - name: Package application (skip tests)
         run: mvn -B -ntp clean package -DskipTests
 

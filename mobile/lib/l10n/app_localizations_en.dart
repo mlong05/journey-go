@@ -863,6 +863,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tdBookNow => 'Book now';
 
   @override
+  String get tdPreviewOnlyTitle => 'You are previewing this tour';
+
+  @override
+  String get tdPreviewOnlyDesc =>
+      'You have been invited to this trip. Confirm the invitation to join.';
+
+  @override
+  String get tdPreviewOnlyButton => 'Preview only — booking unavailable';
+
+  @override
   String get tdRefundProcessingTitle => 'Refund in progress';
 
   @override
@@ -1847,6 +1857,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bdRowTour => 'Tour';
 
   @override
+  String get bdViewTourDetail => 'View tour details';
+
+  @override
   String get bdRowExperienceCount => 'Experiences';
 
   @override
@@ -2457,6 +2470,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get invNoneLeftHint =>
       'You have no tour invitations awaiting confirmation.';
+
+  @override
+  String get invPreviewNotice =>
+      'Waiting for confirmation. Tap "Confirm participation" to join the trip';
 
   @override
   String get invLoginSnack =>

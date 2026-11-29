@@ -35,9 +35,21 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      *
      * <p>Nạp sẵn (fetch join) các liên kết này giúp mọi luồng đọc Booking — kể cả luồng
      * gửi email lời mời và gửi tin nhắn chat — không còn phụ thuộc session còn mở.
+     *
+     * <p>⚠️ BUG-DATA-01: dùng {@code LEFT JOIN FETCH} thay vì {@code @EntityGraph} cho
+     * {@code tour}. {@code Tour} có {@code @SQLRestriction("deleted = false")} ⇒ join do
+     * {@code @EntityGraph} sinh ra là INNER JOIN ⇒ booking của tour đã XOÁ MỀM sẽ bị
+     * loại mất ⇒ {@code findOrThrow} ném {@code BOOKING_NOT_FOUND} dù booking vẫn tồn tại.
+     * {@code LEFT JOIN FETCH} giữ nguyên booking; {@code tour} = {@code null} khi đã xoá mềm
+     * (an toàn nhờ {@code @NotFound(IGNORE)}).
      */
-    @EntityGraph(attributePaths = {"tourist", "tour", "tour.createdBy"})
-    @Query("SELECT b FROM Booking b WHERE b.id = :id")
+    @Query("""
+            SELECT b FROM Booking b
+            LEFT JOIN FETCH b.tour
+            LEFT JOIN FETCH b.tour.createdBy
+            LEFT JOIN FETCH b.tourist
+            WHERE b.id = :id
+            """)
     Optional<Booking> findByIdWithRelations(@Param("id") Long id);
 
     List<Booking> findByTourist_IdOrderByCreatedAtDesc(Long touristId);
@@ -48,11 +60,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * Booking mà user là HÀNH KHÁCH ĐƯỢC MỜI (đã liên kết tài khoản).
      *
      * <p>Để hành khách được mời thấy đơn trong mục "Chuyến đi" / "Đơn của tôi".
+     *
+     * <p>⚠️ BUG-BIZ-03: PHẢI lọc {@code p.status = ACTIVE}. Hành khách đã bị THAY THẾ
+     * ({@code REPLACED}) hoặc bị THU HỒI quyền ({@code REVOKED}) không còn tham gia
+     * chuyến đi ⇒ không được tiếp tục thấy đơn cũ (rò rỉ dữ liệu + trải nghiệm sai).
      */
     @Query("""
             SELECT DISTINCT b FROM Booking b
             JOIN b.passengers p
             WHERE p.linkedUserId = :userId
+              AND p.status = com.journeygo.modules.booking.entity.enums.BookingPassengerStatus.ACTIVE
             """)
     Page<Booking> findByPassengerLinkedUserId(@Param("userId") Long userId, Pageable pageable);
 
@@ -193,7 +210,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * bảng lên RAM dù có bộ lọc rất hẹp. Nay điều kiện lọc nằm ngay trong
      * {@code WHERE} ⇒ DB chỉ trả về đúng dòng cần xuất.
      *
-     * <p>{@code fetch join} {@code tourist} / {@code tour} để không N+1 khi dựng dòng xuất.
+     * <p>⚠️ BUG-DATA-01: KHÔNG được dùng {@code @EntityGraph} cho {@code tour} và
+     * KHÔNG viết {@code b.tour.title} trong {@code WHERE}. {@code Tour} có
+     * {@code @SQLRestriction("deleted = false")} ⇒ join sinh ra (kể cả join do
+     * {@code @EntityGraph} sinh) trở thành INNER JOIN ⇒ những booking của tour đã
+     * XOÁ MỀM bị <b>âm thầm mất khỏi báo cáo xuất dữ liệu</b> (mất cả dòng tài chính).
+     * ⇒ Dùng {@code LEFT JOIN FETCH} ⇒ giữ nguyên mọi dòng booking; tour đã xoá mềm
+     * ⇒ cột tour = {@code NULL} (an toàn, không mất dữ liệu).
      *
      * @param from      ngày bắt đầu (null = không lọc)
      * @param to        ngày kết thúc (null = không lọc)
@@ -201,16 +224,17 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * @param keyword   từ khoá (null/blank = không lọc)
      * @param pageable  phân trang + sắp xếp
      */
-    @EntityGraph(attributePaths = {"tourist", "tour"})
     @Query("""
             SELECT b FROM Booking b
+            LEFT JOIN FETCH b.tour
+            LEFT JOIN FETCH b.tourist
             WHERE (:from IS NULL OR b.experienceDate >= :from)
               AND (:to IS NULL OR b.experienceDate <= :to)
               AND (:status IS NULL OR b.status = :status)
               AND (:keyword IS NULL OR LOWER(b.bookingCode) LIKE :keyword
-                   OR LOWER(COALESCE(b.tour.title, '')) LIKE :keyword
                    OR LOWER(COALESCE(b.tourist.fullName, '')) LIKE :keyword
-                   OR LOWER(COALESCE(b.tourist.email, '')) LIKE :keyword)
+                   OR LOWER(COALESCE(b.tourist.email, '')) LIKE :keyword
+                   OR LOWER(COALESCE(b.tour.title, '')) LIKE :keyword)
             """)
     List<Booking> findForExport(@Param("from") LocalDate from,
                                 @Param("to") LocalDate to,
@@ -218,10 +242,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
                                 @Param("keyword") String keyword,
                                 Pageable pageable);
 
-    /** Đơn của du khách đang giữ chỗ (chờ thanh toán, còn hạn), mới nhất trước. */
-    @EntityGraph(attributePaths = {"tour"})
+    /**
+     * Đơn của du khách đang giữ chỗ (chờ thanh toán, còn hạn), mới nhất trước.
+     *
+     * <p>⚠️ BUG-DATA-01: {@code LEFT JOIN FETCH} (không dùng {@code @EntityGraph}) để
+     * đơn của tour đã XOÁ MỀM không bị loại mất khỏi danh sách.
+     */
     @Query("""
             SELECT b FROM Booking b
+            LEFT JOIN FETCH b.tour
             WHERE b.tourist.id = :touristId
               AND b.status = com.journeygo.modules.booking.entity.enums.BookingStatus.PENDING_PAYMENT
               AND b.paymentDeadline > :now
@@ -230,9 +259,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     List<Booking> findActivePendingByTourist(@Param("touristId") Long touristId, @Param("now") Instant now);
 
     /** Như {@link #findActivePendingByTourist} nhưng chỉ của một tour. */
-    @EntityGraph(attributePaths = {"tour"})
     @Query("""
             SELECT b FROM Booking b
+            LEFT JOIN FETCH b.tour
             WHERE b.tourist.id = :touristId
               AND b.tour.tourId = :tourId
               AND b.status = com.journeygo.modules.booking.entity.enums.BookingStatus.PENDING_PAYMENT
@@ -263,9 +292,19 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     /**
      * Booking đã thanh toán có ngày trải nghiệm trong khoảng cho trước — dùng cho tác vụ
      * nhắc nhở "sắp đến ngày trải nghiệm".
+     *
+     * <p>⚠️ BUG-DATA-01: dùng {@code LEFT JOIN FETCH} (KHÔNG dùng {@code @EntityGraph})
+     * để:
+     * <ul>
+     *   <li>không N+1 khi dựng nội dung nhắc nhở (nhiều booking trong 1 vòng quét);</li>
+     *   <li>giữ nguyên booking của tour đã XOÁ MỀM — {@code @EntityGraph} sinh INNER JOIN
+     *       kèm {@code deleted = false} ⇒ âm thầm loại mất các booking này.</li>
+     * </ul>
      */
     @Query("""
             SELECT b FROM Booking b
+            LEFT JOIN FETCH b.tour
+            LEFT JOIN FETCH b.tourist
             WHERE b.experienceDate BETWEEN :from AND :to
               AND b.status IN :statuses
               AND b.reminderSentAt IS NULL

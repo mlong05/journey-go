@@ -16,6 +16,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Date;
 
 @Slf4j
 @Component
@@ -86,10 +87,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      *
      * <p>Chỉ áp dụng cho token mang claim {@code sid} (phiên Web). Token không có
      * {@code sid} (mobile / token cũ) ⇒ không áp dụng chính sách phiên.
+     *
+     * <p>⚠️ SECURITY (BUG-SES-02): token LEGACY (không có {@code sid} VÀ không có
+     * claim {@code ct}) được chấp nhận trong grace period
+     * ({@link SessionService#LEGACY_TOKEN_GRACE_DAYS} ngày kể từ lúc cấp) để
+     * người dùng không bị đăng xuất oan khi deploy. Sau thời hạn ⇒ từ chối ⇒
+     * buộc đăng nhập lại (token mới có đầy đủ claim ⇒ áp dụng chính sách đầy đủ).
      */
     private boolean isSessionStillValid(String jwt, UserDetails userDetails) {
         String tokenSessionId = tokenProvider.getSessionIdFromToken(jwt);
         if (tokenSessionId == null || tokenSessionId.isBlank()) {
+            // Token không mang claim sid.
+            // ⇒ Nếu cũng KHÔNG có claim `ct` ⇒ đây là token LEGACY ⇒ áp dụng grace period.
+            if (tokenProvider.getClientTypeFromToken(jwt) == com.journeygo.modules.auth.entity.enums.ClientType.UNKNOWN) {
+                Date issuedAt = tokenProvider.getIssuedAtFromToken(jwt);
+                boolean withinGrace = sessionService.isLegacyTokenWithinGracePeriod(
+                        issuedAt == null ? null : issuedAt.toInstant());
+                if (!withinGrace) {
+                    log.warn("Token legacy đã quá hạn chuyển tiếp ({}) — buộc đăng nhập lại", issuedAt);
+                }
+                return withinGrace;
+            }
+            // Token MOBILE (có claim `ct=MOBILE`) ⇒ không áp dụng chính sách phiên.
             return true;
         }
         // Lấy webSessionId từ principal (đã load sẵn) ⇒ không query DB thêm lần nữa.

@@ -10,6 +10,7 @@ import com.journeygo.modules.destination.entity.Destination;
 import com.journeygo.modules.destination.repository.DestinationRepository;
 import com.journeygo.modules.user.entity.Role;
 import com.journeygo.modules.user.entity.User;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +47,13 @@ class CulturalContentServiceTest {
     @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): service quyết định người gọi đã check-in chưa
+     * để mở khoá toàn văn / media hay chưa.
+     */
+    @Mock
+    private CulturalContentAccessService accessService;
+
     @InjectMocks
     private CulturalContentService culturalContentService;
 
@@ -53,7 +64,7 @@ class CulturalContentServiceTest {
     @BeforeEach
     void setUp() {
         owner = User.builder()
-                .id(1L)
+                .id(99L)
                 .fullName("Owner Provider")
                 .role(Role.valueOf(Role.CONTENT_PROVIDER))
                 .build();
@@ -78,6 +89,20 @@ class CulturalContentServiceTest {
                 .deleted(false)
                 .destination(destination)
                 .build();
+
+        // ⚠️ SECURITY (BUG-SEC-02): người gọi là du khách id=1 (không phải chủ nội dung id=99)
+        // ⇒ quyền xem toàn văn phụ thuộc vào việc đã check-in hay chưa.
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new com.journeygo.security.UserPrincipal(
+                        1L, "tourist@example.com", null, "Du khách", true,
+                        List.of(new SimpleGrantedAuthority("ROLE_TOURIST"))),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_TOURIST"))));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -110,7 +135,7 @@ class CulturalContentServiceTest {
             return c;
         });
 
-        CulturalContentResponse response = culturalContentService.create(50L, request, 1L, Role.valueOf(Role.CONTENT_PROVIDER));
+        CulturalContentResponse response = culturalContentService.create(50L, request, 99L, Role.valueOf(Role.CONTENT_PROVIDER));
 
         assertNotNull(response);
         assertEquals("Kiến trúc Chùa Một Cột", response.title());
@@ -136,6 +161,8 @@ class CulturalContentServiceTest {
     void testPlayCulturalContent() {
         when(culturalContentRepository.findByIdAndDeletedFalseAndDestinationDeletedFalse(1L)).thenReturn(Optional.of(content));
         when(culturalContentRepository.save(any(CulturalContent.class))).thenAnswer(i -> i.getArgument(0));
+        // Đã check-in tại điểm đến ⇒ được mở khoá toàn văn / media.
+        when(accessService.hasCheckedIn(50L, 1L)).thenReturn(true);
 
         CulturalContentResponse response = culturalContentService.play(1L);
 
@@ -144,12 +171,22 @@ class CulturalContentServiceTest {
     }
 
     @Test
+    @DisplayName("Play cultural content is blocked when not checked in yet")
+    void testPlayCulturalContentRequiresCheckIn() {
+        when(culturalContentRepository.findByIdAndDeletedFalseAndDestinationDeletedFalse(1L)).thenReturn(Optional.of(content));
+        when(accessService.hasCheckedIn(50L, 1L)).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> culturalContentService.play(1L));
+        assertEquals(ErrorCode.CONTENT_CHECK_IN_REQUIRED, ex.getErrorCode());
+        verify(culturalContentRepository, never()).save(any());
+    }
+    @Test
     @DisplayName("Soft delete cultural content marks deleted = true")
     void testDeleteCulturalContentSoft() {
         when(culturalContentRepository.findByIdAndDeletedFalseAndDestinationDeletedFalse(1L)).thenReturn(Optional.of(content));
         when(culturalContentRepository.save(any(CulturalContent.class))).thenAnswer(i -> i.getArgument(0));
 
-        culturalContentService.delete(1L, 1L, Role.valueOf(Role.CONTENT_PROVIDER));
+        culturalContentService.delete(1L, 99L, Role.valueOf(Role.CONTENT_PROVIDER));
 
         assertTrue(content.isDeleted());
         verify(culturalContentRepository).save(content);
@@ -163,7 +200,7 @@ class CulturalContentServiceTest {
         when(culturalContentRepository.findByIdAndDeletedTrue(1L)).thenReturn(Optional.of(content));
         when(culturalContentRepository.save(any(CulturalContent.class))).thenAnswer(i -> i.getArgument(0));
 
-        CulturalContentResponse response = culturalContentService.restore(1L, 1L, Role.valueOf(Role.CONTENT_PROVIDER));
+        CulturalContentResponse response = culturalContentService.restore(1L, 99L, Role.valueOf(Role.CONTENT_PROVIDER));
 
         assertNotNull(response);
         assertFalse(response.deleted());

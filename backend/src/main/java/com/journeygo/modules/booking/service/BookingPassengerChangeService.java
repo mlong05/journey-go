@@ -222,7 +222,7 @@ public class BookingPassengerChangeService {
         // kiểm toán + không làm lệch sổ sách doanh thu (Booking.totalAmount là số tiền
         // ĐÃ CHỐT khi thanh toán).
         if (delta.compareTo(BigDecimal.ZERO) < 0) {
-            createPriceReductionRefund(booking, delta.negate(), replacement);
+            createPriceReductionRefund(booking, delta.negate(), replacement, change);
         }
 
         change.setStatus(PassengerChangeStatus.APPROVED);
@@ -241,11 +241,23 @@ public class BookingPassengerChangeService {
      * <p>Yêu cầu duyệt của khách: "Đổi hành khách làm giảm giá phải thông qua RefundRequest,
      * không sửa trực tiếp giá trên Booking đã thanh toán."
      *
-     * <p>Yêu cầu được tạo ở trạng thái {@code PENDING_REVIEW} và gán nhóm lý do
-     * {@code PROVIDER_FAULT} (đối tác chủ động điều chỉnh giá) ⇒ Admin duyệt và hoàn tiền
-     * qua đúng luồng hoàn tiền chuẩn (VNPay / chuyển khoản thủ công), có nhật ký kiểm toán.
+     * <p>Yêu cầu được tạo ở trạng thái {@code PENDING_REVIEW} với nhóm lý do mặc định
+     * {@code PERSONAL} — vì yêu cầu đổi hành khách luôn do KHÁCH gửi (chỉ người đặt
+     * tour mới được gửi yêu cầu) ⇒ thuộc nhóm chính sách cá nhân 80%/50%/0%.
+     * Admin vẫn có thể chỉ định nhóm khác khi duyệt.
+     *
+     * <p>⚠️ (BUG-FIN-01) Phải lưu:
+     * <ul>
+     *   <li>{@code policyBaseAmount} = khoản CHÊNH LỆCH (400.000đ) — KHÔNG phải tổng
+     *       tiền khách đã trả (2.000.000đ). Nếu không, chính sách bị áp sai gốc.</li>
+     *   <li>{@code policyRequestTime} = thời điểm KHÁCH gửi yêu cầu đổi
+     *       ({@code change.getCreatedAt()}) — KHÔNG phải lúc Admin duyệt. Nếu dùng lúc
+     *       Admin duyệt thì một yêu cầu hợp lệ gửi từ 7 ngày trước bị tính thành 0%
+     *       chỉ vì Admin duyệt chậm.</li>
+     * </ul>
      */
-    private void createPriceReductionRefund(Booking booking, BigDecimal amount, BookingPassenger replacement) {
+    private void createPriceReductionRefund(Booking booking, BigDecimal amount, BookingPassenger replacement,
+                                           BookingPassengerChange change) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
@@ -278,11 +290,15 @@ public class BookingPassengerChangeService {
                 .payment(payment)
                 .tourist(tourist)
                 .status(RefundStatus.PENDING_REVIEW)
-                .declaredReason(RefundReason.PROVIDER_FAULT)
+                .declaredReason(RefundReason.PERSONAL)
                 .reasonSummary("PASSENGER_CHANGE")
                 .reasonDetail("Hoàn phần chênh lệch khi đổi hành khách: hành khách mới "
                         + replacement.getFullName() + " (" + replacement.getGuestType().name() + ").")
                 .proposedAmount(amount)
+                // ⚠️ (BUG-FIN-01): gốc tiền = khoản CHÊNH LỆCH, mốc thời gian = lúc
+                // KHÁCH gửi yêu cầu đổi hành khách.
+                .policyBaseAmount(amount)
+                .policyRequestTime(change != null ? change.getCreatedAt() : null)
                 .currency(payment.getCurrency() != null ? payment.getCurrency() : "VND")
                 .build();
         refundRepository.save(refund);

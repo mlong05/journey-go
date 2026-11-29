@@ -133,8 +133,14 @@ app:
     allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:*}
   booking:
     # Deep link mở app để hành khách xác nhận lời mời tham gia tour.
-    # (Web KHÔNG có trang xác nhận lời mời — luồng du khách nằm trên mobile.)
     invitation-app-url: ${BOOKING_INVITATION_APP_URL:journeygo://booking/invitations/accept}
+    # ⚠️ BUG-BIZ-05: link WEB dự phòng cho người được mời CHƯA cài app.
+    # Deep link `journeygo://` chỉ mở được khi đã cài app ⇒ cần 1 link http(s) nữa.
+    invitation-web-url: ${BOOKING_INVITATION_WEB_URL:}
+    # ⚠️ BUG-BIZ-06: GỐC web du khách — dùng dựng 2 link trong email mời:
+    #   • {web-base}/login?email=...&callbackUrl=/invitations/{token}  (đăng nhập/đăng ký)
+    #   • {web-base}/invitations/{token}                             (mở thẳng trang xác nhận)
+    invitation-web-base-url: ${BOOKING_WEB_BASE_URL:http://localhost:3000}
   oauth2:
     default-redirect-uri: ${OAUTH2_DEFAULT_REDIRECT_URI:http://localhost:3000/oauth2/redirect}
     authorized-redirect-uris: ${OAUTH2_AUTHORIZED_REDIRECT_URIS:http://localhost:3000/oauth2/redirect,http://127.0.0.1:3000/oauth2/redirect,journeygo://oauth2/redirect,journeygo://auth/callback}

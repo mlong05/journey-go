@@ -98,6 +98,24 @@ export default function AuthScreen({ initialTab = "login" }) {
     return () => clearTimeout(timer);
   }, []);
 
+  /**
+   * ⚠️ BUG-BIZ-06: email mời có link `/login?email=<email được mời>&callbackUrl=...`
+   * ⇒ điền sẵn email vào ô đăng nhập (VÀ ô đăng ký) để người được mời chỉ cần
+   * nhập mật khẩu / điền thông tin còn thiếu — không phải gõ lại email dài.
+   */
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const email = new URLSearchParams(window.location.search).get("email");
+    if (!email || !email.includes("@")) return undefined;
+    const trimmed = email.trim();
+    // Trì hoãn 1 nhịp để không setState đồng bộ trong effect (render kép).
+    const timer = setTimeout(() => {
+      setLoginForm((prev) => (prev.identifier ? prev : { ...prev, identifier: trimmed }));
+      setRegisterForm((prev) => (prev.email ? prev : { ...prev, email: trimmed }));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   // ============================================================================
   // XỬ LÝ ĐĂNG NHẬP
   // ============================================================================

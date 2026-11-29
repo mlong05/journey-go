@@ -121,6 +121,7 @@ public class BookingService {
     private final VoucherService voucherService;
     private final ProviderProfileRepository providerProfileRepository;
     private final TourMergeRepository tourMergeRepository;
+    private final BookingExpiryService expiryService;
 
     // ── Create ────────────────────────────────────────────────────────────────
 
@@ -280,6 +281,15 @@ public class BookingService {
                     .status(BookingPassengerStatus.ACTIVE)
                     .build();
             passengerRepository.save(passenger);
+        }
+
+        // ⚠️ BUG-BIZ-06: TỰ ĐỘNG gửi lời mời cho hành khách có email (không phải người đặt).
+        // Trước đây người đặt phải bấm tay "Gửi lời mời" ở trang chi tiết đơn ⇒ dễ quên ⇒
+        // người được mời không nhận được email. Lỗi gửi email KHÔNG làm hỏng việc tạo đơn.
+        try {
+            invitationService.autoInviteForNewBooking(saved, touristId);
+        } catch (Exception ex) {
+            log.warn("Không gửi được lời mời tự động cho booking {}: {}", saved.getId(), ex.getMessage());
         }
 
         // ── Ghi nhận slot đã giữ ─────────────────────────────────────────────
@@ -708,7 +718,14 @@ public class BookingService {
                 && booking.getTourist().getId().equals(callerId);
         // Hành khách được mời: xem được Booking nhưng không xem PII của người khác.
         boolean isGuestPassenger = !isOwner && !isAdmin && callerId != null
-                && passengers.stream().anyMatch(p -> callerId.equals(p.getLinkedUserId()));
+                && passengers.stream().anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && callerId.equals(p.getLinkedUserId()));
+        // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận (xem trước) ⇒ cũng chỉ thấy PII
+        // của chính mình (nếu đã có tài khoản khớp email) — không thấy của người khác.
+        String callerMail = (callerId != null) ? callerEmail(callerId) : null;
+        boolean isPendingInvitee = !isOwner && !isAdmin && !isGuestPassenger && callerId != null
+                && invitationService.hasUsablePendingInvitation(booking.getId(), callerMail);
+        boolean isLimitedViewer = isGuestPassenger || isPendingInvitee;
 
         // Lời mời gần nhất của từng hành khách (để UI hiển thị trạng thái "đã gửi mời"...).
         Map<Long, BookingPassengerInvitation> latestInvitations = new HashMap<>();
@@ -721,7 +738,10 @@ public class BookingService {
         List<BookingPassengerResponse> passengerResponses = passengers.stream()
                 .map(p -> {
                     boolean self = callerId != null && callerId.equals(p.getLinkedUserId());
-                    boolean visible = isAdmin || isOwner || self;
+                    // ⚠️ BUG-BIZ-06: người xem trước (chưa xác nhận lời mời) cũng chỉ thấy
+                    // PII của chính mình (khớp email được mời) — không thấy của người khác.
+                    boolean visible = isAdmin || isOwner || self
+                            || (isLimitedViewer && isSelfByEmail(p, callerMail));
                     BookingPassengerInvitation inv = latestInvitations.get(p.getId());
                     InvitationStatus invStatus = inv != null ? inv.getStatus() : null;
                     Instant invExpires = inv != null ? inv.getExpiresAt() : null;
@@ -773,6 +793,13 @@ public class BookingService {
      *
      * <p>Chỉ cho phép hủy khi Booking chưa thanh toán (PENDING_PAYMENT). Booking đã thanh toán
      * thành công phải đi qua luồng Refund.
+     *
+     * <p>⚠️ SECURITY / BUG-BIZ-02: nhánh "đơn đã quá hạn thanh toán" gọi
+     * {@link #expireAndRelease(Booking)} rồi NÉM lỗi. Nếu cả hai cùng nằm trong transaction
+     * này ⇒ lỗi làm ROLLBACK toàn bộ ⇒ "EXPIRED + giải phóng slot" bị mất ⇒ slot vẫn bị giữ
+     * ⇒ overselling và khách vẫn bị chặn thanh toán vô lý. Vì vậy phần hết hạn được tách sang
+     * transaction RIÊNG ({@link BookingExpiryService#expireIfNeeded(Long)},
+     * {@code Propagation.REQUIRES_NEW}) để được COMMIT độc lập, rồi mới ném lỗi.
      */
     @Transactional
     public BookingResponse cancelBooking(Long bookingId, Long callerId, boolean isAdmin, String reason) {
@@ -780,7 +807,8 @@ public class BookingService {
         checkOwnership(booking, callerId, isAdmin);
 
         if (booking.getStatus() == BookingStatus.PENDING_PAYMENT && booking.isDeadlinePassed(Instant.now())) {
-            expireAndRelease(booking);
+            // Transaction RIÊNG: hết hạn + giải phóng slot phải được commit dù caller ném lỗi.
+            expiryService.expireIfNeeded(bookingId);
             throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
                     "Booking đã hết hạn thanh toán và được chuyển sang EXPIRED");
         }
@@ -855,22 +883,14 @@ public class BookingService {
     /**
      * Kiểm tra và xử lý hết hạn cho MỘT Booking (dùng khi có request liên quan tới Booking).
      *
+     * <p>⚠️ Ủy quyền cho {@link BookingExpiryService} (bean RIÊNG) vì {@code REQUIRES_NEW}
+     * chỉ có hiệu lực khi gọi qua proxy của Spring — self-invocation sẽ bỏ qua proxy và
+     * dùng chung transaction với caller ⇒ caller ném lỗi ⇒ mọi thay đổi bị rollback.
+     *
      * @return true nếu Booking vừa được chuyển sang EXPIRED
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean expireIfNeeded(Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId).orElse(null);
-        if (booking == null) {
-            return false;
-        }
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            return false;
-        }
-        if (!booking.isDeadlinePassed(Instant.now())) {
-            return false;
-        }
-        expireAndRelease(booking);
-        return true;
+        return expiryService.expireIfNeeded(bookingId);
     }
 
     /**
@@ -899,14 +919,12 @@ public class BookingService {
 
     /**
      * Đánh dấu hết hạn và giải phóng slot (gọi trong transaction hiện tại).
+     *
+     * <p>Ủy quyền cho {@link BookingExpiryService} để chỉ có MỘT bản triển khai logic
+     * giải phóng slot/voucher (tránh trôi logic giữa 2 class).
      */
     private void expireAndRelease(Booking booking) {
-        booking.expire();
-        bookingRepository.save(booking);
-        releaseSlots(booking);
-        releaseVoucherIfApplied(booking);
-        // Lời mời chưa sử dụng cũng bị vô hiệu hóa khi booking hết hạn thanh toán.
-        invitationService.revokeAllForBooking(booking.getId());
+        expiryService.expireAndReleaseInCurrentTransaction(booking);
     }
 
     /**
@@ -922,46 +940,7 @@ public class BookingService {
      * </ul>
      */
     private void releaseSlots(Booking booking) {
-        List<BookingSlotHold> holds = slotHoldRepository.findByBooking_Id(booking.getId());
-        if (holds.isEmpty()) {
-            return;
-        }
-
-        // Gom ID slot cần giải phóng + đánh dấu hold TRƯỚC khi chạy bulk UPDATE.
-        List<Long> slotIds = new java.util.ArrayList<>();
-        Map<Long, Integer> tourSlotCounts = new java.util.LinkedHashMap<>();
-        for (BookingSlotHold hold : holds) {
-            if (!hold.markReleased()) {
-                // Đã giải phóng trước đó — bỏ qua để không cộng/trừ sai số chỗ.
-                continue;
-            }
-            slotHoldRepository.save(hold);
-            int count = Math.max(1, hold.getSlotCount());
-            if (hold.getTourSlot() != null) {
-                // (CON-03 / Batch 0.4.2) Gom theo tỪNG HOLD: một booking có thể giữ nhiều
-                // hold trên các slot khác nhau, mỗi hold giữ số chỗ RIÊNG.
-                // Trước đây dùng `booking.getSlotCount()` cho MỌI slot ⇒ giải phóng quá số
-                // chỗ thực sự đã giữ ⇒ `bookedCount` âm ⇒ overselling.
-                tourSlotCounts.merge(hold.getTourSlot().getId(), count, Integer::sum);
-            } else if (hold.getExperienceSlot() != null) {
-                slotIds.add(hold.getExperienceSlot().getId());
-            }
-        }
-
-        // Bulk UPDATE sau khi đã thu thập xong ID ⇒ PersistenceContext không bị clear
-        // giữa chừng ⇒ lazy collection của Booking vẫn khởi tạo được trong transaction.
-        for (Long slotId : slotIds) {
-            experienceSlotRepository.atomicReleaseSlot(slotId);
-        }
-        for (Map.Entry<Long, Integer> entry : tourSlotCounts.entrySet()) {
-            int released = tourSlotRepository.atomicReleaseSlots(entry.getKey(), entry.getValue());
-            if (released == 0) {
-                // (CON-03 / Batch 0.4.2) `bookedCount` nhỏ hơn số chỗ cần trả ⇒ KHÔNG
-                // giảm (để không thành âm). Cảnh báo để điều tra dữ liệu lệch.
-                log.warn("Giải phóng slot {} không đủ số chỗ đã giữ (cần {}) — bỏ qua để tránh âm",
-                        entry.getKey(), entry.getValue());
-            }
-        }
+        expiryService.releaseSlots(booking);
     }
 
     /**
@@ -976,18 +955,7 @@ public class BookingService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean expireIfNeededInCurrentTransaction(Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId).orElse(null);
-        if (booking == null) {
-            return false;
-        }
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            return false;
-        }
-        if (!booking.isDeadlinePassed(Instant.now())) {
-            return false;
-        }
-        expireAndRelease(booking);
-        return true;
+        return expiryService.expireIfNeeded(bookingId);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -1112,8 +1080,33 @@ public class BookingService {
                         && callerId.equals(p.getLinkedUserId()))) {
             return;
         }
+        // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận cũng được XEM thông tin tour
+        // (chỉ xem — không mua/thanh toán/hủy được). Nếu không có nhánh này, nút
+        // "Xem đơn" ở màn "Lời mời tham gia tour" báo 403 "Bạn không có quyền truy cập".
+        if (callerId != null && invitationService.hasUsablePendingInvitation(
+                booking.getId(), callerEmail(callerId))) {
+            return;
+        }
         throw new AppException(ErrorCode.UNAUTHORIZED,
                 "Bạn không có quyền truy cập Booking này");
+    }
+
+    /** Email của user (null nếu không tìm thấy). */
+    private String callerEmail(Long userId) {
+        if (userId == null || userRepository == null) return null;
+        return userRepository.findById(userId)
+                .map(User::getEmail)
+                .orElse(null);
+    }
+
+    /**
+     * Hành khách này là của chính người đang xem (khớp email) — dùng cho người được mời
+     * CHƯA xác nhận lời mời (chưa có {@code linkedUserId}).
+     */
+    private boolean isSelfByEmail(BookingPassenger passenger, String callerMail) {
+        if (passenger == null || callerMail == null || callerMail.isBlank()) return false;
+        String passengerEmail = passenger.getEmail();
+        return passengerEmail != null && callerMail.trim().equalsIgnoreCase(passengerEmail.trim());
     }
 
     /**
@@ -1216,18 +1209,7 @@ public class BookingService {
      * Hoàn trả voucher về trạng thái AVAILABLE nếu booking áp dụng voucher bị hủy hoặc hết hạn.
      */
     private void releaseVoucherIfApplied(Booking booking) {
-        if (booking.getAppliedVoucherCode() != null && !booking.getAppliedVoucherCode().isBlank()) {
-            userVoucherRepository.findByUserVoucherCode(booking.getAppliedVoucherCode())
-                    .filter(uv -> uv.getStatus() == UserVoucherStatus.USED)
-                    .ifPresent(uv -> {
-                        uv.setStatus(UserVoucherStatus.AVAILABLE);
-                        uv.setUsedAt(null);
-                        uv.setUsedOrderReference(null);
-                        userVoucherRepository.save(uv);
-                        log.info("Đã hoàn lại voucher {} về AVAILABLE cho user {} do booking {} bị hủy/hết hạn",
-                                uv.getUserVoucherCode(), uv.getUserId(), booking.getBookingCode());
-                    });
-        }
+        expiryService.releaseVoucherIfApplied(booking);
     }
 
     /**

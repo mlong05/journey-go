@@ -6,6 +6,8 @@ import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.voucher.entity.enums.VoucherScope;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -52,6 +54,11 @@ public class Booking {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tour_id", nullable = false)
+    // ⚠️ BUG-DATA-01: `Tour` có `@SQLRestriction("deleted = false")` ⇒ khi tour bị XOÁ MỀM,
+    // Hibernate KHÔNG tìm thấy bản ghi khi khởi tạo proxy ⇒ ném `EntityNotFoundException`
+    // ⇒ mọi luồng đọc `booking.getTour().getTitle()` (xuất dữ liệu, email nhắc nhở…)
+    // sập 500. `@NotFound(IGNORE)` ⇒ proxy trả về `null` thay vì ném lỗi ⇒ an toàn.
+    @NotFound(action = NotFoundAction.IGNORE)
     private Tour tour;
 
     /** Ngày trải nghiệm — căn cứ xác định kỳ doanh thu (revenue period) của ProviderProfile. */

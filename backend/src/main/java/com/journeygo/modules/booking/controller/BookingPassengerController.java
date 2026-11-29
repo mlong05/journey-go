@@ -71,7 +71,8 @@ public class BookingPassengerController {
             @PathVariable Long bookingId,
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
         Booking booking = bookingService.findOrThrow(bookingId);
-        requireAccess(booking, userPrincipal.getId());
+        // ⚠️ BUG-BIZ-06: cho phép xem TRƯỚC khi xác nhận lời mời (xem thông tin tour).
+        requireViewAccess(booking, userPrincipal.getId(), userPrincipal.getEmail());
         BookingResponse detail = bookingService.buildResponse(booking, userPrincipal.getId(), false);
         List<BookingPassengerResponse> passengers =
                 detail.passengers() != null ? detail.passengers() : List.of();
@@ -301,6 +302,22 @@ public class BookingPassengerController {
             throw new AppException(ErrorCode.UNAUTHORIZED,
                     "Bạn không có quyền truy cập thông tin của booking này");
         }
+    }
+
+    /**
+     * Quyền XEM thông tin booking ở chế độ XEM TRƯỚC (read-only).
+     *
+     * <p>⚠️ BUG-BIZ-06: nút "Xem đơn" ở màn "Lời mời tham gia tour" phải xem được thông tin
+     * tour TRƯỚC khi bấm "Xác nhận tham gia" (chỉ xem — không mua / thanh toán / hủy).
+     *
+     * <p>⇒ Người đang đăng nhập có lời mời còn hiệu lực cho booking này (đúng email) được
+     * xem danh sách hành khách (PII của người khác vẫn bị che).
+     */
+    private void requireViewAccess(Booking booking, Long userId, String userEmail) {
+        if (chatService.canAccess(booking, userId)) return;
+        if (invitationService.hasUsablePendingInvitation(booking.getId(), userEmail)) return;
+        throw new AppException(ErrorCode.UNAUTHORIZED,
+                "Bạn không có quyền truy cập thông tin của booking này");
     }
 
     /** Danh sách hành khách chỉ hiển thị hành khách còn hiệu lực. */

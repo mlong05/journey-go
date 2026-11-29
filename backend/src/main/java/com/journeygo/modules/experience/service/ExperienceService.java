@@ -64,6 +64,14 @@ public class ExperienceService {
 
     @Transactional(readOnly = true)
     public Page<ExperienceResponse> list(ExperienceStatus status, boolean includeInactive, Long destinationId, Pageable pageable) {
+        // ⚠️ SECURITY (BUG-SEC-02): du khách / khách vãng lai chỉ được thấy trải nghiệm
+        // ĐÃ DUYỆT & đang phát hành. Trước đây `/experiences` mặc định trả về mọi
+        // trạng thái khác INACTIVE ⇒ bản nháp / bị từ chối lộ ra công khai.
+        boolean publicCaller = !isStaffOrProvider();
+        if (publicCaller) {
+            status = ExperienceStatus.PUBLISHED;
+            includeInactive = false;
+        }
         Page<Experience> page;
         if (destinationId != null) {
             if (status != null) {
@@ -288,13 +296,32 @@ public class ExperienceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Experience", id));
     }
 
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): người gọi có quyền quản trị nội dung không
+     * (ADMIN / CONTENT_MODERATOR / CONTENT_PROVIDER)?
+     *
+     * <p>Du khách (TOURIST) và khách vãng lai (chưa đăng nhập) ⇒ {@code false},
+     * tức chỉ thấy trải nghiệm đã duyệt & đang phát hành.
+     */
+    private boolean isStaffOrProvider() {
+        return AuthorizationGuard.hasRole("ADMIN")
+                || AuthorizationGuard.hasRole("CONTENT_MODERATOR")
+                || AuthorizationGuard.hasRole("CONTENT_PROVIDER");
+    }
+
 
     private boolean isAccessibleToCurrentUser(Experience e) {
         if (e.getStatus() == ExperienceStatus.INACTIVE) {
             return false;
         }
         if (e.getStatus() == ExperienceStatus.PUBLISHED) {
-            return true;
+            // ⚠️ SECURITY (BUG-SEC-02): trải nghiệm chưa được duyệt (PENDING / REJECTED)
+            // không được lộ cho du khách / khách vãng lai.
+            if (isStaffOrProvider()) {
+                return true;
+            }
+            return e.getReviewStatus() == null
+                    || e.getReviewStatus() == ExperienceReviewStatus.APPROVED;
         }
         if (e.getStatus() == ExperienceStatus.DRAFT) {
             try {

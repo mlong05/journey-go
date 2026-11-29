@@ -24,8 +24,17 @@ public interface JourneyRepository extends JpaRepository<Journey, Long> {
 
     Optional<Journey> findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(Long userId, Long bookingId);
 
-    Optional<Journey> findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(
-            Long userId, Long tourId, List<JourneyStatus> statuses
+    /**
+     * Hành trình ĐANG DIỄN RA (chưa đi xong) của MỘT ĐƠN cụ thể.
+     *
+     * <p>⚠️ BUG-BIZ-04: PHẢI lọc theo {@code bookingId} — KHÔNG được lọc theo {@code tourId}.
+     * Nếu lọc theo {@code tourId}, du khách đã mua tour "Phố cổ Hội An" (Booking #101) và
+     * đã check-in điểm đầu thì khi mở Booking #205 (mua lại cùng tour) ⇒ hệ thống trả về
+     * hành trình CŨ của Booking #101 ⇒ check-in bị ghi nhầm sang hành trình cũ thay vì
+     * tạo hành trình mới cho Booking #205.
+     */
+    Optional<Journey> findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(
+            Long userId, Long bookingId, List<JourneyStatus> statuses
     );
 
     @Query("SELECT j FROM Journey j LEFT JOIN FETCH j.destinations WHERE j.id = :id")

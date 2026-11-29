@@ -128,7 +128,7 @@ class AuthServiceSessionTest {
     void loginWeb_StartsNewSessionAndRevokesPrevious() {
         mockSuccessfulAuth();
         when(sessionService.startSession(eq(adminUser), eq(ClientType.WEB))).thenReturn("session-new");
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-new"))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-new", ClientType.WEB))
                 .thenReturn("access-new");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(adminUser), eq(ClientType.WEB)))
@@ -142,7 +142,7 @@ class AuthServiceSessionTest {
         assertEquals("refresh-new", response.refreshToken());
         // Phải mở phiên mới (⇒ thu hồi phiên cũ) và gắn sessionId vào access token.
         verify(sessionService).startSession(adminUser, ClientType.WEB);
-        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, "session-new");
+        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, "session-new", ClientType.WEB);
         // Lưu user để persist web_session_id mới.
         verify(userRepository).save(adminUser);
     }
@@ -153,7 +153,7 @@ class AuthServiceSessionTest {
         mockSuccessfulAuth();
         // Mobile ⇒ startSession trả null (không áp dụng chính sách phiên).
         when(sessionService.startSession(eq(adminUser), eq(ClientType.MOBILE))).thenReturn(null);
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, null))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, null, ClientType.MOBILE))
                 .thenReturn("access-mobile");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(adminUser), eq(ClientType.MOBILE)))
@@ -170,20 +170,31 @@ class AuthServiceSessionTest {
     }
 
     @Test
-    @DisplayName("SESSION-01: clientType thiếu / sai => coi la UNKNOWN, KHONG thu hoi phien")
-    void loginWithoutClientType_DoesNotRevokeSessions() {
+    @DisplayName("BUG-SES-02: clientType thiếu / sai => TU CHOI (không thể lách chính sách phiên)")
+    void loginWithoutClientType_IsRejected() {
         mockSuccessfulAuth();
-        when(sessionService.startSession(eq(adminUser), eq(ClientType.UNKNOWN))).thenReturn(null);
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, null))
-                .thenReturn("access-unknown");
-        when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
-        when(refreshTokenService.createRefreshToken(eq(adminUser), eq(ClientType.UNKNOWN)))
-                .thenReturn(RefreshToken.builder().token("refresh-unknown").user(adminUser).build());
 
-        authService.login(new LoginRequest("admin@journeygo.com", "Password@123", null));
+        AppException ex = assertThrows(AppException.class,
+                () -> authService.login(
+                        new LoginRequest("admin@journeygo.com", "Password@123", null)));
 
-        verify(sessionService).startSession(adminUser, ClientType.UNKNOWN);
+        assertEquals(ErrorCode.INVALID_CLIENT_TYPE, ex.getErrorCode());
+        // KHÔNG được mở phiên / cấp token.
+        verify(sessionService, never()).startSession(any(User.class), any(ClientType.class));
         verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("BUG-SES-02: clientType=UNKNOWN (cố tình lách) => TU CHOI")
+    void loginWithUnknownClientType_IsRejected() {
+        mockSuccessfulAuth();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> authService.login(
+                        new LoginRequest("admin@journeygo.com", "Password@123", "UNKNOWN")));
+
+        assertEquals(ErrorCode.INVALID_CLIENT_TYPE, ex.getErrorCode());
+        verify(sessionService, never()).startSession(any(User.class), any(ClientType.class));
     }
 
     // ── Google OAuth ──────────────────────────────────────────────────────────
@@ -201,7 +212,7 @@ class AuthServiceSessionTest {
         when(userRepository.findByEmail("admin@journeygo.com")).thenReturn(Optional.of(adminUser));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(sessionService.startSession(eq(adminUser), eq(ClientType.WEB))).thenReturn("session-2");
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-2"))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-2", ClientType.WEB))
                 .thenReturn("access-2");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(adminUser), eq(ClientType.WEB)))
@@ -225,7 +236,7 @@ class AuthServiceSessionTest {
         when(oauth2AuthorizationCodeService.consumeCode("code")).thenReturn(1L);
         when(userRepository.findById(1L)).thenReturn(Optional.of(adminUser));
         when(sessionService.startSession(eq(adminUser), eq(ClientType.WEB))).thenReturn("session-3");
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-3"))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-3", ClientType.WEB))
                 .thenReturn("access-3");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(adminUser), eq(ClientType.WEB)))
@@ -270,7 +281,7 @@ class AuthServiceSessionTest {
                 .build();
         adminUser.setWebSessionId("session-live");
         when(refreshTokenService.findByToken("web-refresh")).thenReturn(active);
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-live"))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, "session-live", ClientType.WEB))
                 .thenReturn("access-refreshed");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
@@ -279,7 +290,7 @@ class AuthServiceSessionTest {
 
         assertNotNull(response);
         assertEquals("access-refreshed", response.accessToken());
-        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, "session-live");
+        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, "session-live", ClientType.WEB);
     }
 
     @Test
@@ -293,14 +304,14 @@ class AuthServiceSessionTest {
                 .clientType(ClientType.MOBILE)
                 .build();
         when(refreshTokenService.findByToken("mobile-refresh")).thenReturn(active);
-        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, null))
+        when(tokenProvider.generateAccessToken("admin@journeygo.com", 1L, null, ClientType.MOBILE))
                 .thenReturn("access-mobile-refreshed");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
         authService.refreshToken(
                 new com.journeygo.modules.auth.dto.RefreshTokenRequest("mobile-refresh"));
 
-        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, null);
+        verify(tokenProvider).generateAccessToken("admin@journeygo.com", 1L, null, ClientType.MOBILE);
     }
 
     // ── Register (đăng ký cũng tự cấp token) ──────────────────────────────────
@@ -320,7 +331,7 @@ class AuthServiceSessionTest {
         when(userRepository.save(any(User.class))).thenReturn(newUser);
         when(roleRepository.findByName(Role.TOURIST)).thenReturn(Optional.of(new Role(2L, Role.TOURIST)));
         when(sessionService.startSession(eq(newUser), eq(ClientType.WEB))).thenReturn("session-new-user");
-        when(tokenProvider.generateAccessToken("new@journeygo.com", 99L, "session-new-user"))
+        when(tokenProvider.generateAccessToken("new@journeygo.com", 99L, "session-new-user", ClientType.WEB))
                 .thenReturn("access-new-user");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(newUser), eq(ClientType.WEB)))
@@ -334,7 +345,7 @@ class AuthServiceSessionTest {
         assertNotNull(response);
         assertEquals("access-new-user", response.accessToken());
         verify(sessionService).startSession(newUser, ClientType.WEB);
-        verify(tokenProvider).generateAccessToken("new@journeygo.com", 99L, "session-new-user");
+        verify(tokenProvider).generateAccessToken("new@journeygo.com", 99L, "session-new-user", ClientType.WEB);
     }
 
     @Test
@@ -352,7 +363,8 @@ class AuthServiceSessionTest {
         when(userRepository.save(any(User.class))).thenReturn(newUser);
         when(roleRepository.findByName(Role.TOURIST)).thenReturn(Optional.of(new Role(2L, Role.TOURIST)));
         when(sessionService.startSession(eq(newUser), eq(ClientType.MOBILE))).thenReturn(null);
-        when(tokenProvider.generateAccessToken("m@journeygo.com", 100L, null)).thenReturn("access-m");
+        when(tokenProvider.generateAccessToken("m@journeygo.com", 100L, null, ClientType.MOBILE))
+                .thenReturn("access-m");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(newUser), eq(ClientType.MOBILE)))
                 .thenReturn(RefreshToken.builder().token("rt-m").user(newUser)
@@ -362,6 +374,6 @@ class AuthServiceSessionTest {
         authService.register(new RegisterRequest(
                 "m@journeygo.com", "Pass1234", "M User", "0900000000", null, "MOBILE"));
 
-        verify(tokenProvider).generateAccessToken("m@journeygo.com", 100L, null);
+        verify(tokenProvider).generateAccessToken("m@journeygo.com", 100L, null, ClientType.MOBILE);
     }
 }

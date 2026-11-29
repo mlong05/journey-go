@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -180,5 +181,62 @@ class RefundServiceRefreshStatusTest {
 
         assertEquals(RefundStatus.FAILED, result.status());
         assertEquals("09", result.vnpTransactionStatus());
+    }
+
+    /**
+     * ⚠️ SECURITY (BUG-FIN-03): lệnh refund gửi đi bị TIMEOUT ⇒
+     * {@code vnpResponseCode} trong DB vẫn là {@code null}, trạng thái
+     * {@code VNPAY_PROCESSING}. Nhưng VNPay đã xử lý hoàn tiền THÀNH CÔNG.
+     *
+     * <p>TRƯỚC đây {@code refreshStatus} kiểm tra biến CŨ (đọc từ DB trước khi
+     * cập nhật) ⇒ luôn thấy {@code null} ⇒ rơi vào nhánh "vẫn đang xử lý" ⇒ đơn
+     * hoàn tiền KẸT VĨNH VIỄN ở {@code VNPAY_PROCESSING} dù tiền đã về tài khoản.
+     *
+     * <p>⇒ Sau khi sửa: kết quả truy vấn "00" là nguồn sự thật ⇒ chuyển
+     * {@code REFUNDED}.
+     */
+    @Test
+    @DisplayName("BUG-FIN-03: vnpResponseCode cũ = null nhưng truy vấn trả 00 ⇒ phải chuyển REFUNDED")
+    void nullPreviousResponseCode_withAuthoritativeSuccess_marksRefunded() {
+        // Lệnh refund gửi đi bị timeout ⇒ chưa có mã phản hồi nào trong DB.
+        RefundRequest refund = pendingRefund(REFUND_TXN_NO, null);
+        assertNull(refund.getVnpResponseCode());
+
+        when(refundRepository.findByIdForUpdate(REFUND_ID)).thenReturn(Optional.of(refund));
+
+        Map<String, String> response = new HashMap<>();
+        response.put("vnp_ResponseCode", "00");
+        response.put("vnp_TransactionStatus", "00");
+        response.put("vnp_TransactionNo", REFUND_TXN_NO);
+        when(vnPayClient.queryTransaction(anyString(), anyString(), anyString(), anyString(), isNull()))
+                .thenReturn(response);
+
+        var result = refundService.refreshStatus(REFUND_ID);
+
+        assertEquals(RefundStatus.REFUNDED, result.status());
+        assertEquals("00", result.vnpResponseCode());
+        assertEquals("00", result.vnpTransactionStatus());
+    }
+
+    /**
+     * ⚠️ SECURITY (BUG-FIN-03): kết quả truy vấn KHÔNG phải "00" ⇒ vẫn phải giữ
+     * {@code VNPAY_PROCESSING} (không được đánh dấu hoàn xong giả).
+     */
+    @Test
+    @DisplayName("BUG-FIN-03: truy vấn trả mã lỗi ⇒ vẫn giữ VNPAY_PROCESSING")
+    void nonAuthoritativeQuery_keepsProcessing() {
+        RefundRequest refund = pendingRefund(REFUND_TXN_NO, null);
+        when(refundRepository.findByIdForUpdate(REFUND_ID)).thenReturn(Optional.of(refund));
+
+        Map<String, String> response = new HashMap<>();
+        response.put("vnp_ResponseCode", "99");
+        response.put("vnp_TransactionStatus", "05");
+        response.put("vnp_TransactionNo", REFUND_TXN_NO);
+        when(vnPayClient.queryTransaction(anyString(), anyString(), anyString(), anyString(), isNull()))
+                .thenReturn(response);
+
+        var result = refundService.refreshStatus(REFUND_ID);
+
+        assertEquals(RefundStatus.VNPAY_PROCESSING, result.status());
     }
 }

@@ -146,5 +146,6 @@
   "trips.invAcceptSubtitleAfter": ".",
   "trips.invDefaultPassenger": "a passenger",
   "trips.invConfirmTourBtn": "Confirm tour attendance",
-  "trips.invUnusable": "This invitation has expired or is no longer valid."
+  "trips.invUnusable": "This invitation has expired or is no longer valid.",
+  "trips.invPreviewNotice": "Waiting for confirmation. Tap \"Confirm participation\" to join the trip"
 }

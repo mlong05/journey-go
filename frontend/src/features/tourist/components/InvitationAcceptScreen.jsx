@@ -7,6 +7,7 @@ import { Loader2, AlertTriangle, CheckCircle2, Ticket, LogIn } from "lucide-reac
 import { ROUTES } from "@/constants/routes";
 import TouristShell from "./TouristShell";
 import { touristService } from "../services/touristService";
+import { emitBookingsChanged } from "../services/bookingEvents";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { loginHref } from "../utils";
 import { useT, translate, getLocale } from "@/i18n";
@@ -55,6 +56,9 @@ function InvitationAcceptContent({ token }) {
     setBusy(true); setActionError("");
     try {
       await touristService.acceptInvitation(token);
+      // ⚠️ BUG-BIZ-06: báo cho các màn khác (đặc biệt "Chuyến đi của tôi") biết đơn
+      // đã thay đổi ⇒ danh sách chuyến đi cập nhật NGAY, không cần F5.
+      emitBookingsChanged({ bookingId: state.invitation?.bookingId });
       setDone(true);
     } catch (err) {
       setActionError(err?.message || t("trips.invErrConfirm"));
@@ -83,7 +87,7 @@ function InvitationAcceptContent({ token }) {
           {t("trips.invLoginDesc")}
         </p>
         <Link
-          href={`${loginHref(ROUTES.INVITATION(token))}?next=${encodeURIComponent(ROUTES.INVITATION(token))}`}
+          href={`${loginHref(ROUTES.INVITATION(token))}`}
           className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800"
         >
           <LogIn size={16} />{t("trips.invLoginBtn")}

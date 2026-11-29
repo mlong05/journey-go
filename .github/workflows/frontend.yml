@@ -46,6 +46,11 @@ jobs:
         # `<img>` cố ý (avatar/evidence cần fallback `onError` + URL động) ⇒ chỉ warning, không fail.
         run: npm run lint
 
+      # ⚠️ BUG-CI-01: CI KHÔNG chạy Vitest ⇒ test frontend bị bỏ qua im lặng.
+      # `npm test` map sẵn sang `vitest run` (chế độ không watch) nên an toàn cho CI.
+      - name: Run unit tests (Vitest)
+        run: npm test
+
       - name: Build Next.js application
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8088/api/v1

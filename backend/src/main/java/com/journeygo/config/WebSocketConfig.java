@@ -48,6 +48,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final com.journeygo.modules.auth.service.TokenBlacklistService tokenBlacklistService;
     /** ⚠️ SECURITY (1.1.2): WS phải tôn trọng trạng thái active của tài khoản. */
     private final com.journeygo.security.CustomUserDetailsService customUserDetailsService;
+    /**
+     * ⚠️ SECURITY (BUG-SES-03): WS phải tôn trọng trạng thái PHIÊN của token.
+     *
+     * <p>Trước đây STOMP CONNECT chỉ kiểm tra chữ ký + blacklist + tài khoản còn
+     * active ⇒ một phiên WEB đã bị đá (đăng nhập ở nơi khác) VẪN kết nối được vào
+     * WebSocket bằng access token cũ ⇒ vẫn nhận/đọc được tin nhắn, thông báo.
+     */
+    private final com.journeygo.modules.auth.service.SessionService sessionService;
 
     @Value("${app.websocket.allowed-origins:*}")
     private String allowedOrigins;
@@ -115,6 +123,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                             log.warn("[WebSocket] Từ chối kết nối: tài khoản đã bị vô hiệu hoá");
                             throw new org.springframework.messaging.MessagingException("Access token không hợp lệ");
                         }
+                        // ⚠️ SECURITY (BUG-SES-03): phiên WEB đã bị đá (đăng nhập ở nơi
+                        // khác) ⇒ chặn kết nối. Token mang claim `sid` ⇒ so khớp với
+                        // `users.web_session_id`; token MOBILE / legacy ⇒ không áp dụng.
+                        if (!isSessionStillValid(token, details)) {
+                            log.warn("[WebSocket] Từ chối kết nối: phiên đăng nhập đã bị thu hồi");
+                            throw new org.springframework.messaging.MessagingException("Phiên đăng nhập đã kết thúc");
+                        }
                     } catch (org.springframework.messaging.MessagingException ex) {
                         throw ex;
                     } catch (Exception ex) {
@@ -133,8 +148,37 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             return message;
         }
 
-        private String resolveToken(StompHeaderAccessor accessor) {
-            String nativeHeader = accessor.getFirstNativeHeader("Authorization");
+        /**
+         * ⚠️ SECURITY (BUG-SES-03): kiểm tra phiên của access token còn hiệu lực.
+         *
+         * <p>Token mang claim {@code sid} (phiên Web) ⇒ so khớp với
+         * {@code users.web_session_id} ⇒ lệch ⇒ phiên đã bị đá ⇒ chặn.
+         * Token MOBILE (claim {@code ct=MOBILE}) hoặc token legacy (trong grace period)
+         * ⇒ không áp dụng chính sách phiên.
+         */
+        private boolean isSessionStillValid(String token, org.springframework.security.core.userdetails.UserDetails details) {
+            String tokenSessionId = tokenProvider.getSessionIdFromToken(token);
+            if (tokenSessionId == null || tokenSessionId.isBlank()) {
+                // Token không có `sid` ⇒ MOBILE hoặc legacy.
+                if (tokenProvider.getClientTypeFromToken(token)
+                        == com.journeygo.modules.auth.entity.enums.ClientType.UNKNOWN) {
+                    // Legacy ⇒ áp dụng grace period.
+                    java.util.Date issuedAt = tokenProvider.getIssuedAtFromToken(token);
+                    return sessionService.isLegacyTokenWithinGracePeriod(
+                            issuedAt == null ? null : issuedAt.toInstant());
+                }
+                return true;
+            }
+            String currentSessionId = (details instanceof com.journeygo.security.UserPrincipal principal)
+                    ? principal.getWebSessionId()
+                    : null;
+            if (currentSessionId == null || currentSessionId.isBlank()) {
+                return false;
+            }
+            return currentSessionId.equals(tokenSessionId);
+        }
+
+        private String resolveToken(StompHeaderAccessor accessor) {            String nativeHeader = accessor.getFirstNativeHeader("Authorization");
             if (nativeHeader != null && nativeHeader.startsWith("Bearer ")) {
                 return nativeHeader.substring(7);
             }

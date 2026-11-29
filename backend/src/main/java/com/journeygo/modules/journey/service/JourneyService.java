@@ -91,8 +91,13 @@ public class JourneyService {
             return JourneyResponse.fromEntity(byBooking.get());
         }
 
-        var existingActive = journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(
-                userId, request.tourId(), List.of(JourneyStatus.NOT_STARTED, JourneyStatus.IN_PROGRESS)
+        // ⚠️ BUG-BIZ-04: fallback PHẢI theo `bookingId`, KHÔNG theo `tourId`.
+        // Nếu tìm theo `tourId`, du khách đã check-in điểm đầu của tour "Phố cổ Hội An"
+        // (Booking #101) mà mua lại cùng tour đó (Booking #205) ⇒ hệ thống trả về hành
+        // trình CŨ của Booking #101 ⇒ check-in bị ghi nhầm vào hành trình cũ thay vì tạo
+        // hành trình mới cho Booking #205.
+        var existingActive = journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(
+                userId, request.bookingId(), List.of(JourneyStatus.NOT_STARTED, JourneyStatus.IN_PROGRESS)
         );
 
         if (existingActive.isPresent()) {

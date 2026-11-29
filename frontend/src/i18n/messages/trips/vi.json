@@ -137,5 +137,6 @@
   "trips.invAcceptSubtitleAfter": ".",
   "trips.invDefaultPassenger": "hành khách",
   "trips.invConfirmTourBtn": "Xác nhận tham gia tour",
-  "trips.invUnusable": "Lời mời này đã hết hạn hoặc không còn hiệu lực."
+  "trips.invUnusable": "Lời mời này đã hết hạn hoặc không còn hiệu lực.",
+  "trips.invPreviewNotice": "Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi"
 }

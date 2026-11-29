@@ -258,8 +258,17 @@ public final class SettlementPeriod {
     /**
      * Kỳ này đã đóng CHƯA — theo mốc thời gian thực tế (giờ Việt Nam).
      *
-     * <p><b>Quy tắc đóng kỳ (quyết định nghiệp vụ):</b> kỳ chỉ đóng sau 23:59:59 của
-     * NGÀY CUỐI kỳ ⇒ tính từ 00:00:00 của ngày kế tiếp.
+     * <p><b>Quy tắc đóng kỳ (quyết định nghiệp vụ):</b> kỳ chỉ đóng sau HẾT ngày cuối
+     * kỳ ⇒ tính từ 00:00:00 của ngày kế tiếp.
+     *
+     * <p>⚠️ BUG-BIZ-06 — vì sao KHÔNG dùng {@code 23:59:59}?
+     * Mốc {@code getEnd().atTime(23, 59, 59)} để lọt 1 giây: từ 23:59:59.000
+     * tới 23:59:59.999 kỳ đã bị coi là "đóng" ⇒ Admin bấm "Tất toán" đúng giờ
+     * cuối ngày 10 sẽ KHÔNG tạo được đợt tất toán (bị coi là kỳ đã đóng), hoặc
+     * tạo được kỳ nhưng bỏ sót doanh thu phát sinh đúng 23:59:59.x.
+     *
+     * <p>⇒ Mốc đóng = {@code getEnd().plusDays(1).atStartOfDay(zone)} — tức 00:00:00
+     * của ngày kế tiếp. Kỳ chỉ "đóng" khi đã qua trọn ngày cuối.
      *
      * <p>⚠️ Vì sao không dùng {@link #isClosed(LocalDate)}? Bản theo ngày coi là đóng
      * NGAY từ 00:00:00 ngày cuối ⇒ tạo được đợt tất toán khi kỳ chưa kết thúc thật
@@ -270,9 +279,9 @@ public final class SettlementPeriod {
     public boolean isClosed(java.time.Clock clock) {
         java.time.Clock source = clock != null ? clock : SYSTEM_VIETNAM_CLOCK;
         java.time.Instant now = java.time.Instant.now(source);
-        // Mốc đóng kỳ = 23:59:59 của ngày cuối (giờ Việt Nam).
-        java.time.ZonedDateTime closingMoment = getEnd().atTime(23, 59, 59)
-                .atZone(VIETNAM_ZONE);
+        // ⚠️ BUG-BIZ-06: mốc đóng kỳ = 00:00:00 của NGÀY KẾ TIẾP (không phải
+        // 23:59:59 của ngày cuối ⇒ tránh lọt 1 giây).
+        java.time.ZonedDateTime closingMoment = getEnd().plusDays(1).atStartOfDay(VIETNAM_ZONE);
         return !now.isBefore(closingMoment.toInstant());
     }
 
