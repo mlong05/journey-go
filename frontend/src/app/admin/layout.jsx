@@ -196,7 +196,7 @@ const ADMIN_NAV_ITEMS = [
  *   + Cột 2 (Vùng nội dung bên phải): flex-1 min-w-0 h-full flex flex-col overflow-hidden
  * - Khóa triệt để thanh cuộn của window/body để loại bỏ hoàn toàn thanh cuộn ngoài cùng
  */
-export default function AdminLayout({ children }) {
+function AdminLayoutInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   // ⚠️ SECURITY (BUG-WEB-02): chỉ ADMIN mới được vào khu vực /admin.
@@ -294,26 +294,26 @@ export default function AdminLayout({ children }) {
   const currentGroup = currentItem?.group || "Vận hành";
 
   return (
-    <NotificationProvider>
+    <>
       <div className="fixed inset-0 h-screen h-[100dvh] w-screen max-w-full max-h-full overflow-hidden flex bg-slate-50 m-0 p-0 text-slate-800 font-sans antialiased">
-        <Sidebar
-          role="admin"
-          navItems={navItemsWithBadges}
-          onLogout={performLogout}
-          isOpenMobile={isSidebarOpen}
-          onCloseMobile={() => setIsSidebarOpen(false)}
-          isWide={isSidebarWide}
-          onToggleWide={() => setIsSidebarWide((prev) => !prev)}
-        />
+      <Sidebar
+        role="admin"
+        navItems={navItemsWithBadges}
+        onLogout={performLogout}
+        isOpenMobile={isSidebarOpen}
+        onCloseMobile={() => setIsSidebarOpen(false)}
+        isWide={isSidebarWide}
+        onToggleWide={() => setIsSidebarWide((prev) => !prev)}
+      />
 
-        <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
-          <DashboardHeader
-            role="admin"
-            user={authData?.user}
-            section={currentGroup}
-            title={currentTitle}
-            onOpenMenu={() => setIsSidebarOpen(true)}
-            searchValue={topSearch}
+      <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
+        <DashboardHeader
+          role="admin"
+          user={authData?.user}
+          section={currentGroup}
+          title={currentTitle}
+          onOpenMenu={() => setIsSidebarOpen(true)}
+          searchValue={topSearch}
             onSearchChange={setTopSearch}
             onSearchSubmit={handleTopSearchSubmit}
             searchPlaceholder="Tìm tài khoản, đơn hàng..."
@@ -350,6 +350,14 @@ export default function AdminLayout({ children }) {
         />
       </div>
       <NotificationToaster />
+    </>
+  );
+}
+
+export default function AdminLayout({ children }) {
+  return (
+    <NotificationProvider>
+      <AdminLayoutInner>{children}</AdminLayoutInner>
     </NotificationProvider>
   );
 }

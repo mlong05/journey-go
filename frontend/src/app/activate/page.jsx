@@ -6,7 +6,7 @@
  * Link trong email duyệt dẫn tới `/activate?token=...` — token này chỉ dùng được
  * một lần và hết hạn sau 72 giờ (backend kiểm tra cả khi vừa mở trang lẫn khi gửi).
  */
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -23,7 +23,7 @@ import {
 } from "@/features/partnerapplication/services/partnerApplicationService";
 import { ROUTES } from "@/constants/routes";
 import { STORAGE_KEYS } from "@/constants";
-import { useT } from "@/i18n";
+import { useT, translate, getLocale } from "@/i18n";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher";
 
 /** Xóa phiên đăng nhập cũ (vd. Admin/Tourist đang đăng nhập sẵn trên cùng trình duyệt) trước khi sang /login. */
@@ -50,6 +50,12 @@ function ActivateForm() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
+  const redirectTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+  }, []);
+
   // Kiểm tra token ngay khi mở trang: nếu link đã dùng hoặc hết hạn thì chặn luôn, không hiện form.
   useEffect(() => {
     if (!token) return undefined;
@@ -63,14 +69,14 @@ function ActivateForm() {
         setTokenError(
           err?.message ||
           err?.response?.data?.message ||
-          t("misc.activate.invalidLinkDesc"),
+          translate(getLocale(), "misc.activate.invalidLinkDesc"),
         );
       })
       .finally(() => {
         if (alive) setCheckingToken(false);
       });
     return () => { alive = false; };
-  }, [token, t]);
+  }, [token]);
 
   const goToLogin = () => {
     clearExistingSession();
@@ -95,7 +101,7 @@ function ActivateForm() {
       await activateAccount(token, password, confirmPassword);
       clearExistingSession();
       setDone(true);
-      setTimeout(() => router.push(ROUTES.LOGIN), 2500);
+      redirectTimerRef.current = setTimeout(() => router.push(ROUTES.LOGIN), 2500);
     } catch (err) {
       setError(
         err?.message ||

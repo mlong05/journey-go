@@ -24,7 +24,9 @@ export const STAFF_AREA_ROLES = {
 /** Lấy role chuẩn hoá (HOA) từ phiên đăng nhập. */
 export function sessionRole(session) {
   const raw = session?.roleRaw || session?.role || session?.user?.role || "";
-  return String(raw || "").toUpperCase();
+  return String(raw || "")
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
 }
 
 /**
@@ -49,15 +51,15 @@ export function staffAreaForPath(pathname) {
 }
 
 /**
- * Khu vực cần đăng nhập (admin / moderator / đối tác): chưa có phiên ⇒ sang
- * `/login?callbackUrl=<trang hiện tại>&reason=required`, đăng nhập xong quay lại đúng trang.
+ * Khu vực cần đăng nhập (admin / moderator / đối tác):
+ * - Chưa có phiên ⇒ sang `/login?callbackUrl=<trang hiện tại>&reason=required`.
+ * - Đã đăng nhập nhưng sai vai trò ⇒ chuyển ngay về trang chủ của vai trò thật.
  * Chờ đọc xong localStorage (ready) để không chuyển nhầm trong lúc hydration.
  *
  * @param {object} [options]
  * @param {string[]} [options.allowedRoles] các role được phép vào (HOA).
  *        Bỏ trống ⇒ chỉ yêu cầu đăng nhập (không kiểm tra role).
- * @param {string} [options.areaPath] đường dẫn khu vực staff (mặc định lấy từ
- *        `window.location.pathname`).
+ * @param {string} [options.areaPath] đường dẫn khu vực staff.
  */
 export function useRequireLogin(options = {}) {
   const { allowedRoles, areaPath } = options;
@@ -67,7 +69,6 @@ export function useRequireLogin(options = {}) {
 
   const role = sessionRole(session);
   const area = staffAreaForPath(areaPath);
-  // Nếu không truyền `allowedRoles` ⇒ suy ra từ khu vực hiện tại.
   const expectedRoles = allowedRoles || area?.roles || null;
   const roleAllowed = !expectedRoles || expectedRoles.includes(role);
 
@@ -77,13 +78,10 @@ export function useRequireLogin(options = {}) {
       redirectToLogin("required");
       return;
     }
-    // ⚠️ SECURITY (BUG-WEB-02): sai role ⇒ đưa về trang chủ của vai trò thật.
-    if (!roleAllowed) {
-      if (typeof window !== "undefined") {
-        window.location.replace(homeForRole(role));
-      }
+    if (!roleAllowed && typeof window !== "undefined") {
+      window.location.replace(homeForRole(role));
     }
   }, [ready, hasToken, role, roleAllowed]);
 
-  return session;
+  return ready && hasToken && !roleAllowed ? null : session;
 }
