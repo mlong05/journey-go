@@ -40,7 +40,9 @@ public class TourModerationMailer {
         StringBuilder list = new StringBuilder("<ul>");
         for (TourReviewNote note : notes) {
             list.append("<li><b>").append(esc(stepLabel(note.getStep().name()))).append("</b>");
-            if (note.getField() != null) list.append(" – ").append(esc(note.getField()));
+            if (note.getField() != null && !note.getField().isBlank()) {
+                list.append(" – ").append(esc(fieldLabel(note.getField())));
+            }
             list.append(": ").append(esc(note.getNote())).append("</li>");
         }
         list.append("</ul>");
@@ -90,6 +92,42 @@ public class TourModerationMailer {
             case "ITINERARY" -> "Bước 4 – Lịch trình";
             case "SCHEDULE" -> "Bước 5 – Lịch khởi hành";
             default -> step;
+        };
+    }
+
+    private static String fieldLabel(String field) {
+        if (field == null || field.isBlank()) return "";
+        return switch (field) {
+            case "title" -> "Tên, hình thức, khu vực, chủ đề";
+            case "description" -> "Mô tả & điểm nổi bật";
+            case "notices" -> "Những thông tin cần lưu ý";
+            case "images" -> "Hình ảnh";
+            case "prices" -> "Bảng giá & số chỗ";
+            case "cancellationPolicy" -> "Chính sách hủy";
+            case "info" -> "Thông tin & vị trí";
+            case "culturalContent" -> "Câu chuyện văn hóa";
+            case "itinerary" -> "Lịch trình";
+            case "departureInfo" -> "Thông tin khởi hành";
+            case "departureDates" -> "Ngày khởi hành";
+            default -> {
+                if (field.startsWith("quiz[") && field.endsWith("]")) {
+                    try {
+                        int idx = Integer.parseInt(field.substring(5, field.length() - 1));
+                        yield "Câu đố " + (idx + 1);
+                    } catch (NumberFormatException ignored) {
+                        yield field;
+                    }
+                }
+                if (field.startsWith("experiences[") && field.endsWith("]")) {
+                    try {
+                        int idx = Integer.parseInt(field.substring(12, field.length() - 1));
+                        yield "Trải nghiệm " + (idx + 1);
+                    } catch (NumberFormatException ignored) {
+                        yield field;
+                    }
+                }
+                yield field;
+            }
         };
     }
 
