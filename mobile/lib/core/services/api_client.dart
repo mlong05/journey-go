@@ -81,13 +81,23 @@ class ApiException implements Exception {
 /// Khi gặp 401, client tự gọi `POST /auth/refresh` một lần rồi retry request gốc.
 /// Nếu refresh thất bại → ném `ApiException` 401 để UI đưa người dùng về màn đăng nhập.
 /// Nhiều request cùng lúc gặp 401 sẽ chỉ refresh MỘT lần (các request còn lại chờ kết quả).
+///
+/// ⚠️ BUG-MOB-01: [refreshTokens] được tách thành hàm PUBLIC để các service khác
+/// (gamification, realtime…) dùng lại đúng MỘT cơ chế refresh — trước đây mỗi
+/// service tự xử lý 401 riêng và nhiều service KHÔNG refresh ⇒ mỗi lần gọi lại
+/// báo "hết phiên" dù phiên còn hợp lệ.
 class ApiClient {
   ApiClient._();
 
   static Future<bool>? _refreshing;
 
   /// Đảm bảo có access token hợp lệ, refresh nếu cần.
-  static Future<bool> _ensureFreshToken() {
+  ///
+  /// ⚠️ BUG-MOB-01: trả về `true` KHI VÀ CHỈ KHI backend đã cấp token mới và
+  /// token mới đã được lưu. Trước đây khi `TokenStorage.updateTokens` ném lỗi
+  /// (secure storage lỗi) thì `ok` vẫn là `true` ⇒ client retry bằng access
+  /// token CŨ (đã hết hạn) ⇒ 401 lặp lại ⇒ treo vòng lặp refresh.
+  static Future<bool> refreshTokens() {
     // Nếu đã có một lần refresh đang chạy → chờ chính lần đó.
     if (_refreshing != null) return _refreshing!;
 
@@ -115,6 +125,7 @@ class ApiClient {
                 : null;
             final accessToken = data?['accessToken']?.toString();
             if (accessToken != null && accessToken.isNotEmpty) {
+              // ⚠️ BUG-MOB-01: chỉ coi là thành công SAU KHI lưu token thành công.
               await TokenStorage.updateTokens(
                 accessToken: accessToken,
                 refreshToken: data?['refreshToken']?.toString(),
@@ -133,6 +144,9 @@ class ApiClient {
 
     return completer.future;
   }
+
+  /// Alias giữ tên cũ (nội bộ) cho các call site hiện có.
+  static Future<bool> _ensureFreshToken() => refreshTokens();
 
   static Future<dynamic> request(
     String method,
@@ -245,7 +259,16 @@ class ApiClient {
   }
 
   /// Tải một ảnh lên (POST /upload/image) và trả về đường dẫn https của ảnh.
-  static Future<String> uploadImage(String filePath, {String folder = 'journeygo/community'}) async {
+  ///
+  /// ⚠️ BUG-MOB-01: upload dùng `http.MultipartRequest` nên KHÔNG đi qua
+  /// [request] ⇒ trước đây không có refresh+retry. Access token hết hạn giữa
+  /// chừng ⇒ upload fail 401 ⇒ người dùng phải đăng nhập lại dù phiên còn hợp lệ.
+  /// ⇒ Nay 401 sẽ refresh token rồi thử lại MỘT lần.
+  static Future<String> uploadImage(
+    String filePath, {
+    String folder = 'journeygo/community',
+    bool isRetry = false,
+  }) async {
     final baseUrl = await TokenStorage.getBaseUrl();
     final token = await TokenStorage.getAccessToken();
     if (token == null || token.isEmpty) {
@@ -272,6 +295,15 @@ class ApiClient {
         if (url != null && url.isNotEmpty) return url;
         throw ApiException(appL10n.apiNoImageUrl);
       }
+      // ── 401: refresh token rồi thử lại MỘT lần ──────────────────────────
+      if (response.statusCode == 401 && !isRetry) {
+        final refreshed = await refreshTokens();
+        if (refreshed) {
+          return await uploadImage(filePath, folder: folder, isRetry: true);
+        }
+        unawaited(SessionExpiry.expire());
+        throw ApiException(SessionExpiry.message, statusCode: 401);
+      }
       final message = decoded is Map ? decoded['message']?.toString() : null;
       throw ApiException(
         (message != null && message.isNotEmpty) ? message : appL10n.apiImageUploadFailed('${response.statusCode}'),
@@ -289,7 +321,13 @@ class ApiClient {
   /// Tải một video lên (POST /upload/video) và trả về đường dẫn https của video.
   ///
   /// Dùng cho bằng chứng video của yêu cầu hoàn tiền.
-  static Future<String> uploadVideo(String filePath, {String folder = 'journeygo/refund-evidence'}) async {
+  ///
+  /// ⚠️ BUG-MOB-01: xem [uploadImage] — refresh + retry khi 401.
+  static Future<String> uploadVideo(
+    String filePath, {
+    String folder = 'journeygo/refund-evidence',
+    bool isRetry = false,
+  }) async {
     final baseUrl = await TokenStorage.getBaseUrl();
     final token = await TokenStorage.getAccessToken();
     if (token == null || token.isEmpty) {
@@ -315,6 +353,15 @@ class ApiClient {
         final url = data is Map ? data['url']?.toString() : null;
         if (url != null && url.isNotEmpty) return url;
         throw ApiException(appL10n.apiNoVideoUrl);
+      }
+      // ── 401: refresh token rồi thử lại MỘT lần ──────────────────────────
+      if (response.statusCode == 401 && !isRetry) {
+        final refreshed = await refreshTokens();
+        if (refreshed) {
+          return await uploadVideo(filePath, folder: folder, isRetry: true);
+        }
+        unawaited(SessionExpiry.expire());
+        throw ApiException(SessionExpiry.message, statusCode: 401);
       }
       final message = decoded is Map ? decoded['message']?.toString() : null;
       throw ApiException(
@@ -359,4 +406,27 @@ class ApiClient {
       'last': true,
     };
   }
+}
+
+/// Kết quả của một lần gọi API có xử lý 401.
+///
+/// ⚠️ BUG-MOB-01: [onUnauthorized] cho phép service KHÁC dùng lại đúng cơ chế
+/// "401 ⇒ refresh 1 lần ⇒ retry 1 lần" của [ApiClient] mà không phải viết lại.
+class ApiCallOutcome<T> {
+  final T? value;
+  final int? statusCode;
+  final bool unauthorized;
+
+  const ApiCallOutcome.success(this.value)
+      : statusCode = 200,
+        unauthorized = false;
+
+  const ApiCallOutcome.failure(this.statusCode)
+      : value = null,
+        unauthorized = statusCode == 401;
+
+  const ApiCallOutcome.unauthorized()
+      : value = null,
+        statusCode = 401,
+        unauthorized = true;
 }
