@@ -92,7 +92,20 @@ class _VoucherSelectionSheetState extends State<_VoucherSelectionSheet> {
       final vouchers = await _gamification.getMyVouchers(status: 'AVAILABLE');
       if (!mounted) return;
       setState(() {
-        _myVouchers = vouchers.where((v) => v.isUsable).toList();
+        _myVouchers = vouchers.where((v) {
+          if (!v.isUsable) return false;
+          // Nếu là voucher của đối tác, chỉ hiển thị nếu tour thuộc đúng đối tác đó
+          if (v.voucherScope == 'PARTNER') {
+            final targetPartner = widget.partnerId;
+            if (targetPartner == null) return false;
+            final matchesId = v.partnerId != null && v.partnerId == targetPartner;
+            final matchesUser = v.partnerUserId != null && v.partnerUserId == targetPartner;
+            if (!matchesId && !matchesUser) {
+              return false;
+            }
+          }
+          return true;
+        }).toList();
         _loading = false;
       });
     } on GamificationException catch (e) {
