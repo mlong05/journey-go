@@ -94,7 +94,7 @@ function BookingPanel({ tour, dates, date, setDate }) {
   const { ready, isLoggedIn, isTourist } = useTouristSession();
   // Đơn đã mua của du khách cho tour này (nếu có) ⇒ khung đặt tour bị khoá.
   const bookingId = params?.get("bookingId") || "";
-  const { booking: purchased, loading: purchasedLoading } = usePurchasedBooking(tour.tourId, bookingId);
+  const { booking: purchased, loading: purchasedLoading, preview } = usePurchasedBooking(tour.tourId, bookingId);
   // Đơn đang giữ chỗ cho tour này (khách đã thoát trang thanh toán / quay lại từ VNPay).
   const { pending, clear: clearPending } = usePendingBooking(tour.tourId);
   const open = dates.filter((d) => d.available && (d.remaining ?? 0) > 0);
@@ -116,11 +116,18 @@ function BookingPanel({ tour, dates, date, setDate }) {
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
 
   // ── ĐÃ MUA TOUR ⇒ khoá ngày + số khách, nút "Đã thanh toán" ──────────────
+  // ⚠️ BUG-BIZ-06: `preview` (người được mời CHƯA xác nhận) cũng khoá khung đặt tour
+  // ⇒ chỉ XEM, không có nút "Đặt tour".
   const paid = Boolean(purchased);
   // Ngày đã chọn khi đặt (giữ đúng như lúc đặt) — nếu ngày đó không còn trong
   // danh sách lịch (VD đã khép) thì vẫn hiển thị để khách thấy đúng ngày đã đặt.
   const lockedDate = paid ? String(purchased.experienceDate || "").slice(0, 10) : "";
   const effectiveDate = paid ? lockedDate : chosen;
+
+  // ⚠️ BUG-BIZ-06: chưa xác định được trạng thái đơn/lời mời ⇒ KHÔNG hiện nút
+  // "Đặt tour" (tránh nháy nút bấm được cho người được mời chưa xác nhận).
+  // Chỉ hiện nút đặt khi ĐÃ biết chắc là có thể đặt.
+  const checking = purchasedLoading;
 
   // Số khách đã chọn lúc đặt (đếm theo loại vé trong danh sách hành khách).
   const bookedCounts = useMemo(() => {
@@ -157,7 +164,7 @@ function BookingPanel({ tour, dates, date, setDate }) {
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_10px_30px_rgba(16,32,29,0.08)]">
       {/* ── ĐÃ MUA: thông báo + ngày/số khách bị khoá ─────────────────────── */}
-      {paid && (
+      {paid && !preview && (
         <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <p className="flex items-center gap-2 text-sm font-extrabold text-emerald-800">
             <CheckCircle2 size={16} />{t("tour.alreadyPurchased")}
@@ -165,6 +172,23 @@ function BookingPanel({ tour, dates, date, setDate }) {
           <p className="mt-1 text-xs leading-relaxed text-emerald-700">
             {t("tour.orderPrefix")}<b className="font-mono">{purchased.bookingCode}</b>{t("tour.purchasedOrderLocked")}
           </p>
+        </div>
+      )}
+
+      {/* ⚠️ BUG-BIZ-06: người được MỜI (chưa xác nhận lời mời) xem trang tour
+          ở chế độ CHỈ XEM — nhắc xác nhận lời mời, KHÔNG có nút "Đặt tour". */}
+      {preview && (
+        <div className="mb-4 rounded-2xl border border-violet-200 bg-violet-50 p-4">
+          <p className="flex items-center gap-2 text-sm font-extrabold text-violet-800">
+            <Lock size={16} />{t("tour.previewOnlyTitle")}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-violet-700">
+            {t("tour.previewOnlyDesc")}
+          </p>
+          <Link href={ROUTES.ACCOUNT_INVITATIONS}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-700 py-2.5 text-sm font-bold text-white hover:bg-violet-800">
+            {t("trips.invConfirmBtn")}
+          </Link>
         </div>
       )}
 
@@ -239,7 +263,18 @@ function BookingPanel({ tour, dates, date, setDate }) {
         <span className="text-xl font-extrabold tabular-nums text-slate-900">{vnd(total)}</span>
       </div>
       {problem && <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-amber-700"><AlertTriangle size={13} className="mt-px shrink-0" />{problem}</p>}
-      {paid ? (
+      {preview ? (
+        /* ⚠️ BUG-BIZ-06: người được MỜI (chưa xác nhận) — CHỈ XEM, không đặt tour được. */
+        <>
+          <button type="button" disabled
+            className="mt-4 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-violet-600 py-3 text-[15px] font-bold text-white disabled:opacity-70">
+            <Lock size={16} />{t("tour.previewOnlyButton")}
+          </button>
+          <p className="mt-2 text-center text-xs font-semibold text-violet-700">
+            {t("tour.previewOnlyNote")}
+          </p>
+        </>
+      ) : paid ? (
         /* ĐÃ THANH TOÁN — không thể đặt lại. */
         <>
           <button type="button" disabled
@@ -276,7 +311,7 @@ function BookingPanel({ tour, dates, date, setDate }) {
           </button>
         </>
       ) : (
-        <button type="button" onClick={book} disabled={Boolean(problem) || purchasedLoading}
+        <button type="button" onClick={book} disabled={Boolean(problem) || checking}
           className="mt-4 w-full rounded-xl bg-orange-600 py-3 text-[15px] font-bold text-white shadow-[0_6px_16px_rgba(234,88,12,0.3)] transition duration-200 hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-[0_10px_22px_rgba(234,88,12,0.38)] active:translate-y-0 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none motion-reduce:transition-none cursor-pointer disabled:cursor-not-allowed">
           {t("tour.bookNow")}
         </button>

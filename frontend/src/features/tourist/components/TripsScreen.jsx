@@ -15,6 +15,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import { RefundGuide } from "./RefundsScreen";
 import { PaymentCountdown } from "./PendingBooking";
 import { touristService, getTourPreview } from "../services/touristService";
+import { onBookingsChanged } from "../services/bookingEvents";
 import {
   BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, longDate, todayIso, vnd,
 } from "../utils";
@@ -388,23 +389,28 @@ function Trips() {
     // ⇒ du khách được mời sẽ không thấy chuyến đi của mình. Tải song song danh sách tour công khai để có ảnh bìa.
     // ⚠️ Phân trang chạy phía client (mỗi tab một danh sách riêng) ⇒ phải tải ĐỦ đơn,
     //    nếu không sẽ thiếu chuyến ở các trang sau. `all: true` ⇒ gọi hết các trang.
-    Promise.all([
-      touristService.myBookings({ all: true }),
-      touristService.accessibleBookings().catch(() => []),
-      touristService.publishedTours().catch(() => null),
-    ]).then(([mine, accessible]) => {
-      if (!alive) return;
-      const mineIds = new Set(mine.map((b) => String(b.id)));
-      const invited = accessible.filter((b) => !mineIds.has(String(b.id)));
-      setGuestIds(new Set(invited.map((b) => String(b.id))));
-      const merged = [...mine, ...invited].sort((a, b) =>
-        String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      setState({ loading: false, items: merged, error: "" });
-    }).catch((err) => {
-      if (!alive) return;
-      setState({ loading: false, items: [], error: err?.message || translate(getLocale(), "trips.errLoadTrips") });
-    });
-    return () => { alive = false; };
+    const loadTrips = () => {
+      Promise.all([
+        touristService.myBookings({ all: true }),
+        touristService.accessibleBookings().catch(() => []),
+        touristService.publishedTours().catch(() => null),
+      ]).then(([mine, accessible]) => {
+        if (!alive) return;
+        const mineIds = new Set(mine.map((b) => String(b.id)));
+        const invited = accessible.filter((b) => !mineIds.has(String(b.id)));
+        setGuestIds(new Set(invited.map((b) => String(b.id))));
+        const merged = [...mine, ...invited].sort((a, b) =>
+          String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+        setState((s) => ({ ...s, loading: false, items: merged, error: "" }));
+      }).catch((err) => {
+        if (!alive) return;
+        setState((s) => ({ ...s, loading: false, items: [], error: err?.message || translate(getLocale(), "trips.errLoadTrips") }));
+      });
+    };
+    loadTrips();
+    // ⚠️ BUG-BIZ-06: sau khi xác nhận lời mời, danh sách phải cập nhật NGAY (không cần F5).
+    const off = onBookingsChanged(() => loadTrips());
+    return () => { alive = false; off(); };
   }, [locale]);
 
   // Nạp yêu cầu hoàn tiền để gắn nhãn và phân nhóm (không chặn render).
