@@ -7,6 +7,7 @@ import com.journeygo.modules.booking.dto.response.BookingMessagePageResponse;
 import com.journeygo.modules.booking.dto.response.BookingMessageResponse;
 import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
+import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.providerchat.dto.request.SendProviderMessageRequest;
 import com.journeygo.modules.providerchat.dto.response.ProviderConversationResponse;
@@ -172,11 +173,16 @@ public class BookingChatService {
 
     /**
      * Hành khách được mời (đã liên kết tài khoản) có quyền xem/nhắn trong Booking này không.
+     *
+     * <p>⚠️ BUG-BIZ-03: chỉ hành khách {@code ACTIVE} mới có quyền. Hành khách đã bị
+     * thay ({@code REPLACED}) hoặc bị thu hồi ({@code REVOKED}) đã không còn tham gia
+     * chuyến đi ⇒ không được xem/nhắn trong khung chat của đơn.
      */
     public boolean isLinkedPassenger(Booking booking, Long userId) {
         List<BookingPassenger> passengers = passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId());
-        return passengers.stream().anyMatch(p -> userId.equals(p.getLinkedUserId()));
+        return passengers.stream().anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                && userId.equals(p.getLinkedUserId()));
     }
 
     /**
