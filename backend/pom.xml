@@ -297,6 +297,42 @@
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
+
+            <!--
+              Failsafe — chạy test TÍCH HỢP (`*IT`) ở phase `verify`.
+
+              ⚠️ Vì sao cần: Surefire mặc định chỉ gom `*Test` / `Test*` / `*Tests`
+              / `*TestCase` ⇒ các file `*IT` (Testcontainers) bị BỎ QUA im lặng.
+              Nếu không khai báo Failsafe, `mvn test` trong CI coi như mọi test
+              tích hợp đều xanh dù chưa từng chạy.
+
+              ⇒ `mvn verify` chạy cả unit test (Surefire) lẫn integration test
+              (Failsafe). CI gọi `mvn verify` để cả hai nhóm đều được bảo vệ.
+
+              Testcontainers tự khởi động Postgres 16 + Redis 7 ⇒ CI cần Docker
+              (GitHub Actions runner có sẵn Docker).
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <argLine>-Dapi.version=1.44</argLine>
+                    <systemPropertyVariables>
+                        <api.version>1.44</api.version>
+                    </systemPropertyVariables>
+                    <includes>
+                        <include>**/*IT.java</include>
+                    </includes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>
