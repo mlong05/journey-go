@@ -233,7 +233,7 @@ final class TourImportTemplateBuilder {
         String[] allCols = new String[STOP_COLUMNS.length + STOP_EXTRA_COLUMNS.length];
         System.arraycopy(STOP_COLUMNS, 0, allCols, 0, STOP_COLUMNS.length);
         System.arraycopy(STOP_EXTRA_COLUMNS, 0, allCols, STOP_COLUMNS.length, STOP_EXTRA_COLUMNS.length);
-        header(sheet, allCols, new int[]{14, 28, 40, 34, 40, 40, 70, 46, 52, 52});
+        header(sheet, allCols, new int[]{14, 28, 40, 34, 40, 40, 70, 46, 52, 52, 52});
         if (sample) {
             rowOf(sheet, 1, "D1", "Chùa Cầu", "Biểu tượng của phố cổ, xây dựng từ thế kỷ 17.",
                     "Giữ trật tự khi vào bên trong chùa.", "https://picsum.photos/seed/journeygo-chuacau/1200/800",
@@ -241,25 +241,37 @@ final class TourImportTemplateBuilder {
                     "Chùa Cầu do các thương nhân Nhật Bản góp tiền xây dựng vào đầu thế kỷ XVII để nối hai khu phố người Nhật và người Hoa bên dòng sông Hoài.\n\nHai đầu cầu đặt tượng Thân (khỉ) và Tuất (chó), gắn với tích năm khởi công và năm hoàn thành công trình.",
                     "Hình ảnh Chùa Cầu Hội An được in trang trọng trên mặt sau tờ tiền polymer mệnh giá 20.000 đồng của Việt Nam.",
                     "Đầu thế kỷ XVII | Thương nhân Nhật Bản góp tiền dựng cầu có mái che nối hai khu phố.\n1719 | Chúa Nguyễn Phúc Chu tuần du Hội An và ban ba chữ vàng 'Lai Viễn Kiều'.",
-                    "Lai Viễn Kiều | Nghĩa là 'chiếc cầu đón người bạn từ phương xa', do chúa Nguyễn Phúc Chu đặt năm 1719.\nThượng gia hạ kiều | Kiến trúc 'trên là nhà, dưới là cầu' đặc trưng ở Đông Á.");
+                    "Lai Viễn Kiều | Nghĩa là 'chiếc cầu đón người bạn từ phương xa', do chúa Nguyễn Phúc Chu đặt năm 1719.\nThượng gia hạ kiều | Kiến trúc 'trên là nhà, dưới là cầu' đặc trưng ở Đông Á.",
+                    "https://picsum.photos/seed/journeygo-chuacau-1/1200/800\nhttps://picsum.photos/seed/journeygo-chuacau-2/1200/800");
             rowOf(sheet, 2, "D2", "Nhà cổ Tấn Ký", "Ngôi nhà gỗ hơn 200 năm tuổi của một gia đình thương nhân.",
                     null, "https://picsum.photos/seed/journeygo-tanky/1200/800", null,
                     "Nhà cổ Tấn Ký được xây dựng năm 1741 mà không dùng một chiếc đinh sắt nào, kết nối khéo léo bằng hệ thống mộng gỗ truyền thống.\n\nNgôi nhà là sự giao thoa hài hòa giữa kiến trúc Việt, Nhật và Hoa qua 7 thế hệ gia tộc họ Lê.",
                     "Trên cột gỗ gian khách của Nhà cổ Tấn Ký vẫn lưu giữ các vạch đánh dấu mực nước của những trận đại hồng thủy lịch sử tại Hội An, trong đó cao nhất là trận lụt năm 1964.",
                     "1741 | Gia tộc họ Lê khởi dựng ngôi nhà bằng gỗ lim, gỗ mít và đá Thanh Hóa.\n1990 | Được công nhận là Di tích Lịch sử – Văn hóa cấp Quốc gia đầu tiên trong các nhà cổ Hội An.",
-                    "Chồng rường giả thủ | Kiểu vì kèo gỗ xếp chồng kết hợp thanh chống chạm khắc tinh xảo mang ảnh hưởng Nhật – Việt.\nThiên tỉnh | Sân giếng trời giữa nhà giúp lấy sáng tự nhiên, thông gió và thoát nước mùa lụt.");
+                    "Chồng rường giả thủ | Kiểu vì kèo gỗ xếp chồng kết hợp thanh chống chạm khắc tinh xảo mang ảnh hưởng Nhật – Việt.\nThiên tỉnh | Sân giếng trời giữa nhà giúp lấy sáng tự nhiên, thông gió và thoát nước mùa lụt.",
+                    "https://picsum.photos/seed/journeygo-tanky-1/1200/800\nhttps://picsum.photos/seed/journeygo-tanky-2/1200/800");
         }
     }
 
     private void quizSheet() {
         Sheet sheet = wb.createSheet(SHEET_QUIZ);
-        header(sheet, QUIZ_COLUMNS, new int[]{14, 50, 24, 24, 24, 24, 18});
+        String[] allCols = new String[QUIZ_COLUMNS.length + QUIZ_EXTRA_COLUMNS.length];
+        System.arraycopy(QUIZ_COLUMNS, 0, allCols, 0, QUIZ_COLUMNS.length);
+        System.arraycopy(QUIZ_EXTRA_COLUMNS, 0, allCols, QUIZ_COLUMNS.length, QUIZ_EXTRA_COLUMNS.length);
+        header(sheet, allCols, new int[]{14, 50, 28, 28, 28, 28, 18, 24});
         explicitDropdown(sheet, 1, DROPDOWN_LAST_ROW, 6, ANSWER_LETTERS.toArray(String[]::new));
+        explicitDropdown(sheet, 1, DROPDOWN_LAST_ROW, 7, QUIZ_TYPE_MC, QUIZ_TYPE_ORDERING, QUIZ_TYPE_MATCHING);
         if (sample) {
             rowOf(sheet, 1, "D1", "Chùa Cầu được xây dựng bởi cộng đồng nào?", "Người Nhật", "Người Pháp",
-                    "Người Hà Lan", "Người Bồ Đào Nha", "A");
-            rowOf(sheet, 2, "D2", "Nhà cổ Tấn Ký có tuổi đời khoảng bao nhiêu năm?", "50 năm", "100 năm",
-                    "Hơn 200 năm", "Hơn 500 năm", "C");
+                    "Người Hà Lan", "Người Bồ Đào Nha", "A", QUIZ_TYPE_MC);
+            rowOf(sheet, 2, "D2", "Sắp xếp các không gian Nhà cổ Tấn Ký từ mặt phố Nguyễn Thái Học ra sông Hoài:",
+                    "Mặt tiền gian buôn bán xưa", "Phòng khách trưng bày cổ vật",
+                    "Sân giếng trời thiên tỉnh", "Hậu viên thông ra đường Bạch Đằng", null, QUIZ_TYPE_ORDERING);
+            rowOf(sheet, 3, "D2", "Nối chi tiết kiến trúc tại Nhà cổ Tấn Ký với ý nghĩa tương ứng:",
+                    "Mái ngói âm dương | Kiến trúc truyền thống Việt Nam",
+                    "Hệ vì kèo chồng rường giả thủ | Ảnh hưởng kiến trúc Nhật Bản",
+                    "Cửa vòm tròn & liễn Bách Điểu | Dấu ấn giao thoa văn hóa Hoa",
+                    "Chén Khổng Tử | Triết lý sống trung dung, vừa đủ", null, QUIZ_TYPE_MATCHING);
         }
     }
 

@@ -35,6 +35,9 @@ final class TourImportLayout {
     static final String FORMAT_DAY_TRIP = "Trong ngày";
     static final String FORMAT_MULTI_DAY = "Nhiều ngày";
     static final List<String> ANSWER_LETTERS = List.of("A", "B", "C", "D");
+    static final String QUIZ_TYPE_MC = "Trắc nghiệm";
+    static final String QUIZ_TYPE_ORDERING = "Sắp xếp";
+    static final String QUIZ_TYPE_MATCHING = "Nối cột";
 
     // ── Sheet "Thông tin chung": cột A = trường, B = giá trị, C = ghi chú ──────
 
@@ -94,10 +97,13 @@ final class TourImportLayout {
     static final String[] ITINERARY_COLUMNS = {"Ngày", "Chặng", "Hoạt động chính", "Nội dung"};
     static final String[] STOP_COLUMNS = {"Mã điểm đến", "Tên điểm đến", "Mô tả ngắn", "Lưu ý cho khách",
             "Ảnh (https)", "Video giới thiệu (YouTube / MP4)", "Nội dung văn hóa (câu chuyện)"};
-    /** 3 cột mở rộng không bắt buộc ở cuối sheet Điểm đến (file cũ 7 cột vẫn hợp lệ). */
-    static final String[] STOP_EXTRA_COLUMNS = {"Điểm nhấn / Bạn có biết?", "Dòng thời gian lịch sử", "Thuật ngữ văn hóa"};
+    /** 4 cột mở rộng không bắt buộc ở cuối sheet Điểm đến (file cũ 7 hoặc 10 cột vẫn hợp lệ). */
+    static final String[] STOP_EXTRA_COLUMNS = {"Điểm nhấn / Bạn có biết?", "Dòng thời gian lịch sử",
+            "Thuật ngữ văn hóa", "Ảnh điểm đến (mỗi dòng 1 link https)"};
     static final String[] QUIZ_COLUMNS = {"Mã điểm đến", "Câu hỏi", "Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D",
             "Đáp án đúng (A–D)"};
+    /** Cột mở rộng không bắt buộc ở cuối sheet Quiz (file cũ 7 cột vẫn hợp lệ). */
+    static final String[] QUIZ_EXTRA_COLUMNS = {"Loại câu hỏi (Trắc nghiệm / Sắp xếp / Nối cột)"};
     static final String[] EXPERIENCE_COLUMNS = {"Mã điểm đến", "Tên hoạt động", "Vĩ độ", "Kinh độ",
             "Bán kính (mét)", "Thời gian trải nghiệm (phút)", "Câu hỏi sau trải nghiệm",
             "Đáp án đúng (nhiều đáp án cách nhau bằng ;)"};
