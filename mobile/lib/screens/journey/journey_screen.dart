@@ -9,6 +9,7 @@ import '../../core/models/tour_detail_model.dart';
 import '../../core/models/tour_journey_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/destination_service.dart';
+import '../../core/services/experience_feedback.dart';
 import '../../core/services/journey_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/route_service.dart';
@@ -203,7 +204,12 @@ class _JourneyScreenState extends State<JourneyScreen> {
   /// câu báo để KHÔNG nhầm các lỗi 409 khác (hết chỗ, thanh toán...).
   static bool _isTourLockedError(ApiException e) {
     final message = e.message.toLowerCase();
-    return message.contains('ngày trải nghiệm') || message.contains('tour chỉ mở');
+    return message.contains('ngày trải nghiệm') ||
+        message.contains('tour chỉ mở') ||
+        message.contains('experience date') ||
+        message.contains('tour only opens') ||
+        message.contains('体験日') ||
+        message.contains('booking_tour_locked');
   }
 
   /// Bấm "Check-in trạm": KHÔNG gửi lên máy chủ ngay. Mở bảng xác nhận có bản đồ, đo GPS mới, cho du khách
@@ -284,6 +290,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
       await _showAlreadyCheckedIn(result.message.isEmpty ? appL10n.jsAlreadyCheckedInAt(dest.name) : '${result.message}.');
       return;
     }
+    ExperienceFeedback.instance.onCheckIn();
     // Dấu ấn di sản: đóng dấu trạm vừa check-in.
     await showStampAnimation(context, order: dest.orderIndex, name: dest.name);
     if (!mounted) return;
@@ -328,7 +335,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
       // Bỏ qua điểm cuối cũng kết thúc hành trình
       if (mounted && (_journey?.isCompleted ?? false)) await _celebrateCompletion();
     } on ApiException catch (e) {
-      _snack(e.message);
+      if (mounted) _snack(e.message);
     } finally {
       if (mounted) setState(() => _busyDestinationId = null);
     }
@@ -615,6 +622,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
   Future<void> _celebrateCompletion() async {
     final journey = _journey;
     if (journey == null || !journey.isCompleted) return;
+    ExperienceFeedback.instance.onComplete();
     final bonus = journey.completionBonusPoints;
     await showBadgeUnlock(
       context,
@@ -1186,6 +1194,34 @@ class _JourneyScreenState extends State<JourneyScreen> {
           if (!journey.isCompleted) ...[
             const SizedBox(height: 12),
             _goalLine(journey),
+          ] else if (journey.completionBonusPoints > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppCultureColors.rewardBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppCultureColors.rewardBorder),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.card_giftcard_rounded, size: 16, color: AppCultureColors.amberDark),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      appL10n.sumBonus('${journey.completionBonusPoints}', journey.totalPoints),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: AppCultureColors.rewardText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ],
       ),
@@ -1680,6 +1716,17 @@ class _JourneyScreenState extends State<JourneyScreen> {
             Text(
               appL10n.jsSkippedNoBonus(journey.skippedCount),
               style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppCultureColors.rewardText),
+            ),
+          ] else if (journey.completionBonusPoints > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              appL10n.sumBonus('${journey.completionBonusPoints}', journey.totalPoints),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppCultureColors.rewardText,
+              ),
             ),
           ],
           const SizedBox(height: 12),
