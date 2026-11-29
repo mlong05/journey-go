@@ -14,6 +14,7 @@ import com.journeygo.modules.booking.entity.enums.InvitationStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerInvitationRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.booking.repository.BookingRepository;
+import com.journeygo.modules.tour.entity.GuestType;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -81,6 +82,30 @@ public class BookingInvitationService {
     @Value("${app.booking.invitation-app-url:journeygo://booking/invitations/accept}")
     private String appInvitationUrl;
 
+    /**
+     * Link WEB dự phòng cho lời mời (khi người dùng chưa cài app).
+     *
+     * <p>⚠️ BUG-BIZ-05: email cần CẢ HAI link — deep link mở app (ưu tiên) và link web
+     * (dự phòng). Deep link bị lọc sai trước đây ⇒ nút bấm không hoạt động ⇒ người được
+     * mời không xác nhận được lời mời.
+     */
+    @Value("${app.booking.invitation-web-url:}")
+    private String webInvitationUrl;
+
+    /**
+     * Gốc của WEB du khách — dùng để dựng link WEB đầy đủ trong email mời.
+     *
+     * <p>⚠️ BUG-BIZ-06: email mời phải có 2 lựa chọn RÕ RÀNG:
+     * <ol>
+     *   <li><b>Web</b> — đăng nhập/đăng ký bằng email được mời rồi xác nhận lời mời.</li>
+     *   <li><b>Mobile</b> — deep link mở app JourneyGo.</li>
+     * </ol>
+     * Trước đây {@code invitation-web-url} để trống ⇒ email CHỈ có nút mở app ⇒
+     * người được mời không có đường đi trên web (nút "Mở app" bị mail client chặn).
+     */
+    @Value("${app.booking.invitation-web-base-url:http://localhost:3000}")
+    private String webBaseUrl;
+
     // ── Gửi lời mời ───────────────────────────────────────────────────────────
 
     /**
@@ -106,6 +131,13 @@ public class BookingInvitationService {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
                     "Hành khách này không còn hiệu lực nên không thể mời");
         }
+        // ⚠️ Chỉ NGƯỜI LỚN được mời tham gia tour. Trẻ em / Trẻ nhỏ / Em bé là
+        // hành khách do người đặt khai báo, không tự đăng ký / đăng nhập được
+        // ⇒ không có tài khoản để xác nhận lời mời ⇒ không gửi lời mời.
+        if (passenger.getGuestType() != GuestType.ADULT) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_NO_EMAIL,
+                    "Chỉ hành khách người lớn mới có thể được mời tham gia tour");
+        }
 
         String email = (emailOverride != null && !emailOverride.isBlank())
                 ? emailOverride.trim().toLowerCase(Locale.ROOT)
@@ -127,6 +159,30 @@ public class BookingInvitationService {
         }
 
         // Token thô sinh ngẫu nhiên; chỉ lưu hash.
+        BookingPassengerInvitation invitation =
+                inviteInternal(booking, passenger, inviterUserId, email, now, true);
+
+        log.info("Đã gửi lời mời booking={} passenger={} email={}", booking.getId(), passenger.getId(), email);
+        return InvitationResponse.fromEntity(invitation, passenger, now);
+    }
+
+    /**
+     * Tạo lời mời (token + email) cho một hành khách — dùng chung cho:
+     * <ul>
+     *   <li>{@link #invite} (người đặt bấm tay).</li>
+     *   <li>{@link #autoInviteForNewBooking} (gửi tự động khi tạo đơn).</li>
+     * </ul>
+     *
+     * @param throwOnEmailFailure true ⇒ ném {@code AppException} khi gửi email thất bại
+     *                            (người đặt bấm tay cần biết lỗi);
+     *                            false ⇒ chỉ log (gửi tự động, không làm hỏng đơn).
+     */
+    private BookingPassengerInvitation inviteInternal(Booking booking,
+                                                      BookingPassenger passenger,
+                                                      Long inviterUserId,
+                                                      String email,
+                                                      Instant now,
+                                                      boolean throwOnEmailFailure) {
         String rawToken = java.util.UUID.randomUUID().toString()
                 + "." + java.util.UUID.randomUUID().toString();
         String tokenHash = sha256(rawToken);
@@ -146,12 +202,74 @@ public class BookingInvitationService {
         // tránh tình trạng UI hiện "Đã gửi lời mời" trong khi email không tới.
         boolean emailed = sendInvitationEmail(booking, passenger, email, rawToken);
         if (!emailed) {
-            throw new AppException(ErrorCode.MAIL_SEND_FAILED,
-                    "Không gửi được email lời mời tới " + email + " — vui lòng thử lại sau");
+            if (throwOnEmailFailure) {
+                throw new AppException(ErrorCode.MAIL_SEND_FAILED,
+                        "Không gửi được email lời mời tới " + email + " — vui lòng thử lại sau");
+            }
+            log.warn("[BookingInvitation] Không gửi được email lời mời tới {} (booking {})",
+                    email, booking.getId());
         }
+        return invitation;
+    }
 
-        log.info("Đã gửi lời mời booking={} passenger={} email={}", booking.getId(), passenger.getId(), email);
-        return InvitationResponse.fromEntity(invitation, passenger, now);
+    // ── Tự động gửi lời mời khi tạo Booking ──────────────────────────────────
+
+    /**
+     * Tự động tạo + gửi lời mời cho các hành khách có email khi đơn vừa được đặt.
+     *
+     * <p>⚠️ BUG-BIZ-06: trước đây người đặt phải BẤM THỦ CÔNG "Gửi lời mời" ở trang chi
+     * tiết đơn ⇒ dễ quên ⇒ người được mời không bao giờ nhận được email.
+     * ⇒ Nay mỗi hành khách (không phải người đặt) có email sẽ tự nhận lời mời ngay.
+     *
+     * <p>Quy tắc:
+     * <ol>
+     *   <li>Chỉ hành khách {@code ACTIVE}, KHÔNG phải người đặt, và CÓ email.</li>
+     *   <li>Không tạo trùng: nếu hành khách đang có lời mời {@code PENDING} còn hiệu lực ⇒ bỏ qua.</li>
+     *   <li>Gửi email thất bại KHÔNG làm hỏng việc tạo đơn (chỉ ghi log cảnh báo).</li>
+     * </ol>
+     *
+     * @param booking      đơn vừa tạo
+     * @param inviterUserId người đặt (người gửi lời mời)
+     * @return số lời mời đã tạo
+     */
+    @Transactional
+    public int autoInviteForNewBooking(Booking booking, Long inviterUserId) {
+        if (booking == null || booking.getId() == null) return 0;
+        Instant now = Instant.now();
+        int created = 0;
+
+        List<BookingPassenger> passengers = passengerRepository
+                .findByBooking_IdOrderByCreatedAtAsc(booking.getId());
+        for (BookingPassenger passenger : passengers) {
+            if (passenger.isBookingCustomer()) continue;
+            if (passenger.getStatus() != BookingPassengerStatus.ACTIVE) continue;
+            // ⚠️ Chỉ NGƯỜI LỚN được mời (xem {@link #invite}) — trẻ em / trẻ nhỏ /
+            // em bé không tự tạo tài khoản được ⇒ không có email để gửi lời mời.
+            if (passenger.getGuestType() != GuestType.ADULT) continue;
+            String email = passenger.getEmail();
+            if (email == null || email.isBlank()) continue;
+            email = email.trim().toLowerCase(Locale.ROOT);
+
+            // Đã có lời mời đang chờ và còn hiệu lực ⇒ không tạo trùng.
+            boolean hasUsablePending = invitationRepository
+                    .findByPassenger_IdAndStatus(passenger.getId(), InvitationStatus.PENDING)
+                    .stream()
+                    .anyMatch(inv -> inv.isUsable(now));
+            if (hasUsablePending) continue;
+
+            try {
+                inviteInternal(booking, passenger, inviterUserId, email, now, false);
+                created++;
+            } catch (Exception ex) {
+                // ⚠️ Lỗi gửi email KHÔNG được làm hỏng việc tạo đơn.
+                log.warn("[BookingInvitation] Không gửi được lời mời tự động cho {} (booking {}): {}",
+                        email, booking.getId(), ex.getMessage());
+            }
+        }
+        if (created > 0) {
+            log.info("[BookingInvitation] Đã tự động gửi {} lời mời cho booking {}", created, booking.getId());
+        }
+        return created;
     }
 
     // ── Xác nhận lời mời ──────────────────────────────────────────────────────
@@ -200,12 +318,22 @@ public class BookingInvitationService {
         }
 
         Booking booking = invitation.getBooking();
-        BookingPassenger passenger = invitation.getPassenger();
+        // ⚠️ BUG-BIZ-06: nạp LẠI hành khách (không dùng lazy proxy của `invitation.getPassenger()`)
+        // ⇒ chắc chắn `linkedUserId` được ghi xuống DB. Nếu không, Hibernate có thể bỏ qua
+        // thay đổi trên proxy chưa khởi tạo ⇒ hành khách vẫn chưa gắn tài khoản ⇒
+        // "Chuyến đi của tôi" không hiện tour và bấm vào báo 403.
+        BookingPassenger passenger = passengerRepository
+                .findByIdAndBooking_Id(invitation.getPassenger().getId(), booking.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
 
         // Một User không được liên kết với nhiều Passenger trong cùng Booking.
+        // ⚠️ BUG-BIZ-03: bỏ qua hành khách đã bị thay (REPLACED) / thu hồi (REVOKED) —
+        // họ không còn là hành khách của đơn này nên không tính là "đã liên kết".
         boolean alreadyInBooking = passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId()).stream()
-                .anyMatch(p -> userId.equals(p.getLinkedUserId()) && !p.getId().equals(passenger.getId()));
+                .anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && userId.equals(p.getLinkedUserId())
+                        && !p.getId().equals(passenger.getId()));
         if (alreadyInBooking) {
             throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED,
                     "Tài khoản này đã được liên kết với một hành khách khác trong đơn đặt này");
@@ -235,6 +363,7 @@ public class BookingInvitationService {
 
         return InvitationResponse.builder()
                 .id(invitation.getId())
+                .bookingId(booking != null ? booking.getId() : null)
                 .passengerId(passenger.getId())
                 .passengerName(passenger.getFullName())
                 .invitedEmail(invitation.getInvitedEmail())
@@ -317,12 +446,19 @@ public class BookingInvitationService {
         }
 
         Booking booking = invitation.getBooking();
-        BookingPassenger passenger = invitation.getPassenger();
+        // ⚠️ BUG-BIZ-06: nạp LẠI hành khách (không dùng lazy proxy) ⇒ chắc chắn
+        // `linkedUserId` được ghi xuống DB (xem giải thích ở `accept`).
+        BookingPassenger passenger = passengerRepository
+                .findByIdAndBooking_Id(invitation.getPassenger().getId(), booking.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
 
         // Một User không được liên kết với nhiều Passenger trong cùng Booking.
+        // ⚠️ BUG-BIZ-03: bỏ qua hành khách đã bị thay (REPLACED) / thu hồi (REVOKED).
         boolean alreadyInBooking = passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId()).stream()
-                .anyMatch(p -> userId.equals(p.getLinkedUserId()) && !p.getId().equals(passenger.getId()));
+                .anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && userId.equals(p.getLinkedUserId())
+                        && !p.getId().equals(passenger.getId()));
         if (alreadyInBooking) {
             throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED,
                     "Tài khoản này đã được liên kết với một hành khách khác trong đơn đặt này");
@@ -368,6 +504,27 @@ public class BookingInvitationService {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /**
+     * Người dùng có đang có lời mời CÒN HIỆU LỰC cho booking này không (chưa xác nhận)?
+     *
+     * <p>⚠️ BUG-BIZ-06: nút "Xem đơn" ở màn "Lời mời tham gia tour" phải xem được thông
+     * tin tour TRƯỚC khi xác nhận (chỉ xem, không mua/thanh toán/hủy được).
+     * ⇒ Người được mời (đúng email) được quyền XEM booking dưới dạng preview.
+     *
+     * @param bookingId id booking
+     * @param email     email của người đang xem (so khớp không phân biệt hoa thường)
+     * @return true nếu có lời mời {@code PENDING} còn hiệu lực cho email này
+     */
+    @Transactional(readOnly = true)
+    public boolean hasUsablePendingInvitation(Long bookingId, String email) {
+        if (bookingId == null || email == null || email.isBlank()) return false;
+        Instant now = Instant.now();
+        return invitationRepository.findByBooking_IdAndStatus(bookingId, InvitationStatus.PENDING)
+                .stream()
+                .anyMatch(inv -> inv.isUsable(now)
+                        && email.trim().equalsIgnoreCase(inv.getInvitedEmail()));
+    }
+
+    /**
      * (Batch 1.5.4) Đánh dấu lời mời hết hạn trong giao dịch RIÊNG.
      *
      * <p>Method cha ném {@code AppException} ⇒ transaction ngoài bị rollback ⇒ nếu ghi
@@ -399,8 +556,18 @@ public class BookingInvitationService {
         try {
             String tourTitle = booking.getTour() != null ? booking.getTour().getTitle() : "tour";
             String date = booking.getExperienceDate() == null ? "" : booking.getExperienceDate().toString();
-            String link = appInvitationUrl
-                    + "?token=" + java.net.URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+            String encodedToken = java.net.URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+            // ⚠️ BUG-BIZ-05: deep link mở app (`journeygo://…`) — scheme custom phải được
+            // whitelist, nếu không `escUrl` sẽ lọc thành "#" ⇒ nút bấm chết.
+            String appLink = appInvitationUrl + "?token=" + encodedToken;
+
+            // ⚠️ BUG-BIZ-06: link WEB phải được dựng từ GỐC web du khách
+            // (`app.booking.invitation-web-base-url`) — không phụ thuộc cấu hình
+            // `invitation-web-url` (mặc định rỗng ⇒ trước đây email không có link web).
+            String webLink = buildWebInvitationLink(encodedToken);
+            // Link đăng nhập/đăng ký với đúng email được mời (quay lại trang xác nhận).
+            String webLoginLink = buildWebLoginLink(encodedToken, email);
+
             String html = """
                     <!DOCTYPE html>
                     <html lang="vi">
@@ -415,17 +582,50 @@ public class BookingInvitationService {
                           <p>Xin chào <strong>{{passengerName}}</strong>,</p>
                           <p><strong>{{inviterName}}</strong> đã mời bạn tham gia tour
                              <strong>{{tourTitle}}</strong> vào ngày <strong>{{experienceDate}}</strong>.</p>
-                          <p>Vui lòng mở ứng dụng JourneyGo, đăng nhập hoặc đăng ký bằng email
-                             <strong>{{email}}</strong> rồi xác nhận lời mời để được
-                             cấp quyền truy cập tour.</p>
-                          <p style="text-align:center;margin:28px 0;">
-                            <a href="{{link}}" style="background:#0d9488;color:#fff;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;display:inline-block;">
-                              Mở app JourneyGo để xác nhận
-                            </a>
-                          </p>
+                          <p>Để tham gia tour, bạn cần <strong>đăng nhập hoặc đăng ký</strong> bằng email
+                             <strong>{{email}}</strong> rồi xác nhận lời mời. Chọn một trong hai cách bên dưới:</p>
+
+                          <!-- ═══ LỰA CHỌN 1: WEB ═══ -->
+                          <div style="border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin:20px 0;">
+                            <p style="margin:0 0 4px;font-size:15px;font-weight:800;color:#0f766e;">
+                              ① Trên WEB (không cần cài app)
+                            </p>
+                            <p style="margin:0 0 14px;font-size:13px;color:#647488;">
+                              Mở trình duyệt, đăng nhập hoặc đăng ký bằng email <strong>{{email}}</strong>,
+                              sau đó bấm "Xác nhận tham gia".
+                            </p>
+                            <p style="text-align:center;margin:0 0 12px;">
+                              <a href="{{webLoginLink}}" style="background:#0d9488;color:#fff;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;display:inline-block;">
+                                Đăng nhập / Đăng ký trên web để xác nhận
+                              </a>
+                            </p>
+                            <p style="text-align:center;margin:0;">
+                              <a href="{{webLink}}" style="color:#0d9488;font-weight:600;font-size:13px;">
+                                Đã đăng nhập? Mở thẳng trang xác nhận lời mời
+                              </a>
+                            </p>
+                          </div>
+
+                          <!-- ═══ LỰA CHỌN 2: MOBILE ═══ -->
+                          <div style="border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin:0 0 20px;">
+                            <p style="margin:0 0 4px;font-size:15px;font-weight:800;color:#0f766e;">
+                              ② Trên ứng dụng JourneyGo (điện thoại)
+                            </p>
+                            <p style="margin:0 0 14px;font-size:13px;color:#647488;">
+                              Bấm nút bên dưới để mở app JourneyGo, đăng nhập hoặc đăng ký bằng email
+                              <strong>{{email}}</strong> rồi xác nhận lời mời.
+                            </p>
+                            <p style="text-align:center;margin:0;">
+                              <a href="{{appLink}}" style="background:#0f766e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;display:inline-block;">
+                                Mở app JourneyGo để xác nhận
+                              </a>
+                            </p>
+                          </div>
+
                           <p style="font-size:12px;color:#647488;">Lời mời có hiệu lực trong 24 giờ.
-                             Nếu bạn chưa cài ứng dụng, hãy tải JourneyGo trên CH Play / App Store
-                             rồi mở lại email này. Nếu bạn không phải người được mời, hãy bỏ qua email này.</p>
+                             Nếu bạn chưa cài ứng dụng, hãy dùng lựa chọn ① trên web, hoặc tải JourneyGo
+                             trên CH Play / App Store rồi mở lại email này. Nếu bạn không phải người
+                             được mời, hãy bỏ qua email này.</p>
                         </div>
                       </div>
                     </body>
@@ -433,14 +633,19 @@ public class BookingInvitationService {
                     """;
 
             String inviterName = booking.getTourist() != null ? booking.getTourist().getFullName() : "Người đặt tour";
+
             // ⚠️ SECURITY (1.2.2): escape HTML cho mọi giá trị do người dùng nhập;
-            // link phải là http/https (chặn javascript:).
+            // link app dùng `escAppUrl` (whitelist scheme `journeygo`),
+            // link web dùng `escUrl` (chỉ http/https — chặn javascript:).
             html = html.replace("{{passengerName}}", EmailHtmlEscaper.esc(passenger.getFullName()))
                     .replace("{{inviterName}}", EmailHtmlEscaper.esc(inviterName))
                     .replace("{{tourTitle}}", EmailHtmlEscaper.esc(tourTitle))
                     .replace("{{experienceDate}}", EmailHtmlEscaper.esc(date))
                     .replace("{{email}}", EmailHtmlEscaper.esc(email))
-                    .replace("{{link}}", EmailHtmlEscaper.escUrl(link));
+                    .replace("{{appLink}}",
+                            EmailHtmlEscaper.escAppUrl(appLink, EmailHtmlEscaper.APP_SCHEMES))
+                    .replace("{{webLink}}", EmailHtmlEscaper.escUrl(webLink))
+                    .replace("{{webLoginLink}}", EmailHtmlEscaper.escUrl(webLoginLink));
 
             boolean sent = emailService.sendHtml(email, "Lời mời tham gia tour " + tourTitle, html);
             if (!sent) {
@@ -451,5 +656,47 @@ public class BookingInvitationService {
             log.error("Không gửi được email lời mời tới {}: {}", email, ex.getMessage(), ex);
             return false;
         }
+    }
+
+    /**
+     * Dựng link WEB mở thẳng trang xác nhận lời mời: {@code {webBase}/invitations/{token}}.
+     *
+     * <p>Ưu tiên {@code app.booking.invitation-web-url} nếu được cấu hình (URL tuyệt đối),
+     * ngược lại dựng từ {@code web-base-url}.
+     */
+    private String buildWebInvitationLink(String encodedToken) {
+        String base = (webInvitationUrl != null && !webInvitationUrl.isBlank())
+                ? webInvitationUrl.trim()
+                : trimTrailingSlash(webBaseUrl) + "/invitations/" + encodedToken;
+        if (base.contains("{token}")) {
+            return base.replace("{token}", encodedToken);
+        }
+        if (base.contains("?")) {
+            return base + "&token=" + encodedToken;
+        }
+        return base + "?token=" + encodedToken;
+    }
+
+    /**
+     * Dựng link WEB đăng nhập/đăng ký với email được mời, quay lại trang xác nhận lời mời.
+     *
+     * <p>Trang đăng nhập đọc tham số {@code email} để điền sẵn ⇒ người được mời chỉ cần
+     * nhập mật khẩu (hoặc đăng ký nếu chưa có tài khoản).
+     */
+    private String buildWebLoginLink(String encodedToken, String email) {
+        String base = trimTrailingSlash(webBaseUrl);
+        String encodedEmail = java.net.URLEncoder.encode(email == null ? "" : email, StandardCharsets.UTF_8);
+        return base + "/login?email=" + encodedEmail
+                + "&callbackUrl=" + java.net.URLEncoder.encode("/invitations/" + encodedToken, StandardCharsets.UTF_8);
+    }
+
+    /** Bỏ dấu "/" ở cuối (nếu có) để nối path cho đúng. */
+    private static String trimTrailingSlash(String url) {
+        if (url == null || url.isBlank()) return "http://localhost:3000";
+        String trimmed = url.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed.isEmpty() ? "http://localhost:3000" : trimmed;
     }
 }

@@ -285,6 +285,9 @@ class BookingInvitationServiceTest {
         when(invitationRepository.findByInvitationTokenHash(anyString())).thenReturn(Optional.of(inv));
         when(userRepository.findById(555L)).thenReturn(Optional.of(guest));
         when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(p));
+        // ⚠️ BUG-BIZ-06: `accept` nạp LẠI hành khách (không dùng lazy proxy) để chắc chắn
+        // `linkedUserId` được ghi xuống DB.
+        when(passengerRepository.findByIdAndBooking_Id(PASSENGER_ID, BOOKING_ID)).thenReturn(Optional.of(p));
         when(passengerRepository.save(any())).thenAnswer(inv2 -> inv2.getArgument(0));
         when(invitationRepository.save(any())).thenAnswer(inv2 -> inv2.getArgument(0));
 
@@ -447,5 +450,124 @@ class BookingInvitationServiceTest {
         String hash = captor.getValue().getInvitationTokenHash();
         assertNotNull(hash);
         assertEquals(64, hash.length());
+    }
+
+    // ── BUG-BIZ-06: tự động gửi lời mời khi tạo booking ────────────────────
+
+    /**
+     * Tạo đơn với 1 hành khách được mời (có email) ⇒ TỰ ĐỘNG gửi email lời mời
+     * (không cần người đặt bấm tay "Gửi lời mời").
+     */
+    @Test
+    void autoInvite_sendsEmailToGuestWithEmail() {
+        Booking b = booking();
+        BookingPassenger guest = guestPassenger();
+        when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(guest));
+        when(invitationRepository.findByPassenger_IdAndStatus(PASSENGER_ID, InvitationStatus.PENDING))
+                .thenReturn(List.of());
+        when(invitationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(emailService.sendHtml(anyString(), anyString(), anyString())).thenReturn(true);
+
+        int created = service.autoInviteForNewBooking(b, TOURIST_ID);
+
+        assertEquals(1, created);
+        verify(emailService, times(1)).sendHtml(eq(GUEST_EMAIL), contains("Lời mời tham gia tour"), anyString());
+    }
+
+    /**
+     * Email lời mời phải có 2 CTA rõ ràng: WEB (đăng nhập/đăng ký) + MOBILE (deep link app).
+     */
+    @Test
+    void autoInvite_emailContainsWebAndMobileCtas() {
+        Booking b = booking();
+        BookingPassenger guest = guestPassenger();
+        when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(guest));
+        when(invitationRepository.findByPassenger_IdAndStatus(PASSENGER_ID, InvitationStatus.PENDING))
+                .thenReturn(List.of());
+        when(invitationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(emailService.sendHtml(anyString(), anyString(), anyString())).thenReturn(true);
+
+        service.autoInviteForNewBooking(b, TOURIST_ID);
+
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendHtml(eq(GUEST_EMAIL), anyString(), html.capture());
+        String body = html.getValue();
+        // ① Web: link đăng nhập/đăng ký với email được mời + link mở trang xác nhận.
+        assertTrue(body.contains("/login?email="), "thiếu link đăng nhập/đăng ký trên web");
+        assertTrue(body.contains("callbackUrl="), "thiếu callbackUrl quay lại trang xác nhận");
+        assertTrue(body.contains("/invitations/"), "thiếu link mở trang xác nhận trên web");
+        // ② Mobile: deep link mở app.
+        assertTrue(body.contains("journeygo://booking/invitations/accept?token="),
+                "thiếu deep link mở app JourneyGo");
+    }
+
+    /**
+     * Hành khách KHÔNG có email ⇒ không gửi lời mời (không gửi được).
+     */
+    @Test
+    void autoInvite_skipsPassengerWithoutEmail() {
+        Booking b = booking();
+        BookingPassenger noEmail = BookingPassenger.builder()
+                .id(PASSENGER_ID)
+                .booking(b)
+                .fullName("Khách không email")
+                .status(BookingPassengerStatus.ACTIVE)
+                .bookingCustomer(false)
+                .build();
+        when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(noEmail));
+
+        int created = service.autoInviteForNewBooking(b, TOURIST_ID);
+
+        assertEquals(0, created);
+        verify(emailService, never()).sendHtml(anyString(), anyString(), anyString());
+    }
+
+    /**
+     * Người đặt tour (booking customer) KHÔNG được tự mời ⇒ bỏ qua.
+     */
+    @Test
+    void autoInvite_skipsBookingCustomer() {
+        Booking b = booking();
+        BookingPassenger owner = BookingPassenger.builder()
+                .id(PASSENGER_ID)
+                .booking(b)
+                .fullName("Người đặt")
+                .email("tourist1@journeygo.com")
+                .status(BookingPassengerStatus.ACTIVE)
+                .bookingCustomer(true)
+                .build();
+        when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(owner));
+
+        int created = service.autoInviteForNewBooking(b, TOURIST_ID);
+
+        assertEquals(0, created);
+        verify(emailService, never()).sendHtml(anyString(), anyString(), anyString());
+    }
+
+    /**
+     * Đã có lời mời PENDING còn hiệu lực ⇒ không tạo trùng.
+     */
+    @Test
+    void autoInvite_doesNotDuplicatePendingInvitation() {
+        Booking b = booking();
+        BookingPassenger guest = guestPassenger();
+        BookingPassengerInvitation pending = BookingPassengerInvitation.builder()
+                .id(77L)
+                .booking(b)
+                .passenger(guest)
+                .invitedBy(TOURIST_ID)
+                .invitedEmail(GUEST_EMAIL)
+                .invitationTokenHash("hash")
+                .status(InvitationStatus.PENDING)
+                .expiresAt(Instant.now().plusSeconds(3600))
+                .build();
+        when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(guest));
+        when(invitationRepository.findByPassenger_IdAndStatus(PASSENGER_ID, InvitationStatus.PENDING))
+                .thenReturn(List.of(pending));
+
+        int created = service.autoInviteForNewBooking(b, TOURIST_ID);
+
+        assertEquals(0, created);
+        verify(emailService, never()).sendHtml(anyString(), anyString(), anyString());
     }
 }
