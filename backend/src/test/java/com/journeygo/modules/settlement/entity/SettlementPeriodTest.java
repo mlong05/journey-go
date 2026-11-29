@@ -4,8 +4,11 @@ import com.journeygo.common.exception.AppException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -181,6 +184,41 @@ class SettlementPeriodTest {
         assertFalse(c3.isClosed(LocalDate.of(2026, 10, 30)), "30/10 — kỳ 3 chưa kết thúc");
         assertTrue(c3.isClosed(LocalDate.of(2026, 10, 31)), "31/10 — kỳ 3 kết thúc");
         assertTrue(c3.isClosed(LocalDate.of(2026, 11, 1)), "01/11 — kỳ 3 đã kết thúc");
+    }
+
+    // ── BUG-BIZ-06: mốc đóng kỳ theo đồng hồ thực tế ────────────────────
+
+    @Test
+    @DisplayName("BUG-BIZ-06 - kỳ CHƯA đóng trong suốt ngày cuối kỳ (kể cả 23:59:59)")
+    void isClosed_clock_notClosedDuringLastDay() {
+        SettlementPeriod c1 = SettlementPeriod.of(YearMonth.of(2026, 10), 1);
+
+        // 23:59:59.999 ngày 10/10 — trước đây mốc 23:59:59 đã coi là ĐÓNG (lọt 1 giây).
+        Clock lastSecond = Clock.fixed(
+                ZonedDateTime.of(2026, 10, 10, 23, 59, 59, 999_000_000, ZoneId.of("Asia/Ho_Chi_Minh")).toInstant(),
+                ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertFalse(c1.isClosed(lastSecond), "23:59:59.999 ngày 10/10 — kỳ 1 CHƯA đóng");
+
+        // 00:00:00 ngày 11/10 — đã qua trọn ngày cuối ⇒ kỳ đóng.
+        Clock midnight = Clock.fixed(
+                ZonedDateTime.of(2026, 10, 11, 0, 0, 0, 0, ZoneId.of("Asia/Ho_Chi_Minh")).toInstant(),
+                ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertTrue(c1.isClosed(midnight), "00:00:00 ngày 11/10 — kỳ 1 đã đóng");
+    }
+
+    @Test
+    @DisplayName("BUG-BIZ-06 - kỳ 3 đóng đúng từ 00:00:00 ngày 1 của tháng sau")
+    void isClosed_clock_cycle3_boundary() {
+        SettlementPeriod c3 = SettlementPeriod.of(YearMonth.of(2026, 10), 3);
+        ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
+
+        Clock endOfMonth = Clock.fixed(
+                ZonedDateTime.of(2026, 10, 31, 23, 59, 59, 0, vn).toInstant(), vn);
+        assertFalse(c3.isClosed(endOfMonth), "23:59:59 ngày 31/10 — kỳ 3 CHƯA đóng");
+
+        Clock firstMinute = Clock.fixed(
+                ZonedDateTime.of(2026, 11, 1, 0, 0, 0, 0, vn).toInstant(), vn);
+        assertTrue(c3.isClosed(firstMinute), "00:00:00 ngày 01/11 — kỳ 3 đã đóng");
     }
 
     // ── So sánh ────────────────────────────────────────────────────────────

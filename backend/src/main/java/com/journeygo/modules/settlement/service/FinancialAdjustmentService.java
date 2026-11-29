@@ -267,7 +267,24 @@ public class FinancialAdjustmentService {
      * <p>Được gọi từ luồng Refund. Nếu Refund liên quan tới một khoản doanh thu đã
      * {@code SETTLED} thì tạo khoản điều chỉnh riêng (không sửa lịch sử đã duyệt).
      *
-     * @return khoản điều chỉnh đã tạo, hoặc null nếu chưa cần điều chỉnh
+     * <p>⚠️ BUG-FIN-04 — IDEMPOTENCY:
+     * <ul>
+     *   <li>Hàm này có thể được gọi LẠI (retry, replay sự kiện, admin bấm 2 lần).
+     *       Trước đây mỗi lần gọi đều TẠO MỚI một {@code FinancialAdjustment} ⇒
+     *       2 phiếu trừ tiền TRÙNG NHAU ⇒ sai sổ sách doanh thu.</li>
+     *   <li>⇒ Trước khi tạo, kiểm tra đã tồn tại khoản điều chỉnh cho
+     *       {@code (refundRequestId, providerProfileId)} chưa ⇒ nếu có thì TRẢ VỀ
+     *       khoản cũ (không tạo lần nữa).</li>
+     *   <li>Database còn có UNIQUE constraint {@code (refund_request_id, provider_profile_id)}
+     *       (migration V76) để chống race giữa 2 request song song.</li>
+     * </ul>
+     *
+     * <p>⚠️ BUG-FIN-04 — NHIỀU ĐỐI TÁC: một Booking có thể chứa Experience của nhiều
+     * đối tác ⇒ nhiều dòng {@code ProviderRevenue}. Trước đây code {@code break} ở dòng
+     * đầu tiên có {@code settlementId} rồi lại lấy {@code revenues.get(0).getProviderProfile()}
+     * ⇒ NHẦM sang đối tác khác ⇒ trừ tiền sai người. Nay mỗi đối tác được xử lý riêng.
+     *
+     * @return khoản điều chỉnh đã tạo (hoặc khoản đã tồn tại), null nếu chưa cần điều chỉnh
      */
     @Transactional
     public FinancialAdjustment createAdjustmentForRefund(RefundRequest refund, Long adminId) {
@@ -280,57 +297,82 @@ public class FinancialAdjustmentService {
 
         Long bookingId = refund.getPayment().getBooking().getId();
 
-        // Tìm khoản doanh thu đã SETTLED của booking này — nếu có thì cần điều chỉnh.
+        // Tất cả khoản doanh thu đã SETTLED của booking này — mỗi ProviderProfile một dòng.
         var revenues = revenueRepository.findByBooking_Id(bookingId);
-        Long settlementId = null;
-        BigDecimal providerShare = BigDecimal.ZERO;
-
-        for (var revenue : revenues) {
-            if (revenue.getSettlementId() != null) {
-                settlementId = revenue.getSettlementId();
-                providerShare = revenue.getProviderNetAmount() != null
-                        ? revenue.getProviderNetAmount() : BigDecimal.ZERO;
-                break;
-            }
-        }
-
-        if (settlementId == null) {
+        if (revenues.isEmpty()) {
             // Chưa được tất toán → không cần khoản điều chỉnh; doanh thu sẽ được tính lại
             // bởi ProviderRevenueService qua sự kiện RefundCompletedEvent.
             return null;
         }
 
-        // Phần doanh thu ProviderProfile bị ảnh hưởng bởi refund = phần providerProfile net tương ứng.
-        BigDecimal refundShare = refund.getRefundedAmount();
         BigDecimal gross = refund.getPayment().getAmount();
-        if (gross != null && gross.compareTo(BigDecimal.ZERO) > 0 && providerShare.compareTo(BigDecimal.ZERO) > 0) {
-            refundShare = refund.getRefundedAmount()
-                    .multiply(providerShare)
-                    .divide(gross, 2, java.math.RoundingMode.HALF_UP);
+        FinancialAdjustment firstCreated = null;
+
+        for (var revenue : revenues) {
+            // ⚠️ Chỉ những khoản đã được TẤT TOÁN mới cần khoản điều chỉnh.
+            if (revenue.getSettlementId() == null) {
+                continue;
+            }
+            ProviderProfile owner = revenue.getProviderProfile();
+            if (owner == null) {
+                continue;
+            }
+
+            // ⚠️ IDEMPOTENCY: nếu đã có khoản điều chỉnh cho (refund, đối tác) thì bỏ qua.
+            var existing = adjustmentRepository.findByRefundRequest_IdAndProviderProfile_Id(
+                    refund.getId(), owner.getId());
+            if (existing.isPresent()) {
+                if (firstCreated == null) {
+                    firstCreated = existing.get();
+                }
+                continue;
+            }
+
+            BigDecimal providerShare = revenue.getProviderNetAmount() != null
+                    ? revenue.getProviderNetAmount()
+                    : BigDecimal.ZERO;
+
+            // Phần doanh thu ProviderProfile bị ảnh hưởng bởi refund = phần net tương ứng.
+            BigDecimal refundShare = refund.getRefundedAmount();
+            if (gross != null && gross.compareTo(BigDecimal.ZERO) > 0
+                    && providerShare.compareTo(BigDecimal.ZERO) > 0) {
+                refundShare = refund.getRefundedAmount()
+                        .multiply(providerShare)
+                        .divide(gross, 2, java.math.RoundingMode.HALF_UP);
+            }
+
+            // Điều chỉnh GIẢM doanh thu ProviderProfile sau khi đã tất toán.
+            BigDecimal adjustmentAmount = refundShare.negate();
+
+            ProviderProfile providerProfile = providerProfileRepository.findById(owner.getId())
+                    .orElseThrow(() -> new AppException(ErrorCode.PROVIDER_PROFILE_NOT_FOUND));
+
+            FinancialAdjustment adjustment = adjustmentRepository.save(FinancialAdjustment.builder()
+                    .providerProfile(providerProfile)
+                    .refundRequest(refund)
+                    .sourceSettlementId(revenue.getSettlementId())
+                    .amount(adjustmentAmount)
+                    .currency("VND")
+                    .reason("Điều chỉnh doanh thu do Refund #" + refund.getRefundCode()
+                            + " hoàn thành sau khi Settlement đã được duyệt (settlement "
+                            + revenue.getSettlementId() + ")")
+                    .status(FinancialAdjustmentStatus.PENDING)
+                    .build());
+
+            if (firstCreated == null) {
+                firstCreated = adjustment;
+            }
+
+            log.info("[FinancialAdjustment] Đã tạo khoản điều chỉnh {} cho refund {} "
+                            + "(settlement {}, providerProfile {})",
+                    adjustmentAmount, refund.getRefundCode(), revenue.getSettlementId(), owner.getId());
         }
 
-        // Điều chỉnh GIẢM doanh thu ProviderProfile sau khi đã tất toán.
-        BigDecimal adjustmentAmount = refundShare.negate();
-
-        ProviderProfile providerProfile = providerProfileRepository.findById(
-                        revenues.get(0).getProviderProfile().getId())
-                .orElseThrow(() -> new AppException(ErrorCode.PROVIDER_PROFILE_NOT_FOUND));
-
-        FinancialAdjustment adjustment = adjustmentRepository.save(FinancialAdjustment.builder()
-                .providerProfile(providerProfile)
-                .refundRequest(refund)
-                .sourceSettlementId(settlementId)
-                .amount(adjustmentAmount)
-                .currency("VND")
-                .reason("Điều chỉnh doanh thu do Refund #" + refund.getRefundCode()
-                        + " hoàn thành sau khi Settlement đã được duyệt (settlement " + settlementId + ")")
-                .status(FinancialAdjustmentStatus.PENDING)
-                .build());
-
-        log.info("[FinancialAdjustment] Đã tạo khoản điều chỉnh {} cho refund {} (settlement {})",
-                adjustmentAmount, refund.getRefundCode(), settlementId);
-
-        return adjustment;
+        if (firstCreated == null) {
+            log.info("[FinancialAdjustment] Refund {} không cần khoản điều chỉnh "
+                    + "(chưa tất toán hoặc đã tạo trước đó)", refund.getRefundCode());
+        }
+        return firstCreated;
     }
 
     // ── Read ──────────────────────────────────────────────────────────────────
