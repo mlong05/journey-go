@@ -5,6 +5,7 @@ import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.auth.dto.AuthResponse;
 import com.journeygo.modules.auth.dto.OAuth2CodeExchangeRequest;
 import com.journeygo.modules.auth.entity.RefreshToken;
+import com.journeygo.modules.auth.entity.enums.ClientType;
 import com.journeygo.modules.user.entity.Role;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.RoleRepository;
@@ -95,12 +96,12 @@ class AuthServiceOAuth2ExchangeTest {
     void exchangeValidCode_ReturnsTokens() {
         when(oauth2AuthorizationCodeService.consumeCode("valid-code")).thenReturn(77L);
         when(userRepository.findById(77L)).thenReturn(Optional.of(activeUser));
-        when(tokenProvider.generateAccessToken("tourist@example.com", 77L, null)).thenReturn("jwt-access");
+        when(tokenProvider.generateAccessToken("tourist@example.com", 77L, null, ClientType.WEB)).thenReturn("jwt-access");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
         when(refreshTokenService.createRefreshToken(eq(activeUser), any()))
                 .thenReturn(RefreshToken.builder().token("jwt-refresh").user(activeUser).build());
 
-        AuthResponse response = authService.exchangeOAuth2Code(new OAuth2CodeExchangeRequest("valid-code", null));
+        AuthResponse response = authService.exchangeOAuth2Code(new OAuth2CodeExchangeRequest("valid-code", "WEB"));
 
         assertNotNull(response);
         assertEquals("jwt-access", response.accessToken());

@@ -86,7 +86,7 @@ class AuthServiceGoogleTest {
     @Test
     void processGoogleAuth_WhenUserDoesNotExist_ShouldRegisterNewUser() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", Role.valueOf(Role.TOURIST), null);
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", Role.valueOf(Role.TOURIST), "WEB");
 
         when(googleTokenVerifierService.verify("valid-id-token")).thenReturn(sampleGoogleUser);
         when(userRepository.findByEmail(sampleGoogleUser.email())).thenReturn(Optional.empty());
@@ -107,7 +107,7 @@ class AuthServiceGoogleTest {
                 .build();
 
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
-        when(tokenProvider.generateAccessToken(eq(savedUser.getEmail()), eq(savedUser.getId()), any()))
+        when(tokenProvider.generateAccessToken(eq(savedUser.getEmail()), eq(savedUser.getId()), any(), any()))
                 .thenReturn("mock-access-token");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
@@ -139,7 +139,7 @@ class AuthServiceGoogleTest {
     @Test
     void processGoogleAuth_WhenUserExists_ShouldLoginAndUpdateProfile() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null, null);
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", null, "WEB");
 
         User existingUser = User.builder()
                 .id(50L)
@@ -154,7 +154,7 @@ class AuthServiceGoogleTest {
         when(googleTokenVerifierService.verify("valid-id-token")).thenReturn(sampleGoogleUser);
         when(userRepository.findByEmail(sampleGoogleUser.email())).thenReturn(Optional.of(existingUser));
         when(userRepository.save(any(User.class))).thenReturn(existingUser);
-        when(tokenProvider.generateAccessToken(eq(existingUser.getEmail()), eq(existingUser.getId()), any()))
+        when(tokenProvider.generateAccessToken(eq(existingUser.getEmail()), eq(existingUser.getId()), any(), any()))
                 .thenReturn("mock-access-token-2");
         when(tokenProvider.getAccessTokenExpirationMs()).thenReturn(900000L);
 
