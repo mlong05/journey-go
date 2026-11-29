@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2, MessageSquare, Sparkles, Headset, Clock, Bot } from "lucide-react";
-import { INTL_LOCALE, useI18n } from "@/i18n";
+import { INTL_LOCALE, getLocale, translate, useI18n } from "@/i18n";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import AccountLayout from "@/features/tourist/components/AccountLayout";
 import { useTouristSession } from "@/features/tourist/hooks/useTouristSession";
 import { aiGuideService } from "../services/aiGuideService";
@@ -76,11 +77,11 @@ export default function AiGuidePage() {
       const list = await aiGuideService.getSessionMessages(sid);
       setMessages(list);
     } catch (err) {
-      setError(err?.message || t("aiguide.error.loadMessages"));
+      setError(err?.message || translate(getLocale(), "aiguide.error.loadMessages"));
     } finally {
       setLoadingMessages(false);
     }
-  }, [t]);
+  }, []);
 
   const refreshSessions = useCallback(
     async (selectId = null, reloadMessages = false) => {
@@ -180,8 +181,21 @@ export default function AiGuidePage() {
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+  const [deletingSessionId, setDeletingSessionId] = useState(null);
+
   const handleDeleteSession = async (e, sid) => {
     e.stopPropagation();
+    if (deletingSessionId) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: t("common.delete"),
+      confirmLabel: t("common.delete"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
+    setDeletingSessionId(sid);
     try {
       await aiGuideService.deleteSession(sid);
       const nextList = sessions.filter((s) => s.id !== sid);
@@ -196,6 +210,8 @@ export default function AiGuidePage() {
       }
     } catch (err) {
       setError(err?.message || t("aiguide.error.deleteSession"));
+    } finally {
+      setDeletingSessionId(null);
     }
   };
 
@@ -308,14 +324,16 @@ export default function AiGuidePage() {
       actions={
         <button
           type="button"
+          disabled={loadingMessages}
           onClick={handleCreateSession}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-teal-800 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-teal-800 cursor-pointer disabled:opacity-50"
         >
           <Plus size={15} />
           {t("aiguide.page.newConversation")}
         </button>
       }
     >
+      {confirmDialog}
       <div className="grid h-[640px] max-h-[calc(100vh-14rem)] min-h-[500px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:grid-cols-[260px_minmax(0,1fr)]">
         {/* Danh sách phiên */}
         <aside className="flex min-h-0 flex-col border-b border-slate-200 bg-slate-50/70 md:border-b-0 md:border-r">

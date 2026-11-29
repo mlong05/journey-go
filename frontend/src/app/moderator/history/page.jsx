@@ -5,7 +5,15 @@ import { Ban, CheckCircle2, Eye, History, Search, Star } from "lucide-react";
 import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
 import { moderationService } from "@/features/destination";
 import { tourReviewService } from "@/features/tourreviews";
+import { REJECTION_REASONS } from "@/features/tourwizard/constants";
 import { formatDateTimeVN } from "@/lib/money";
+
+const formatReasons = (codes) =>
+  String(codes || "")
+    .split(",")
+    .map((c) => REJECTION_REASONS.find((r) => r.code === c.trim())?.label || c.trim())
+    .filter(Boolean)
+    .join("; ");
 
 /**
  * Nhật ký & lịch sử duyệt (MODERATOR / ADMIN).
@@ -138,6 +146,7 @@ export default function ModeratorHistoryPage() {
   function switchKind(next) {
     if (next === kind) return;
     setLoading(true);
+    setDecision("ALL");
     setSelected(null);
     setTimeline(null);
     setKind(next);
@@ -160,6 +169,7 @@ export default function ModeratorHistoryPage() {
   const approvedCount = records.filter((r) => cfg.statusOf(r) === "APPROVED").length;
   const rejectedCount = records.filter((r) => cfg.statusOf(r) === "REJECTED").length;
   const hiddenCount = records.filter((r) => cfg.statusOf(r) === "HIDDEN").length;
+  const restoredCount = records.filter((r) => cfg.statusOf(r) === "RESTORED").length;
 
   const decisionOptions = [
     { key: "ALL", label: DECISIONS.ALL },
@@ -170,7 +180,7 @@ export default function ModeratorHistoryPage() {
     <div className="space-y-5">
       <PageHeader
         title="Nhật ký & lịch sử duyệt"
-        description="Các quyết định duyệt / từ chối điểm đến và tour, kèm dòng thời gian của từng hồ sơ."
+        description="Các quyết định duyệt / từ chối điểm đến, tour và đánh giá, kèm dòng thời gian của từng hồ sơ."
       />
 
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -178,13 +188,19 @@ export default function ModeratorHistoryPage() {
           icon={History}
           label={`Quyết định về ${cfg.label.toLowerCase()}`}
           value={records.length}
-          unit="hồ sơ"
+          unit={kind === "review" ? "lượt" : "hồ sơ"}
           tone="slate"
         />
-        <KpiTile icon={CheckCircle2} label="Đã duyệt" value={approvedCount} unit="hồ sơ" tone="emerald" />
-        <KpiTile icon={Ban} label="Bị từ chối" value={rejectedCount} unit="hồ sơ" tone="rose" />
-        {kind === "review" && (
-          <KpiTile icon={Star} label="Đánh giá đã bị ẩn" value={hiddenCount} unit="đánh giá" tone="rose" />
+        {kind === "review" ? (
+          <>
+            <KpiTile icon={Star} label="Đánh giá đã ẩn" value={hiddenCount} unit="lượt" tone="rose" />
+            <KpiTile icon={CheckCircle2} label="Đánh giá đã khôi phục" value={restoredCount} unit="lượt" tone="emerald" />
+          </>
+        ) : (
+          <>
+            <KpiTile icon={CheckCircle2} label="Đã duyệt" value={approvedCount} unit="hồ sơ" tone="emerald" />
+            <KpiTile icon={Ban} label="Bị từ chối" value={rejectedCount} unit="hồ sơ" tone="rose" />
+          </>
         )}
       </section>
 
@@ -249,7 +265,7 @@ export default function ModeratorHistoryPage() {
                 const isSelected = selected === r;
                 return (
                   <tr
-                    key={r.reviewId ?? cfg.id(r)}
+                    key={`${kind}-${r.id ?? cfg.id(r)}-${r.reviewedAt ?? r.createdAt ?? ""}`}
                     onClick={() => open(r)}
                     className={`cursor-pointer transition-colors ${
                       isSelected ? "bg-teal-50/60" : "hover:bg-slate-50/70"
@@ -304,11 +320,13 @@ export default function ModeratorHistoryPage() {
             <>
               <h2 className="font-bold text-slate-900">{cfg.name(selected)}</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Gửi duyệt: {formatTime(selected.submittedAt)} · Quyết định: {formatTime(selected.reviewedAt)}
+                {kind === "review"
+                  ? `Thời điểm xử lý: ${formatTime(selected.createdAt)}`
+                  : `Gửi duyệt: ${formatTime(selected.submittedAt)} · Quyết định: ${formatTime(selected.reviewedAt)}`}
               </p>
               {(selected.reason || selected.otherReason || selected.decisionNote) && (
                 <div className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-slate-700">
-                  {selected.reason && <p>Lý do: {selected.reason}</p>}
+                  {selected.reason && <p>Lý do: {formatReasons(selected.reason)}</p>}
                   {selected.otherReason && <p>Lý do khác: {selected.otherReason}</p>}
                   {selected.decisionNote && <p>Ghi chú: {selected.decisionNote}</p>}
                 </div>

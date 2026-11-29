@@ -87,8 +87,7 @@ export default function Sidebar({
     if (
       path === "/admin" ||
       path === "/provider" ||
-      path === "/moderator" ||
-      path === "/provider/finance"
+      path === "/moderator"
     ) {
       return pathname === path && !href.includes("#");
     }

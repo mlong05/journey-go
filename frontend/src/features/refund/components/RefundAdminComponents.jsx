@@ -899,11 +899,14 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     setReasonCode(firstActive?.code ?? "");
   };
 
+  const [formError, setFormError] = useState("");
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!approve) {
       if (!rejectionReason.trim()) {
-        alert("Vui lòng nhập lý do từ chối.");
+        setFormError("Vui lòng nhập lý do từ chối.");
         return;
       }
       // ⚠️ Bước xác nhận — từ chối là hành động không thể hoàn tác.
@@ -936,7 +939,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     // ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ Admin PHẢI phân loại trước khi duyệt.
     // Số tiền do hệ thống tính theo nhóm này ⇒ không có nhóm thì không có tỷ lệ.
     if (!reason) {
-      alert(
+      setFormError(
         "Vui lòng chọn nhóm lý do hoàn tiền để hệ thống tính số tiền được duyệt.",
       );
       return;
@@ -1045,6 +1048,11 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
           `form="refund-review-form"` để kích hoạt submit của form trong thân.
         */
         <>
+          {formError && (
+            <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
+              {formError}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -1516,14 +1524,17 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
     refund?.approvedAmount ?? refund?.paymentAmount ?? 0,
   );
 
+  const [formError, setFormError] = useState("");
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!reference.trim()) {
-      alert("Vui lòng nhập mã tham chiếu giao dịch chuyển khoản.");
+      setFormError("Vui lòng nhập mã tham chiếu giao dịch chuyển khoản.");
       return;
     }
     if (!evidence.trim()) {
-      alert(
+      setFormError(
         "Vui lòng nhập bằng chứng chuyển khoản (ảnh chụp biên lai hoặc mô tả giao dịch).",
       );
       return;
@@ -1606,6 +1617,11 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
           kích hoạt submit của form trong thân.
         */
         <>
+          {formError && (
+            <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
+              {formError}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -733,6 +733,7 @@ export default function ModeratorCommunityPage() {
   };
 
   const unhidePost = async (report) => {
+    if (busy) return;
     const ok = await confirm({
       tone: "success",
       icon: "check",
@@ -742,6 +743,7 @@ export default function ModeratorCommunityPage() {
       confirmLabel: "Hiện lại bài",
     });
     if (!ok) return;
+    setBusy(true);
     try {
       await api.setPostHidden(report.postId, false);
       setReports((prev) => ({
@@ -751,10 +753,13 @@ export default function ModeratorCommunityPage() {
       showToast("Đã hiện lại bài viết.");
     } catch (err) {
       showToast(err?.message || "Không thể hiện lại bài viết.", "error");
+    } finally {
+      setBusy(false);
     }
   };
 
   const togglePostVisibility = async (post, nextHidden) => {
+    if (busy) return;
     const ok = await confirm({
       tone: nextHidden ? "danger" : "success",
       icon: nextHidden ? "warning" : "check",
@@ -766,6 +771,7 @@ export default function ModeratorCommunityPage() {
       confirmLabel: nextHidden ? "Ẩn bài viết" : "Hiện lại bài",
     });
     if (!ok) return;
+    setBusy(true);
     try {
       await api.setPostHidden(post.id, nextHidden);
       setPosts((prev) => ({
@@ -775,6 +781,8 @@ export default function ModeratorCommunityPage() {
       showToast(nextHidden ? "Đã ẩn bài viết." : "Đã hiện lại bài viết.");
     } catch (err) {
       showToast(err?.message || "Không thể cập nhật trạng thái hiển thị.", "error");
+    } finally {
+      setBusy(false);
     }
   };
 

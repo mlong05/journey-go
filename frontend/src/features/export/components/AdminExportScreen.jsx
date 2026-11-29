@@ -78,25 +78,30 @@ export default function AdminExportScreen() {
     [from, to, status, keyword],
   );
 
-  const loadPreview = useCallback(async () => {
-    if (!dataset) return;
-    setPreviewLoading(true);
-    setPreviewError("");
-    try {
-      const result = await exportService.previewExport(dataset, filters);
-      setPreview(result);
-    } catch (err) {
-      console.error("Lỗi xem trước dữ liệu:", err);
-      setPreviewError(err?.message || "Không tải được dữ liệu xem trước.");
-      setPreview(null);
-    } finally {
-      setPreviewLoading(false);
-    }
-  }, [dataset, filters]);
-
   useEffect(() => {
-    queueMicrotask(() => loadPreview());
-  }, [loadPreview]);
+    if (!dataset) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setPreviewLoading(true);
+      setPreviewError("");
+      try {
+        const result = await exportService.previewExport(dataset, filters);
+        if (!cancelled) setPreview(result);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Lỗi xem trước dữ liệu:", err);
+          setPreviewError(err?.message || "Không tải được dữ liệu xem trước.");
+          setPreview(null);
+        }
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [dataset, filters]);
 
   const handleDownload = useCallback(
     async (format) => {

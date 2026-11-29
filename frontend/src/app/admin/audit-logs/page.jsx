@@ -248,7 +248,15 @@ export default function AdminAuditLogsPage() {
                       {log.actorEmail || "Hệ thống"}
                     </div>
                     {log.actorRole && (
-                      <div className="text-[10.5px] text-slate-400">{log.actorRole}</div>
+                      <div className="text-[10.5px] text-slate-400">
+                        {({
+                          ADMIN: "Quản trị viên",
+                          CONTENT_MODERATOR: "Kiểm duyệt viên",
+                          CONTENT_PROVIDER: "Đối tác",
+                          USER: "Du khách",
+                          TOURIST: "Du khách",
+                        }[String(log.actorRole).replace(/^ROLE_/, "")] || log.actorRole)}
+                      </div>
                     )}
                   </td>
                   <td className="py-3 px-3 text-slate-600">
@@ -284,7 +292,11 @@ export default function AdminAuditLogsPage() {
                       ) : (
                         <Clock size={10} />
                       )}
-                      {log.outcome}
+                      {({
+                        SUCCESS: "Thành công",
+                        FAILURE: "Thất bại",
+                        DENIED: "Từ chối",
+                      }[log.outcome] || log.outcome)}
                     </span>
                   </td>
                 </tr>

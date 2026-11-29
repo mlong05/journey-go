@@ -20,6 +20,7 @@ import {
   Headset,
 } from "lucide-react";
 import { PageHeader, StatCard, Panel, EmptyBlock } from "@/components/dashboard/DashboardUI";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { aiGuideService } from "../services/aiGuideService";
 import AdminAiDocumentsPanel from "./AdminAiDocumentsPanel";
 import AdminAiHandoffPanel from "./AdminAiHandoffPanel";
@@ -237,8 +238,20 @@ export default function AdminAiGuideScreen() {
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+
   const handleDeleteSource = async (sourceId) => {
     if (!sourceId || deletingSource) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: "Xóa nguồn tri thức RAG?",
+      subject: sourceId,
+      description: "Toàn bộ các đoạn tri thức thuộc nguồn này sẽ bị xóa khỏi Vector Store.",
+      confirmLabel: "Xóa nguồn",
+      cancelLabel: "Hủy",
+    });
+    if (!ok) return;
     setError("");
     setDeletingSource(sourceId);
     try {
@@ -279,6 +292,7 @@ export default function AdminAiGuideScreen() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <PageHeader
         eyebrow="Trí tuệ nhân tạo & Tri thức"
         title="Quản Trị AI Hướng Dẫn Viên (RAG)"
