@@ -103,13 +103,29 @@ class _TourListScreenState extends State<TourListScreen> {
   /// ⚠️ Chỉ đơn `CONFIRMED` còn hiệu lực mới chặn. Đơn `COMPLETED` (đã đi xong) hoặc
   /// `CONFIRMED` có ngày đi đã qua ⇒ tour hiện lại, du khách đặt tiếp được.
   ///
-  /// ⚠️ Lấy từ `getMine()` + `blocksRebook` (không dùng `getTickets()` vì hàm đó chỉ
-  /// trả về vé đang dùng).
-  /// ⚠️ `size: 200` để không bỏ sót tour đã mua khi du khách có nhiều đơn.
+  /// ⚠️ BUG-BIZ-06: dùng `getAccessibleBookings()` (đơn tôi đặt + đơn tôi được MỜI)
+  /// thay vì `getMine()` ⇒ người được mời cũng không thấy tour đã tham gia ở danh sách
+  /// (xem tour đã mua ở tab "Chuyến đi của tôi").
+  ///
+  /// ⚠️ Lời mời CHƯA xác nhận cũng ẩn tour ⇒ gộp thêm `getMyPendingInvitations()`
+  /// (`getAccessibleBookings()` chỉ có đơn khi hành khách ĐÃ liên kết tài khoản).
   Future<void> _loadOwned() async {
     try {
-      final bookings = await BookingService().getMine(size: 200);
+      final bookings = await BookingService().getAccessibleBookings();
       final ids = {for (final b in bookings) if (b.blocksRebook) b.tourId};
+      // Lời mời đang chờ xác nhận ⇒ tour đó cũng không hiện ở danh sách.
+      try {
+        final invitations = await BookingService().getMyPendingInvitations();
+        for (final inv in invitations) {
+          final tourId = inv['tourId'];
+          final status = inv['status'];
+          final usable = inv['usable'];
+          if (tourId == null) continue;
+          if (status != 'PENDING' || usable == false) continue;
+          final parsed = tourId is int ? tourId : int.tryParse('$tourId');
+          if (parsed != null) ids.add(parsed);
+        }
+      } catch (_) {}
       if (mounted) setState(() => _owned = ids);
     } catch (_) {}
   }

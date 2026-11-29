@@ -26,6 +26,7 @@ import '../../core/services/token_storage.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/navigation.dart';
 import '../tours/departure_info.dart';
+import '../tours/tour_detail_opener.dart';
 import '../tours/tour_reviews_widgets.dart';
 import 'payment_screen.dart';
 import 'refund_form_screen.dart';
@@ -65,6 +66,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   /// Id người đang đăng nhập — dùng để biết mình có phải người đặt tour không.
   int? _myUserId;
 
+  /// Email người đang đăng nhập — dùng để tìm hành khách của MÌNH trong đơn
+  /// (người được mời chưa xác nhận ⇒ chỉ xem trước).
+  String? _myUserEmail;
+
   bool _loading = true;
   bool _busy = false;
   String _error = '';
@@ -88,6 +93,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       final myUser = await TokenStorage.getUser();
       if (!mounted) return;
       _myUserId = myUser?.id;
+      _myUserEmail = myUser?.email;
 
       // ⚠️ LUÔN đọc booking từ server — KHÔNG dùng `widget.booking` (bản cache
       // truyền vào).
@@ -168,6 +174,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   bool get _canRequestRefund {
     final booking = _booking;
     if (booking == null) return false;
+    // ⚠️ BUG-BIZ-06: người được mời (chưa xác nhận) không được yêu cầu hoàn tiền.
+    if (_isPreviewOnly) return false;
     if (!booking.isConfirmed && !booking.isCompleted) return false;
     if (booking.isCompleted) return false;
     if (_successfulPayment == null) return false;
@@ -472,6 +480,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final booking = _booking;
     if (booking == null || _loading) return null;
 
+    // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận chỉ được XEM trước ⇒ không
+    // cho thanh toán / hủy (backend sẽ trả 403).
+    if (_isPreviewOnly) return null;
+
     final canPay = booking.isPendingPayment && booking.isPaymentWindowOpen;
     final canCancel = booking.isPendingPayment;
 
@@ -539,6 +551,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       children: [
         _buildHeroHeader(booking),
         const SizedBox(height: 14),
+        if (_isPreviewOnly) _buildPreviewNotice(),
         _buildStatusTimeline(booking),
         if (_showDepartureInfo(booking)) ...[
           const SizedBox(height: 14),
@@ -1127,6 +1140,85 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     return booking.passengers.any((p) => p.bookingCustomer);
   }
 
+  /// ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận lời mời đang xem TRƯỚC ⇒ chỉ
+  /// được XEM thông tin tour (read-only), KHÔNG thanh toán / hủy / hoàn tiền /
+  /// chat (backend sẽ trả 403).
+  ///
+  /// <p>Sau khi ĐÃ xác nhận lời mời ⇒ hành khách đã tham gia ⇒ không còn ở
+  /// chế độ xem trước.
+  bool get _isPreviewOnly {
+    final booking = _booking;
+    if (booking == null || _isBookingCustomer) return false;
+    final myEmail = (_myUserEmail ?? '').trim().toLowerCase();
+    if (myEmail.isEmpty) return true;
+    final mine = booking.passengers
+        .where((p) => (p.email ?? '').trim().toLowerCase() == myEmail)
+        .firstOrNull;
+    if (mine == null) return true;
+    return !mine.invitationAccepted;
+  }
+
+  /// Banner nhắc người được mời (chưa xác nhận) xác nhận lời mời.
+  Widget _buildPreviewNotice() {
+    final booking = _booking;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEDE9FE),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFC4B5FD)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.person_add_alt_1_rounded,
+                  size: 18, color: Color(0xFF6D28D9)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  context.l10n.invPreviewNotice,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: Color(0xFF4C1D95),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // ⚠️ BUG-BIZ-06: xem thông tin tour ở chế độ CHỈ XEM (không đặt tour được).
+          if (booking != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => openTourDetailScreen(
+                context,
+                tourId: booking.tourId,
+                bookedBooking: booking,
+              ),
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: Text(
+                context.l10n.bdViewTourDetail,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF6D28D9),
+                side: const BorderSide(color: Color(0xFFC4B5FD)),
+                minimumSize: const Size.fromHeight(44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// Card "Hành khách trong nhóm" — hiển thị số người tham gia + nút "Mời tham gia".
   Widget _buildPassengersCard(BookingModel booking) {
     final passengers = booking.passengers;
@@ -1171,7 +1263,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             if (i < passengers.length - 1)
               const Divider(height: 18, color: AppCultureColors.borderLight),
           ],
-          if (_isBookingCustomer && passengers.any((p) => p.canBeInvited || p.invitationExpired))
+          if (_isBookingCustomer &&
+              passengers.any((p) =>
+                  p.emailRequired && (p.canBeInvited || p.invitationExpired)))
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Container(
@@ -1208,7 +1302,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Widget _buildPassengerRow(BookingModel booking, BookingPassengerModel p) {
     final masked = !p.personalInfoVisible;
-    final canInvite = _isBookingCustomer && (p.canBeInvited || p.invitationExpired);
+    // ⚠️ CHỈ NGƯỜI LỚN được mời (kể cả gửi lại lời mời đã hết hạn).
+    // Trẻ em / Trẻ nhỏ / Em bé không tự tạo tài khoản được ⇒ không có tài
+    // khoản để xác nhận lời mời ⇒ không hiện nút "Mời tham gia".
+    final isInvitable = p.emailRequired;
+    final canInvite = _isBookingCustomer &&
+        isInvitable &&
+        (p.canBeInvited || p.invitationExpired);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

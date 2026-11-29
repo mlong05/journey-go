@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/booking_service.dart';
+import '../../core/services/booking_events.dart';
 import '../../core/utils/formatters.dart';
 import '../bookings/my_bookings_screen.dart';
 import '../../l10n/locale_controller.dart';
@@ -101,6 +102,8 @@ class _InvitationConfirmScreenState extends State<InvitationConfirmScreen> {
     try {
       await _bookingService.confirmInvitation(id);
       if (!mounted) return;
+      // ⚠️ BUG-BIZ-06: báo cho tab "Chuyến đi" tải lại ngay (không cần đóng app).
+      BookingEvents.emitBookingsChanged();
       setState(() {
         _accepted = true;
         _submitting = false;

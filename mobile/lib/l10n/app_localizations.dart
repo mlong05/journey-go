@@ -1408,6 +1408,24 @@ abstract class AppLocalizations {
   /// **'Đặt lại'**
   String get tdBookAgain;
 
+  /// No description provided for @tdPreviewOnlyTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đang xem trước thông tin tour'**
+  String get tdPreviewOnlyTitle;
+
+  /// No description provided for @tdPreviewOnlyDesc.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn được mời tham gia chuyến đi này. Hãy xác nhận lời mời để được tham gia.'**
+  String get tdPreviewOnlyDesc;
+
+  /// No description provided for @tdPreviewOnlyButton.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chỉ xem — chưa thể đặt tour'**
+  String get tdPreviewOnlyButton;
+
   /// No description provided for @tdBookNow.
   ///
   /// In vi, this message translates to:
@@ -2979,6 +2997,12 @@ abstract class AppLocalizations {
   /// **'Gửi lời mời để hành khách tạo tài khoản JourneyGo và xem tour cùng nhóm. Lời mời hết hạn sau 24 giờ.'**
   String get bdInviteHint;
 
+  /// No description provided for @bdViewTourDetail.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xem chi tiết tour'**
+  String get bdViewTourDetail;
+
   /// No description provided for @bdBookerTag.
   ///
   /// In vi, this message translates to:
@@ -3974,6 +3998,12 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Bạn không có lời mời tham gia tour nào đang chờ xác nhận.'**
   String get invNoneLeftHint;
+
+  /// No description provided for @invPreviewNotice.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đang xem trước thông tin tour (chưa xác nhận lời mời). Bạn chỉ có thể xem, không thể thanh toán hoặc hủy đơn.'**
+  String get invPreviewNotice;
 
   /// No description provided for @invLoginSnack.
   ///

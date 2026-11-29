@@ -777,6 +777,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get tdBookNow => 'Đặt tour ngay';
 
   @override
+  String get tdPreviewOnlyTitle => 'Bạn đang xem trước thông tin tour';
+
+  @override
+  String get tdPreviewOnlyDesc =>
+      'Bạn được mời tham gia chuyến đi này. Hãy xác nhận lời mời để được tham gia.';
+
+  @override
+  String get tdPreviewOnlyButton => 'Chỉ xem — chưa thể đặt tour';
+
+  @override
   String get tdRefundProcessingTitle => 'Đang trong quá trình hoàn tiền';
 
   @override
@@ -1670,6 +1680,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get bdRowTour => 'Tour';
 
   @override
+  String get bdViewTourDetail => 'Xem chi tiết tour';
+
+  @override
   String get bdRowExperienceCount => 'Số trải nghiệm';
 
   @override
@@ -2263,6 +2276,10 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get invNoneLeftHint =>
       'Bạn không có lời mời tham gia tour nào đang chờ xác nhận.';
+
+  @override
+  String get invPreviewNotice =>
+      'Đang chờ xác nhận. Hãy bấm "Xác nhận tham gia" để được tham gia chuyến đi';
 
   @override
   String get invLoginSnack =>

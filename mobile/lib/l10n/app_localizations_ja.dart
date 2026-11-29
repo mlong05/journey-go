@@ -756,6 +756,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tdBookNow => '今すぐ予約';
 
   @override
+  String get tdPreviewOnlyTitle => 'ツアーの情報をプレビュー中です';
+
+  @override
+  String get tdPreviewOnlyDesc =>
+      'この旅程に参加招待されています。招待を確認して参加してください。';
+
+  @override
+  String get tdPreviewOnlyButton => 'プレビューのみ — 予約できません';
+
+  @override
   String get tdRefundProcessingTitle => '返金手続き中';
 
   @override
@@ -1618,6 +1628,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bdRowTour => 'ツアー';
 
   @override
+  String get bdViewTourDetail => 'ツアーの詳細を見る';
+
+  @override
   String get bdRowExperienceCount => '体験数';
 
   @override
@@ -2183,6 +2196,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get invNoneLeftHint => '確認待ちのツアー招待はありません。';
+
+  @override
+  String get invPreviewNotice =>
+      '承認待ちです。「参加を承認」をタップして旅程に参加してください';
 
   @override
   String get invLoginSnack => 'ツアーに招待されています。ログインして招待を確認してください。';
