@@ -70,12 +70,26 @@ public class UploadSecurityValidator {
             "journeygo/videos",
             "journeygo/documents",
             "journeygo/partner-applications",
-            "journeygo/ai-documents"
+            "journeygo/ai-documents",
+            "journeygo/tours",
+            "journeygo/tours/videos",
+            "journeygo/destinations",
+            "journeygo/badges",
+            "journeygo/catalog"
     ));
+
+    /** MIME được phép cho ảnh raster (kể cả các alias phổ biến từ trình duyệt/thiết bị). */
+    private static final Set<String> ALLOWED_IMAGE_MIME = Set.of(
+            "image/jpeg", "image/jpg", "image/pjpeg",
+            "image/png", "image/x-png",
+            "image/webp", "image/gif",
+            "image/heic", "image/heif");
 
     /** MIME được phép cho tài liệu (hồ sơ đối tác): ảnh raster + PDF. */
     private static final Set<String> ALLOWED_DOCUMENT_MIME = Set.of(
-            "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif",
+            "image/jpeg", "image/jpg", "image/pjpeg",
+            "image/png", "image/x-png",
+            "image/webp", "image/gif", "image/heic", "image/heif",
             "application/pdf");
 
     /** Chữ ký nhị phân của PDF: "%PDF". */
@@ -99,33 +113,22 @@ public class UploadSecurityValidator {
                     "Tệp SVG không được phép tải lên (có thể chứa mã độc)");
         }
 
-        // ── Allowlist MIME ──
-        boolean mimeAllowed = ALLOWED_IMAGE_SIGNATURES.containsKey(contentType)
-                || "image/heic".equals(contentType)
-                || "image/heif".equals(contentType);
+        // ── Allowlist MIME (cho phép application/octet-stream từ mobile nếu đuôi là ảnh hợp lệ) ──
+        boolean isOctetStreamWithImageExt = ("application/octet-stream".equals(contentType) || contentType.isEmpty())
+                && filename.matches(".*\\.(png|jpe?g|webp|gif|heic|heif)$");
+        boolean mimeAllowed = ALLOWED_IMAGE_MIME.contains(contentType) || isOctetStreamWithImageExt;
         if (!mimeAllowed) {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF, HEIC)");
         }
 
-        // ── Magic bytes: nội dung thật phải khớp ảnh ──
+        // ── Magic bytes: nội dung thật phải khớp một định dạng ảnh raster hợp lệ ──
         byte[] head = readHead(file, 12);
         if (head == null || head.length == 0) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Không đọc được nội dung tệp tải lên");
         }
-        boolean signatureOk = matchesSignature(head, ALLOWED_IMAGE_SIGNATURES.get(contentType));
-        if (!signatureOk && "image/webp".equals(contentType)) {
-            // WEBP: RIFF .... WEBP
-            signatureOk = head.length >= 12
-                    && matchesAt(head, 0, new byte[]{0x52, 0x49, 0x46, 0x46})
-                    && matchesAt(head, 8, new byte[]{0x57, 0x45, 0x42, 0x50});
-        }
-        if (!signatureOk && ("image/heic".equals(contentType) || "image/heif".equals(contentType))) {
-            // HEIC/HEIF: box "ftyp" tại offset 4
-            signatureOk = head.length >= 12 && matchesAt(head, 4, new byte[]{0x66, 0x74, 0x79, 0x70});
-        }
-        if (!signatureOk) {
-            log.warn("Từ chối tệp upload: nội dung không khớp MIME {} (filename={})", contentType, filename);
+        if (!hasValidRasterImageSignature(head)) {
+            log.warn("Từ chối tệp upload: nội dung không khớp định dạng ảnh hợp lệ (mime={}, filename={})", contentType, filename);
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Nội dung tệp không hợp lệ — vui lòng tải lại đúng định dạng ảnh");
         }
@@ -144,7 +147,9 @@ public class UploadSecurityValidator {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Tệp SVG không được phép tải lên (có thể chứa mã độc)");
         }
-        if (!ALLOWED_DOCUMENT_MIME.contains(contentType)) {
+        boolean isOctetStreamWithDocExt = ("application/octet-stream".equals(contentType) || contentType.isEmpty())
+                && filename.matches(".*\\.(png|jpe?g|webp|gif|heic|heif|pdf)$");
+        if (!ALLOWED_DOCUMENT_MIME.contains(contentType) && !isOctetStreamWithDocExt) {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Chỉ chấp nhận tệp ảnh (PNG, JPG, WEBP, GIF, HEIC) hoặc PDF");
         }
@@ -152,26 +157,35 @@ public class UploadSecurityValidator {
         if (head == null || head.length == 0) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Không đọc được nội dung tệp tải lên");
         }
-        if ("application/pdf".equals(contentType)) {
+        boolean expectPdf = "application/pdf".equals(contentType) || filename.endsWith(".pdf");
+        if (expectPdf) {
             if (!matchesAt(head, 0, PDF_SIGNATURE)) {
                 throw new AppException(ErrorCode.VALIDATION_ERROR,
                         "Nội dung tệp không phải PDF hợp lệ");
             }
             return;
         }
-        boolean ok = matchesSignature(head, ALLOWED_IMAGE_SIGNATURES.get(contentType));
-        if (!ok && "image/webp".equals(contentType)) {
-            ok = head.length >= 12
-                    && matchesAt(head, 0, new byte[]{0x52, 0x49, 0x46, 0x46})
-                    && matchesAt(head, 8, new byte[]{0x57, 0x45, 0x42, 0x50});
-        }
-        if (!ok && ("image/heic".equals(contentType) || "image/heif".equals(contentType))) {
-            ok = head.length >= 12 && matchesAt(head, 4, new byte[]{0x66, 0x74, 0x79, 0x70});
-        }
-        if (!ok) {
+        if (!hasValidRasterImageSignature(head)) {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Nội dung tệp không hợp lệ — vui lòng tải lại đúng định dạng");
         }
+    }
+
+    /** Kiểm tra 12 byte đầu có khớp một trong các chữ ký ảnh raster (JPEG, PNG, GIF, WEBP, HEIC/HEIF) không. */
+    private boolean hasValidRasterImageSignature(byte[] head) {
+        if (matchesSignature(head, ALLOWED_IMAGE_SIGNATURES.get("image/jpeg"))
+                || matchesSignature(head, ALLOWED_IMAGE_SIGNATURES.get("image/png"))
+                || matchesSignature(head, ALLOWED_IMAGE_SIGNATURES.get("image/gif"))) {
+            return true;
+        }
+        // WEBP: "RIFF" tại offset 0 VÀ "WEBP" tại offset 8
+        if (head.length >= 12
+                && matchesAt(head, 0, new byte[]{0x52, 0x49, 0x46, 0x46})
+                && matchesAt(head, 8, new byte[]{0x57, 0x45, 0x42, 0x50})) {
+            return true;
+        }
+        // HEIC/HEIF: box "ftyp" tại offset 4
+        return head.length >= 12 && matchesAt(head, 4, new byte[]{0x66, 0x74, 0x79, 0x70});
     }
 
     /**

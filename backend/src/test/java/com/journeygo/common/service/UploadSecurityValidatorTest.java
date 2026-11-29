@@ -106,4 +106,27 @@ class UploadSecurityValidatorTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 AppException.class, () -> validator.validateVideo(file));
     }
+
+    @Test
+    @DisplayName("Các thư mục Frontend dùng (tours, tours/videos, destinations, badges, catalog) ⇒ hợp lệ")
+    void acceptsFrontendFolders() {
+        for (String folder : new String[]{
+                "journeygo/tours",
+                "journeygo/tours/videos",
+                "journeygo/destinations",
+                "journeygo/badges",
+                "journeygo/catalog"}) {
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    folder, validator.resolveFolder(folder, "journeygo/uploads"));
+        }
+    }
+
+    @Test
+    @DisplayName("Ảnh JPEG đổi đuôi .png hoặc gửi MIME image/jpg / octet-stream ⇒ vẫn chấp nhận nhờ magic bytes")
+    void acceptsJpegAliasAndOctetStream() {
+        byte[] jpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01};
+        validator.validateImage(new MockMultipartFile("file", "photo.jpg", "image/jpg", jpeg));
+        validator.validateImage(new MockMultipartFile("file", "photo.png", "image/png", jpeg));
+        validator.validateImage(new MockMultipartFile("file", "photo.jpg", "application/octet-stream", jpeg));
+    }
 }
