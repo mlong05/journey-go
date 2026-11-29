@@ -228,7 +228,7 @@ export default function ModeratorTourReviewsScreen() {
           ))
         )}
 
-        {totalPages > 1 && <PaginationBar page={page} totalPages={totalPages} onPageChange={setPage} />}
+        {totalPages > 1 && <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />}
       </div>
 
       {hideModal && (
