@@ -140,7 +140,7 @@ class JourneyServiceTest {
         when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
         when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
                 .thenReturn(Optional.empty());
-        when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
+        when(journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(999L), anyList()))
                 .thenReturn(Optional.empty());
         when(tourInfoProvider.getTourInfo(1L)).thenReturn(sampleTourInfo);
         when(journeyRepository.save(any(Journey.class))).thenAnswer(invocation -> {
@@ -164,7 +164,7 @@ class JourneyServiceTest {
         when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
         when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
                 .thenReturn(Optional.empty());
-        when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
+        when(journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(999L), anyList()))
                 .thenReturn(Optional.empty());
         when(tourInfoProvider.getTourInfo(1L)).thenReturn(sampleTourInfo);
         org.mockito.ArgumentCaptor<Journey> saved = org.mockito.ArgumentCaptor.forClass(Journey.class);
@@ -187,7 +187,7 @@ class JourneyServiceTest {
         when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
         when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
                 .thenReturn(Optional.empty());
-        when(journeyRepository.findFirstByUserIdAndTourIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(1L), anyList()))
+        when(journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(eq(10L), eq(999L), anyList()))
                 .thenReturn(Optional.of(sampleJourney));
 
         JourneyResponse response = journeyService.startJourney(10L, request);
@@ -210,6 +210,64 @@ class JourneyServiceTest {
                 journeyService.startJourney(10L, request));
 
         assertEquals("BOOKING-TOUR-MISMATCH", ex.getCode());
+    }
+
+    /**
+     * BUG-BIZ-04 — Hành trình phải gắn với ĐƠN, không phải với TOUR.
+     *
+     * <p>Hiện trướng: du khách mua Tour "Phố cổ Hội An" (Booking #101), đã check-in điểm
+     * đầu (Journey IN_PROGRESS). Sau đó mua lại cùng tour đó (Booking #205). Bấm "Bắt đầu
+     * hành trình" ở Booking #205 ⇒ hệ thống fallback tìm theo {@code tourId} ⇒ trả về
+     * hành trình CŨ của Booking #101 ⇒ check-in bị ghi nhầm vào hành trình cũ.
+     */
+    @Test
+    void startJourney_ShouldScopeActiveLookupToBooking_NotTour() {
+        StartJourneyRequest request = new StartJourneyRequest(999L, 1L);
+
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
+        // Booking #999 CHƯA có hành trình đang chạy ⇒ phải TẠO MỚI.
+        when(journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(
+                eq(10L), eq(999L), anyList())).thenReturn(Optional.empty());
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(sampleTourInfo);
+        when(journeyRepository.save(any(Journey.class))).thenAnswer(invocation -> {
+            Journey j = invocation.getArgument(0);
+            j.setId(77L);
+            return j;
+        });
+
+        JourneyResponse response = journeyService.startJourney(10L, request);
+
+        assertNotNull(response);
+        // Hành trình MỚI cho Booking #999 — KHÔNG phải hành trình cũ (id=50) của Booking khác.
+        assertEquals(77L, response.id());
+        verify(journeyRepository).save(any(Journey.class));
+
+        // Hành trình mới PHẢI gắn với bookingId của đơn đang mở.
+        org.mockito.ArgumentCaptor<Journey> captor = org.mockito.ArgumentCaptor.forClass(Journey.class);
+        verify(journeyRepository).save(captor.capture());
+        assertEquals(999L, captor.getValue().getBookingId());
+    }
+
+    /**
+     * BUG-BIZ-04 — Khi hành trình đang chạy của CHÍNH đơn này tồn tại ⇒ mở lại đúng nó
+     * (không tạo mới, không nhảy sang hành trình của đơn khác).
+     */
+    @Test
+    void startJourney_WhenActiveOfSameBookingExists_ShouldResumeIt() {
+        StartJourneyRequest request = new StartJourneyRequest(999L, 1L);
+
+        when(bookingService.assertJourneyAllowed(eq(999L), eq(10L), eq(true))).thenReturn(sampleBooking);
+        when(journeyRepository.findFirstByUserIdAndBookingIdOrderByCreatedAtDesc(eq(10L), eq(999L)))
+                .thenReturn(Optional.empty());
+        when(journeyRepository.findFirstByUserIdAndBookingIdAndStatusInOrderByCreatedAtDesc(
+                eq(10L), eq(999L), anyList())).thenReturn(Optional.of(sampleJourney));
+
+        JourneyResponse response = journeyService.startJourney(10L, request);
+
+        assertEquals(50L, response.id());
+        verify(journeyRepository, never()).save(any(Journey.class));
     }
 
     @Test
