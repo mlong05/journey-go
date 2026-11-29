@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/tour_journey_model.dart';
 import 'package:mobile/l10n/locale_controller.dart';
 import 'package:mobile/screens/journey/activity_timer_bubble.dart';
+import 'package:mobile/screens/journey/activity_timer_store.dart';
 import 'package:mobile/screens/journey/stop_experience_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _wrapWithApp(Widget child, {GlobalKey<NavigatorState>? navigatorKey}) {
   final navKey = navigatorKey ?? GlobalKey<NavigatorState>();
@@ -131,5 +133,52 @@ void main() {
 
     expect(find.text('Hết giờ · Chờ quét QR'), findsOneWidget);
     expect(find.text('Quét QR'), findsOneWidget);
+  });
+
+  test('ActivityTimerStore giữ mã QR theo trạm và TaskContent.withProgress cập nhật số lượt còn lại', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await ActivityTimerStore.saveQr(
+      journeyId: 10,
+      taskId: 42,
+      questionIndex: 0,
+      qrValue: 'JGE-3007AB143B1C458B',
+    );
+    expect(
+      await ActivityTimerStore.loadQr(journeyId: 10, taskId: 42, questionIndex: 0),
+      'JGE-3007AB143B1C458B',
+    );
+    // Đổi sang trạm khác thì QR cũ không còn hiệu lực
+    expect(
+      await ActivityTimerStore.loadQr(journeyId: 10, taskId: 42, questionIndex: 1),
+      isNull,
+    );
+
+    await ActivityTimerStore.saveQr(
+      journeyId: 10,
+      taskId: 42,
+      questionIndex: 0,
+      qrValue: 'JGE-3007AB143B1C458B',
+    );
+    await ActivityTimerStore.clear(journeyId: 10, taskId: 42);
+    expect(
+      await ActivityTimerStore.loadQr(journeyId: 10, taskId: 42, questionIndex: 0),
+      isNull,
+    );
+
+    final content = TaskContent.fromJson({
+      'taskId': 42,
+      'taskName': 'Thả hoa đăng',
+      'taskType': 'QR_SCAN',
+      'attempts': 0,
+      'maxAttempts': 3,
+      'attemptsRemaining': 3,
+      'unlocked': true,
+      'qrRequired': true,
+    });
+    final afterWrong = content.withProgress(attempts: 1, attemptsRemaining: 2, status: 'IN_PROGRESS');
+    expect(afterWrong.attempts, 1);
+    expect(afterWrong.attemptsRemaining, 2);
+    expect(afterWrong.unlocked, isTrue);
+    expect(afterWrong.qrRequired, isTrue);
   });
 }

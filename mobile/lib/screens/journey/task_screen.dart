@@ -1,15 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart' show Position;
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/tour_journey_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/journey_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/services/experience_feedback.dart';
 import '../../core/services/notification_alerts.dart';
 import '../../core/services/route_service.dart';
 import 'activity_timer_bubble.dart';
@@ -117,6 +119,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
 
   /// Câu đố trả lời từng câu: kết quả câu vừa trả lời (đang hiện đáp án + giải thích), null = chưa trả lời.
   TaskSubmitResult? _reveal;
+
+  /// Vừa trả lời sai nhưng vẫn còn lượt: giữ lại ở màn trả lời để thử lại ngay, hiện thông báo trừ lượt.
+  TaskSubmitResult? _wrongRetryResult;
 
   /// Câu đố trả lời từng câu: các câu đã trả lời trong lần mở này (cho màn tổng kết "Xem lại đáp án").
   final List<QuestionReview> _answeredReviews = [];
@@ -329,16 +334,45 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     setState(() => _phase = _Phase.loading);
     try {
-      final content = await _service.getTask(
+      var content = await _service.getTask(
         journeyId: widget.journeyId,
         taskId: widget.taskId,
       );
-      final resumeAt = await _restoreActivity(content);
+      String? restoredQr;
+      if (!content.isFinished && !content.unlocked && content.qrRequired) {
+        final savedQr = await ActivityTimerStore.loadQr(
+          journeyId: widget.journeyId,
+          taskId: widget.taskId,
+          questionIndex: content.questionIndex,
+        );
+        if (savedQr != null) {
+          final unlockedContent = await _service.getTask(
+            journeyId: widget.journeyId,
+            taskId: widget.taskId,
+            qrValue: savedQr,
+          );
+          if (unlockedContent.unlocked && !unlockedContent.isFinished) {
+            content = unlockedContent;
+            restoredQr = savedQr;
+          } else {
+            await ActivityTimerStore.clear(journeyId: widget.journeyId, taskId: widget.taskId);
+          }
+        }
+      }
+      final resumeAt = restoredQr == null ? await _restoreActivity(content) : null;
       if (!mounted) return;
       setState(() {
         _content = content;
         _error = null;
-        if (resumeAt != null) {
+        _wrongRetryResult = null;
+        if (restoredQr != null) {
+          // Đã quét QR ở trạm này trước đó và còn lượt: mở thẳng màn câu hỏi, không bắt quét lại QR.
+          _qr = restoredQr;
+          _checkedIn = true;
+          _activityDone = true;
+          _phase = _Phase.quiz;
+          _index = 0;
+        } else if (resumeAt != null) {
           // Đang đếm dở (hoặc đã hết giờ nhưng chưa quét QR) ở trạm này: vào thẳng bước hoạt động,
           // không bắt check-in và đếm lại từ đầu.
           _phase = _Phase.activity;
@@ -355,7 +389,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         _publishActivity(resumeAt);
         _runActivityTimer();
         ActiveActivityTimer.instance.refreshOverlayPermission();
-      } else {
+      } else if (restoredQr == null) {
         _refreshIntroDistance();
       }
     } on ApiException catch (e) {
@@ -390,6 +424,14 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       if (content.isFinished) _clearActivity();
       _qr = (qr != null && content.unlocked) ? qr : null;
+      if (_qr != null && !content.isFinished) {
+        await ActivityTimerStore.saveQr(
+          journeyId: widget.journeyId,
+          taskId: widget.taskId,
+          questionIndex: content.questionIndex,
+          qrValue: _qr!,
+        );
+      }
       if (qr != null && !content.unlocked && !content.isFinished) {
         _snack(content.qrRequired
             ? appL10n.tkQrMismatchActivity
@@ -463,7 +505,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         _checkedIn = inside;
       });
       if (inside) {
-        HapticFeedback.mediumImpact();
+        ExperienceFeedback.instance.onCheckIn();
         showPointsBurst(context, text: appL10n.tkCheckedIn, icon: Icons.where_to_vote_rounded);
       } else {
         _snack(distance == null
@@ -563,7 +605,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       _activityTimer = null;
       // Âm thanh + rung lúc hết giờ do ActiveActivityTimer phát (thông báo "Hết giờ" có chuông) — KHÔNG huỷ
       // thông báo ở đây, nếu không thì đang mở màn này sẽ chỉ rung mà không có tiếng.
-      HapticFeedback.heavyImpact();
+      ExperienceFeedback.instance.onComplete();
       showPointsBurst(context, text: appL10n.tkTimeUp, icon: Icons.alarm_on_rounded);
     }
   }
@@ -657,6 +699,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       c.clear();
     }
     _reveal = null;
+    _wrongRetryResult = null;
   }
 
   /// Trả lời câu hiện tại (chế độ từng câu): hiện ngay đúng/sai + đáp án + giải thích.
@@ -671,9 +714,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       _changed = true;
       if (result.lastAnswerCorrect == true) {
-        HapticFeedback.lightImpact();
+        ExperienceFeedback.instance.onCorrect();
       } else {
-        HapticFeedback.heavyImpact();
+        ExperienceFeedback.instance.onWrong();
       }
       setState(() {
         _reveal = result;
@@ -721,7 +764,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
 
   Future<void> _submit() async {
     final task = _task;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _wrongRetryResult = null;
+    });
     try {
       double? lat = _lat;
       double? lng = _lng;
@@ -746,12 +792,36 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       _changed = true;
-      // Xong trạm này (đúng) hoặc hết lượt: mốc đếm ngược không còn dùng nữa.
+      final retryableWrong =
+          !result.completed && !result.exhausted && result.lastAnswerCorrect != true;
+      final jumpedBackStation = task.sequential && task.questionIndex > 0 && result.questionIndex == 0;
+      if (retryableWrong && !jumpedBackStation) {
+        // Trả lời sai nhưng còn lượt (và vẫn ở trạm hiện tại): giữ nguyên màn trả lời + trừ lượt ngay,
+        // giữ nguyên mã QR đã quét để không bắt quét lại.
+        ExperienceFeedback.instance.onWrong();
+        setState(() {
+          _content = task.withProgress(
+            attempts: result.attempts,
+            attemptsRemaining: result.attemptsRemaining,
+            status: result.status,
+          );
+          _wrongRetryResult = result;
+          _result = null;
+          _phase = _Phase.quiz;
+        });
+        return;
+      }
+
+      // Xong trạm này (đúng) hoặc hết lượt: mốc đếm ngược và QR đã lưu không còn dùng nữa.
       final stationDone = result.completed || result.lastAnswerCorrect == true || result.exhausted;
       setState(() {
         _result = result;
+        _wrongRetryResult = null;
         _phase = _Phase.result;
-        if (stationDone) _clearActivity();
+        if (stationDone) {
+          _qr = null;
+          _clearActivity();
+        }
       });
       _syncTracking();
       if (result.completed) {
@@ -759,13 +829,21 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         final earned = task.perQuestionPoints || result.pointsEarned > 0
             ? result.pointsEarned
             : task.pointsReward;
-        if (earned > 0) showPointsBurst(context, text: appL10n.tkPlusPoints(earned));
+        if (earned > 0) {
+          ExperienceFeedback.instance.onComplete();
+          showPointsBurst(context, text: appL10n.tkPlusPoints(earned));
+        } else {
+          ExperienceFeedback.instance.onWrong();
+        }
       } else if (result.lastAnswerCorrect == true) {
+        ExperienceFeedback.instance.onCorrect();
         showPointsBurst(
           context,
           text: appL10n.tkLeg(result.questionIndex, result.totalQuestions),
           icon: Icons.check_circle_rounded,
         );
+      } else {
+        ExperienceFeedback.instance.onWrong();
       }
     } on ApiException catch (e) {
       if (mounted) _snack(e.message);
@@ -774,17 +852,20 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _retry() {
+  Future<void> _retry() async {
     _clearAnswers();
     _result = null;
-    _qr = null;
     _index = 0;
-    // Hoạt động đã làm xong, chỉ trả lời sai: quét lại QR để trả lời lại, không phải đếm ngược lại.
+    // Nếu còn giữ QR hợp lệ ở trạm hiện tại ⇒ mở thẳng màn câu hỏi, không bắt quét lại QR.
+    if (_qr != null) {
+      await _locateAndOpen(qr: _qr);
+      return;
+    }
     if ((_content?.qrRequired ?? false) && _activityDone) {
       setState(() => _phase = _Phase.activity);
       return;
     }
-    _load();
+    await _load();
   }
 
   Future<void> _continueNextStation() async {
@@ -1602,8 +1683,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             satellite: _satellite,
             route: distance != null && distance > _compassRangeMeters ? _walkRoute?.points : null,
             inside: arrived,
-            // Nóng – lạnh: vòng bán kính đổi màu theo khoảng cách (xanh dương → cam → đỏ → xanh ngọc khi tới).
-            ringColor: warmthFor(distance, radius).color,
+            // Vòng bán kính: xanh ngọc khi đã vào vùng, xanh dương khi đang đi tới.
+            ringColor: arrived ? AppCultureColors.heritageJade : AppCultureColors.oceanBlue,
             fitPadding: EdgeInsets.fromLTRB(64, topInset + 120, 64, 360),
           ),
         ),
@@ -1923,9 +2004,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: WarmthChip(warmth: warmthFor(distance, radius))),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: TweenAnimationBuilder<double>(
@@ -1936,7 +2015,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                     value: v,
                     minHeight: 8,
                     backgroundColor: AppCultureColors.surfaceSubtle,
-                    color: warmthFor(distance, radius).color,
+                    color: arrived ? AppCultureColors.heritageJade : AppCultureColors.oceanBlue,
                   ),
                 ),
               ),
@@ -2482,6 +2561,84 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (_wrongRetryResult != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppCultureColors.amberLight,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppCultureColors.amberDark.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 20,
+                            color: AppCultureColors.amberDark,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      appL10n.tkIncorrect,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppCultureColors.amberDark,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.85),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      appL10n.tkAttemptsLeft(_wrongRetryResult!.attemptsRemaining),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppCultureColors.amberDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (task.totalQuestions > 1) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  appL10n.tkRetryInfo(
+                                    _wrongRetryResult!.correctCount,
+                                    _wrongRetryResult!.totalQuestions,
+                                    _wrongRetryResult!.attemptsRemaining,
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                    color: AppCultureColors.textDark,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 ..._buildAnswerInput(question),
                 if (_reveal != null) ...[
                   const SizedBox(height: 6),
@@ -2640,52 +2797,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
 
   Widget _buildMatching(TaskQuestion q, QuestionReview? review) {
     final current = _matches[q.id] ?? const <int, int>{};
-    final expectedByLeft = review == null
-        ? const <int, int>{}
-        : {for (final p in review.correctMatches) p.leftId: p.rightKey};
     final hasAnyImage = q.options.any((o) => o.imageUrl != null);
-
-    // Map rightKey → index (0..N-1) của mục cột A đang nối với nó để tô cùng màu & số thứ tự.
-    final rightToLeftIdx = <int, int>{};
-    for (var i = 0; i < q.options.length; i++) {
-      final rk = current[q.options[i].id];
-      if (rk != null) rightToLeftIdx[rk] = i;
-    }
-
-    void tapLeft(int leftId) {
-      if (_answerLocked) return;
-      setState(() {
-        if (_selectedMatchLeft == leftId) {
-          _selectedMatchLeft = null;
-        } else {
-          _selectedMatchLeft = leftId;
-        }
-      });
-    }
-
-    void tapRight(int rightKey) {
-      if (_answerLocked) return;
-      setState(() {
-        final next = Map<int, int>.from(_matches[q.id] ?? const {});
-        final leftId = _selectedMatchLeft;
-        if (leftId != null) {
-          // Bỏ liên kết cũ nếu rightKey đã gắn cho mục A khác
-          next.removeWhere((_, v) => v == rightKey);
-          next[leftId] = rightKey;
-          _matches[q.id] = next;
-          // Tự chuyển sang mục cột A chưa nối tiếp theo cho tiện thao tác
-          final nextUnpaired = q.options.where((o) => !next.containsKey(o.id)).firstOrNull;
-          _selectedMatchLeft = nextUnpaired?.id;
-        } else {
-          // Chưa chọn cột A mà chạm mục cột B đang nối ⇒ bỏ nối cặp đó
-          final existingLeft = next.entries.where((e) => e.value == rightKey).firstOrNull?.key;
-          if (existingLeft != null) {
-            next.remove(existingLeft);
-            _matches[q.id] = next;
-          }
-        }
-      });
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2708,261 +2820,22 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
           ),
         ],
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                appL10n.tkMatchingColA,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppCultureColors.textMuted),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                appL10n.tkMatchingColB,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppCultureColors.textMuted),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Cột A (có thể kèm ảnh nhỏ, chạm ảnh để phóng to) ──
-            Expanded(
-              child: Column(
-                children: [
-                  for (var i = 0; i < q.options.length; i++)
-                    Builder(builder: (_) {
-                      final opt = q.options[i];
-                      final isSelected = _selectedMatchLeft == opt.id && !_answerLocked;
-                      final linkedRight = current[opt.id];
-                      final pairColor = _matchColors[i % _matchColors.length];
-                      final bool? pairOk = review == null || expectedByLeft.isEmpty
-                          ? null
-                          : linkedRight != null && expectedByLeft[opt.id] == linkedRight;
-                      final Color borderColor = pairOk != null
-                          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
-                          : isSelected
-                              ? AppCultureColors.heritageJade
-                              : linkedRight != null
-                                  ? pairColor
-                                  : AppCultureColors.border;
-                      final Color bgColor = pairOk != null
-                          ? borderColor.withValues(alpha: 0.08)
-                          : isSelected
-                              ? AppCultureColors.heritageJade.withValues(alpha: 0.12)
-                              : linkedRight != null
-                                  ? pairColor.withValues(alpha: 0.08)
-                                  : Colors.white;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: _answerLocked ? null : () => tapLeft(opt.id),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: bgColor,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: borderColor,
-                                width: isSelected || linkedRight != null || pairOk != null ? 2 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 24,
-                                  height: 24,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: pairOk != null
-                                        ? borderColor
-                                        : (linkedRight != null || isSelected ? pairColor : AppCultureColors.surfaceSubtle),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    '${i + 1}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: (linkedRight != null || isSelected || pairOk != null)
-                                          ? Colors.white
-                                          : AppCultureColors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                                if (opt.imageUrl != null && opt.content.isEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () => _showZoomImage(opt.imageUrl!, opt.content),
-                                      child: Stack(
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(10),
-                                            child: Image.network(
-                                              opt.imageUrl!,
-                                              width: double.infinity,
-                                              height: 76,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) => Container(
-                                                width: double.infinity,
-                                                height: 76,
-                                                color: AppCultureColors.surfaceSubtle,
-                                                child: const Icon(Icons.image_not_supported_outlined, size: 22),
-                                              ),
-                                            ),
-                                          ),
-                                          Positioned(
-                                            right: 4,
-                                            bottom: 4,
-                                            child: Container(
-                                              padding: const EdgeInsets.all(3),
-                                              decoration: BoxDecoration(
-                                                color: Colors.black54,
-                                                borderRadius: BorderRadius.circular(5),
-                                              ),
-                                              child: const Icon(Icons.zoom_in_rounded, size: 13, color: Colors.white),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ] else if (opt.imageUrl != null) ...[
-                                  const SizedBox(width: 8),
-                                  GestureDetector(
-                                    onTap: () => _showZoomImage(opt.imageUrl!, opt.content),
-                                    child: Stack(
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(8),
-                                          child: Image.network(
-                                            opt.imageUrl!,
-                                            width: 44,
-                                            height: 44,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) => Container(
-                                              width: 44,
-                                              height: 44,
-                                              color: AppCultureColors.surfaceSubtle,
-                                              child: const Icon(Icons.image_not_supported_outlined, size: 18),
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: 2,
-                                          bottom: 2,
-                                          child: Container(
-                                            padding: const EdgeInsets.all(2),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black54,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: const Icon(Icons.zoom_in_rounded, size: 11, color: Colors.white),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                if (opt.content.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      opt.content,
-                                      style: const TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            // ── Cột B (đã xáo trộn từ backend) ──
-            Expanded(
-              child: Column(
-                children: [
-                  for (final mo in q.matchOptions)
-                    Builder(builder: (_) {
-                      final leftIdx = rightToLeftIdx[mo.key];
-                      final pairColor = leftIdx != null ? _matchColors[leftIdx % _matchColors.length] : null;
-                      final bool? pairOk = review == null || expectedByLeft.isEmpty || leftIdx == null
-                          ? null
-                          : expectedByLeft[q.options[leftIdx].id] == mo.key;
-                      final Color borderColor = pairOk != null
-                          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
-                          : pairColor ?? (_selectedMatchLeft != null ? AppCultureColors.heritageJade.withValues(alpha: 0.4) : AppCultureColors.border);
-                      final Color bgColor = pairOk != null
-                          ? borderColor.withValues(alpha: 0.08)
-                          : pairColor != null
-                              ? pairColor.withValues(alpha: 0.08)
-                              : Colors.white;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: _answerLocked ? null : () => tapRight(mo.key),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: bgColor,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: borderColor,
-                                width: pairColor != null || pairOk != null ? 2 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                if (leftIdx != null) ...[
-                                  Container(
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: pairOk != null ? borderColor : pairColor,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      '${leftIdx + 1}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Expanded(
-                                  child: Text(
-                                    mo.content,
-                                    style: const TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                ],
-              ),
-            ),
-          ],
+        _MatchingBoard(
+          key: ValueKey('matching_${q.id}'),
+          question: q,
+          matches: current,
+          selectedLeftId: _selectedMatchLeft,
+          review: review,
+          locked: _answerLocked,
+          colors: _matchColors,
+          colALabel: appL10n.tkMatchingColA,
+          colBLabel: appL10n.tkMatchingColB,
+          onSelectLeft: (id) => setState(() => _selectedMatchLeft = id),
+          onUpdateMatches: (next, nextSelectedLeft) => setState(() {
+            _matches[q.id] = next;
+            _selectedMatchLeft = nextSelectedLeft;
+          }),
+          onZoomImage: _showZoomImage,
         ),
       ],
     );
@@ -3309,14 +3182,19 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   String? _givenText(TaskQuestion q) {
     if (q.isText) return _texts[q.id]?.text.trim();
     if (q.isNumber) return _numbers[q.id]?.toString();
-    if (q.isOrdering) return [for (final id in _orderOf(q)) ?_optionLabel(q, id)].join(' → ');
+    if (q.isOrdering) {
+      final names = [for (final id in _orderOf(q)) ?_optionLabel(q, id)];
+      if (names.isEmpty) return null;
+      return '\n${[for (var i = 0; i < names.length; i++) '${i + 1}. ${names[i]}'].join('\n')}';
+    }
     if (q.isMatching) {
       final map = _matches[q.id] ?? const <int, int>{};
       final pairs = [
         for (final o in q.options)
-          if (map.containsKey(o.id)) '${_optionLabel(q, o.id) ?? ''} ↔ ${_matchLabel(q, map[o.id]!) ?? ''}',
+          if (map.containsKey(o.id))
+            '• ${_optionLabel(q, o.id) ?? ''}  →  ${_matchLabel(q, map[o.id]!) ?? ''}',
       ];
-      return pairs.isEmpty ? null : pairs.join(' · ');
+      return pairs.isEmpty ? null : '\n${pairs.join('\n')}';
     }
     return _optionLabel(q, _choices[q.id]);
   }
@@ -3326,15 +3204,73 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     if (q.isNumber) return r.correctNumber?.toString();
     if (q.isOrdering) {
       final names = [for (final id in r.correctOrder) ?_optionLabel(q, id)];
-      return names.isEmpty ? null : names.join(' → ');
+      if (names.isEmpty) return null;
+      return '\n${[for (var i = 0; i < names.length; i++) '${i + 1}. ${names[i]}'].join('\n')}';
     }
     if (q.isMatching) {
       final pairs = [
-        for (final p in r.correctMatches) '${_optionLabel(q, p.leftId) ?? ''} ↔ ${_matchLabel(q, p.rightKey) ?? ''}',
+        for (final p in r.correctMatches)
+          '• ${_optionLabel(q, p.leftId) ?? ''}  →  ${_matchLabel(q, p.rightKey) ?? ''}',
       ];
-      return pairs.isEmpty ? null : pairs.join(' · ');
+      return pairs.isEmpty ? null : '\n${pairs.join('\n')}';
     }
     return _optionLabel(q, r.correctAnswerId);
+  }
+
+  /// Danh sách từng bước ngắt dòng có đánh số thứ tự `1, 2, 3...` cho phần xem lại câu sắp xếp.
+  Widget _orderingReviewSteps(
+    TaskQuestion q,
+    List<int> orderIds, {
+    required Color textColor,
+    required Color badgeBg,
+    required Color badgeFg,
+    bool bold = false,
+  }) {
+    final labels = [for (final id in orderIds) ?_optionLabel(q, id)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i < labels.length - 1 ? 6 : 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  margin: const EdgeInsets.only(top: 1),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '${i + 1}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: badgeFg,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _explanationBox(String text) {
@@ -3401,14 +3337,36 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             ),
             if (correct != null) ...[
               const SizedBox(height: 8),
-              Text(
-                q.isOrdering
-                    ? '${appL10n.tkCorrectOrder}: $correct'
-                    : q.isMatching
-                        ? '${appL10n.tkMatchingCorrectPairs}: $correct'
-                        : appL10n.tkReviewCorrectAnswer(correct),
-                style: const TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w700, color: AppCultureColors.heritageJade),
-              ),
+              if (q.isOrdering && review != null && review.correctOrder.isNotEmpty) ...[
+                Text(
+                  '${appL10n.tkCorrectOrder}:',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.heritageJade,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _orderingReviewSteps(
+                  q,
+                  review.correctOrder,
+                  textColor: AppCultureColors.heritageJade,
+                  badgeBg: AppCultureColors.heritageJade.withValues(alpha: 0.14),
+                  badgeFg: AppCultureColors.heritageJade,
+                  bold: true,
+                ),
+              ] else
+                Text(
+                  q.isMatching
+                      ? '${appL10n.tkMatchingCorrectPairs}:$correct'
+                      : appL10n.tkReviewCorrectAnswer(correct),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: q.isMatching ? 1.55 : 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.heritageJade,
+                  ),
+                ),
             ],
             if (review?.explanation != null) ...[
               const SizedBox(height: 12),
@@ -3679,23 +3637,63 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    appL10n.tkReviewYourAnswer(
-                      (given == null || given.isEmpty) ? appL10n.tkReviewNoAnswer : given,
-                    ),
-                    style: TextStyle(fontSize: 13, height: 1.4, color: r.correct ? tone : AppCultureColors.textMuted),
-                  ),
-                  if (!r.correct && correct != null) ...[
-                    const SizedBox(height: 2),
+                  if (q.isOrdering && _orderOf(q).isNotEmpty) ...[
                     Text(
-                      appL10n.tkReviewCorrectAnswer(correct),
-                      style: const TextStyle(
+                      appL10n.tkReviewYourAnswer('').trimRight(),
+                      style: TextStyle(
                         fontSize: 13,
-                        height: 1.4,
-                        fontWeight: FontWeight.w700,
-                        color: AppCultureColors.heritageJade,
+                        fontWeight: FontWeight.w600,
+                        color: r.correct ? tone : AppCultureColors.textMuted,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    _orderingReviewSteps(
+                      q,
+                      _orderOf(q),
+                      textColor: r.correct ? tone : AppCultureColors.textMuted,
+                      badgeBg: r.correct
+                          ? tone.withValues(alpha: 0.14)
+                          : AppCultureColors.surfaceSubtle,
+                      badgeFg: r.correct ? tone : AppCultureColors.textMuted,
+                      bold: r.correct,
+                    ),
+                  ] else
+                    Text(
+                      appL10n.tkReviewYourAnswer(
+                        (given == null || given.isEmpty) ? appL10n.tkReviewNoAnswer : given,
+                      ),
+                      style: TextStyle(fontSize: 13, height: 1.45, color: r.correct ? tone : AppCultureColors.textMuted),
+                    ),
+                  if (!r.correct && correct != null) ...[
+                    const SizedBox(height: 10),
+                    if (q.isOrdering && r.correctOrder.isNotEmpty) ...[
+                      Text(
+                        appL10n.tkReviewCorrectAnswer('').trimRight(),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppCultureColors.heritageJade,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _orderingReviewSteps(
+                        q,
+                        r.correctOrder,
+                        textColor: AppCultureColors.heritageJade,
+                        badgeBg: AppCultureColors.heritageJade.withValues(alpha: 0.14),
+                        badgeFg: AppCultureColors.heritageJade,
+                        bold: true,
+                      ),
+                    ] else
+                      Text(
+                        appL10n.tkReviewCorrectAnswer(correct),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.45,
+                          fontWeight: FontWeight.w700,
+                          color: AppCultureColors.heritageJade,
+                        ),
+                      ),
                   ],
                   if (r.explanation != null) ...[
                     const SizedBox(height: 10),
@@ -3726,5 +3724,958 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
           card(_task.questions.indexOf(items[i].$2) + 1, items[i].$1, items[i].$2),
       ],
     );
+  }
+}
+
+/// Bảng nối cột trực quan: Cột A (1, 2, 3...) ↔ Cột B (A, B, C...) với mũi tên cong Bézier,
+/// hỗ trợ cả chạm để nối lẫn vuốt ngón tay kéo dây nối giữa hai cột.
+class _MatchingBoard extends StatefulWidget {
+  const _MatchingBoard({
+    super.key,
+    required this.question,
+    required this.matches,
+    required this.selectedLeftId,
+    required this.review,
+    required this.locked,
+    required this.colors,
+    required this.colALabel,
+    required this.colBLabel,
+    required this.onSelectLeft,
+    required this.onUpdateMatches,
+    required this.onZoomImage,
+  });
+
+  final TaskQuestion question;
+  final Map<int, int> matches;
+  final int? selectedLeftId;
+  final QuestionReview? review;
+  final bool locked;
+  final List<Color> colors;
+  final String colALabel;
+  final String colBLabel;
+  final ValueChanged<int?> onSelectLeft;
+  final void Function(Map<int, int> next, int? nextSelectedLeft) onUpdateMatches;
+  final void Function(String url, String caption) onZoomImage;
+
+  @override
+  State<_MatchingBoard> createState() => _MatchingBoardState();
+}
+
+class _MatchingBoardState extends State<_MatchingBoard> {
+  final GlobalKey _boardKey = GlobalKey();
+  late List<GlobalKey> _leftCardKeys;
+  late List<GlobalKey> _rightCardKeys;
+  late List<GlobalKey> _leftAnchorKeys;
+  late List<GlobalKey> _rightAnchorKeys;
+
+  Map<int, Offset> _leftAnchors = const {};
+  Map<int, Offset> _rightAnchors = const {};
+
+  // Trạng thái đang kéo ngón tay nối dây
+  bool _draggingFromLeft = true;
+  int? _dragSourceIdx;
+  Offset? _dragCurrentLocal;
+  int? _dragHoverTargetIdx;
+
+  @override
+  void initState() {
+    super.initState();
+    _initKeys();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MatchingBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.question.id != widget.question.id ||
+        oldWidget.question.options.length != widget.question.options.length ||
+        oldWidget.question.matchOptions.length != widget.question.matchOptions.length) {
+      _initKeys();
+      _dragSourceIdx = null;
+      _dragCurrentLocal = null;
+      _dragHoverTargetIdx = null;
+    }
+    _scheduleMeasure();
+  }
+
+  void _initKeys() {
+    _leftCardKeys = List.generate(widget.question.options.length, (_) => GlobalKey());
+    _rightCardKeys = List.generate(widget.question.matchOptions.length, (_) => GlobalKey());
+    _leftAnchorKeys = List.generate(widget.question.options.length, (_) => GlobalKey());
+    _rightAnchorKeys = List.generate(widget.question.matchOptions.length, (_) => GlobalKey());
+  }
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _measureAnchors();
+    });
+  }
+
+  void _measureAnchors() {
+    final boardBox = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (boardBox == null || !boardBox.hasSize) return;
+
+    final nextLeft = <int, Offset>{};
+    for (var i = 0; i < _leftAnchorKeys.length; i++) {
+      final box = _leftAnchorKeys[i].currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        final global = box.localToGlobal(Offset(box.size.width / 2, box.size.height / 2));
+        nextLeft[i] = boardBox.globalToLocal(global);
+      }
+    }
+
+    final nextRight = <int, Offset>{};
+    for (var i = 0; i < _rightAnchorKeys.length; i++) {
+      final box = _rightAnchorKeys[i].currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        final global = box.localToGlobal(Offset(box.size.width / 2, box.size.height / 2));
+        nextRight[i] = boardBox.globalToLocal(global);
+      }
+    }
+
+    bool changed = nextLeft.length != _leftAnchors.length || nextRight.length != _rightAnchors.length;
+    if (!changed) {
+      for (final e in nextLeft.entries) {
+        final prev = _leftAnchors[e.key];
+        if (prev == null || (prev - e.value).distance > 0.5) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) {
+      for (final e in nextRight.entries) {
+        final prev = _rightAnchors[e.key];
+        if (prev == null || (prev - e.value).distance > 0.5) {
+          changed = true;
+          break;
+        }
+      }
+    }
+
+    if (changed && mounted) {
+      setState(() {
+        _leftAnchors = nextLeft;
+        _rightAnchors = nextRight;
+      });
+    }
+  }
+
+  Offset? _globalToBoardLocal(Offset globalPos) {
+    final boardBox = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (boardBox == null || !boardBox.hasSize) return null;
+    return boardBox.globalToLocal(globalPos);
+  }
+
+  int? _hitTestOppositeCard(Offset globalPos, {required bool targetIsRight}) {
+    final keys = targetIsRight ? _rightCardKeys : _leftCardKeys;
+    for (var i = 0; i < keys.length; i++) {
+      final box = keys[i].currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final topLeft = box.localToGlobal(Offset.zero);
+      final rect = Rect.fromLTWH(
+        topLeft.dx - 10,
+        topLeft.dy - 4,
+        box.size.width + 20,
+        box.size.height + 8,
+      );
+      if (rect.contains(globalPos)) return i;
+    }
+    return null;
+  }
+
+  void _startDrag({required bool fromLeft, required int sourceIdx, required Offset globalPos}) {
+    if (widget.locked) return;
+    _measureAnchors();
+    final local = _globalToBoardLocal(globalPos);
+    if (local == null) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _draggingFromLeft = fromLeft;
+      _dragSourceIdx = sourceIdx;
+      _dragCurrentLocal = local;
+      _dragHoverTargetIdx = _hitTestOppositeCard(globalPos, targetIsRight: fromLeft);
+    });
+  }
+
+  void _updateDrag(Offset globalPos) {
+    if (_dragSourceIdx == null) return;
+    final local = _globalToBoardLocal(globalPos);
+    if (local == null) return;
+    final hover = _hitTestOppositeCard(globalPos, targetIsRight: _draggingFromLeft);
+    if (hover != _dragHoverTargetIdx && hover != null) {
+      HapticFeedback.selectionClick();
+    }
+    setState(() {
+      _dragCurrentLocal = local;
+      _dragHoverTargetIdx = hover;
+    });
+  }
+
+  void _endDrag() {
+    final sourceIdx = _dragSourceIdx;
+    final targetIdx = _dragHoverTargetIdx;
+    final fromLeft = _draggingFromLeft;
+
+    setState(() {
+      _dragSourceIdx = null;
+      _dragCurrentLocal = null;
+      _dragHoverTargetIdx = null;
+    });
+
+    if (sourceIdx == null || targetIdx == null || widget.locked) return;
+
+    final leftIdx = fromLeft ? sourceIdx : targetIdx;
+    final rightIdx = fromLeft ? targetIdx : sourceIdx;
+    if (leftIdx < 0 ||
+        leftIdx >= widget.question.options.length ||
+        rightIdx < 0 ||
+        rightIdx >= widget.question.matchOptions.length) {
+      return;
+    }
+
+    final leftId = widget.question.options[leftIdx].id;
+    final rightKey = widget.question.matchOptions[rightIdx].key;
+    final next = Map<int, int>.from(widget.matches);
+    next.removeWhere((_, v) => v == rightKey);
+    next[leftId] = rightKey;
+    HapticFeedback.mediumImpact();
+    widget.onUpdateMatches(next, null);
+  }
+
+  void _cancelDrag() {
+    if (_dragSourceIdx == null) return;
+    setState(() {
+      _dragSourceIdx = null;
+      _dragCurrentLocal = null;
+      _dragHoverTargetIdx = null;
+    });
+  }
+
+  void _tapLeft(int leftId) {
+    if (widget.locked) return;
+    HapticFeedback.selectionClick();
+    widget.onSelectLeft(widget.selectedLeftId == leftId ? null : leftId);
+  }
+
+  void _tapRight(int rightKey) {
+    if (widget.locked) return;
+    HapticFeedback.selectionClick();
+    final q = widget.question;
+    final next = Map<int, int>.from(widget.matches);
+    final leftId = widget.selectedLeftId;
+
+    if (leftId != null) {
+      if (next[leftId] == rightKey) {
+        next.remove(leftId);
+        widget.onUpdateMatches(next, leftId);
+      } else {
+        next.removeWhere((_, v) => v == rightKey);
+        next[leftId] = rightKey;
+        final nextUnpaired = q.options.where((o) => !next.containsKey(o.id)).firstOrNull;
+        widget.onUpdateMatches(next, nextUnpaired?.id);
+      }
+    } else {
+      final existingLeft = next.entries.where((e) => e.value == rightKey).firstOrNull?.key;
+      if (existingLeft != null) {
+        next.remove(existingLeft);
+        widget.onUpdateMatches(next, existingLeft);
+      } else {
+        final firstUnpaired = q.options.where((o) => !next.containsKey(o.id)).firstOrNull;
+        if (firstUnpaired != null) {
+          next[firstUnpaired.id] = rightKey;
+          final nextUnpaired = q.options.where((o) => !next.containsKey(o.id)).firstOrNull;
+          widget.onUpdateMatches(next, nextUnpaired?.id);
+        }
+      }
+    }
+  }
+
+  String _letterLabel(int idx) => String.fromCharCode(65 + (idx % 26));
+
+  @override
+  Widget build(BuildContext context) {
+    final q = widget.question;
+    final current = widget.matches;
+    final expectedByLeft = widget.review == null
+        ? const <int, int>{}
+        : {for (final p in widget.review!.correctMatches) p.leftId: p.rightKey};
+
+    final rightToLeftIdx = <int, int>{};
+    final rightKeyToIdx = <int, int>{
+      for (var i = 0; i < q.matchOptions.length; i++) q.matchOptions[i].key: i,
+    };
+    for (var i = 0; i < q.options.length; i++) {
+      final rk = current[q.options[i].id];
+      if (rk != null) rightToLeftIdx[rk] = i;
+    }
+
+    final selectedLeftIdx = widget.locked || widget.selectedLeftId == null
+        ? -1
+        : q.options.indexWhere((o) => o.id == widget.selectedLeftId);
+    final Color? activePairColor =
+        selectedLeftIdx >= 0 ? widget.colors[selectedLeftIdx % widget.colors.length] : null;
+
+    // Xây danh sách đường nối đã ghép cho CustomPainter
+    final lines = <_MatchLineData>[];
+    for (var i = 0; i < q.options.length; i++) {
+      final opt = q.options[i];
+      final rk = current[opt.id];
+      if (rk == null) continue;
+      final rIdx = rightKeyToIdx[rk];
+      if (rIdx == null) continue;
+      final start = _leftAnchors[i];
+      final end = _rightAnchors[rIdx];
+      if (start == null || end == null) continue;
+      final bool? pairOk = widget.review == null || expectedByLeft.isEmpty
+          ? null
+          : expectedByLeft[opt.id] == rk;
+      final color = pairOk != null
+          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
+          : widget.colors[i % widget.colors.length];
+      final isHighlighted =
+          (_dragSourceIdx == null && selectedLeftIdx == i) ||
+          (_dragSourceIdx != null &&
+              ((_draggingFromLeft && _dragSourceIdx == i) ||
+                  (!_draggingFromLeft && _dragSourceIdx == rIdx)));
+      lines.add(_MatchLineData(
+        start: start,
+        end: end,
+        color: color,
+        highlighted: isHighlighted,
+      ));
+    }
+
+    // Dây kéo trực tiếp theo ngón tay
+    Offset? dragStart;
+    Offset? dragEnd;
+    Color? dragColor;
+    if (_dragSourceIdx != null && _dragCurrentLocal != null) {
+      if (_draggingFromLeft) {
+        dragStart = _leftAnchors[_dragSourceIdx!];
+        dragEnd = _dragHoverTargetIdx != null
+            ? (_rightAnchors[_dragHoverTargetIdx!] ?? _dragCurrentLocal)
+            : _dragCurrentLocal;
+        dragColor = widget.colors[_dragSourceIdx! % widget.colors.length];
+      } else {
+        dragStart = _rightAnchors[_dragSourceIdx!];
+        dragEnd = _dragHoverTargetIdx != null
+            ? (_leftAnchors[_dragHoverTargetIdx!] ?? _dragCurrentLocal)
+            : _dragCurrentLocal;
+        final existingLeftIdx = rightToLeftIdx[q.matchOptions[_dragSourceIdx!].key];
+        dragColor = existingLeftIdx != null
+            ? widget.colors[existingLeftIdx % widget.colors.length]
+            : AppCultureColors.heritageJade;
+      }
+    }
+
+    final rowCount = q.options.length > q.matchOptions.length
+        ? q.options.length
+        : q.matchOptions.length;
+
+    Widget buildAnchorDot({
+      required GlobalKey anchorKey,
+      required Color color,
+      required bool filled,
+      required bool fromLeft,
+      required int idx,
+    }) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: widget.locked
+            ? null
+            : (d) => _startDrag(fromLeft: fromLeft, sourceIdx: idx, globalPos: d.globalPosition),
+        onPanUpdate: widget.locked ? null : (d) => _updateDrag(d.globalPosition),
+        onPanEnd: widget.locked ? null : (_) => _endDrag(),
+        onPanCancel: widget.locked ? null : _cancelDrag,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Container(
+            key: anchorKey,
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: filled ? color : Colors.white,
+              border: Border.all(
+                color: filled ? color : color.withValues(alpha: 0.7),
+                width: 2,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildLeftCard(int i) {
+      final opt = q.options[i];
+      final isSelected = widget.selectedLeftId == opt.id && !widget.locked;
+      final isDragSource = _dragSourceIdx == i && _draggingFromLeft;
+      final isDragTarget = _dragSourceIdx != null && !_draggingFromLeft && _dragHoverTargetIdx == i;
+      final linkedRight = current[opt.id];
+      final pairColor = widget.colors[i % widget.colors.length];
+      final bool? pairOk = widget.review == null || expectedByLeft.isEmpty
+          ? null
+          : linkedRight != null && expectedByLeft[opt.id] == linkedRight;
+      final isEmphasized = isSelected || isDragSource || isDragTarget;
+      final Color borderColor = pairOk != null
+          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
+          : (isEmphasized || linkedRight != null)
+              ? pairColor
+              : AppCultureColors.border;
+      final Color bgColor = pairOk != null
+          ? borderColor.withValues(alpha: 0.08)
+          : isEmphasized
+              ? pairColor.withValues(alpha: 0.14)
+              : linkedRight != null
+                  ? pairColor.withValues(alpha: 0.07)
+                  : Colors.white;
+
+      return GestureDetector(
+        key: _leftCardKeys[i],
+        onHorizontalDragStart: widget.locked
+            ? null
+            : (d) => _startDrag(fromLeft: true, sourceIdx: i, globalPos: d.globalPosition),
+        onHorizontalDragUpdate: widget.locked ? null : (d) => _updateDrag(d.globalPosition),
+        onHorizontalDragEnd: widget.locked ? null : (_) => _endDrag(),
+        onHorizontalDragCancel: widget.locked ? null : _cancelDrag,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: widget.locked ? null : () => _tapLeft(opt.id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.fromLTRB(9, 10, 4, 10),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: borderColor,
+                  width: isEmphasized
+                      ? 2.2
+                      : (linkedRight != null || pairOk != null ? 1.6 : 1),
+                ),
+                boxShadow: isEmphasized
+                    ? [
+                        BoxShadow(
+                          color: pairColor.withValues(alpha: 0.24),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pairOk != null
+                          ? borderColor
+                          : (linkedRight != null || isEmphasized
+                              ? pairColor
+                              : AppCultureColors.surfaceSubtle),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${i + 1}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: (linkedRight != null || isEmphasized || pairOk != null)
+                            ? Colors.white
+                            : AppCultureColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  if (opt.imageUrl != null && opt.content.isEmpty) ...[
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => widget.onZoomImage(opt.imageUrl!, opt.content),
+                        child: Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                opt.imageUrl!,
+                                width: double.infinity,
+                                height: 72,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: double.infinity,
+                                  height: 72,
+                                  color: AppCultureColors.surfaceSubtle,
+                                  child: const Icon(Icons.image_not_supported_outlined, size: 22),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 4,
+                              bottom: 4,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: const Icon(Icons.zoom_in_rounded, size: 12, color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ] else if (opt.imageUrl != null) ...[
+                    const SizedBox(width: 7),
+                    GestureDetector(
+                      onTap: () => widget.onZoomImage(opt.imageUrl!, opt.content),
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              opt.imageUrl!,
+                              width: 40,
+                              height: 40,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 40,
+                                height: 40,
+                                color: AppCultureColors.surfaceSubtle,
+                                child: const Icon(Icons.image_not_supported_outlined, size: 16),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 2,
+                            bottom: 2,
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Icon(Icons.zoom_in_rounded, size: 10, color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (opt.content.isNotEmpty) ...[
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        opt.content,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          height: 1.32,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 2),
+                  buildAnchorDot(
+                    anchorKey: _leftAnchorKeys[i],
+                    color: pairOk != null ? borderColor : pairColor,
+                    filled: linkedRight != null || isEmphasized || pairOk != null,
+                    fromLeft: true,
+                    idx: i,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildRightCard(int i) {
+      final mo = q.matchOptions[i];
+      final leftIdx = rightToLeftIdx[mo.key];
+      final pairColor = leftIdx != null ? widget.colors[leftIdx % widget.colors.length] : null;
+      final bool? pairOk = widget.review == null || expectedByLeft.isEmpty || leftIdx == null
+          ? null
+          : expectedByLeft[q.options[leftIdx].id] == mo.key;
+      final isDragTarget = _dragSourceIdx != null && _draggingFromLeft && _dragHoverTargetIdx == i;
+      final isDragSource = _dragSourceIdx == i && !_draggingFromLeft;
+      final waitingForPick = pairColor == null && activePairColor != null && !widget.locked;
+      final highlightColor = isDragTarget
+          ? (dragColor ?? AppCultureColors.heritageJade)
+          : pairColor;
+      final Color borderColor = pairOk != null
+          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
+          : isDragTarget || isDragSource
+              ? (highlightColor ?? AppCultureColors.heritageJade)
+              : pairColor ??
+                  (waitingForPick
+                      ? activePairColor.withValues(alpha: 0.55)
+                      : AppCultureColors.border);
+      final Color bgColor = pairOk != null
+          ? borderColor.withValues(alpha: 0.08)
+          : isDragTarget || isDragSource
+              ? borderColor.withValues(alpha: 0.14)
+              : pairColor != null
+                  ? pairColor.withValues(alpha: 0.07)
+                  : waitingForPick
+                      ? activePairColor.withValues(alpha: 0.04)
+                      : Colors.white;
+      final dotColor = pairOk != null
+          ? borderColor
+          : (highlightColor ??
+              (waitingForPick ? activePairColor : AppCultureColors.textMuted));
+
+      return GestureDetector(
+        key: _rightCardKeys[i],
+        onHorizontalDragStart: widget.locked
+            ? null
+            : (d) => _startDrag(fromLeft: false, sourceIdx: i, globalPos: d.globalPosition),
+        onHorizontalDragUpdate: widget.locked ? null : (d) => _updateDrag(d.globalPosition),
+        onHorizontalDragEnd: widget.locked ? null : (_) => _endDrag(),
+        onHorizontalDragCancel: widget.locked ? null : _cancelDrag,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: widget.locked ? null : () => _tapRight(mo.key),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.fromLTRB(4, 10, 9, 10),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: borderColor,
+                  width: isDragTarget || isDragSource
+                      ? 2.2
+                      : (pairColor != null || pairOk != null
+                          ? 1.6
+                          : (waitingForPick ? 1.4 : 1)),
+                ),
+                boxShadow: isDragTarget
+                    ? [
+                        BoxShadow(
+                          color: borderColor.withValues(alpha: 0.24),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  buildAnchorDot(
+                    anchorKey: _rightAnchorKeys[i],
+                    color: dotColor,
+                    filled: leftIdx != null || isDragTarget || isDragSource || pairOk != null,
+                    fromLeft: false,
+                    idx: i,
+                  ),
+                  const SizedBox(width: 2),
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pairOk != null
+                          ? borderColor
+                          : (leftIdx != null || isDragTarget
+                              ? (highlightColor ?? AppCultureColors.heritageJade)
+                              : AppCultureColors.surfaceSubtle),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      _letterLabel(i),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: (leftIdx != null || isDragTarget || pairOk != null)
+                            ? Colors.white
+                            : AppCultureColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      mo.content,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.32,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Các chip tóm tắt cặp đã nối (vd: 1 → B, 2 → D) giúp đối chiếu nhanh
+    final summaryChips = <Widget>[];
+    for (var i = 0; i < q.options.length; i++) {
+      final rk = current[q.options[i].id];
+      if (rk == null) continue;
+      final rIdx = rightKeyToIdx[rk];
+      if (rIdx == null) continue;
+      final bool? pairOk = widget.review == null || expectedByLeft.isEmpty
+          ? null
+          : expectedByLeft[q.options[i].id] == rk;
+      final color = pairOk != null
+          ? (pairOk ? AppCultureColors.heritageJade : AppCultureColors.error)
+          : widget.colors[i % widget.colors.length];
+      summaryChips.add(
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: color.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${i + 1}',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Icon(Icons.arrow_forward_rounded, size: 12, color: color),
+              ),
+              Text(
+                _letterLabel(rIdx),
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${widget.colALabel} (1–${q.options.length})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppCultureColors.textMuted,
+                ),
+              ),
+            ),
+            const SizedBox(width: 28),
+            Expanded(
+              child: Text(
+                '${widget.colBLabel} (A–${_letterLabel(q.matchOptions.isEmpty ? 0 : q.matchOptions.length - 1)})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppCultureColors.textMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _scheduleMeasure();
+            return false;
+          },
+          child: SizeChangedLayoutNotifier(
+            child: Stack(
+              key: _boardKey,
+              clipBehavior: Clip.none,
+              children: [
+                Column(
+                  children: [
+                    for (var i = 0; i < rowCount; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: i < q.options.length
+                                    ? buildLeftCard(i)
+                                    : const SizedBox.shrink(),
+                              ),
+                              const SizedBox(width: 28),
+                              Expanded(
+                                child: i < q.matchOptions.length
+                                    ? buildRightCard(i)
+                                    : const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                // Lớp mũi tên nối giữa 2 cột (không chặn thao tác chạm)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _MatchingLinesPainter(
+                        lines: lines,
+                        dragStart: dragStart,
+                        dragEnd: dragEnd,
+                        dragColor: dragColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (summaryChips.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: summaryChips,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MatchLineData {
+  const _MatchLineData({
+    required this.start,
+    required this.end,
+    required this.color,
+    required this.highlighted,
+  });
+
+  final Offset start;
+  final Offset end;
+  final Color color;
+  final bool highlighted;
+}
+
+class _MatchingLinesPainter extends CustomPainter {
+  const _MatchingLinesPainter({
+    required this.lines,
+    this.dragStart,
+    this.dragEnd,
+    this.dragColor,
+  });
+
+  final List<_MatchLineData> lines;
+  final Offset? dragStart;
+  final Offset? dragEnd;
+  final Color? dragColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final line in lines) {
+      _drawArrowCurve(
+        canvas,
+        start: line.start,
+        end: line.end,
+        color: line.color,
+        strokeWidth: line.highlighted ? 3.2 : 2.3,
+        arrowSize: line.highlighted ? 7.5 : 6.5,
+      );
+    }
+
+    if (dragStart != null && dragEnd != null && dragColor != null) {
+      _drawArrowCurve(
+        canvas,
+        start: dragStart!,
+        end: dragEnd!,
+        color: dragColor!,
+        strokeWidth: 3.2,
+        arrowSize: 8.0,
+        isLiveDrag: true,
+      );
+    }
+  }
+
+  void _drawArrowCurve(
+    Canvas canvas, {
+    required Offset start,
+    required Offset end,
+    required Color color,
+    required double strokeWidth,
+    required double arrowSize,
+    bool isLiveDrag = false,
+  }) {
+    final dx = (end.dx - start.dx).abs();
+    final ctrlOffset = (dx * 0.45).clamp(18.0, 72.0);
+    final dir = end.dx >= start.dx ? 1.0 : -1.0;
+
+    final c1 = Offset(start.dx + ctrlOffset * dir, start.dy);
+    final c2 = Offset(end.dx - ctrlOffset * dir, end.dy);
+
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+
+    // Viền trắng nhẹ phía sau giúp dễ nhìn khi nhiều dây cắt nhau
+    final haloPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.88)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth + 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, haloPaint);
+
+    final linePaint = Paint()
+      ..color = isLiveDrag ? color : color.withValues(alpha: 0.92)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, linePaint);
+
+    // Đầu mũi tên ở điểm kết thúc (hướng theo tiếp tuyến c2 → end)
+    final tangent = end - c2;
+    final angle = tangent.distance > 0.5
+        ? math.atan2(tangent.dy, tangent.dx)
+        : math.atan2(end.dy - start.dy, end.dx - start.dx);
+    const spread = 0.48;
+    final p1 = Offset(
+      end.dx - arrowSize * math.cos(angle - spread),
+      end.dy - arrowSize * math.sin(angle - spread),
+    );
+    final p2 = Offset(
+      end.dx - arrowSize * math.cos(angle + spread),
+      end.dy - arrowSize * math.sin(angle + spread),
+    );
+
+    final headPath = Path()
+      ..moveTo(end.dx, end.dy)
+      ..lineTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..close();
+
+    canvas.drawPath(headPath, Paint()..color = color..style = PaintingStyle.fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MatchingLinesPainter oldDelegate) {
+    return oldDelegate.lines != lines ||
+        oldDelegate.dragStart != dragStart ||
+        oldDelegate.dragEnd != dragEnd ||
+        oldDelegate.dragColor != dragColor;
   }
 }
