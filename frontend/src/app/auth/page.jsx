@@ -259,7 +259,14 @@ export default function AuthPage() {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          // ⚠️ SECURITY (BUG-SES-02): Web PHẢI khai báo clientType=WEB.
+          // Backend từ chối clientType thiếu/sai ⇒ không thể lách chính sách
+          // "1 tài khoản chỉ 1 phiên Web".
+          clientType: "WEB",
+        }),
       });
 
       const result = await res.json().catch(() => null);
@@ -373,6 +380,8 @@ export default function AuthPage() {
           role:
             SAMPLE_ROLES.find((r) => r.id === selectedRoleId)?.roleEnum ||
             "TOURIST",
+          // ⚠️ SECURITY (BUG-SES-02): Web PHẢI khai báo clientType=WEB.
+          clientType: "WEB",
         }),
       });
 
@@ -436,13 +445,11 @@ export default function AuthPage() {
         body: JSON.stringify({ email: targetEmail }),
       });
 
-      const result = await res.json().catch(() => null);
-
       if (!res.ok) {
-        if (res.status === 404 || result?.message?.includes("USER_NOT_EXISTED")) {
-          throw new Error(t("misc.forgot.errEmailNotRegistered"));
-        }
-        throw new Error(result?.message || t("misc.forgot.errRequestFailed", { status: res.status }));
+        // ⚠️ SECURITY (BUG-SEC-01): KHÔNG phân nhánh theo 404/USER_NOT_EXISTED.
+        // Backend đã trả 200 chung chung cho mọi trường hợp ⇒ frontend hiển thị
+        // chung chung, tránh lộ email nào đã đăng ký.
+        throw new Error(t("misc.forgot.errRequestFailed", { status: res.status }));
       }
 
       setInlineAlert({
