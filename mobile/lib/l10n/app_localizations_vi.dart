@@ -2279,7 +2279,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get invPreviewNotice =>
-      'Đang chờ xác nhận. Hãy bấm "Xác nhận tham gia" để được tham gia chuyến đi';
+      'Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi';
 
   @override
   String get invLoginSnack =>
@@ -5616,7 +5616,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get tkMatchingHint =>
-      'Chọn một mục ở cột A rồi chạm mục tương ứng ở cột B để nối. Đúng toàn bộ mới có điểm.';
+      'Vuốt kéo nối hoặc chạm mục ở cột A rồi chạm mục tương ứng ở cột B. Đúng toàn bộ mới có điểm.';
 
   @override
   String get tkMatchingColA => 'Cột A';
@@ -5811,4 +5811,48 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get seScanQrShort => 'Quét QR';
+
+  @override
+  String get settingsSoundTitle => 'Âm thanh hiệu ứng';
+
+  @override
+  String get settingsSoundSubtitle =>
+      'Phát tiếng khi nhận thông báo, check-in và hoàn thành thử thách';
+
+  @override
+  String get settingsHapticsTitle => 'Rung phản hồi';
+
+  @override
+  String get settingsHapticsSubtitle =>
+      'Rung nhẹ khi nhận thông báo và tương tác trải nghiệm';
+
+  @override
+  String get scAudioTitle => 'Nghe thuyết minh văn hóa';
+
+  @override
+  String get scAudioSubtitle => 'Tự động đọc theo ngôn ngữ ứng dụng';
+
+  @override
+  String scAudioReading(String section) {
+    return 'Đang đọc: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return 'Tạm dừng: $section';
+  }
+
+  @override
+  String get scModeCards => 'Thẻ vuốt';
+
+  @override
+  String get scModeFull => 'Toàn văn';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'PHẦN $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'Chạm để khám phá chi tiết';
 }

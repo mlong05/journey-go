@@ -1743,7 +1743,7 @@
   "scThenNowThen": "Then",
   "scThenNowHint": "Drag the line to compare",
   "scThenNowCredit": "Archive photo: {credit}",
-  "tkMatchingHint": "Tap an item in Column A, then tap its match in Column B. All pairs must be correct to earn points.",
+  "tkMatchingHint": "Drag to connect or tap an item in Column A then its match in Column B. All pairs must be correct to earn points.",
   "tkMatchingColA": "Column A",
   "tkMatchingColB": "Column B",
   "tkMatchingTapZoom": "Tap image to zoom",
@@ -1802,5 +1802,17 @@
   "seInProgressTime": "In progress · {time}",
   "seTimeUpScanQr": "Time's up · Scan QR",
   "seContinue": "Continue",
-  "seScanQrShort": "Scan QR"
+  "seScanQrShort": "Scan QR",
+  "settingsSoundTitle": "Sound effects",
+  "settingsSoundSubtitle": "Play chimes for notifications, check-ins, and challenges",
+  "settingsHapticsTitle": "Haptic vibration",
+  "settingsHapticsSubtitle": "Vibrate for notifications and journey milestones",
+  "scAudioTitle": "Cultural Audio Guide",
+  "scAudioSubtitle": "Auto-reads in your app language",
+  "scAudioReading": "Reading: {section}",
+  "scAudioPaused": "Paused: {section}",
+  "scModeCards": "Cards",
+  "scModeFull": "Full text",
+  "scPartOf": "PART {current} / {total}",
+  "scExploreDetail": "Tap to explore details"
 }

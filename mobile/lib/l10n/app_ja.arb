@@ -1743,7 +1743,7 @@
   "scThenNowThen": "昔",
   "scThenNowHint": "線をドラッグして比較",
   "scThenNowCredit": "資料写真: {credit}",
-  "tkMatchingHint": "A列の項目をタップし、対応するB列の項目をタップして結びます。全問正解でポイント獲得。",
+  "tkMatchingHint": "ドラッグでつなぐか、A列の項目をタップしてから対応するB列の項目をタップしてください。全問正解でポイント獲得。",
   "tkMatchingColA": "A列",
   "tkMatchingColB": "B列",
   "tkMatchingTapZoom": "画像をタップして拡大",
@@ -1802,5 +1802,17 @@
   "seInProgressTime": "進行中 · {time}",
   "seTimeUpScanQr": "終了 · QRスキャン待ち",
   "seContinue": "続ける",
-  "seScanQrShort": "QRスキャン"
+  "seScanQrShort": "QRスキャン",
+  "settingsSoundTitle": "効果音",
+  "settingsSoundSubtitle": "通知・チェックイン・チャレンジ完了時に音を鳴らす",
+  "settingsHapticsTitle": "バイブレーション",
+  "settingsHapticsSubtitle": "通知や体験マイルストーンで振動させる",
+  "scAudioTitle": "文化オーディオガイド",
+  "scAudioSubtitle": "アプリの言語で自動読み上げ",
+  "scAudioReading": "再生中: {section}",
+  "scAudioPaused": "一時停止: {section}",
+  "scModeCards": "カード",
+  "scModeFull": "全文",
+  "scPartOf": "パート {current} / {total}",
+  "scExploreDetail": "タップして詳細を見る"
 }

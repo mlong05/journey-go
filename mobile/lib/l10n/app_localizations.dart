@@ -1408,6 +1408,12 @@ abstract class AppLocalizations {
   /// **'Đặt lại'**
   String get tdBookAgain;
 
+  /// No description provided for @tdBookNow.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đặt tour ngay'**
+  String get tdBookNow;
+
   /// No description provided for @tdPreviewOnlyTitle.
   ///
   /// In vi, this message translates to:
@@ -1425,12 +1431,6 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Chỉ xem — chưa thể đặt tour'**
   String get tdPreviewOnlyButton;
-
-  /// No description provided for @tdBookNow.
-  ///
-  /// In vi, this message translates to:
-  /// **'Đặt tour ngay'**
-  String get tdBookNow;
 
   /// No description provided for @tdRefundProcessingTitle.
   ///
@@ -2943,6 +2943,12 @@ abstract class AppLocalizations {
   /// **'Tour'**
   String get bdRowTour;
 
+  /// No description provided for @bdViewTourDetail.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xem chi tiết tour'**
+  String get bdViewTourDetail;
+
   /// No description provided for @bdRowExperienceCount.
   ///
   /// In vi, this message translates to:
@@ -2996,12 +3002,6 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Gửi lời mời để hành khách tạo tài khoản JourneyGo và xem tour cùng nhóm. Lời mời hết hạn sau 24 giờ.'**
   String get bdInviteHint;
-
-  /// No description provided for @bdViewTourDetail.
-  ///
-  /// In vi, this message translates to:
-  /// **'Xem chi tiết tour'**
-  String get bdViewTourDetail;
 
   /// No description provided for @bdBookerTag.
   ///
@@ -4002,7 +4002,7 @@ abstract class AppLocalizations {
   /// No description provided for @invPreviewNotice.
   ///
   /// In vi, this message translates to:
-  /// **'Bạn đang xem trước thông tin tour (chưa xác nhận lời mời). Bạn chỉ có thể xem, không thể thanh toán hoặc hủy đơn.'**
+  /// **'Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi'**
   String get invPreviewNotice;
 
   /// No description provided for @invLoginSnack.
@@ -9720,7 +9720,7 @@ abstract class AppLocalizations {
   /// No description provided for @tkMatchingHint.
   ///
   /// In vi, this message translates to:
-  /// **'Chọn một mục ở cột A rồi chạm mục tương ứng ở cột B để nối. Đúng toàn bộ mới có điểm.'**
+  /// **'Vuốt kéo nối hoặc chạm mục ở cột A rồi chạm mục tương ứng ở cột B. Đúng toàn bộ mới có điểm.'**
   String get tkMatchingHint;
 
   /// No description provided for @tkMatchingColA.
@@ -10076,6 +10076,78 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Quét QR'**
   String get seScanQrShort;
+
+  /// No description provided for @settingsSoundTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Âm thanh hiệu ứng'**
+  String get settingsSoundTitle;
+
+  /// No description provided for @settingsSoundSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Phát tiếng khi nhận thông báo, check-in và hoàn thành thử thách'**
+  String get settingsSoundSubtitle;
+
+  /// No description provided for @settingsHapticsTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Rung phản hồi'**
+  String get settingsHapticsTitle;
+
+  /// No description provided for @settingsHapticsSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Rung nhẹ khi nhận thông báo và tương tác trải nghiệm'**
+  String get settingsHapticsSubtitle;
+
+  /// No description provided for @scAudioTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nghe thuyết minh văn hóa'**
+  String get scAudioTitle;
+
+  /// No description provided for @scAudioSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tự động đọc theo ngôn ngữ ứng dụng'**
+  String get scAudioSubtitle;
+
+  /// No description provided for @scAudioReading.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang đọc: {section}'**
+  String scAudioReading(String section);
+
+  /// No description provided for @scAudioPaused.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tạm dừng: {section}'**
+  String scAudioPaused(String section);
+
+  /// No description provided for @scModeCards.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thẻ vuốt'**
+  String get scModeCards;
+
+  /// No description provided for @scModeFull.
+  ///
+  /// In vi, this message translates to:
+  /// **'Toàn văn'**
+  String get scModeFull;
+
+  /// No description provided for @scPartOf.
+  ///
+  /// In vi, this message translates to:
+  /// **'PHẦN {current} / {total}'**
+  String scPartOf(String current, String total);
+
+  /// No description provided for @scExploreDetail.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chạm để khám phá chi tiết'**
+  String get scExploreDetail;
 }
 
 class _AppLocalizationsDelegate

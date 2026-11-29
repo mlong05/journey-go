@@ -3911,7 +3911,7 @@
       }
     }
   },
-  "tkMatchingHint": "Chọn một mục ở cột A rồi chạm mục tương ứng ở cột B để nối. Đúng toàn bộ mới có điểm.",
+  "tkMatchingHint": "Vuốt kéo nối hoặc chạm mục ở cột A rồi chạm mục tương ứng ở cột B. Đúng toàn bộ mới có điểm.",
   "tkMatchingColA": "Cột A",
   "tkMatchingColB": "Cột B",
   "tkMatchingTapZoom": "Chạm ảnh để phóng to",
@@ -4012,5 +4012,41 @@
   },
   "seTimeUpScanQr": "Hết giờ · Chờ quét QR",
   "seContinue": "Tiếp tục",
-  "seScanQrShort": "Quét QR"
+  "seScanQrShort": "Quét QR",
+  "settingsSoundTitle": "Âm thanh hiệu ứng",
+  "settingsSoundSubtitle": "Phát tiếng khi nhận thông báo, check-in và hoàn thành thử thách",
+  "settingsHapticsTitle": "Rung phản hồi",
+  "settingsHapticsSubtitle": "Rung nhẹ khi nhận thông báo và tương tác trải nghiệm",
+  "scAudioTitle": "Nghe thuyết minh văn hóa",
+  "scAudioSubtitle": "Tự động đọc theo ngôn ngữ ứng dụng",
+  "scAudioReading": "Đang đọc: {section}",
+  "@scAudioReading": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "scAudioPaused": "Tạm dừng: {section}",
+  "@scAudioPaused": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "scModeCards": "Thẻ vuốt",
+  "scModeFull": "Toàn văn",
+  "scPartOf": "PHẦN {current} / {total}",
+  "@scPartOf": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "scExploreDetail": "Chạm để khám phá chi tiết"
 }

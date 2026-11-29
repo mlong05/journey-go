@@ -2473,7 +2473,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invPreviewNotice =>
-      'Waiting for confirmation. Tap "Confirm participation" to join the trip';
+      'Waiting for confirmation. Tap \"Confirm participation\" to join the trip';
 
   @override
   String get invLoginSnack =>
@@ -5982,7 +5982,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tkMatchingHint =>
-      'Tap an item in Column A, then tap its match in Column B. All pairs must be correct to earn points.';
+      'Drag to connect or tap an item in Column A then its match in Column B. All pairs must be correct to earn points.';
 
   @override
   String get tkMatchingColA => 'Column A';
@@ -6177,4 +6177,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seScanQrShort => 'Scan QR';
+
+  @override
+  String get settingsSoundTitle => 'Sound effects';
+
+  @override
+  String get settingsSoundSubtitle =>
+      'Play chimes for notifications, check-ins, and challenges';
+
+  @override
+  String get settingsHapticsTitle => 'Haptic vibration';
+
+  @override
+  String get settingsHapticsSubtitle =>
+      'Vibrate for notifications and journey milestones';
+
+  @override
+  String get scAudioTitle => 'Cultural Audio Guide';
+
+  @override
+  String get scAudioSubtitle => 'Auto-reads in your app language';
+
+  @override
+  String scAudioReading(String section) {
+    return 'Reading: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return 'Paused: $section';
+  }
+
+  @override
+  String get scModeCards => 'Cards';
+
+  @override
+  String get scModeFull => 'Full text';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'PART $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'Tap to explore details';
 }

@@ -759,8 +759,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tdPreviewOnlyTitle => 'ツアーの情報をプレビュー中です';
 
   @override
-  String get tdPreviewOnlyDesc =>
-      'この旅程に参加招待されています。招待を確認して参加してください。';
+  String get tdPreviewOnlyDesc => 'この旅程に参加招待されています。招待を確認して参加してください。';
 
   @override
   String get tdPreviewOnlyButton => 'プレビューのみ — 予約できません';
@@ -2198,8 +2197,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get invNoneLeftHint => '確認待ちのツアー招待はありません。';
 
   @override
-  String get invPreviewNotice =>
-      '承認待ちです。「参加を承認」をタップして旅程に参加してください';
+  String get invPreviewNotice => '承認待ちです。「参加を承認」をタップして旅程に参加してください';
 
   @override
   String get invLoginSnack => 'ツアーに招待されています。ログインして招待を確認してください。';
@@ -5439,7 +5437,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get tkMatchingHint => 'A列の項目をタップし、対応するB列の項目をタップして結びます。全問正解でポイント獲得。';
+  String get tkMatchingHint =>
+      'ドラッグでつなぐか、A列の項目をタップしてから対応するB列の項目をタップしてください。全問正解でポイント獲得。';
 
   @override
   String get tkMatchingColA => 'A列';
@@ -5629,4 +5628,46 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get seScanQrShort => 'QRスキャン';
+
+  @override
+  String get settingsSoundTitle => '効果音';
+
+  @override
+  String get settingsSoundSubtitle => '通知・チェックイン・チャレンジ完了時に音を鳴らす';
+
+  @override
+  String get settingsHapticsTitle => 'バイブレーション';
+
+  @override
+  String get settingsHapticsSubtitle => '通知や体験マイルストーンで振動させる';
+
+  @override
+  String get scAudioTitle => '文化オーディオガイド';
+
+  @override
+  String get scAudioSubtitle => 'アプリの言語で自動読み上げ';
+
+  @override
+  String scAudioReading(String section) {
+    return '再生中: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return '一時停止: $section';
+  }
+
+  @override
+  String get scModeCards => 'カード';
+
+  @override
+  String get scModeFull => '全文';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'パート $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'タップして詳細を見る';
 }
