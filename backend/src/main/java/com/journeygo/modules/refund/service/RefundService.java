@@ -430,6 +430,42 @@ public class RefundService {
         return paymentAmount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 
+    /**
+     * ⚠️ (BUG-FIN-01) Số tiền GỐC để áp chính sách hoàn cho một yêu cầu.
+     *
+     * <p>Yêu cầu hoàn thông thường (khách hủy tour) ⇒ gốc là TOÀN BỘ số tiền đã
+     * thanh toán ({@code payment.getAmount()}).
+     *
+     * <p>Yêu cầu hoàn sinh ra từ ĐỔI HÀNH KHÁCH chỉ là phần CHÊNH LỆCH
+     * (VD: 400.000đ) trong khi khách đã trả 2.000.000đ ⇒ gốc phải là khoản chênh
+     * lệch đã lưu ở {@link RefundRequest#getPolicyBaseAmount()}.
+     */
+    private BigDecimal resolvePolicyBaseAmount(RefundRequest refund) {
+        BigDecimal base = refund.getPolicyBaseAmount();
+        if (base != null && base.compareTo(BigDecimal.ZERO) > 0) {
+            return base;
+        }
+        return refund.getPayment() != null ? refund.getPayment().getAmount() : BigDecimal.ZERO;
+    }
+
+    /**
+     * ⚠️ (BUG-FIN-01) Mốc thời gian dùng để xếp BẬC chính sách cá nhân (80/50/0).
+     *
+     * <p>Mặc định = thời điểm tạo yêu cầu ({@code refund.getCreatedAt()}) — đúng với
+     * yêu cầu hủy tour do khách gửi.
+     *
+     * <p>Yêu cầu sinh ra từ đổi hành khách ⇒ mốc là lúc KHÁCH gửi yêu cầu đổi
+     * (lưu ở {@link RefundRequest#getPolicyRequestTime()}) — vì yêu cầu hoàn chỉ
+     * được tạo khi Provider duyệt, tức là LÂU HƠN thời điểm khách gửi.
+     */
+    private Instant resolvePolicyRequestTime(RefundRequest refund) {
+        Instant time = refund.getPolicyRequestTime();
+        if (time != null) {
+            return time;
+        }
+        return refund.getCreatedAt();
+    }
+
     // ── Review (Admin) ────────────────────────────────────────────────────────
 
     /**
@@ -536,12 +572,25 @@ public class RefundService {
         // (3 bậc theo thời điểm hủy: 80% / 50% / 0%) — nếu dùng "lúc Admin duyệt"
         // thì một yêu cầu hợp lệ gửi từ 7 ngày trước sẽ bị tính thành 0% chỉ vì
         // Admin duyệt chậm.
+        //
+        // ⚠️ (BUG-FIN-01) Gốc tiền & mốc thời gian phải lấy theo ngữ cảnh của yêu
+        // cầu, KHÔNG phải mặc định `payment.getAmount()` / `refund.getCreatedAt()`:
+        //
+        //   • Yêu cầu hoàn phát sinh từ ĐỔI HÀNH KHÁCH chỉ là phần CHÊNH LỆCH
+        //     (VD: 400.000đ) trong khi khách đã trả 2.000.000đ ⇒ áp chính sách trên
+        //     2.000.000đ là SAI (Admin duyệt 320k/400k đều bị chặn
+        //     REFUND_AMOUNT_MISMATCH, còn để trống thì hoàn nhầm 2.000.000đ).
+        //   • Mốc thời gian phải là lúc KHÁCH gửi yêu cầu đổi hành khách, KHÔNG phải
+        //     lúc Provider bấm duyệt / lúc Admin duyệt ⇒ nếu lấy sai mốc thì bậc
+        //     chính sách bị lệch (80% → 50% hoặc 0%).
+        BigDecimal policyBaseAmount = resolvePolicyBaseAmount(refund);
+        Instant policyRequestTime = resolvePolicyRequestTime(refund);
         LocalDate experienceDate = refund.getPayment().getBooking() != null
                 ? refund.getPayment().getBooking().getExperienceDate()
                 : null;
         BigDecimal policyAmount = calculateRefundAmount(
-                refund.getPayment().getAmount(), approvedReason,
-                experienceDate, refund.getCreatedAt());
+                policyBaseAmount, approvedReason,
+                experienceDate, policyRequestTime);
 
         if (request.amount() != null && request.amount().compareTo(policyAmount) != 0) {
             throw new AppException(ErrorCode.REFUND_AMOUNT_MISMATCH,
@@ -1192,7 +1241,20 @@ public class RefundService {
         }
         refundRepository.save(refund);
 
-        if (!"00".equals(refundResponseCode)) {
+        // ⚠️ SECURITY (BUG-FIN-03): mã phản hồi CÓ HIỆU LỰC sau khi cập nhật ở trên.
+        //
+        // Trước đây hàm này kiểm tra biến CŨ `refundResponseCode` (đọc từ DB trước
+        // khi gán) trong khi đã cập nhật `refund.vnpResponseCode` bằng kết quả truy
+        // vấn mới ⇒ nếu lệnh refund gửi đi bị timeout (vnpResponseCode = null) nhưng
+        // VNPay đã xử lý thành công, truy vấn trả "00" thì hệ thống vẫn rơi vào
+        // nhánh "vẫn đang xử lý" ⇒ đơn hoàn tiền KẸT VĨNH VIỄN ở VNPAY_PROCESSING,
+        // tiền đã về tài khoản khách nhưng hệ thống không ghi nhận.
+        //
+        // ⇒ Chỉ coi là "chưa xác minh được" khi CẢ mã cũ lẫn kết quả truy vấn mới
+        // đều không phải "00".
+        String effectiveResponseCode = authoritative ? queryResponseCode : refundResponseCode;
+
+        if (!"00".equals(effectiveResponseCode)) {
             // Lệnh refund chưa từng được VNPay chấp nhận ⇒ vẫn đang xử lý.
             refund.setVnpMessage("Chưa xác minh được kết quả hoàn tiền từ VNPay — yêu cầu vẫn đang được xử lý.");
             refundRepository.save(refund);
