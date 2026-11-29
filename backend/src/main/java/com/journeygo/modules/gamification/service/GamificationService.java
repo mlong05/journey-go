@@ -20,6 +20,8 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import com.journeygo.modules.achievement.event.PointsEarnedEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -32,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -39,6 +42,12 @@ import java.util.UUID;
 public class GamificationService {
 
     private static final String PLACEHOLDER_ICON_HOST = "https://assets.journeygo.com/";
+
+    /** ⚠️ BUG-CON-01 — số lần thử lại khi gặp xung đột phiên bản trên `user_points`. */
+    static final int POINT_OPERATION_MAX_ATTEMPTS = 3;
+
+    /** ⚠️ BUG-CON-01 — thời gian chờ giữa 2 lần thử (ms). */
+    static final long POINT_OPERATION_RETRY_DELAY_MS = 50L;
 
     private final BadgeRepository badgeRepository;
     private final NotificationPublisher notifications;
@@ -48,6 +57,12 @@ public class GamificationService {
     private final VoucherRepository voucherRepository;
     private final UserVoucherRepository userVoucherRepository;
     private final ApplicationEventPublisher eventPublisher;
+
+    /**
+     * ⚠️ BUG-CON-01 — bean RIÊNG ghi số dư điểm (khoá pessimistic + {@code REQUIRES_NEW}).
+     * Xem {@link UserPointsWriter}.
+     */
+    private final UserPointsWriter pointsWriter;
 
     // ── BADGE OPERATIONS ────────────────────────────────────────────────────────
 
@@ -163,66 +178,82 @@ public class GamificationService {
 
     // ── POINT OPERATIONS ────────────────────────────────────────────────────────
 
-    @Transactional
+    /**
+     * Cộng điểm cho người dùng — an toàn với các luồng SONG SONG.
+     *
+     * <p>⚠️ BUG-CON-01: trước đây đọc `user_points` KHÔNG khoá ⇒ 2 luồng cùng
+     * cộng điểm cho cùng một user sẽ đụng {@code @Version} và ném
+     * {@code ObjectOptimisticLockingFailureException} (HTTP 500) hoặc ghi đè số dư.
+     * Kịch bản thật: du khách hoàn thành task cuối + hoàn thành tour + cập nhật
+     * streak chạy SONG SONG qua các event.
+     *
+     * <p>⇒ Thân hàm được tách sang bean RIÊNG ({@link UserPointsWriter}) để
+     * {@code REQUIRES_NEW} có hiệu lực (self-invocation sẽ bỏ qua proxy).
+     * Mỗi lần thử dùng khoá pessimistic {@code SELECT ... FOR UPDATE} ⇒ serialize
+     * trên DB. Nếu vẫn đụng phiên bản (luồng khác ghi cùng bản ghi), thử lại tối đa
+     * {@value #POINT_OPERATION_MAX_ATTEMPTS} lần.
+     */
     public UserPoint awardPoints(Long userId, int amount, PointTransactionType type, String referenceId, String description) {
         if (amount <= 0) {
             return getOrCreateUserPoint(userId);
         }
-
         if (referenceId != null && pointTransactionRepository.existsByUserIdAndReferenceId(userId, referenceId)) {
             log.info("Điểm đã được cấp cho ref {} (idempotent)", referenceId);
             return getOrCreateUserPoint(userId);
         }
-
-        UserPoint point = getOrCreateUserPoint(userId);
-        point.setCurrentBalance(point.getCurrentBalance() + amount);
-        point.setLifetimeEarned(point.getLifetimeEarned() + amount);
-        point = userPointRepository.save(point);
-
-        PointTransaction tx = PointTransaction.builder()
-                .userId(userId)
-                .amount(amount)
-                .transactionType(type)
-                .referenceId(referenceId)
-                .description(description)
-                .balanceAfter(point.getCurrentBalance())
-                .build();
-
-        pointTransactionRepository.save(tx);
-        log.info("Cộng {} điểm cho user {}, số dư mới: {}", amount, userId, point.getCurrentBalance());
-        if (eventPublisher != null) {
-            eventPublisher.publishEvent(new PointsEarnedEvent(userId, point.getLifetimeEarned()));
-        }
-        return point;
+        return withPointRetry("awardPoints", userId, () ->
+                pointsWriter.awardPointsInNewTransaction(userId, amount, type, referenceId, description));
     }
 
-    @Transactional
+    /**
+     * Trừ điểm cho người dùng — an toàn với các luồng SONG SONG.
+     *
+     * @see #awardPoints(Long, int, PointTransactionType, String, String)
+     */
     public UserPoint deductPoints(Long userId, int amount, PointTransactionType type, String referenceId, String description) {
         if (amount <= 0) {
             return getOrCreateUserPoint(userId);
         }
+        return withPointRetry("deductPoints", userId, () ->
+                pointsWriter.deductPointsInNewTransaction(userId, amount, type, referenceId, description));
+    }
 
-        UserPoint point = getOrCreateUserPoint(userId);
-        if (point.getCurrentBalance() < amount) {
-            throw new BusinessException("INSUFFICIENT-POINTS", "Số dư điểm không đủ để thực hiện thao tác này");
+    /**
+     * Chạy thao tác điểm và thử lại khi gặp xung đột phiên bản.
+     *
+     * <p>⚠️ BUG-CON-01: khoá pessimistic chỉ bảo vệ khi MỌI luồng đều đi qua
+     * {@code findByUserIdForUpdate}. Một luồng khác ghi cùng bản ghi vẫn có thể gây
+     * {@code ObjectOptimisticLockingFailureException} ⇒ thử lại với backoff ngắn.
+     */
+    private UserPoint withPointRetry(String operation, Long userId, Supplier<UserPoint> action) {
+        RuntimeException lastError = null;
+        for (int attempt = 1; attempt <= POINT_OPERATION_MAX_ATTEMPTS; attempt++) {
+            try {
+                return action.get();
+            } catch (OptimisticLockingFailureException conflict) {
+                // ⚠️ BUG-CON-01: `ObjectOptimisticLockingFailureException` là lớp con của
+                // `OptimisticLockingFailureException` ⇒ bắt lớp cha là đủ.
+                lastError = conflict;
+                log.warn("[Gamification] {} xung đột phiên bản cho user {} (lần {}/{}) — thử lại",
+                        operation, userId, attempt, POINT_OPERATION_MAX_ATTEMPTS);
+                sleepQuietly(POINT_OPERATION_RETRY_DELAY_MS);
+            } catch (DataIntegrityViolationException conflict) {
+                // Đụng unique(user_id) khi 2 luồng cùng tạo bản ghi điểm đầu tiên.
+                lastError = conflict;
+                log.warn("[Gamification] {} đụng ràng buộc dữ liệu cho user {} (lần {}/{}) — thử lại",
+                        operation, userId, attempt, POINT_OPERATION_MAX_ATTEMPTS);
+                sleepQuietly(POINT_OPERATION_RETRY_DELAY_MS);
+            }
         }
+        throw lastError;
+    }
 
-        point.setCurrentBalance(point.getCurrentBalance() - amount);
-        point.setLifetimeSpent(point.getLifetimeSpent() + amount);
-        point = userPointRepository.save(point);
-
-        PointTransaction tx = PointTransaction.builder()
-                .userId(userId)
-                .amount(-amount)
-                .transactionType(type)
-                .referenceId(referenceId)
-                .description(description)
-                .balanceAfter(point.getCurrentBalance())
-                .build();
-
-        pointTransactionRepository.save(tx);
-        log.info("Trừ {} điểm của user {}, số dư còn: {}", amount, userId, point.getCurrentBalance());
-        return point;
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Transactional(readOnly = true)
