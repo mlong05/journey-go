@@ -25,6 +25,7 @@ export default function ModeratorTourReviewsScreen() {
 
   const [items, setItems] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -43,8 +44,10 @@ export default function ModeratorTourReviewsScreen() {
           size: PAGE_SIZE,
         });
         if (!active) return;
-        setItems(Array.isArray(res?.content) ? res.content : []);
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setItems(list);
         setTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+        setTotalElements(Number(res?.totalElements ?? list.length));
         setError("");
       } catch (err) {
         if (active) {
@@ -228,7 +231,15 @@ export default function ModeratorTourReviewsScreen() {
           ))
         )}
 
-        {totalPages > 1 && <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />}
+        {totalPages > 1 && (
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            unit="đánh giá"
+            onChange={setPage}
+          />
+        )}
       </div>
 
       {hideModal && (

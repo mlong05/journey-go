@@ -56,6 +56,7 @@ export default function AdminTourReviewsScreen() {
   const [page, setPage] = useState(0);
   const [items, setItems] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -69,6 +70,7 @@ export default function AdminTourReviewsScreen() {
   const [replies, setReplies] = useState([]);
   const [repliesPage, setRepliesPage] = useState(0);
   const [repliesTotalPages, setRepliesTotalPages] = useState(1);
+  const [repliesTotalElements, setRepliesTotalElements] = useState(0);
   const [replyBusyId, setReplyBusyId] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -78,6 +80,7 @@ export default function AdminTourReviewsScreen() {
   const [reportStatus, setReportStatus] = useState("PENDING");
   const [reportsPage, setReportsPage] = useState(0);
   const [reportsTotalPages, setReportsTotalPages] = useState(1);
+  const [reportsTotalElements, setReportsTotalElements] = useState(0);
   const [reportBusyId, setReportBusyId] = useState(null);
   const [resolveModal, setResolveModal] = useState(null);
   const [resolveText, setResolveText] = useState("");
@@ -104,8 +107,10 @@ export default function AdminTourReviewsScreen() {
           size: PAGE_SIZE,
         });
         if (!active) return;
-        setItems(Array.isArray(res?.content) ? res.content : []);
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setItems(list);
         setTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+        setTotalElements(Number(res?.totalElements ?? list.length));
         setError("");
       } catch (err) {
         if (active) {
@@ -131,8 +136,10 @@ export default function AdminTourReviewsScreen() {
           size: PAGE_SIZE,
         });
         if (!active) return;
-        setReplies(Array.isArray(res?.content) ? res.content : []);
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setReplies(list);
         setRepliesTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+        setRepliesTotalElements(Number(res?.totalElements ?? list.length));
       } catch (err) {
         if (active) {
           setError(err?.payload?.message || err?.message || "Không tải được danh sách phản hồi");
@@ -156,8 +163,10 @@ export default function AdminTourReviewsScreen() {
           size: PAGE_SIZE,
         });
         if (!active) return;
-        setReports(Array.isArray(res?.content) ? res.content : []);
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setReports(list);
         setReportsTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+        setReportsTotalElements(Number(res?.totalElements ?? list.length));
       } catch (err) {
         if (active) {
           setError(err?.payload?.message || err?.message || "Không tải được danh sách báo cáo");
@@ -525,7 +534,7 @@ export default function AdminTourReviewsScreen() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                      <Flag size={11} /> {r.status}
+                      <Flag size={11} /> {({ PENDING: "Chờ xử lý", RESOLVED: "Đã xử lý", DISMISSED: "Đã bỏ qua" }[r.status] || r.status)}
                     </span>
                     <p className="mt-1.5 text-xs text-slate-500">
                       Người báo cáo: <b className="text-slate-700">{r.reporterName}</b> · Đánh giá #{r.reviewId}
@@ -591,13 +600,31 @@ export default function AdminTourReviewsScreen() {
         )}
 
         {tab === "reviews" && totalPages > 1 && (
-          <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            unit="đánh giá"
+            onChange={setPage}
+          />
         )}
         {tab === "replies" && repliesTotalPages > 1 && (
-          <PaginationBar page={repliesPage} totalPages={repliesTotalPages} onChange={setRepliesPage} />
+          <PaginationBar
+            page={repliesPage}
+            totalPages={repliesTotalPages}
+            totalElements={repliesTotalElements}
+            unit="phản hồi"
+            onChange={setRepliesPage}
+          />
         )}
         {tab === "reports" && reportsTotalPages > 1 && (
-          <PaginationBar page={reportsPage} totalPages={reportsTotalPages} onChange={setReportsPage} />
+          <PaginationBar
+            page={reportsPage}
+            totalPages={reportsTotalPages}
+            totalElements={reportsTotalElements}
+            unit="báo cáo"
+            onChange={setReportsPage}
+          />
         )}
       </div>
 

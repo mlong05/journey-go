@@ -25,6 +25,7 @@ export default function TripReviewCard({ booking }) {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const bookingId = booking?.id;
 
@@ -62,9 +63,12 @@ export default function TripReviewCard({ booking }) {
     });
     if (!ok) return;
     setBusy(true);
+    setDeleteError("");
     try {
       await tourReviewService.deleteReview(reviewId);
       refresh();
+    } catch (err) {
+      setDeleteError(err?.payload?.message || err?.message || t("reviews.deleteError"));
     } finally {
       setBusy(false);
     }
@@ -93,6 +97,12 @@ export default function TripReviewCard({ booking }) {
       }
     >
       {confirmDialog}
+
+      {deleteError && (
+        <p role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          {deleteError}
+        </p>
+      )}
 
       {existing ? (
         <div>

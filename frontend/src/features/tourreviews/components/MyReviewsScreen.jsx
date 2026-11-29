@@ -19,6 +19,7 @@ import { PAGE_SIZE } from "@/lib/pagination";
 import AccountLayout from "@/features/tourist/components/AccountLayout";
 import tourReviewService from "../services/tourReviewService";
 import { StarDisplay } from "./StarRating";
+import TourReviewModal from "./TourReviewModal";
 
 /**
  * Trang /account/reviews — "Đánh giá của tôi" (E2g).
@@ -34,6 +35,7 @@ export default function MyReviewsScreen() {
   const { confirm, confirmDialog } = useConfirm();
   const [state, setState] = useState({ loading: true, items: [], totalPages: 1, totalElements: 0, page: 0, error: "" });
   const [busyId, setBusyId] = useState(null);
+  const [editingReview, setEditingReview] = useState(null);
 
   const load = useCallback((page = 0) => {
     setState((s) => ({ ...s, loading: true }));
@@ -175,7 +177,7 @@ export default function MyReviewsScreen() {
                 {r.canEdit && (
                   <button
                     type="button"
-                    onClick={() => router.push(`/trips?reviewId=${r.id}`)}
+                    onClick={() => setEditingReview(r)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                   >
                     <Pencil size={13} /> {t("reviews.editReview")}
@@ -206,6 +208,19 @@ export default function MyReviewsScreen() {
             className="rounded-2xl border border-slate-200/80"
           />
         </div>
+      )}
+      {editingReview && (
+        <TourReviewModal
+          bookingId={editingReview.bookingId}
+          tourTitle={editingReview.tourTitle}
+          experienceDate={editingReview.experienceDate}
+          existingReview={editingReview}
+          onClose={() => setEditingReview(null)}
+          onSaved={() => {
+            setEditingReview(null);
+            load(state.page);
+          }}
+        />
       )}
     </AccountLayout>
   );
