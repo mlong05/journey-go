@@ -57,18 +57,17 @@ function TripDetail({ bookingId }) {
   useEffect(() => { load(); }, [load]);
 
   /**
-   * Kiểm tra đơn đã hoàn tiền xong chưa.
+   * Kiểm tra đơn đã hoàn tiền thành công chưa.
    *
-   * <p>Chỉ tính trạng thái ĐÃ CÓ KẾT QUẢ CUỐI (đã hoàn / bị từ chối / lỗi / huỷ)
-   * ⇒ yêu cầu đang chờ duyệt vẫn phải hiện nhắc nhở đi tour (chưa chắc chắn mất tiền).
+   * <p>Chỉ đánh dấu đã hoàn tiền khi có yêu cầu ở trạng thái REFUNDED.
+   * Các yêu cầu bị từ chối / lỗi / huỷ (REJECTED, FAILED, CANCELLED) không làm mất hiệu lực chuyến đi.
    */
   useEffect(() => {
     let alive = true;
     touristService.refundsForBooking(bookingId)
       .then((refunds) => {
         if (!alive) return;
-        const done = (refunds || []).some((r) =>
-          ["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(r.status));
+        const done = (refunds || []).some((r) => r.status === "REFUNDED");
         setRefunded(done);
       })
       .catch(() => {});

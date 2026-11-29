@@ -87,7 +87,7 @@ function Gallery({ cover, album = [], title, tourId }) {
   );
 }
 
-function BookingPanel({ tour, dates, date, setDate }) {
+function BookingPanel({ tour, dates, date }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
@@ -98,21 +98,11 @@ function BookingPanel({ tour, dates, date, setDate }) {
   // Đơn đang giữ chỗ cho tour này (khách đã thoát trang thanh toán / quay lại từ VNPay).
   const { pending, clear: clearPending } = usePendingBooking(tour.tourId);
   const open = dates.filter((d) => d.available && (d.remaining ?? 0) > 0);
-  const [allDates, setAllDates] = useState(false);
   // Đối tác khai báo giá cho cả 4 loại khách (0đ = miễn phí).
   const prices = (tour.prices || []).filter((p) => p.price != null);
   const [counts, setCounts] = useState({ ADULT: 1 });
   const [needLogin, setNeedLogin] = useState(false);
   const chosen = date || open[0]?.date || "";
-  const DATES_COLLAPSED = 6;
-  const visibleDates = useMemo(() => {
-    const list = dates.slice(0, 30);
-    if (allDates || list.length <= DATES_COLLAPSED) return list;
-    const head = list.slice(0, DATES_COLLAPSED);
-    const picked = list.find((d) => d.date === chosen);
-    return picked && !head.includes(picked) ? [...head.slice(0, DATES_COLLAPSED - 1), picked] : head;
-  }, [dates, allDates, chosen]);
-  const hiddenDates = Math.max(0, Math.min(dates.length, 30) - visibleDates.length);
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
 
   // ── ĐÃ MUA TOUR ⇒ khoá ngày + số khách, nút "Đã thanh toán" ──────────────
@@ -192,38 +182,33 @@ function BookingPanel({ tour, dates, date, setDate }) {
         </div>
       )}
 
-      <fieldset>
-        <legend className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-800"><CalendarDays size={15} />{t("tour.selectDate")}</legend>
-        {paid ? (
-          /* Đã mua: chỉ hiện ngày đã chọn, sáng (không đổi được). */
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-teal-700 bg-teal-700 px-2 py-2 text-center text-xs text-white">
-              <span className="block font-bold">{shortDate(effectiveDate, locale)}</span>
-              <span className="text-teal-50">{t("tour.selectedDate")}</span>
-            </div>
+      {/* Ngày khởi hành đang chọn (chọn/đổi ngày trực tiếp ở mục Lịch khởi hành bên trái) */}
+      <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
+            <CalendarDays size={14} className="text-teal-700" />
+            {t("tour.departureLabel")}
+          </span>
+          {!paid && open.length > 0 && (
+            <a
+              href="#lich-khoi-hanh"
+              className="text-xs font-bold text-teal-700 hover:text-teal-900 underline underline-offset-2"
+            >
+              {t("tour.selectDate")}
+            </a>
+          )}
+        </div>
+        {effectiveDate ? (
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <p className="text-sm font-extrabold text-slate-900">{shortDate(effectiveDate, locale)}</p>
+            <span className="rounded-full bg-white border border-teal-200/80 px-2 py-0.5 text-[11px] font-bold text-teal-700">
+              {paid ? t("tour.selectedDate") : t("tour.seatsLeftShort", { count: remaining })}
+            </span>
           </div>
-        ) : open.length ? (
-          <div className={`grid grid-cols-3 gap-2 ${allDates ? "max-h-[11.5rem] overflow-y-auto pr-1 [scrollbar-width:thin]" : ""}`}>
-            {visibleDates.map((d) => {
-              const full = !d.available || (d.remaining ?? 0) <= 0;
-              const on = d.date === chosen;
-              return (
-                <button key={d.date} type="button" disabled={full} onClick={() => setDate(d.date)} aria-pressed={on}
-                  className={`rounded-xl border px-2 py-2 text-center text-xs transition-colors ${full ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300" : on ? "cursor-pointer border-teal-700 bg-teal-700 text-white" : "cursor-pointer border-slate-200 text-slate-700 hover:border-teal-400"}`}>
-                  <span className="block font-bold">{shortDate(d.date, locale)}</span>
-                  <span className={on ? "text-teal-50" : "text-slate-500"}>{full ? t("schedule.soldOut") : t("tour.seatsLeftShort", { count: d.remaining })}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : <p className="text-sm text-slate-500">{t("tour.noOpenDates")}</p>}
-        {open.length > 0 && (hiddenDates > 0 || allDates) && (
-          <button type="button" onClick={() => setAllDates((v) => !v)} aria-expanded={allDates}
-            className="mt-2 text-xs font-bold text-teal-700 hover:text-teal-900 cursor-pointer">
-            {allDates ? t("tour.collapseDates") : t("tour.showMoreDates", { count: hiddenDates })}
-          </button>
+        ) : (
+          <p className="mt-1 text-xs text-slate-500">{t("tour.noOpenDates")}</p>
         )}
-      </fieldset>
+      </div>
 
       {(tour.departureTime || tour.meetingPoint) && (
         <dl className="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs">
@@ -235,7 +220,6 @@ function BookingPanel({ tour, dates, date, setDate }) {
             <div className="flex items-start gap-2"><MapPin size={13} className="mt-px shrink-0 text-teal-700" />
               <dt className="shrink-0 text-slate-500">{t("tour.meetingLabel")}</dt><dd className="ml-auto line-clamp-2 text-right font-bold text-slate-800">{tour.meetingPoint}</dd></div>
           )}
-          <a href="#lich-khoi-hanh" className="block pt-0.5 text-right font-bold text-teal-700 hover:text-teal-900">{t("tour.viewDepartureDetails")}</a>
         </dl>
       )}
 
@@ -377,7 +361,7 @@ function CommunityPosts({ tourId }) {
                 <div className="flex items-center gap-2">
                   {p.authorAvatarUrl
                     ? <img src={p.authorAvatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
-                    : <span className="grid h-7 w-7 place-items-center rounded-full bg-teal-700 text-[11px] font-bold text-white">{String(p.authorName || "?").trim().split(/s+/).pop()?.[0]}</span>}
+                    : <span className="grid h-7 w-7 place-items-center rounded-full bg-teal-700 text-[11px] font-bold text-white">{String(p.authorName || "?").trim().split(/\s+/).pop()?.[0]}</span>}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-bold text-slate-900">{p.authorName}</span>
                     <span className="block text-[11px] text-slate-400">{dateTime(p.createdAt)}</span>
@@ -551,19 +535,29 @@ export default function TourDetailScreen({ tourId }) {
 
             <CommunityPosts tourId={tour.tourId} />
 
-            <Section title={t("tour.policies")} icon={ShieldCheck}>
-              <dl className="grid gap-4 text-sm">
-                {[[t("tour.policyCancellation"), tour.cancellationPolicy], [t("tour.policyRefund"), tour.refundPolicy], [t("tour.policyForceMajeure"), tour.forceMajeure], [t("tour.policyContact"), tour.contactInfo]]
-                  .filter(([, v]) => v).map(([k, v]) => (
-                    <Fragment key={k}>
-                      <div>
-                        <dt className="font-bold text-slate-800">{k}</dt>
-                        <dd className="mt-0.5 whitespace-pre-line text-slate-600">{v}</dd>
-                      </div>
-                    </Fragment>
-                  ))}
-              </dl>
-            </Section>
+            {(() => {
+              const policies = [
+                [t("tour.policyCancellation"), tour.cancellationPolicy],
+                [t("tour.policyRefund"), tour.refundPolicy],
+                [t("tour.policyForceMajeure"), tour.forceMajeure],
+                [t("tour.policyContact"), tour.contactInfo],
+              ].filter(([, v]) => v);
+              if (policies.length === 0) return null;
+              return (
+                <Section title={t("tour.policies")} icon={ShieldCheck}>
+                  <dl className="grid gap-4 text-sm">
+                    {policies.map(([k, v]) => (
+                      <Fragment key={k}>
+                        <div>
+                          <dt className="font-bold text-slate-800">{k}</dt>
+                          <dd className="mt-0.5 whitespace-pre-line text-slate-600">{v}</dd>
+                        </div>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </Section>
+              );
+            })()}
 
             <TourReviewsSection tourId={tour.tourId} />
           </div>

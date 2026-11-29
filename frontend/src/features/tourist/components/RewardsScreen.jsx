@@ -7,7 +7,8 @@ import {
   CheckCircle2, AlertTriangle, Trophy, ArrowRight, History, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
-import AccountLayout from "./AccountLayout";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import AccountLayout, { refreshAccountSummary } from "./AccountLayout";
 import { touristService } from "../services/touristService";
 import { dateTime, longDate, vnd } from "../utils";
 import { useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
@@ -152,7 +153,19 @@ export default function RewardsScreen() {
   const safeHistoryPage = Math.min(historyPage, historyTotalPages);
   const visibleHistory = history.slice((safeHistoryPage - 1) * HISTORY_PAGE_SIZE, safeHistoryPage * HISTORY_PAGE_SIZE);
 
+  const { confirm, confirmDialog } = useConfirm();
+
   const redeem = async (voucher) => {
+    if (redeeming) return;
+    const need = Number(voucher.pointsRequired || 0);
+    const ok = await confirm({
+      title: t("account.rewards.redeemBtn"),
+      subject: voucher.title,
+      description: `${need.toLocaleString(numLocale)} ${t("account.points")} · ${discountLabel(voucher, t)}`,
+      confirmLabel: t("account.rewards.redeemBtn"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
     setRedeeming(voucher.id); setNotice({ ok: "", err: "" });
     try {
       const res = await touristService.redeemVoucher(voucher.id);
@@ -164,6 +177,7 @@ export default function RewardsScreen() {
         }),
         err: "",
       });
+      refreshAccountSummary();
       load();
     } catch (err) {
       setNotice({ ok: "", err: err?.message || translate(getLocale(), "account.rewards.redeemError") });
@@ -180,6 +194,7 @@ export default function RewardsScreen() {
 
   return (
     <AccountLayout title={t("nav.rewards")}>
+      {confirmDialog}
       {loading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy="true">
           <div className="jg-shimmer h-28 rounded-3xl" />
@@ -343,7 +358,7 @@ export default function RewardsScreen() {
                           <button
                             type="button"
                             onClick={() => redeem(v)}
-                            disabled={!can || redeeming === v.id}
+                            disabled={!can || Boolean(redeeming)}
                             className="mt-auto pt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
                           >
                             {redeeming === v.id && <Loader2 size={14} className="animate-spin" />}

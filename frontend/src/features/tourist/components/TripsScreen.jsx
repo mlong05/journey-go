@@ -21,6 +21,7 @@ import {
 } from "../utils";
 import { useT, useI18n, INTL_LOCALE, translate, getLocale } from "@/i18n";
 import PaginationBar from "@/components/ui/PaginationBar";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { PAGE_SIZE } from "@/lib/pagination";
 
 /**
@@ -172,8 +173,16 @@ function PendingRow({ b, onChange }) {
       setBusy("");
     }
   };
+  const { confirm, confirmDialog } = useConfirm();
   const cancel = async () => {
-    if (!window.confirm(t("trips.confirmCancel", { code: b.bookingCode }))) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: t("trips.confirmCancel", { code: b.bookingCode }),
+      confirmLabel: t("common.confirm"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
     setBusy("cancel");
     setError("");
     try {
@@ -187,6 +196,7 @@ function PendingRow({ b, onChange }) {
 
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+      {confirmDialog}
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700"><Timer size={18} /></span>
       <div className="min-w-0 flex-1">
         <p className="font-bold text-slate-900">

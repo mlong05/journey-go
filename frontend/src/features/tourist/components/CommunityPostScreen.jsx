@@ -7,6 +7,7 @@ import { Loader2, AlertTriangle, MessageCircle, Send, Flag, Trash2, PenLine } fr
 import { ROUTES } from "@/constants/routes";
 import { useI18n, translate, getLocale } from "@/i18n";
 import { LimitedField } from "@/components/ui/LimitedField";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import TouristShell from "./TouristShell";
 import Breadcrumbs from "./Breadcrumbs";
 import { touristService } from "../services/touristService";
@@ -38,16 +39,24 @@ export default function CommunityPostScreen({ postId }) {
   // Báo cáo vi phạm — bài viết hoặc bình luận.
   const [reportTarget, setReportTarget] = useState(null); // { kind: "post" | "comment", id, subject }
   const [notice, setNotice] = useState("");
+  const [deletingCommentId, setDeletingCommentId] = useState(null);
+  const { confirm, confirmDialog } = useConfirm();
 
   const load = useCallback(() => Promise.all([
-    touristService.communityPost(postId).catch(() => null),
+    touristService.communityPost(postId),
     touristService.communityComments(postId).catch(() => []),
   ]).then(([p, c]) => {
     setPost(p);
     setComments(c);
+    setError("");
     setLoading(false);
   }).catch((err) => {
-    setError(err?.message || translate(getLocale(), "community.errorLoadPost"));
+    if (err?.status === 404) {
+      setPost(null);
+      setError("");
+    } else {
+      setError(err?.message || translate(getLocale(), "community.errorLoadPost"));
+    }
     setLoading(false);
   }), [postId]);
   useEffect(() => { load(); }, [load]);
@@ -87,12 +96,25 @@ export default function CommunityPostScreen({ postId }) {
 
   /** Xoá bình luận của chính mình. */
   const removeComment = async (comment) => {
+    if (deletingCommentId) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: t("community.delete"),
+      description: String(comment.content || "").slice(0, 120),
+      confirmLabel: t("community.delete"),
+      cancelLabel: t("community.cancel"),
+    });
+    if (!ok) return;
+    setDeletingCommentId(comment.id);
     try {
       await touristService.deleteCommunityComment(comment.id);
       setComments((list) => list.filter((c) => c.id !== comment.id));
       setPost((p) => (p ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) - 1) } : p));
     } catch (err) {
       setCommentError(err?.message || t("community.errorDeleteComment"));
+    } finally {
+      setDeletingCommentId(null);
     }
   };
 
@@ -186,7 +208,14 @@ export default function CommunityPostScreen({ postId }) {
                   <div className="mt-1 flex items-center gap-3 px-1 text-xs text-slate-400">
                     <span title={fullDateTime(c.createdAt, locale)}>{timeAgo(c.createdAt, t, locale)}</span>
                     {myId && String(c.authorId) === myId && (
-                      <button type="button" onClick={() => removeComment(c)} className="inline-flex cursor-pointer items-center gap-1 font-semibold hover:text-rose-600"><Trash2 size={12} />{t("community.delete")}</button>
+                      <button
+                        type="button"
+                        disabled={deletingCommentId === c.id}
+                        onClick={() => removeComment(c)}
+                        className="inline-flex cursor-pointer items-center gap-1 font-semibold hover:text-rose-600 disabled:opacity-50"
+                      >
+                        <Trash2 size={12} />{t("community.delete")}
+                      </button>
                     )}
                     {isTourist && myId && String(c.authorId) !== myId && (
                       <button type="button" onClick={() => setReportTarget({ kind: "comment", id: c.id, subject: `“${String(c.content || "").slice(0, 80)}”` })}
@@ -221,6 +250,8 @@ export default function CommunityPostScreen({ postId }) {
           </aside>
         </div>
       </div>
+
+      {confirmDialog}
 
       <CommunityReportDialog
         key={reportTarget ? `report-${reportTarget.kind}-${reportTarget.id}` : "report-none"}

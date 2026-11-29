@@ -67,7 +67,7 @@ function InvitationAcceptContent({ token }) {
     }
   };
 
-  if (!ready || state.loading) {
+  if (!ready) {
     return (
       <p className="flex justify-center gap-2 py-24 text-sm text-slate-500">
         <Loader2 size={18} className="animate-spin" />{t("common.loading")}
@@ -87,12 +87,20 @@ function InvitationAcceptContent({ token }) {
           {t("trips.invLoginDesc")}
         </p>
         <Link
-          href={`${loginHref(ROUTES.INVITATION(token))}`}
+          href={loginHref(ROUTES.INVITATION(token))}
           className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800"
         >
           <LogIn size={16} />{t("trips.invLoginBtn")}
         </Link>
       </div>
+    );
+  }
+
+  if (state.loading) {
+    return (
+      <p className="flex justify-center gap-2 py-24 text-sm text-slate-500">
+        <Loader2 size={18} className="animate-spin" />{t("common.loading")}
+      </p>
     );
   }
 
