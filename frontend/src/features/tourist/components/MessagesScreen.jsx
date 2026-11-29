@@ -435,7 +435,7 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
           </div>
         ) : (
           <div className="space-y-1">
-            {hasMore ? (
+            {hasMore && (
               <div className="flex justify-center py-2">
                 <button
                   type="button"
@@ -454,10 +454,6 @@ function Thread({ conversation, myId, contextTourId, onBack, onSent }) {
                   )}
                 </button>
               </div>
-            ) : (
-              <p className="py-2 text-center text-[11px] font-medium text-slate-400">
-                {t("merge.chat.endOfHistory")}
-              </p>
             )}
 
             {rows.map((r) => {

@@ -70,16 +70,17 @@ export default function TripChatPanel({ bookingId, myId, defaultOpen = false }) 
     const scope = payload?.scope;
     if (scope !== "BOOKING_CHAT" && scope !== "PROVIDER_CHAT") return;
     if (scope === "BOOKING_CHAT" && Number(payload.bookingId) !== Number(bookingId)) return;
-    if (scope === "PROVIDER_CHAT" && conversationId != null
-      && Number(payload.conversationId) !== Number(conversationId)) return;
+    if (scope === "PROVIDER_CHAT" && (conversationId == null
+      || Number(payload.conversationId) !== Number(conversationId))) return;
     appendMessage(payload.message);
   }, [bookingId, conversationId, appendMessage]));
 
   const send = async (e) => {
     e.preventDefault();
     const body = text.trim();
-    if (!body) return;
+    if (!body || busy) return;
     setBusy(true);
+    setError("");
     try {
       const m = await touristService.sendBookingMessage(bookingId, body);
       appendMessage(m);
@@ -138,7 +139,7 @@ export default function TripChatPanel({ bookingId, myId, defaultOpen = false }) 
             ) : (
               <>
                 {/* Đầu danh sách: nút load thêm lịch sử cũ / dòng "đã xem hết". */}
-                {hasMore ? (
+                {hasMore && (
                   <div className="flex justify-center pb-1">
                     <button
                       type="button"
@@ -157,10 +158,6 @@ export default function TripChatPanel({ bookingId, myId, defaultOpen = false }) 
                       )}
                     </button>
                   </div>
-                ) : (
-                  <p className="pb-1 text-center text-[11px] text-slate-400">
-                    {t("merge.chat.endOfHistory")}
-                  </p>
                 )}
 
                 {messages.map((m) => (
@@ -195,11 +192,12 @@ export default function TripChatPanel({ bookingId, myId, defaultOpen = false }) 
               id={`trip-msg-${bookingId}`}
               rows={1}
               maxLength={2000}
+              disabled={busy}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(e); } }}
               placeholder={t("trips.chatPlaceholder")}
-              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 disabled:bg-slate-50"
             />
             <button
               type="submit"

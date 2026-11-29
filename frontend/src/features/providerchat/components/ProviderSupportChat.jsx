@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarClock,
   ChevronDown,
   ExternalLink,
@@ -234,9 +235,9 @@ export default function ProviderSupportChat({ currentUserId }) {
       )}
 
       {/* ── Khung 3 cột (Desktop lớn): Danh sách (trái) + Chat (giữa) + Ngữ cảnh (phải) ── */}
-      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:grid lg:grid-cols-[310px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)_280px] lg:divide-x lg:divide-slate-100">
-        {/* Cột 1: Danh sách hội thoại */}
-        <aside className="flex min-h-0 flex-col border-b border-slate-100 bg-slate-50/40 lg:border-b-0">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:grid lg:grid-cols-[310px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)_280px] lg:divide-x lg:divide-slate-100">
+        {/* Cột 1: Danh sách hội thoại (trên mobile/tablet ẩn khi đã chọn hội thoại để nhường chỗ cho khung chat) */}
+        <aside className={`${active ? "hidden lg:flex" : "flex flex-1"} min-h-0 flex-col border-b border-slate-100 bg-slate-50/40 lg:border-b-0`}>
           <div className="shrink-0 space-y-2.5 border-b border-slate-100 bg-white px-4 py-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -323,7 +324,14 @@ export default function ProviderSupportChat({ currentUserId }) {
                     <li key={c.id}>
                       <button
                         type="button"
-                        onClick={() => setActiveId(c.id)}
+                        onClick={() => {
+                          setActiveId(c.id);
+                          if ((c.unreadCount || 0) > 0) {
+                            setConversations((prev) =>
+                              prev.map((item) => (item.id === c.id ? { ...item, unreadCount: 0 } : item)),
+                            );
+                          }
+                        }}
                         className={`relative flex w-full cursor-pointer items-start gap-3 rounded-2xl p-3 text-left transition ${
                           selected
                             ? "bg-emerald-50/85 ring-1 ring-emerald-200/80"
@@ -352,6 +360,11 @@ export default function ProviderSupportChat({ currentUserId }) {
                             >
                               {c.touristName || "Khách hàng"}
                             </p>
+                            {unread && (
+                              <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold text-white">
+                                {c.unreadCount > 99 ? "99+" : c.unreadCount}
+                              </span>
+                            )}
                             <span
                               className={`shrink-0 text-[10.5px] ${
                                 unread ? "font-bold text-emerald-700" : "text-slate-400"
@@ -374,21 +387,6 @@ export default function ProviderSupportChat({ currentUserId }) {
                               <span className="truncate">Đơn {c.bookingCode}</span>
                             </span>
                           )}
-
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <p
-                              className={`min-w-0 flex-1 truncate text-xs ${
-                                unread ? "font-semibold text-slate-800" : "text-slate-500"
-                              }`}
-                            >
-                              {c.lastMessage || "Chưa có tin nhắn nào"}
-                            </p>
-                            {unread && (
-                              <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold text-white">
-                                {c.unreadCount > 99 ? "99+" : c.unreadCount}
-                              </span>
-                            )}
-                          </div>
                         </div>
                       </button>
                     </li>
@@ -406,9 +404,10 @@ export default function ProviderSupportChat({ currentUserId }) {
             conversation={active}
             currentUserId={currentUserId}
             onSent={refresh}
+            onBack={() => setActiveId(null)}
           />
         ) : (
-          <div className="flex flex-1 items-center justify-center bg-[#f8fafc] px-6 py-16 text-center xl:col-span-2">
+          <div className="hidden flex-1 items-center justify-center bg-[#f8fafc] px-6 py-16 text-center lg:flex xl:col-span-2">
             <div className="max-w-xs">
               <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
                 <MessageSquare size={24} />
@@ -430,7 +429,7 @@ export default function ProviderSupportChat({ currentUserId }) {
 /**
  * Một cuộc trò chuyện: danh sách tin nhắn + ô soạn trả lời + panel ngữ cảnh bên phải (xl+).
  */
-function ConversationThread({ conversation, currentUserId, onSent }) {
+function ConversationThread({ conversation, currentUserId, onSent, onBack }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
@@ -516,10 +515,20 @@ function ConversationThread({ conversation, currentUserId, onSent }) {
   return (
     <>
       {/* Cột 2: Khung tin nhắn chính */}
-      <div className="flex min-h-0 min-w-0 flex-col bg-white">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
         {/* Header khung chat */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-3.5">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Quay lại danh sách hội thoại"
+                className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
+              >
+                <ArrowLeft size={16} />
+              </button>
+            )}
             <TouristAvatar name={conversation.touristName || "Khách hàng"} size={40} />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -588,7 +597,7 @@ function ConversationThread({ conversation, currentUserId, onSent }) {
             </div>
           ) : (
             <>
-              {hasMore ? (
+              {hasMore && (
                 <div className="mb-3 flex justify-center">
                   <button
                     type="button"
@@ -607,10 +616,6 @@ function ConversationThread({ conversation, currentUserId, onSent }) {
                     )}
                   </button>
                 </div>
-              ) : (
-                <p className="mb-3 text-center text-[11px] font-medium text-slate-400">
-                  Bạn đã xem hết lịch sử tin nhắn
-                </p>
               )}
 
               <ul className="space-y-2.5">
