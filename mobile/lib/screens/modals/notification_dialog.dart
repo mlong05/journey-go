@@ -266,30 +266,48 @@ class NotificationDialog extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
                 child: Row(
                   children: [
-                    Text(
-                      context.l10n.commonNotifications,
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppCultureColors.textDark),
-                    ),
-                    if (center.unread > 0) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppCultureColors.lacquer50,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(context.l10n.notifNewCount(center.unread),
-                            style: const TextStyle(
-                                fontSize: 11.5, fontWeight: FontWeight.w700, color: AppCultureColors.lacquer600)),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              context.l10n.commonNotifications,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppCultureColors.textDark),
+                            ),
+                          ),
+                          if (center.unread > 0) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppCultureColors.lacquer50,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(context.l10n.notifNewCount(center.unread),
+                                  style: const TextStyle(
+                                      fontSize: 11, fontWeight: FontWeight.w700, color: AppCultureColors.lacquer600)),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                    const Spacer(),
+                    ),
                     if (center.unread > 0)
                       TextButton.icon(
                         onPressed: center.markAllRead,
-                        icon: const Icon(Icons.done_all_rounded, size: 18),
-                        label: Text(context.l10n.notifReadAll),
-                        style: TextButton.styleFrom(foregroundColor: AppCultureColors.jadeDark),
+                        icon: const Icon(Icons.done_all_rounded, size: 17),
+                        label: Text(
+                          context.l10n.notifReadAll,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppCultureColors.jadeDark,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                       ),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),

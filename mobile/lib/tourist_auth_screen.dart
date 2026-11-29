@@ -4,6 +4,7 @@ import 'core/services/auth_service.dart';
 import 'core/services/google_auth_service.dart';
 import 'screens/account/password_screens.dart';
 import 'core/services/token_storage.dart';
+import 'main.dart' show JourneyGoTouristApp;
 import 'screens/tourist_home_screen.dart';
 
 import 'core/constants/app_colors.dart';
@@ -64,6 +65,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
   /// Đăng nhập / đăng ký xong: chế độ đăng nhập lại ⇒ quay về màn đang xem;
   /// bình thường ⇒ vào Trang chủ.
   void _finishAuth(UserModel user) {
+    JourneyGoTouristApp.currentUser.value = user;
     if (_isRelogin) {
       Navigator.of(context).pop(user);
       return;

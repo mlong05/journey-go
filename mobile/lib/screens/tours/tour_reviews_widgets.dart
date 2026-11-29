@@ -746,10 +746,15 @@ class _TourReviewsSectionState extends State<TourReviewsSection> {
                 color: AppCultureColors.surfaceSubtle,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Text(
-                l10n.rvEmptyTitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: AppCultureColors.textMuted),
+              child: const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: AppCultureColors.heritageJade,
+                  ),
+                ),
               ),
             )
           else if (_items.isEmpty)

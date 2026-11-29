@@ -845,30 +845,23 @@ class _ProviderChatScreenState extends State<ProviderChatScreen> {
     return fresh ? _Appear(key: key, child: content) : content;
   }
 
-  /// Đầu danh sách: nút load thêm lịch sử cũ / dòng "đã xem hết lịch sử".
+  /// Đầu danh sách: nút load thêm lịch sử cũ (ẩn gọn khi đã tải hết).
   Widget _buildHistoryHeader() {
-    if (_hasMore) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Center(
-          child: _loadingMore
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: ProviderChatPalette.blue))
-              : TextButton.icon(
-                  onPressed: _loadMore,
-                  icon: const Icon(Icons.expand_less_rounded, size: 18),
-                  label: Text(context.l10n.pcLoadOlder),
-                  style: TextButton.styleFrom(
-                    foregroundColor: ProviderChatPalette.muted,
-                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-        ),
-      );
-    }
+    if (!_hasMore) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Center(
-        child: Text(context.l10n.pcHistoryEnd, style: const TextStyle(fontSize: 11.5, color: AppCultureColors.textLight)),
+        child: _loadingMore
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: ProviderChatPalette.blue))
+            : TextButton.icon(
+                onPressed: _loadMore,
+                icon: const Icon(Icons.expand_less_rounded, size: 18),
+                label: Text(context.l10n.pcLoadOlder),
+                style: TextButton.styleFrom(
+                  foregroundColor: ProviderChatPalette.muted,
+                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
       ),
     );
   }

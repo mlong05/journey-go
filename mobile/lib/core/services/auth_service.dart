@@ -9,6 +9,7 @@ import 'api_client.dart';
 import 'server_finder.dart';
 import 'token_storage.dart';
 import '../../l10n/locale_controller.dart';
+import '../../main.dart' show JourneyGoTouristApp;
 
 class AuthService {
   // Singleton pattern
@@ -134,6 +135,7 @@ class AuthService {
 
       // Lưu trữ phiên đăng nhập vào SharedPreferences
       await TokenStorage.saveAuthSession(authResponse);
+      JourneyGoTouristApp.currentUser.value = authResponse.user;
       await LocaleController.instance.applyFromServer(authResponse.user.preferredLanguage);
       return authResponse;
     } else {
@@ -175,6 +177,7 @@ class AuthService {
       }
 
       await TokenStorage.saveAuthSession(authResponse);
+      JourneyGoTouristApp.currentUser.value = authResponse.user;
       await LocaleController.instance.applyFromServer(authResponse.user.preferredLanguage);
       return authResponse;
     } else {
@@ -298,6 +301,7 @@ class AuthService {
       }
 
       await TokenStorage.saveAuthSession(authResponse);
+      JourneyGoTouristApp.currentUser.value = authResponse.user;
       await LocaleController.instance.applyFromServer(authResponse.user.preferredLanguage);
       return authResponse;
     } else {
@@ -320,6 +324,7 @@ class AuthService {
       throw Exception(kInvalidAuthErrorMessage);
     }
     await TokenStorage.saveUser(user);
+    JourneyGoTouristApp.currentUser.value = user;
     await LocaleController.instance.applyFromServer(user.preferredLanguage);
     return user;
   }
@@ -358,6 +363,7 @@ class AuthService {
     if (data is! Map) throw ApiException(appL10n.apiInvalidData);
     final updated = UserModel.fromJson(Map<String, dynamic>.from(data));
     await TokenStorage.saveUser(updated);
+    JourneyGoTouristApp.currentUser.value = updated;
     return updated;
   }
 

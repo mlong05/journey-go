@@ -401,7 +401,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !widget.popToHomeOnBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && widget.popToHomeOnBack) {
+          returnToHome(context);
+        }
+      },
+      child: Scaffold(
       backgroundColor: AppCultureColors.background,
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -438,6 +445,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               ? _buildErrorState()
               : _buildContent(),
       bottomNavigationBar: _buildBottomBar(),
+      ),
     );
   }
 
@@ -522,7 +530,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               Expanded(
                 flex: 2,
                 child: FilledButton.icon(
-                  onPressed: _openPayment,
+                  onPressed: _busy ? null : _openPayment,
                   icon: const Icon(Icons.account_balance_wallet_rounded, size: 19),
                   label: Text(
                     context.l10n.coPayAmount(booking.formattedTotal),
@@ -546,8 +554,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   Widget _buildContent() {
     final booking = _booking!;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    return RefreshIndicator(
+      color: AppCultureColors.heritageJade,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
         _buildHeroHeader(booking),
         const SizedBox(height: 14),
@@ -608,6 +620,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           BookingReviewCard(bookingId: booking.id),
         ],
       ],
+      ),
     );
   }
 

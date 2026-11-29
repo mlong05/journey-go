@@ -94,13 +94,15 @@ class _EditProfileModalState extends State<EditProfileModal> {
       );
 
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        final savedMsg = context.l10n.epSaved;
         setState(() => _isSaving = false);
         Navigator.of(context).pop();
         widget.onProfileUpdated?.call(updatedUser);
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(
-            content: Text(context.l10n.epSaved),
+            content: Text(savedMsg),
             backgroundColor: AppCultureColors.heritageJade,
           ),
         );
@@ -120,16 +122,20 @@ class _EditProfileModalState extends State<EditProfileModal> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottomInset),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           // Drag handle
           Center(
             child: Container(
@@ -304,6 +310,8 @@ class _EditProfileModalState extends State<EditProfileModal> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppCultureColors.heritageJade,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: AppCultureColors.heritageJade.withValues(alpha: 0.6),
+                disabledForegroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
@@ -331,6 +339,8 @@ class _EditProfileModalState extends State<EditProfileModal> {
           ),
           const SizedBox(height: 10),
         ],
+      ),
+        ),
       ),
     );
   }
