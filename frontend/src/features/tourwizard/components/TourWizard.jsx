@@ -38,22 +38,18 @@ function SaveIndicator({ saveState, lastSavedAt, saveError, onRetry }) {
 
 const AFTER_SUBMIT_HREF = "/provider/tours";
 
-const NOTICE_MS = 2500;
-
 /**
  * Hộp thông báo "gửi tour thành công" giữa màn hình (trang phía sau mờ đi).
- * Dấu tích gọn gàng, nút "Về danh sách tour" hiện mượt sau 350ms;
- * bấm nút hoặc hết đếm ngược sẽ tải lại sạch trang danh sách tour.
+ * Đối tác đọc xong và chủ động bấm "Về danh sách tour" (không tự chuyển trang bất ngờ).
  */
 function SubmittedNotice({ onDone }) {
-  const [showBtn, setShowBtn] = useState(false);
+  const [navigating, setNavigating] = useState(false);
 
-  useEffect(() => {
-    const reveal = setTimeout(() => setShowBtn(true), 350);
-    const done = setTimeout(onDone, NOTICE_MS);
-    return () => { clearTimeout(reveal); clearTimeout(done); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const handleGo = () => {
+    if (navigating) return;
+    setNavigating(true);
+    onDone();
+  };
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-[2px] animate-in fade-in duration-200">
@@ -68,18 +64,24 @@ function SubmittedNotice({ onDone }) {
         <p className="text-xs text-slate-600 leading-relaxed">
           Tour đã được gửi cho kiểm duyệt viên và chuyển sang <b>Chờ duyệt</b>. Bạn sẽ nhận thông báo và email khi có kết quả.
         </p>
-        <div className={`pt-1 transition-all duration-300 ${showBtn ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-2 scale-95 pointer-events-none"}`}>
+        <div className="pt-1">
           <button
             type="button"
-            onClick={onDone}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition cursor-pointer"
+            disabled={navigating}
+            onClick={handleGo}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-70 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition cursor-pointer disabled:cursor-wait"
           >
-            Về danh sách tour <ArrowRight size={15} />
+            {navigating ? (
+              <>
+                <Loader2 size={15} className="animate-spin" /> Đang chuyển trang…
+              </>
+            ) : (
+              <>
+                Về danh sách tour <ArrowRight size={15} />
+              </>
+            )}
           </button>
         </div>
-        <p className="text-[11px] text-slate-400 inline-flex items-center gap-1.5">
-          <Loader2 size={12} className="animate-spin" /> Tự động tải lại trang danh sách tour…
-        </p>
       </div>
     </div>
   );
@@ -313,6 +315,7 @@ export default function TourWizard({ tourId, initialStep }) {
       if (res) setTour(res);
       setNotice(message);
     } catch (err) {
+      setSaveState("error");
       setNotice(err?.message || "Thao tác thất bại.");
     } finally {
       setBusy(false);
@@ -541,11 +544,11 @@ export default function TourWizard({ tourId, initialStep }) {
                     </>
                   ) : draftJustSaved ? (
                     <>
-                      <CheckCircle2 size={14} /> Đã lưu nháp
+                      <CheckCircle2 size={14} /> {contentReadOnly ? "Đã lưu thay đổi" : "Đã lưu nháp"}
                     </>
                   ) : (
                     <>
-                      <Save size={14} /> Lưu nháp
+                      <Save size={14} /> {contentReadOnly ? "Lưu thay đổi" : "Lưu nháp"}
                     </>
                   )}
                 </button>

@@ -131,6 +131,31 @@ export const STEP_LABEL = {
   ACCOUNT: "Tài khoản đối tác",
 };
 
+/** Nhãn tiếng Việt cho mã trường trong ghi chú kiểm duyệt (khớp anchor của TourContentView). */
+export const REVIEW_FIELD_LABEL = {
+  title: "Tên, hình thức, khu vực, chủ đề",
+  description: "Mô tả & điểm nổi bật",
+  notices: "Những thông tin cần lưu ý",
+  images: "Hình ảnh",
+  prices: "Bảng giá & số chỗ",
+  cancellationPolicy: "Chính sách hủy",
+  info: "Thông tin & vị trí",
+  culturalContent: "Câu chuyện văn hóa",
+  itinerary: "Lịch trình",
+  departureInfo: "Thông tin khởi hành",
+  departureDates: "Ngày khởi hành",
+};
+
+export function formatReviewField(field) {
+  if (!field) return "";
+  if (REVIEW_FIELD_LABEL[field]) return REVIEW_FIELD_LABEL[field];
+  const quizMatch = /^quiz\[(\d+)\]$/.exec(field);
+  if (quizMatch) return `Câu đố ${Number(quizMatch[1]) + 1}`;
+  const expMatch = /^experiences\[(\d+)\]$/.exec(field);
+  if (expMatch) return `Trải nghiệm ${Number(expMatch[1]) + 1}`;
+  return field;
+}
+
 /** Bước 1 — "Những thông tin cần lưu ý" (không bắt buộc), hiển thị dạng mục xổ xuống cho khách. */
 export const NOTICE_SECTIONS = [
   { key: "priceIncludes", label: "Giá tour bao gồm", max: 1000 },

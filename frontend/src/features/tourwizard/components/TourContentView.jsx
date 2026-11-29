@@ -179,16 +179,16 @@ function QuestionView({ q, label, points }) {
 function StoryCard({ stop: s, panel = true }) {
   const words = (s.culturalContent || "").trim().split(/\s+/).filter(Boolean).length;
   return (
-    <div className={`overflow-hidden rounded-xl ${panel ? "border border-slate-800/10 sm:grid sm:grid-cols-[168px_minmax(0,1fr)]" : ""}`}>
-      {panel && <div className="flex items-center gap-3 bg-slate-900 px-4 py-3 text-white sm:flex-col sm:items-start sm:justify-between sm:py-4">
+    <div className={`overflow-hidden rounded-xl ${panel ? "border border-emerald-200/70 sm:grid sm:grid-cols-[168px_minmax(0,1fr)]" : ""}`}>
+      {panel && <div className="flex items-center gap-3 bg-emerald-50/60 border-b sm:border-b-0 sm:border-r border-emerald-100 px-4 py-3 text-slate-800 sm:flex-col sm:items-start sm:justify-between sm:py-4">
         <div className="flex items-center gap-2.5 sm:flex-col sm:items-start sm:gap-2">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-amber-300"><BookOpen size={18} /></span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700"><BookOpen size={18} /></span>
           <div>
-            <p className="text-sm font-bold leading-tight">Câu chuyện</p>
-            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-300"><Lock size={11} />Mở sau khi khách check-in</p>
+            <p className="text-sm font-bold leading-tight text-slate-900">Câu chuyện</p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500"><Lock size={11} />Mở sau khi khách check-in</p>
           </div>
         </div>
-        <p className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold tabular-nums text-slate-400 sm:ml-0">{words.toLocaleString("vi-VN")} chữ</p>
+        <p className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold tabular-nums text-emerald-700/80 sm:ml-0">{words.toLocaleString("vi-VN")} chữ</p>
       </div>}
       <div className={`min-w-0 bg-white ${panel ? "p-4" : ""}`}>
         <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-line">{s.culturalContent || <i className="text-slate-400">Chưa nhập câu chuyện văn hóa</i>}</p>
@@ -512,29 +512,29 @@ export default function TourContentView({
           const showStopMap = !moderationMode || Boolean(openMaps[stopMapKey]);
 
           return (
-            <div key={s.id} id={`stop-${s.id}`} className="rounded-2xl border border-slate-300/90 bg-slate-50/60 overflow-hidden shadow-2xs">
+            <div key={s.id} id={`stop-${s.id}`} className="rounded-2xl border border-slate-200/90 bg-slate-50/40 overflow-hidden shadow-2xs">
               {/* ── CẤP CHA: Thanh định danh Điểm đến ── */}
-              <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+              <div className={`px-4 py-3 bg-gradient-to-r from-emerald-50/85 via-teal-50/45 to-white border-l-4 border-l-teal-600 flex flex-wrap items-center justify-between gap-2 ${open ? "border-b border-slate-200/80" : ""}`}>
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-500 text-xs font-extrabold text-slate-950">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-600 text-xs font-extrabold text-white shadow-2xs">
                     {i + 1}
                   </span>
                   <div className="min-w-0">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-700">
                       Điểm đến #{i + 1}
                     </span>
-                    <h4 className="text-sm sm:text-base font-extrabold text-white truncate">
+                    <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                       {s.name || "Chưa đặt tên"}
                     </h4>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                  <span className="rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
                     {s.quiz?.length || 0} câu đố · {s.experiences?.length || 0} trải nghiệm · +{s.maxPoints ?? 0}đ
                   </span>
                   {collapsibleStops && (
                     <button type="button" onClick={() => setOpenStops((o) => ({ ...o, [s.id]: !o[s.id] }))}
-                      className="px-2.5 py-1 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white inline-flex items-center gap-1 cursor-pointer">
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/50 text-[11px] font-bold text-slate-700 hover:text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer">
                       {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {open ? "Thu gọn" : "Xem chi tiết"}
                     </button>
                   )}
