@@ -265,6 +265,9 @@ class UserVoucherModel {
   final String voucherTitle;
   final String voucherCode;
   final String userVoucherCode;
+  final String? voucherScope; // PLATFORM | PARTNER
+  final int? partnerId;
+  final int? partnerUserId;
   final int pointsSpent;
   final String status; // AVAILABLE | USED | EXPIRED
   final DateTime? redeemedAt;
@@ -276,6 +279,9 @@ class UserVoucherModel {
     required this.voucherTitle,
     required this.voucherCode,
     required this.userVoucherCode,
+    this.voucherScope,
+    this.partnerId,
+    this.partnerUserId,
     required this.pointsSpent,
     required this.status,
     this.redeemedAt,
@@ -289,6 +295,9 @@ class UserVoucherModel {
         voucherTitle: json['voucherTitle']?.toString() ?? '',
         voucherCode: json['voucherCode']?.toString() ?? '',
         userVoucherCode: json['userVoucherCode']?.toString() ?? '',
+        voucherScope: json['voucherScope']?.toString(),
+        partnerId: json['partnerId'] != null ? _asInt(json['partnerId']) : null,
+        partnerUserId: json['partnerUserId'] != null ? _asInt(json['partnerUserId']) : null,
         pointsSpent: _asInt(json['pointsSpent']),
         status: json['status']?.toString() ?? 'AVAILABLE',
         redeemedAt: _parseDate(json['redeemedAt']),

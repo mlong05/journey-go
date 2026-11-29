@@ -14,6 +14,9 @@ public record UserVoucherResponse(
         Long voucherId,
         String voucherCode,
         String voucherTitle,
+        com.journeygo.modules.voucher.entity.enums.VoucherScope voucherScope,
+        Long partnerId,
+        Long partnerUserId,
         String userVoucherCode,
         Integer pointsSpent,
         UserVoucherStatus status,
@@ -22,12 +25,20 @@ public record UserVoucherResponse(
         Instant usedAt
 ) {
     public static UserVoucherResponse fromEntity(UserVoucher entity) {
+        var voucher = entity.getVoucher();
+        Long pId = (voucher != null && voucher.getPartner() != null) ? voucher.getPartner().getId() : null;
+        Long pUserId = (voucher != null && voucher.getPartner() != null && voucher.getPartner().getUser() != null)
+                ? voucher.getPartner().getUser().getId()
+                : null;
         return UserVoucherResponse.builder()
                 .id(entity.getId())
                 .userId(entity.getUserId())
-                .voucherId(entity.getVoucher().getId())
-                .voucherCode(entity.getVoucher().getCode())
-                .voucherTitle(entity.getVoucher().getTitle())
+                .voucherId(voucher != null ? voucher.getId() : null)
+                .voucherCode(voucher != null ? voucher.getCode() : null)
+                .voucherTitle(voucher != null ? voucher.getTitle() : null)
+                .voucherScope(voucher != null ? voucher.getVoucherScope() : null)
+                .partnerId(pId)
+                .partnerUserId(pUserId)
                 .userVoucherCode(entity.getUserVoucherCode())
                 .pointsSpent(entity.getPointsSpent())
                 .status(entity.getStatus())

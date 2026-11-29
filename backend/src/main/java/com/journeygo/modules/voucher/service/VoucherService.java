@@ -173,7 +173,7 @@ public class VoucherService {
                 .map(VoucherResponse::fromEntity)
                 .toList();
     }
-
+  
     /**
      * Tính toán và thẩm định áp dụng Voucher cho Tour:
      * - Voucher Nền tảng: Trừ vào doanh thu nền tảng. Số tiền giảm không được vượt quá doanh thu nền tảng.
@@ -328,10 +328,19 @@ public class VoucherService {
         }
 
         Voucher voucher = userVoucher.getVoucher();
+        // Tour detail responses expose providerId as the owning user ID, while
+        // Voucher.partnerId stores ProviderProfile.id. Resolve that public
+        // providerId before validating the partner-scoped voucher.
+        Long partnerProfileId = request.partnerId();
+        if (partnerProfileId != null) {
+            partnerProfileId = providerProfileRepository.findByUserId(partnerProfileId)
+                    .map(ProviderProfile::getId)
+                    .orElse(partnerProfileId);
+        }
         VoucherCalculationResult result = calculateAndValidateVoucher(ValidateVoucherRequest.builder()
                 .voucherCode(voucher.getCode())
                 .tourPrice(request.tourPrice())
-                .partnerId(request.partnerId())
+                .partnerId(partnerProfileId)
                 .build());
 
         // Ghi đè voucherCode trả về là userVoucherCode để UI hiển thị chuẩn mã người dùng đã nhập/chọn

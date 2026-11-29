@@ -324,8 +324,7 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
             {form.voucherScope === "PARTNER" && (
               <p className="mt-2 text-[11px] text-slate-500 bg-violet-50 border border-violet-100 rounded-lg px-3 py-2">
                 Voucher <strong>Đối tác</strong>: Đối tác tự bỏ ra phần giảm
-                giá, trừ vào doanh thu của đối tác. Nền tảng giữ nguyên hoa
-                hồng.
+                giá (trừ vào doanh thu của đối tác) và <strong>chỉ áp dụng cho các tour do chính đối tác đó tổ chức</strong>. Nền tảng giữ nguyên hoa hồng.
               </p>
             )}
           </div>

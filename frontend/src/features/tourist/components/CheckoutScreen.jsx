@@ -145,18 +145,27 @@ function CheckoutForm({ tourId }) {
     return () => { alive = false; };
   }, [tourId]);
 
-  // Tải danh sách voucher khả dụng trong ví của du khách để gợi ý
+  // Tải danh sách voucher khả dụng trong ví của du khách và lọc theo tour
   useEffect(() => {
     let alive = true;
     touristService.myVouchers()
       .then((list) => {
         if (!alive) return;
-        const available = (list || []).filter((v) => v.status === "AVAILABLE");
+        const available = (list || []).filter((v) => {
+          if (v.status !== "AVAILABLE") return false;
+          // Nếu voucher thuộc phạm vi đối tác (PARTNER), chỉ gợi ý nếu tour thuộc đối tác đó
+          if (v.voucherScope === "PARTNER" && v.partnerId != null) {
+            if (!tour?.providerId || Number(tour.providerId) !== Number(v.partnerId)) {
+              return false;
+            }
+          }
+          return true;
+        });
         setMyVouchersList(available);
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [tour?.providerId]);
 
   const priceOf = (type) => {
     const p = tour?.prices?.find((x) => x.guestType === type);
