@@ -58,12 +58,37 @@ export async function acceptInvitation(token) {
 
 // ── Thay đổi hành khách ────────────────────────────────────────────────────
 
-/** Người đặt gửi yêu cầu thay đổi một hành khách. */
+/**
+ * Người đặt gửi yêu cầu đổi MỘT hành khách (wrapper của lô 1 người).
+ * @deprecated Dùng {@link requestBatchPassengerChange} — cho phép đổi 1..N hành khách.
+ */
 export async function requestPassengerChange(bookingId, passengerId, payload) {
   const res = await apiClient.post(
     `${ENDPOINT}/${bookingId}/passengers/${passengerId}/change-requests`,
     payload,
   );
+  return res?.data ?? res;
+}
+
+/**
+ * Người đặt gửi yêu cầu đổi NHIỀU hành khách trong MỘT lô.
+ *
+ * @param {number} bookingId
+ * @param {{items: Array, reason?: string, bankAccountNumber?: string,
+ *          bankAccountName?: string, bankName?: string}} payload
+ *
+ * ⚠️ Server luôn tính lại loại khách từ `birthDate` (không tin giá trị client gửi).
+ * ⚠️ Yêu cầu làm TĂNG giá bị server từ chối ngay; yêu cầu làm GIẢM giá bắt buộc
+ *    có `bankAccountNumber` + `bankAccountName`.
+ */
+export async function requestBatchPassengerChange(bookingId, payload) {
+  const res = await apiClient.post(`${ENDPOINT}/${bookingId}/change-requests`, payload);
+  return res?.data ?? res;
+}
+
+/** Người đặt tự hủy yêu cầu thay đổi (chỉ khi còn PENDING). */
+export async function cancelPassengerChange(bookingId, changeId) {
+  const res = await apiClient.delete(`${ENDPOINT}/${bookingId}/change-requests/${changeId}`);
   return res?.data ?? res;
 }
 
@@ -162,5 +187,25 @@ export async function getProviderDepartures({
 /** Chi tiết booking (kèm hành khách) từ góc nhìn đối tác. */
 export async function getProviderBooking(bookingId) {
   const res = await apiClient.get(`/provider/bookings/${bookingId}`);
+  return res?.data ?? res;
+}
+
+/**
+ * Yêu cầu đổi hành khách của các tour đối tác tạo — dùng cho màn "Xét duyệt".
+ *
+ * @param {{status?: string, tourId?: number|string, page?: number, size?: number}} params
+ *        status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" (bỏ trống = tất cả)
+ * @returns {{content: Array, totalElements: number, totalPages: number, page: number}}
+ */
+export async function getProviderPassengerChanges({
+  status,
+  tourId,
+  page = 0,
+  size = 20,
+} = {}) {
+  const query = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) query.set("status", status);
+  if (tourId) query.set("tourId", String(tourId));
+  const res = await apiClient.get(`/provider/bookings/change-requests?${query.toString()}`);
   return res?.data ?? res;
 }

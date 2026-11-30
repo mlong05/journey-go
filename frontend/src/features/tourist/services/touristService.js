@@ -525,9 +525,23 @@ export const touristService = {
   async confirmInvitation(invitationId) {
     return data(await apiClient.post(`/bookings/my-invitations/${invitationId}/confirm`, {}));
   },
-  /** Gửi yêu cầu đổi thông tin hành khách (đối tác duyệt). */
+  /** Gửi yêu cầu đổi thông tin hành khách (đối tác duyệt) — 1 hành khách. */
   async requestPassengerChange(bookingId, passengerId, body) {
     return data(await apiClient.post(`/bookings/${bookingId}/passengers/${passengerId}/change-requests`, body));
+  },
+  /**
+   * Gửi yêu cầu đổi NHIỀU hành khách trong MỘT lô (1..N).
+   *
+   * ⚠️ Server luôn tính lại loại khách từ `birthDate` (không tin giá trị client gửi).
+   * ⚠️ Yêu cầu làm TĂNG giá bị server từ chối ngay; yêu cầu làm GIẢM giá bắt buộc
+   *    có `bankAccountNumber` + `bankAccountName`.
+   */
+  async requestBatchPassengerChange(bookingId, body) {
+    return data(await apiClient.post(`/bookings/${bookingId}/change-requests`, body));
+  },
+  /** Khách tự hủy yêu cầu thay đổi (chỉ khi còn PENDING). */
+  async cancelPassengerChange(bookingId, changeId) {
+    return data(await apiClient.delete(`/bookings/${bookingId}/change-requests/${changeId}`));
   },
   /** Các yêu cầu đổi thông tin của một đơn. */
   async bookingChangeRequests(bookingId) {
