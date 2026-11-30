@@ -62,7 +62,7 @@
   "refundStatus.REFUND_PROCESSING": "Đang xử lý hoàn tiền",
   "refundReason.PERSONAL": "Lý do cá nhân",
   "refundReason.PERSONAL.note": "Hoàn 50% số tiền đã thanh toán",
-  "refundReason.PLATFORM_FAULT": "Lỗi từ nền tảng",
+  "refundReason.PLATFORM_FAULT": "Lỗi nền tảng",
   "refundReason.PLATFORM_FAULT.note": "Hoàn 100% sau khi quản trị viên xác minh",
   "refundReason.PROVIDER_FAULT": "Lỗi từ nhà tour",
   "refundReason.PROVIDER_FAULT.note": "Hoàn 100% sau khi quản trị viên xác minh",
