@@ -89,6 +89,29 @@ public class RefundService {
 
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
+    /**
+     * Trang xét duyệt yêu cầu hoàn của quản trị viên.
+     *
+     * <p>⚠️ KHÔNG dùng {@code /admin/finance} — đó là sổ giao dịch, KHÔNG có giao diện
+     * duyệt hoàn. Admin duyệt hoàn ở {@code /admin/refunds}.
+     */
+    public static final String ADMIN_REFUND_QUEUE_PATH = "/admin/refunds";
+
+    /**
+     * (BUG-REF-01) Mã nguồn phát sinh yêu cầu hoàn do ĐỔI HÀNH KHÁCH.
+     *
+     * <p>⚠️ Yêu cầu hoàn sinh ra từ đổi hành khách KHÁC HOÀN TOÀN với yêu cầu hoàn
+     * do khách tự gửi (khách hủy tour):
+     * <ul>
+     *   <li>Khách vẫn ĐI TOUR với danh sách hành khách mới ⇒ đơn phải giữ
+     *       {@code CONFIRMED}, không bị loại khỏi danh sách khách tham gia,
+     *       và người dùng vẫn truy cập được tour.</li>
+     *   <li>Số tiền hoàn chỉ là phần CHÊNH LỆCH GIÁ, không phải lỗi cá nhân
+     *       ⇒ không áp bậc thời gian 80%/50%/0%.</li>
+     * </ul>
+     */
+    public static final String REFUND_SOURCE_PASSENGER_CHANGE = "PASSENGER_CHANGE";
+
     /** Các trạng thái coi là "đã có yêu cầu refund đang mở" — chặn tạo yêu cầu trùng. */
     private static final List<RefundStatus> OPEN_STATUSES = List.of(
             RefundStatus.PENDING_REVIEW,
@@ -171,7 +194,16 @@ public class RefundService {
         }
 
         // 4. Chặn yêu cầu trùng
-        List<RefundRequest> existing = refundRepository.findOpenOrCompletedByPayment(payment.getId(), OPEN_STATUSES);
+        //
+        // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH KHÔNG chặn yêu cầu
+        // hủy tour của khách. Yêu cầu đổi hành khách chỉ hoàn PHẦN CHÊNH LỆCH
+        // GIÁ (khách vẫn đi tour) ⇒ khách vẫn phải có quyền hủy tour (hoàn
+        // toàn bộ) nếu sau đó họ đổi ý. Vì vậy CHỈ xét các yêu cầu do KHÁCH
+        // TỰ GỬI (refundSource rỗng) mới chặn trùng.
+        List<RefundRequest> existing = refundRepository.findOpenOrCompletedByPayment(payment.getId(), OPEN_STATUSES)
+                .stream()
+                .filter(r -> !isPassengerChangeRefund(r))
+                .toList();
         if (!existing.isEmpty()) {
             RefundRequest current = existing.get(0);
             if (current.getStatus() == RefundStatus.REJECTED) {
@@ -281,7 +313,9 @@ public class RefundService {
                 .toRole(Role.ADMIN)
                 .title("Yêu cầu hoàn tiền mới")
                 .body(body)
-                .link("/admin/finance")
+                // ⚠️ Admin duyệt hoàn ở /admin/refunds — /admin/finance chỉ là sổ giao dịch
+                // (không có giao diện duyệt) ⇒ bấm link cũ sẽ không thấy yêu cầu hoàn.
+                .link(ADMIN_REFUND_QUEUE_PATH)
                 .ref("REFUND", saved.getId())
                 .queue(NotificationPublisher.Queue.REFUND_REVIEW)
                 .publish();
@@ -466,6 +500,40 @@ public class RefundService {
         return refund.getCreatedAt();
     }
 
+    // ── (BUG-REF-01) Phân loại nguồn yêu cầu hoàn ────────────────────────────
+
+    /**
+     * (BUG-REF-01) Yêu cầu hoàn này có phát sinh từ ĐỔI HÀNH KHÁCH không?
+     *
+     * <p>⚠️ Đây là ranh giới nghiệp vụ quan trọng nhất của luồng hoàn tiền:
+     * <ul>
+     *   <li>{@code true}  — khách VẪN đi tour (đã đổi sang danh sách hành khách mới)
+     *       ⇒ đơn giữ {@code CONFIRMED}, vẫn truy cập tour, vẫn có mặt trong
+     *       danh sách khách tham gia; tiền hoàn chỉ là phần chênh lệch giá.</li>
+     *   <li>{@code false} — khách TỪ HỦY tour ⇒ sau khi hoàn xong không còn
+     *       quyền truy cập tour.</li>
+     * </ul>
+     */
+    public static boolean isPassengerChangeRefund(RefundRequest refund) {
+        return refund != null
+                && REFUND_SOURCE_PASSENGER_CHANGE.equals(refund.getRefundSource());
+    }
+
+    /**
+     * (BUG-REF-01) Số tiền hoàn cho yêu cầu do ĐỔI HÀNH KHÁCH.
+     *
+     * <p>⚠️ KHÔNG áp bậc thời gian 80%/50%/0% của nhóm {@code PERSONAL}: khách đổi
+     * hành khách KHÔNG phải "lỗi cá nhân" và không hủy tour — họ vẫn đi tour, chỉ
+     * được giảm giá. Vì vậy hoàn ĐÚNG 100% phần chênh lệch.
+     *
+     * <p>Gốc tiền = {@link RefundRequest#getPolicyBaseAmount()} (phần chênh lệch
+     * giá đã lưu khi tạo yêu cầu) — KHÔNG phải tổng số tiền đã thanh toán.
+     */
+    private BigDecimal calculatePassengerChangeRefundAmount(RefundRequest refund) {
+        BigDecimal base = resolvePolicyBaseAmount(refund);
+        return base.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     // ── Review (Admin) ────────────────────────────────────────────────────────
 
     /**
@@ -546,8 +614,25 @@ public class RefundService {
         }
 
         // ── Phê duyệt ──────────────────────────────────────────────────────────
+        //
+        // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH: KHÔNG CẦN Admin chọn
+        // "Nhóm lý do" / "Lý do cụ thể" — cả hai đã được hệ thống xác định:
+        //   • Nhóm lý do ⇒ luôn PROVIDER_FAULT (hoàn 100%).
+        //   • Lý do cụ thể ⇒ mã lý do hệ thống sinh ra cho đổi hành khách (nếu có).
+        //
+        // Lý do: khách KHÔNG hủy tour — họ vẫn đi tour, chỉ được giảm giá ⇒ áp bậc
+        // thời gian 80%/50%/0% của nhóm PERSONAL sẽ khiến khách mất tiền (thậm chí
+        // hoàn 0%). Admin bắt buộc chọn nhóm chỉ để "cho có" ⇒ dễ chọn nhầm.
+        boolean passengerChange = isPassengerChangeRefund(refund);
+
         RefundReason approvedReason = request.reason() != null ? request.reason() : refund.getDeclaredReason();
-        if (approvedReason == null) {
+        if (passengerChange) {
+            if (approvedReason != RefundReason.PROVIDER_FAULT) {
+                log.info("[Refund] Yêu cầu hoàn {} do đổi hành khách ⇒ ép nhóm lý do {} → PROVIDER_FAULT (hoàn 100%)",
+                        refund.getRefundCode(), approvedReason);
+            }
+            approvedReason = RefundReason.PROVIDER_FAULT;
+        } else if (approvedReason == null) {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Vui lòng xác định nhóm lý do hoàn tiền trước khi phê duyệt.");
         }
@@ -556,6 +641,12 @@ public class RefundService {
         String approvedReasonCode = request.reasonCode() != null && !request.reasonCode().isBlank()
                 ? request.reasonCode().trim()
                 : refund.getDeclaredReasonCode();
+
+        if (passengerChange) {
+            // ⚠️ Mã lý do khai báo sẵn có thể thuộc nhóm cũ (PERSONAL) ⇒ KHÔNG dùng.
+            // Đổi hành khách không có mã lý do chi tiết do khách chọn ⇒ để trống.
+            approvedReasonCode = null;
+        }
         if (approvedReasonCode != null && !approvedReasonCode.isBlank()) {
             RefundReasonCode code = reasonConfig.requireReasonCode(approvedReasonCode);
             if (code.getGroup() == null || !code.getGroup().getCode().equals(approvedReason.name())) {
@@ -588,9 +679,12 @@ public class RefundService {
         LocalDate experienceDate = refund.getPayment().getBooking() != null
                 ? refund.getPayment().getBooking().getExperienceDate()
                 : null;
-        BigDecimal policyAmount = calculateRefundAmount(
-                policyBaseAmount, approvedReason,
-                experienceDate, policyRequestTime);
+        // ⚠️ (BUG-REF-01) Yêu cầu do đổi hành khách ⇒ hoàn 100% phần chênh lệch
+        // (KHÔNG áp bậc thời gian 80%/50%/0% — khách không hủy tour, vẫn đi tour).
+        BigDecimal policyAmount = passengerChange
+                ? calculatePassengerChangeRefundAmount(refund)
+                : calculateRefundAmount(policyBaseAmount, approvedReason,
+                        experienceDate, policyRequestTime);
 
         if (request.amount() != null && request.amount().compareTo(policyAmount) != 0) {
             throw new AppException(ErrorCode.REFUND_AMOUNT_MISMATCH,
