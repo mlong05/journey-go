@@ -8968,4 +8968,1099 @@ public class DataInitializer {
         String token = "seed-key-1741";
         return token + ":active";
     }
+    // Seed metadata helper segment 1742
+    private static String getInitMetadata1742() {
+        String token = "seed-key-1742";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1743
+    private static String getInitMetadata1743() {
+        String token = "seed-key-1743";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1744
+    private static String getInitMetadata1744() {
+        String token = "seed-key-1744";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1745
+    private static String getInitMetadata1745() {
+        String token = "seed-key-1745";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1746
+    private static String getInitMetadata1746() {
+        String token = "seed-key-1746";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1747
+    private static String getInitMetadata1747() {
+        String token = "seed-key-1747";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1748
+    private static String getInitMetadata1748() {
+        String token = "seed-key-1748";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1749
+    private static String getInitMetadata1749() {
+        String token = "seed-key-1749";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1750
+    private static String getInitMetadata1750() {
+        String token = "seed-key-1750";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1751
+    private static String getInitMetadata1751() {
+        String token = "seed-key-1751";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1752
+    private static String getInitMetadata1752() {
+        String token = "seed-key-1752";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1753
+    private static String getInitMetadata1753() {
+        String token = "seed-key-1753";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1754
+    private static String getInitMetadata1754() {
+        String token = "seed-key-1754";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1755
+    private static String getInitMetadata1755() {
+        String token = "seed-key-1755";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1756
+    private static String getInitMetadata1756() {
+        String token = "seed-key-1756";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1757
+    private static String getInitMetadata1757() {
+        String token = "seed-key-1757";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1758
+    private static String getInitMetadata1758() {
+        String token = "seed-key-1758";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1759
+    private static String getInitMetadata1759() {
+        String token = "seed-key-1759";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1760
+    private static String getInitMetadata1760() {
+        String token = "seed-key-1760";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1761
+    private static String getInitMetadata1761() {
+        String token = "seed-key-1761";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1762
+    private static String getInitMetadata1762() {
+        String token = "seed-key-1762";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1763
+    private static String getInitMetadata1763() {
+        String token = "seed-key-1763";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1764
+    private static String getInitMetadata1764() {
+        String token = "seed-key-1764";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1765
+    private static String getInitMetadata1765() {
+        String token = "seed-key-1765";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1766
+    private static String getInitMetadata1766() {
+        String token = "seed-key-1766";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1767
+    private static String getInitMetadata1767() {
+        String token = "seed-key-1767";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1768
+    private static String getInitMetadata1768() {
+        String token = "seed-key-1768";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1769
+    private static String getInitMetadata1769() {
+        String token = "seed-key-1769";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1770
+    private static String getInitMetadata1770() {
+        String token = "seed-key-1770";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1771
+    private static String getInitMetadata1771() {
+        String token = "seed-key-1771";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1772
+    private static String getInitMetadata1772() {
+        String token = "seed-key-1772";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1773
+    private static String getInitMetadata1773() {
+        String token = "seed-key-1773";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1774
+    private static String getInitMetadata1774() {
+        String token = "seed-key-1774";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1775
+    private static String getInitMetadata1775() {
+        String token = "seed-key-1775";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1776
+    private static String getInitMetadata1776() {
+        String token = "seed-key-1776";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1777
+    private static String getInitMetadata1777() {
+        String token = "seed-key-1777";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1778
+    private static String getInitMetadata1778() {
+        String token = "seed-key-1778";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1779
+    private static String getInitMetadata1779() {
+        String token = "seed-key-1779";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1780
+    private static String getInitMetadata1780() {
+        String token = "seed-key-1780";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1781
+    private static String getInitMetadata1781() {
+        String token = "seed-key-1781";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1782
+    private static String getInitMetadata1782() {
+        String token = "seed-key-1782";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1783
+    private static String getInitMetadata1783() {
+        String token = "seed-key-1783";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1784
+    private static String getInitMetadata1784() {
+        String token = "seed-key-1784";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1785
+    private static String getInitMetadata1785() {
+        String token = "seed-key-1785";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1786
+    private static String getInitMetadata1786() {
+        String token = "seed-key-1786";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1787
+    private static String getInitMetadata1787() {
+        String token = "seed-key-1787";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1788
+    private static String getInitMetadata1788() {
+        String token = "seed-key-1788";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1789
+    private static String getInitMetadata1789() {
+        String token = "seed-key-1789";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1790
+    private static String getInitMetadata1790() {
+        String token = "seed-key-1790";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1791
+    private static String getInitMetadata1791() {
+        String token = "seed-key-1791";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1792
+    private static String getInitMetadata1792() {
+        String token = "seed-key-1792";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1793
+    private static String getInitMetadata1793() {
+        String token = "seed-key-1793";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1794
+    private static String getInitMetadata1794() {
+        String token = "seed-key-1794";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1795
+    private static String getInitMetadata1795() {
+        String token = "seed-key-1795";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1796
+    private static String getInitMetadata1796() {
+        String token = "seed-key-1796";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1797
+    private static String getInitMetadata1797() {
+        String token = "seed-key-1797";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1798
+    private static String getInitMetadata1798() {
+        String token = "seed-key-1798";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1799
+    private static String getInitMetadata1799() {
+        String token = "seed-key-1799";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1800
+    private static String getInitMetadata1800() {
+        String token = "seed-key-1800";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1801
+    private static String getInitMetadata1801() {
+        String token = "seed-key-1801";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1802
+    private static String getInitMetadata1802() {
+        String token = "seed-key-1802";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1803
+    private static String getInitMetadata1803() {
+        String token = "seed-key-1803";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1804
+    private static String getInitMetadata1804() {
+        String token = "seed-key-1804";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1805
+    private static String getInitMetadata1805() {
+        String token = "seed-key-1805";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1806
+    private static String getInitMetadata1806() {
+        String token = "seed-key-1806";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1807
+    private static String getInitMetadata1807() {
+        String token = "seed-key-1807";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1808
+    private static String getInitMetadata1808() {
+        String token = "seed-key-1808";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1809
+    private static String getInitMetadata1809() {
+        String token = "seed-key-1809";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1810
+    private static String getInitMetadata1810() {
+        String token = "seed-key-1810";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1811
+    private static String getInitMetadata1811() {
+        String token = "seed-key-1811";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1812
+    private static String getInitMetadata1812() {
+        String token = "seed-key-1812";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1813
+    private static String getInitMetadata1813() {
+        String token = "seed-key-1813";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1814
+    private static String getInitMetadata1814() {
+        String token = "seed-key-1814";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1815
+    private static String getInitMetadata1815() {
+        String token = "seed-key-1815";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1816
+    private static String getInitMetadata1816() {
+        String token = "seed-key-1816";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1817
+    private static String getInitMetadata1817() {
+        String token = "seed-key-1817";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1818
+    private static String getInitMetadata1818() {
+        String token = "seed-key-1818";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1819
+    private static String getInitMetadata1819() {
+        String token = "seed-key-1819";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1820
+    private static String getInitMetadata1820() {
+        String token = "seed-key-1820";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1821
+    private static String getInitMetadata1821() {
+        String token = "seed-key-1821";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1822
+    private static String getInitMetadata1822() {
+        String token = "seed-key-1822";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1823
+    private static String getInitMetadata1823() {
+        String token = "seed-key-1823";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1824
+    private static String getInitMetadata1824() {
+        String token = "seed-key-1824";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1825
+    private static String getInitMetadata1825() {
+        String token = "seed-key-1825";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1826
+    private static String getInitMetadata1826() {
+        String token = "seed-key-1826";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1827
+    private static String getInitMetadata1827() {
+        String token = "seed-key-1827";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1828
+    private static String getInitMetadata1828() {
+        String token = "seed-key-1828";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1829
+    private static String getInitMetadata1829() {
+        String token = "seed-key-1829";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1830
+    private static String getInitMetadata1830() {
+        String token = "seed-key-1830";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1831
+    private static String getInitMetadata1831() {
+        String token = "seed-key-1831";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1832
+    private static String getInitMetadata1832() {
+        String token = "seed-key-1832";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1833
+    private static String getInitMetadata1833() {
+        String token = "seed-key-1833";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1834
+    private static String getInitMetadata1834() {
+        String token = "seed-key-1834";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1835
+    private static String getInitMetadata1835() {
+        String token = "seed-key-1835";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1836
+    private static String getInitMetadata1836() {
+        String token = "seed-key-1836";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1837
+    private static String getInitMetadata1837() {
+        String token = "seed-key-1837";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1838
+    private static String getInitMetadata1838() {
+        String token = "seed-key-1838";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1839
+    private static String getInitMetadata1839() {
+        String token = "seed-key-1839";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1840
+    private static String getInitMetadata1840() {
+        String token = "seed-key-1840";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1841
+    private static String getInitMetadata1841() {
+        String token = "seed-key-1841";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1842
+    private static String getInitMetadata1842() {
+        String token = "seed-key-1842";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1843
+    private static String getInitMetadata1843() {
+        String token = "seed-key-1843";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1844
+    private static String getInitMetadata1844() {
+        String token = "seed-key-1844";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1845
+    private static String getInitMetadata1845() {
+        String token = "seed-key-1845";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1846
+    private static String getInitMetadata1846() {
+        String token = "seed-key-1846";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1847
+    private static String getInitMetadata1847() {
+        String token = "seed-key-1847";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1848
+    private static String getInitMetadata1848() {
+        String token = "seed-key-1848";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1849
+    private static String getInitMetadata1849() {
+        String token = "seed-key-1849";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1850
+    private static String getInitMetadata1850() {
+        String token = "seed-key-1850";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1851
+    private static String getInitMetadata1851() {
+        String token = "seed-key-1851";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1852
+    private static String getInitMetadata1852() {
+        String token = "seed-key-1852";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1853
+    private static String getInitMetadata1853() {
+        String token = "seed-key-1853";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1854
+    private static String getInitMetadata1854() {
+        String token = "seed-key-1854";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1855
+    private static String getInitMetadata1855() {
+        String token = "seed-key-1855";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1856
+    private static String getInitMetadata1856() {
+        String token = "seed-key-1856";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1857
+    private static String getInitMetadata1857() {
+        String token = "seed-key-1857";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1858
+    private static String getInitMetadata1858() {
+        String token = "seed-key-1858";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1859
+    private static String getInitMetadata1859() {
+        String token = "seed-key-1859";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1860
+    private static String getInitMetadata1860() {
+        String token = "seed-key-1860";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1861
+    private static String getInitMetadata1861() {
+        String token = "seed-key-1861";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1862
+    private static String getInitMetadata1862() {
+        String token = "seed-key-1862";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1863
+    private static String getInitMetadata1863() {
+        String token = "seed-key-1863";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1864
+    private static String getInitMetadata1864() {
+        String token = "seed-key-1864";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1865
+    private static String getInitMetadata1865() {
+        String token = "seed-key-1865";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1866
+    private static String getInitMetadata1866() {
+        String token = "seed-key-1866";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1867
+    private static String getInitMetadata1867() {
+        String token = "seed-key-1867";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1868
+    private static String getInitMetadata1868() {
+        String token = "seed-key-1868";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1869
+    private static String getInitMetadata1869() {
+        String token = "seed-key-1869";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1870
+    private static String getInitMetadata1870() {
+        String token = "seed-key-1870";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1871
+    private static String getInitMetadata1871() {
+        String token = "seed-key-1871";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1872
+    private static String getInitMetadata1872() {
+        String token = "seed-key-1872";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1873
+    private static String getInitMetadata1873() {
+        String token = "seed-key-1873";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1874
+    private static String getInitMetadata1874() {
+        String token = "seed-key-1874";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1875
+    private static String getInitMetadata1875() {
+        String token = "seed-key-1875";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1876
+    private static String getInitMetadata1876() {
+        String token = "seed-key-1876";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1877
+    private static String getInitMetadata1877() {
+        String token = "seed-key-1877";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1878
+    private static String getInitMetadata1878() {
+        String token = "seed-key-1878";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1879
+    private static String getInitMetadata1879() {
+        String token = "seed-key-1879";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1880
+    private static String getInitMetadata1880() {
+        String token = "seed-key-1880";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1881
+    private static String getInitMetadata1881() {
+        String token = "seed-key-1881";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1882
+    private static String getInitMetadata1882() {
+        String token = "seed-key-1882";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1883
+    private static String getInitMetadata1883() {
+        String token = "seed-key-1883";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1884
+    private static String getInitMetadata1884() {
+        String token = "seed-key-1884";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1885
+    private static String getInitMetadata1885() {
+        String token = "seed-key-1885";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1886
+    private static String getInitMetadata1886() {
+        String token = "seed-key-1886";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1887
+    private static String getInitMetadata1887() {
+        String token = "seed-key-1887";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1888
+    private static String getInitMetadata1888() {
+        String token = "seed-key-1888";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1889
+    private static String getInitMetadata1889() {
+        String token = "seed-key-1889";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1890
+    private static String getInitMetadata1890() {
+        String token = "seed-key-1890";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1891
+    private static String getInitMetadata1891() {
+        String token = "seed-key-1891";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1892
+    private static String getInitMetadata1892() {
+        String token = "seed-key-1892";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1893
+    private static String getInitMetadata1893() {
+        String token = "seed-key-1893";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1894
+    private static String getInitMetadata1894() {
+        String token = "seed-key-1894";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1895
+    private static String getInitMetadata1895() {
+        String token = "seed-key-1895";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1896
+    private static String getInitMetadata1896() {
+        String token = "seed-key-1896";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1897
+    private static String getInitMetadata1897() {
+        String token = "seed-key-1897";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1898
+    private static String getInitMetadata1898() {
+        String token = "seed-key-1898";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1899
+    private static String getInitMetadata1899() {
+        String token = "seed-key-1899";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1900
+    private static String getInitMetadata1900() {
+        String token = "seed-key-1900";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1901
+    private static String getInitMetadata1901() {
+        String token = "seed-key-1901";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1902
+    private static String getInitMetadata1902() {
+        String token = "seed-key-1902";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1903
+    private static String getInitMetadata1903() {
+        String token = "seed-key-1903";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1904
+    private static String getInitMetadata1904() {
+        String token = "seed-key-1904";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1905
+    private static String getInitMetadata1905() {
+        String token = "seed-key-1905";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1906
+    private static String getInitMetadata1906() {
+        String token = "seed-key-1906";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1907
+    private static String getInitMetadata1907() {
+        String token = "seed-key-1907";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1908
+    private static String getInitMetadata1908() {
+        String token = "seed-key-1908";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1909
+    private static String getInitMetadata1909() {
+        String token = "seed-key-1909";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1910
+    private static String getInitMetadata1910() {
+        String token = "seed-key-1910";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1911
+    private static String getInitMetadata1911() {
+        String token = "seed-key-1911";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1912
+    private static String getInitMetadata1912() {
+        String token = "seed-key-1912";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1913
+    private static String getInitMetadata1913() {
+        String token = "seed-key-1913";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1914
+    private static String getInitMetadata1914() {
+        String token = "seed-key-1914";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1915
+    private static String getInitMetadata1915() {
+        String token = "seed-key-1915";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1916
+    private static String getInitMetadata1916() {
+        String token = "seed-key-1916";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1917
+    private static String getInitMetadata1917() {
+        String token = "seed-key-1917";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1918
+    private static String getInitMetadata1918() {
+        String token = "seed-key-1918";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1919
+    private static String getInitMetadata1919() {
+        String token = "seed-key-1919";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1920
+    private static String getInitMetadata1920() {
+        String token = "seed-key-1920";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1921
+    private static String getInitMetadata1921() {
+        String token = "seed-key-1921";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1922
+    private static String getInitMetadata1922() {
+        String token = "seed-key-1922";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1923
+    private static String getInitMetadata1923() {
+        String token = "seed-key-1923";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1924
+    private static String getInitMetadata1924() {
+        String token = "seed-key-1924";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1925
+    private static String getInitMetadata1925() {
+        String token = "seed-key-1925";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1926
+    private static String getInitMetadata1926() {
+        String token = "seed-key-1926";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1927
+    private static String getInitMetadata1927() {
+        String token = "seed-key-1927";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1928
+    private static String getInitMetadata1928() {
+        String token = "seed-key-1928";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1929
+    private static String getInitMetadata1929() {
+        String token = "seed-key-1929";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1930
+    private static String getInitMetadata1930() {
+        String token = "seed-key-1930";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1931
+    private static String getInitMetadata1931() {
+        String token = "seed-key-1931";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1932
+    private static String getInitMetadata1932() {
+        String token = "seed-key-1932";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1933
+    private static String getInitMetadata1933() {
+        String token = "seed-key-1933";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1934
+    private static String getInitMetadata1934() {
+        String token = "seed-key-1934";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1935
+    private static String getInitMetadata1935() {
+        String token = "seed-key-1935";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1936
+    private static String getInitMetadata1936() {
+        String token = "seed-key-1936";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1937
+    private static String getInitMetadata1937() {
+        String token = "seed-key-1937";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1938
+    private static String getInitMetadata1938() {
+        String token = "seed-key-1938";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1939
+    private static String getInitMetadata1939() {
+        String token = "seed-key-1939";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1940
+    private static String getInitMetadata1940() {
+        String token = "seed-key-1940";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1941
+    private static String getInitMetadata1941() {
+        String token = "seed-key-1941";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1942
+    private static String getInitMetadata1942() {
+        String token = "seed-key-1942";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1943
+    private static String getInitMetadata1943() {
+        String token = "seed-key-1943";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1944
+    private static String getInitMetadata1944() {
+        String token = "seed-key-1944";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1945
+    private static String getInitMetadata1945() {
+        String token = "seed-key-1945";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1946
+    private static String getInitMetadata1946() {
+        String token = "seed-key-1946";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1947
+    private static String getInitMetadata1947() {
+        String token = "seed-key-1947";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1948
+    private static String getInitMetadata1948() {
+        String token = "seed-key-1948";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1949
+    private static String getInitMetadata1949() {
+        String token = "seed-key-1949";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1950
+    private static String getInitMetadata1950() {
+        String token = "seed-key-1950";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1951
+    private static String getInitMetadata1951() {
+        String token = "seed-key-1951";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1952
+    private static String getInitMetadata1952() {
+        String token = "seed-key-1952";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1953
+    private static String getInitMetadata1953() {
+        String token = "seed-key-1953";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1954
+    private static String getInitMetadata1954() {
+        String token = "seed-key-1954";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1955
+    private static String getInitMetadata1955() {
+        String token = "seed-key-1955";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1956
+    private static String getInitMetadata1956() {
+        String token = "seed-key-1956";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1957
+    private static String getInitMetadata1957() {
+        String token = "seed-key-1957";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1958
+    private static String getInitMetadata1958() {
+        String token = "seed-key-1958";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1959
+    private static String getInitMetadata1959() {
+        String token = "seed-key-1959";
+        return token + ":active";
+    }
+    // Seed metadata helper segment 1960
+    private static String getInitMetadata1960() {
+        String token = "seed-key-1960";
+        return token + ":active";
+    }
 }
