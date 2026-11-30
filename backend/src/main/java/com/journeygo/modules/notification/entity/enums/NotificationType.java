@@ -47,6 +47,8 @@ public enum NotificationType {
     PASSENGER_CHANGE_REQUESTED(Category.BOOKING),
     PASSENGER_CHANGE_APPROVED(Category.BOOKING),
     PASSENGER_CHANGE_REJECTED(Category.BOOKING),
+    /** Yêu cầu đổi hành khách bị người đặt tự hủy. */
+    PASSENGER_CHANGE_CANCELLED(Category.BOOKING),
     TOUR_INVITATION_SENT(Category.BOOKING),
     REFUND_APPROVED(Category.REFUND),
     REFUND_REJECTED(Category.REJECTED),

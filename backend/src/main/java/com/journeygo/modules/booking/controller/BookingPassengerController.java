@@ -3,6 +3,7 @@ package com.journeygo.modules.booking.controller;
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.modules.booking.dto.request.BatchChangePassengerRequest;
 import com.journeygo.modules.booking.dto.request.ChangePassengerRequest;
 import com.journeygo.modules.booking.dto.request.SendMessageRequest;
 import com.journeygo.modules.booking.dto.response.BookingMessagePageResponse;
@@ -154,11 +155,29 @@ public class BookingPassengerController {
 
     // ── Thay đổi hành khách ──────────────────────────────────────────────────
 
+    @PostMapping("/{bookingId}/change-requests")
+    @PreAuthorize("hasAnyRole('TOURIST', 'ADMIN')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Gửi yêu cầu đổi NHIỀU hành khách trong một lô",
+            description = "Chỉ người đặt tour được gửi yêu cầu. Gửi 1..N hành khách cùng lúc. "
+                    + "Loại khách luôn được server tính lại từ ngày sinh. "
+                    + "Yêu cầu làm TĂNG giá sẽ bị từ chối ngay; yêu cầu làm GIẢM giá yêu cầu "
+                    + "cung cấp số tài khoản ngân hàng nhận tiền hoàn.")
+    public ResponseEntity<ApiResponse<PassengerChangeResponse>> requestBatchChange(
+            @PathVariable Long bookingId,
+            @Valid @RequestBody BatchChangePassengerRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        Booking booking = bookingService.findOrThrow(bookingId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã gửu yêu cầu thay đổi hành khách",
+                changeService.requestBatchChange(booking, userPrincipal.getId(), request)));
+    }
+
     @PostMapping("/{bookingId}/passengers/{passengerId}/change-requests")
     @PreAuthorize("hasAnyRole('TOURIST', 'ADMIN')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Gửi yêu cầu thay đổi hành khách",
-            description = "Chỉ người đặt tour được gửi yêu cầu. Đối tác duyệt/từ chối sau đó.")
+    @Operation(summary = "Gửi yêu cầu thay đổi hành khách (một hành khách)",
+            description = "Endpoint tương thích ngược — tương đương gửi lô 1 hành khách. "
+                    + "Đối tác duyệt/từ chối sau đó.")
     public ResponseEntity<ApiResponse<PassengerChangeResponse>> requestChange(
             @PathVariable Long bookingId,
             @PathVariable Long passengerId,
@@ -167,6 +186,21 @@ public class BookingPassengerController {
         Booking booking = bookingService.findOrThrow(bookingId);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã gửi yêu cầu thay đổi hành khách",
                 changeService.requestChange(booking, passengerId, userPrincipal.getId(), request)));
+    }
+
+    @DeleteMapping("/{bookingId}/change-requests/{changeId}")
+    @PreAuthorize("hasAnyRole('TOURIST', 'ADMIN')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Khách tự hủy yêu cầu đổi hành khách",
+            description = "Chỉ người đặt tour được hủy và chỉ khi yêu cầu còn ở trạng thái PENDING.")
+    public ResponseEntity<ApiResponse<PassengerChangeResponse>> cancelChange(
+            @PathVariable Long bookingId,
+            @PathVariable Long changeId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        Booking booking = bookingService.findOrThrow(bookingId);
+        BookingPassengerChange change = findChange(bookingId, changeId);
+        return ResponseEntity.ok(ApiResponse.success("Đã hủy yêu cầu thay đổi hành khách",
+                changeService.cancel(booking, change, userPrincipal.getId())));
     }
 
     @GetMapping("/{bookingId}/change-requests")
@@ -271,7 +305,10 @@ public class BookingPassengerController {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private BookingPassengerChange findChange(Long bookingId, Long changeId) {
-        BookingPassengerChange change = changeRepository.findById(changeId)
+        // ⚠️ Phải nạp SẴN `items` (collection lazy) — nếu dùng `findById` thì
+        // `change.getItems()` trong service sẽ ném LazyInitializationException
+        // ("could not initialize proxy - no Session").
+        BookingPassengerChange change = changeRepository.findByIdWithRelations(changeId)
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_FOUND));
         if (change.getBooking() == null || !change.getBooking().getId().equals(bookingId)) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_FOUND);

@@ -190,6 +190,8 @@ public enum ErrorCode {
 
     // ── Booking nhóm (Đặt - Thanh toán tour) ────────────────────────────────
     BOOKING_GUEST_TYPE_NOT_AVAILABLE("Tour hiện không bán vé cho loại khách này", HttpStatus.BAD_REQUEST),
+    BOOKING_GUEST_TYPE_MISMATCH("Ngày sinh không khớp với loại hành khách đã chọn", HttpStatus.BAD_REQUEST),
+    BOOKING_PASSENGER_BIRTHDATE_INVALID("Ngày sinh không hợp lệ", HttpStatus.BAD_REQUEST),
     BOOKING_PASSENGER_NOT_FOUND("Hành khách không tồn tại trong đơn đặt này", HttpStatus.NOT_FOUND),
     BOOKING_PASSENGER_EMAIL_REQUIRED("Hành khách người lớn bắt buộc phải có email", HttpStatus.BAD_REQUEST),
     BOOKING_PASSENGER_DUPLICATE_EMAIL("Trong nhóm đang có nhiều hành khách dùng cùng một email", HttpStatus.BAD_REQUEST),
@@ -197,6 +199,8 @@ public enum ErrorCode {
     BOOKING_PASSENGER_CHANGE_PENDING("Đang có một yêu cầu thay đổi hành khách chờ xử lý", HttpStatus.CONFLICT),
     BOOKING_PASSENGER_CHANGE_NOT_ALLOWED("Không thể thay đổi hành khách của booking đã hoàn thành trải nghiệm", HttpStatus.CONFLICT),
     BOOKING_PASSENGER_CHANGE_PRICE_DIFF("Chênh lệch giá chưa được xử lý — vui lòng điều chỉnh trước khi áp dụng", HttpStatus.CONFLICT),
+    BOOKING_PASSENGER_CHANGE_GUEST_TYPE_MISMATCH("Ngày sinh không khớp với loại hành khách đã chọn", HttpStatus.BAD_REQUEST),
+    BOOKING_PASSENGER_CHANGE_EMAIL_REQUIRED("Hành khách người lớn bắt buộc phải có email", HttpStatus.BAD_REQUEST),
     BOOKING_PASSENGER_CHANGE_NOT_OWNER("Chỉ người đặt tour mới được gửi yêu cầu thay đổi hành khách", HttpStatus.FORBIDDEN),
     BOOKING_INVITATION_NOT_FOUND("Lời mời không tồn tại", HttpStatus.NOT_FOUND),
     BOOKING_INVITATION_EXPIRED("Lời mời đã hết hạn — vui lòng yêu cầu gửi lại", HttpStatus.BAD_REQUEST),
