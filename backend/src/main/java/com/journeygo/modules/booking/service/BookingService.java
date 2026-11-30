@@ -28,6 +28,7 @@ import com.journeygo.modules.gamification.entity.UserVoucher;
 import com.journeygo.modules.gamification.entity.enums.UserVoucherStatus;
 import com.journeygo.modules.gamification.repository.UserVoucherRepository;
 import com.journeygo.modules.providerprofile.repository.ProviderProfileRepository;
+import com.journeygo.modules.refund.repository.RefundRequestRepository;
 import com.journeygo.modules.tour.entity.GuestType;
 import com.journeygo.modules.tour.entity.Tour;
 import com.journeygo.modules.tour.entity.TourSlot;
@@ -120,6 +121,7 @@ public class BookingService {
     private final UserVoucherRepository userVoucherRepository;
     private final VoucherService voucherService;
     private final ProviderProfileRepository providerProfileRepository;
+    private final RefundRequestRepository refundRequestRepository;
     private final TourMergeRepository tourMergeRepository;
     private final BookingExpiryService expiryService;
 
@@ -599,10 +601,23 @@ public class BookingService {
         java.util.Set<String> seenEmails = new java.util.LinkedHashSet<>();
 
         for (CreateBookingRequest.PassengerRequest p : request.passengers()) {
-            // Loại khách: ưu tiên giá trị khách gửi, nếu không thì tính từ tuổi tại ngày trải nghiệm.
+            // ⚠️ Ngày sinh phải HỢP LỆ (không nằm SAU ngày trải nghiệm) — nếu không
+            // thì không xác định được tuổi ⇒ không chốt được loại khách/giá vé.
+            if (p.birthDate() != null && p.birthDate().isAfter(experienceDate)) {
+                throw new AppException(ErrorCode.BOOKING_PASSENGER_BIRTHDATE_INVALID,
+                        "Ngày sinh không hợp lệ — không thể sau ngày trải nghiệm ("
+                                + experienceDate + ")");
+            }
+
+            // Loại khách: nếu khách CHỌN thì dùng, nhưng phải khớp với tuổi tính từ
+            // ngày sinh (giống màn gửi yêu cầu đổi hành khách) — tránh tình trạng
+            // chọn "Trẻ em" nhưng nhập ngày sinh của người lớn ⇒ tính sai giá vé.
             GuestType guestType = p.guestType() != null
                     ? p.guestType()
                     : GuestAgeResolver.resolveGuestTypeOrAdult(p.birthDate(), experienceDate);
+            if (p.guestType() != null) {
+                validateGuestTypeMatchesBirthDate(p, experienceDate);
+            }
 
             // FIN-03: đếm người lớn theo TUỔI THỰC tại ngày trải nghiệm (không tin loại khách
             // do client khai) — một đơn phải có ít nhất 1 người từ 12 tuổi trở lên.
@@ -689,6 +704,37 @@ public class BookingService {
         return index == 0;
     }
 
+    /**
+     * Kiểm tra loại khách client CHỌN có khớp với tuổi tính từ ngày sinh hay không.
+     *
+     * <p>⚠️ Giống hành vi màn gửi yêu cầu thay đổi hành khách
+     * ({@code BookingPassengerChangeService.validateGuestTypeMatchesBirthDate}):
+     * chọn "Trẻ em" (5 – 11 tuổi) nhưng nhập ngày sinh của người lớn ⇒ loại khách
+     * thực tế là ADULT ⇒ báo lỗi NGAY để khách sửa, thay vì tính sai giá vé.
+     *
+     * <p>Chỉ kiểm tra khi client gửi {@code guestType} — client cũ không gửi thì server
+     * tự tính từ ngày sinh như trước ⇒ không gãy client cũ.
+     */
+    private void validateGuestTypeMatchesBirthDate(CreateBookingRequest.PassengerRequest p,
+                                                    LocalDate experienceDate) {
+        GuestType claimed = p.guestType();
+        if (claimed == null) {
+            return;
+        }
+        GuestType resolved = GuestAgeResolver.resolveGuestType(p.birthDate(), experienceDate);
+        if (resolved == null || resolved == claimed) {
+            return;
+        }
+        Integer age = GuestAgeResolver.ageAt(p.birthDate(), experienceDate);
+        String ageRange = claimed.getAgeRange();
+        String detail = age == null
+                ? ""
+                : " (hiện " + age + " tuổi vào ngày đi tour, cần " + ageRange + ")";
+        throw new AppException(ErrorCode.BOOKING_GUEST_TYPE_MISMATCH,
+                "Ngày sinh không khớp với loại hành khách đã chọn (\""
+                        + claimed.getLabel() + "\" — " + ageRange + ")" + detail);
+    }
+
     // ── Read ──────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -750,7 +796,36 @@ public class BookingService {
                 })
                 .toList();
 
-        return BookingResponse.fromEntity(booking, passengerResponses, null, now);
+        return BookingResponse.fromEntity(booking, passengerResponses, null, now,
+                resolvePassengerChangeRefundAmount(booking.getId()));
+    }
+
+    /**
+     * (BUG-REF-01) Số tiền ĐÃ HOÀN do yêu cầu đổi hành khách của đơn này.
+     *
+     * <p>⚠️ Vì sao cần?
+     * {@code Booking.totalAmount} là số tiền ĐÃ CHỐT khi thanh toán — giữ nguyên để
+     * đối soát sổ sách. Nhưng khi khách đổi hành khách (giảm giá) và Admin đã hoàn
+     * phần chênh lệch, số tiền THỰC TRẢ của đơn = {@code totalAmount − đã hoàn}.
+     *
+     * <p>Chỉ tính yêu cầu có {@code refundSource = PASSENGER_CHANGE} và trạng thái
+     * {@code REFUNDED} (tiền đã về tài khoản khách) — yêu cầu do khách TỰ HỦY
+     * tour không được trừ vào (đơn đó đã bị hủy, không còn hiệu lực).
+     *
+     * <p>Trả về {@code null} khi lỗi truy vấn ⇒ không làm hỏng cả request xem đơn
+     * (chỉ thiếu thông tin hiển thị).
+     */
+    private BigDecimal resolvePassengerChangeRefundAmount(Long bookingId) {
+        if (bookingId == null) {
+            return null;
+        }
+        try {
+            return refundRequestRepository.sumPassengerChangeRefundedByBooking(bookingId);
+        } catch (RuntimeException ex) {
+            log.warn("[Booking] Không lấy được số tiền hoàn do đổi hành khách cho booking {}: {}",
+                    bookingId, ex.getMessage());
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)

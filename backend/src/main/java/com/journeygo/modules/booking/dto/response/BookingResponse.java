@@ -28,6 +28,18 @@ public record BookingResponse(
         @Schema(description = "Ngày cuối còn được bắt đầu hành trình (ngày khởi hành + số ngày tour − 1)")
         LocalDate experienceEndDate,
         @Schema(description = "Tổng tiền đã chốt (VND)") BigDecimal totalAmount,
+        @Schema(description = "⚠️ (BUG-REF-01) Số tiền ĐÃ HOÀN do yêu cầu đổi hành khách "
+                + "(VND) — khách vẫn đi tour, chỉ được giảm giá. Dùng để hiển thị "
+                + "số tiền ròng của đơn. 0 nếu chưa có hoàn tiền đổi hành khách")
+        BigDecimal passengerChangeRefundAmount,
+        @Schema(description = "⚠️ (SPAM-01) Số tiền THỰC TRẢ của đơn (VND) = totalAmount "
+                + "− passengerChangeRefundAmount. Đây là số tiền đã thanh toán thật "
+                + "sau khi trừ phần hoàn do đổi hành khách")
+        BigDecimal netAmount,
+        @Schema(description = "⚠️ (SPAM-01) TỔNG số yêu cầu đổi hành khách khách đã gửi cho "
+                + "đơn này — đối tác dùng để đánh giá yêu cầu là spam / trục lợi hay hợp lệ. "
+                + "Null ⇒ không áp dụng (góc nhìn du khách)")
+        Integer changeRequestCount,
         @Schema(description = "Mã voucher đã áp dụng") String appliedVoucherCode,
         @Schema(description = "Số tiền giảm giá voucher (VND)") BigDecimal discountAmount,
         @Schema(description = "Phạm vi voucher") VoucherScope voucherScope,
@@ -61,6 +73,55 @@ public record BookingResponse(
                                              List<BookingPassengerResponse> passengers,
                                              List<InvitationResponse> invitations,
                                              java.time.Instant now) {
+        return fromEntity(b, passengers, invitations, now, null);
+    }
+
+    /**
+     * Mapping đầy đủ — kèm số tiền ĐÃ HOÀN do đổi hành khách.
+     *
+     * <p>⚠️ (BUG-REF-01) {@code totalAmount} là số tiền ĐÃ CHỐT khi thanh toán
+     * (giữ nguyên để đối soát sổ sách) ⇒ không được sửa khi hoàn tiền đổi hành
+     * khách. Thay vào đó, ta trả thêm:
+     * <ul>
+     *   <li>{@code passengerChangeRefundAmount} — số tiền đã hoàn về khách do đổi
+     *       hành khách.</li>
+     *   <li>{@code netAmount} — số tiền THỰC TRẢ = {@code totalAmount −
+     *       passengerChangeRefundAmount}.</li>
+     * </ul>
+     *
+     * @param passengerChangeRefundAmount số tiền đã hoàn do đổi hành khách
+     *                                     (null = chưa có ⇒ 0)
+     */
+    public static BookingResponse fromEntity(Booking b,
+                                             List<BookingPassengerResponse> passengers,
+                                             List<InvitationResponse> invitations,
+                                             java.time.Instant now,
+                                             BigDecimal passengerChangeRefundAmount) {
+        return fromEntity(b, passengers, invitations, now, passengerChangeRefundAmount, null);
+    }
+
+    /**
+     * Mapping đầy đủ — kèm số tiền ĐÃ HOÀN do đổi hành khách.
+     *
+     * <p>⚠️ (BUG-REF-01) {@code totalAmount} là số tiền ĐÃ CHỐT khi thanh toán
+     * (giữ nguyên để đối soát sổ sách) ⇒ không được sửa khi hoàn tiền đổi hành
+     * khách. Thay vào đó, ta trả thêm:
+     * <ul>
+     *   <li>{@code passengerChangeRefundAmount} — số tiền đã hoàn về khách do đổi
+     *       hành khách.</li>
+     *   <li>{@code netAmount} — số tiền THỰC TRẢ = {@code totalAmount −
+     *       passengerChangeRefundAmount}.</li>
+     * </ul>
+     *
+     * @param passengerChangeRefundAmount số tiền đã hoàn do đổi hành khách
+     *                                     (null = chưa có ⇒ 0)
+     */
+    public static BookingResponse fromEntity(Booking b,
+                                             List<BookingPassengerResponse> passengers,
+                                             List<InvitationResponse> invitations,
+                                             java.time.Instant now,
+                                             BigDecimal passengerChangeRefundAmount,
+                                             Integer changeRequestCount) {
         if (b == null) return null;
 
         List<SlotHoldResponse> holds = resolveSlotHolds(b);
@@ -80,6 +141,18 @@ public record BookingResponse(
                 ? 0
                 : java.time.temporal.ChronoUnit.DAYS.between(today, b.getExperienceDate());
 
+        // ⚠️ (BUG-REF-01) Số tiền ròng = tổng tiền đã chốt − phần đã hoàn do đổi
+        // hành khách. Không âm (phòng trường hợp dữ liệu lệch).
+        BigDecimal total = b.getTotalAmount() != null ? b.getTotalAmount() : BigDecimal.ZERO;
+        BigDecimal refunded = passengerChangeRefundAmount != null
+                && passengerChangeRefundAmount.compareTo(BigDecimal.ZERO) > 0
+                ? passengerChangeRefundAmount
+                : BigDecimal.ZERO;
+        BigDecimal net = total.subtract(refunded);
+        if (net.compareTo(BigDecimal.ZERO) < 0) {
+            net = BigDecimal.ZERO;
+        }
+
         return BookingResponse.builder()
                 .id(b.getId())
                 .bookingCode(b.getBookingCode())
@@ -92,7 +165,10 @@ public record BookingResponse(
                 .pickupInfo(b.getTour() != null ? b.getTour().getPickupInfo() : null)
                 .experienceDate(b.getExperienceDate())
                 .experienceEndDate(b.experienceEndDate())
-                .totalAmount(b.getTotalAmount())
+                .totalAmount(total)
+                .passengerChangeRefundAmount(refunded)
+                .netAmount(net)
+                .changeRequestCount(changeRequestCount)
                 .appliedVoucherCode(b.getAppliedVoucherCode())
                 .discountAmount(b.getDiscountAmount())
                 .voucherScope(b.getVoucherScope())
