@@ -291,6 +291,29 @@ jobs:
           Get-Content .env | Where-Object { $_ -match '^[A-Za-z_][A-Za-z0-9_]*=' } |
             ForEach-Object { ($_ -split '=', 2)[0] } | Sort-Object | ForEach-Object { "  - $_" }
 
+          # Fail fast on EMPTY required values.
+          # docker-compose.yml uses ${VAR:?msg}, which only catches a variable that
+          # is missing entirely - a key that exists but is EMPTY still interpolates
+          # to an empty string, so the deploy "succeeds" and Redis ends up without a
+          # password. That is exactly how REDIS_PASSWORD= (empty) slipped through
+          # and broke the next deploy. Validate the keys compose marks as required.
+          $required = @('REDIS_PASSWORD', 'POSTGRES_PASSWORD', 'JWT_SECRET', 'GEMINI_API_KEY', 'CLOUDFLARE_TUNNEL_TOKEN')
+          $envMap = @{}
+          Get-Content .env | Where-Object { $_ -match '^[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object {
+            $kv = $_ -split '=', 2
+            $envMap[$kv[0].Trim()] = $kv[1].Trim()
+          }
+          $missing = @()
+          foreach ($k in $required) {
+            $v = $envMap[$k]
+            if ([string]::IsNullOrWhiteSpace($v)) { $missing += $k }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error ("Missing/empty required variable(s) in .env: " + ($missing -join ', ') + " (Set the missing values in the runner's .secrets\.env file and re-run the deploy.)")
+            exit 1
+          }
+          Write-Host "[OK] All required variables are set (non-empty)."
+
       - name: Backup PostgreSQL before deploy
         shell: powershell -ExecutionPolicy Bypass -command ". '{0}'"
         run: .\scripts\backup\backup-postgres.ps1

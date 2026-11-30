@@ -96,4 +96,42 @@ class ApiConstants {
     // 2) Fallback: --dart-define khi build
     return const String.fromEnvironment('GOOGLE_ANDROID_CLIENT_ID');
   }
+
+  /// Trích "project number" của một Google OAuth Client ID.
+  ///
+  /// Client ID có dạng `<project-number>-<random>.apps.googleusercontent.com`.
+  /// Phần trước dấu `-` đầu tiên chính là số hiệu project Google Cloud.
+  ///
+  /// ⚠️ Vì sao quan trọng? Android client và Web client phải thuộc CÙNG một
+  /// Google Cloud project. Nếu chúng khác project, `google_sign_in` trên Android
+  /// trả về `DEVELOPER_ERROR` ("The request was blocked by the client") và
+  /// không bao giờ trả idToken ⇒ đăng nhập Google trên mobile không hoạt động
+  /// dù mọi biến môi trường đều "có giá trị".
+  ///
+  /// Hàm trả về `null` nếu chuỗi không đúng định dạng client ID.
+  static String? googleProjectNumber(String? clientId) {
+    if (clientId == null || clientId.isEmpty) return null;
+    final trimmed = clientId.trim();
+    final dashIndex = trimmed.indexOf('-');
+    if (dashIndex <= 0) return null;
+    final projectNumber = trimmed.substring(0, dashIndex);
+    // Project number là chuỗi số.
+    if (!RegExp(r'^\d+$').hasMatch(projectNumber)) return null;
+    return projectNumber;
+  }
+
+  /// Kiểm tra Web client ID và Android client ID có cùng Google Cloud project không.
+  ///
+  /// Trả về `null` khi không xác định được (thiếu cấu hình hoặc sai định dạng) —
+  /// khi đó KHÔNG chặn app, vì thiếu cấu hình đã được `GoogleAuthService.init()`
+  /// báo lỗi riêng với thông điệp rõ ràng hơn.
+  ///
+  /// Trả về `true` khi chắc chắn CÙNG project.
+  /// Trả về `false` khi chắc chắn KHÁC project ⇒ cấu hình sai, cần báo lỗi.
+  static bool? googleClientsShareProject() {
+    final webProject = googleProjectNumber(googleWebClientId);
+    final androidProject = googleProjectNumber(googleAndroidClientId);
+    if (webProject == null || androidProject == null) return null;
+    return webProject == androidProject;
+  }
 }
