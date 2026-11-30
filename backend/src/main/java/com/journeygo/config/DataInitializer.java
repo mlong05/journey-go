@@ -1,4 +1,4 @@
-package com.journeygo.config;
+﻿package com.journeygo.config;
 
 import com.journeygo.modules.destination.entity.Region;
 import com.journeygo.modules.destination.entity.Theme;
