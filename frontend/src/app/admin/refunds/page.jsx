@@ -24,6 +24,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  UsersRound,
   XCircle,
 } from "lucide-react";
 import {
@@ -60,6 +61,7 @@ import {
 } from "@/lib/money";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { PAGE_SIZE } from "@/lib/pagination";
+import { REFUND_SOURCE_PASSENGER_CHANGE } from "@/features/tourist/utils";
 
 /**
  * Class DÙNG CHUNG cho mọi nút trong cột "Thao tác".
@@ -394,16 +396,25 @@ export default function AdminRefundsPage() {
                         fallback sang lý do NGẮN GỌN khách nhập.
                       */}
                       <span className="block font-medium text-slate-700 leading-tight">
-                        {r?.approvedReasonName ||
-                          r?.declaredReasonName ||
-                          REFUND_REASON_LABELS[
-                            r?.approvedReason ?? r?.declaredReason
-                          ] ||
-                          (r?.reasonSummary
-                            ? "Chờ phân loại"
-                            : "—")}
+                        {r?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE
+                          ? /* Yêu cầu đổi hành khách: nhóm lý do do HỆ THỐNG xác định
+                               (PROVIDER_FAULT — hoàn 100% chênh lệch), Admin KHÔNG
+                               chọn ⇒ hiện chính sách cho rõ, không hiện "Lỗi khách
+                               hàng" (sai ngữ nghĩa: khách không hủy tour). */
+                            "Hoàn 100% phần chênh lệch giá"
+                          : r?.approvedReasonName ||
+                            r?.declaredReasonName ||
+                            REFUND_REASON_LABELS[
+                              r?.approvedReason ?? r?.declaredReason
+                            ] ||
+                            (r?.reasonSummary ? "Chờ phân loại" : "—")}
                       </span>
                       {(() => {
+                        // ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách KHÔNG có mã lý do
+                        // chi tiết (hệ thống xác định nhóm, không cần mã lý do).
+                        if (r?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE) {
+                          return null;
+                        }
                         const code =
                           r?.approvedReasonCode || r?.declaredReasonCode;
                         if (!code) return null;
@@ -423,6 +434,18 @@ export default function AdminRefundsPage() {
                           title={r.reasonSummary}
                         >
                           {r.reasonSummary}
+                        </span>
+                      )}
+                      {/*
+                        ⚠️ (BUG-REF-01) Phân loại nguồn yêu cầu: hoàn do KHÁCH TỰ HỦY
+                        (khách không đi tour nữa) khác hoàn do ĐỔI HÀNH KHÁCH (khách
+                        vẫn đi tour, chỉ hoàn phần chênh lệch giá) ⇒ Admin cần thấy
+                        ngay trong danh sách để duyệt đúng nhóm lý do (100%).
+                      */}
+                      {r?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10.5px] font-bold text-teal-700">
+                          <UsersRound size={11} />
+                          Yêu cầu hoàn do thay đổi hành khách
                         </span>
                       )}
                       {r?.reasonDetail && (
