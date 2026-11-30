@@ -557,11 +557,23 @@ public class PaymentService {
             if (!isReallyOverdue(payment, now)) {
                 continue;
             }
-            payment.markExpired("Giao dịch đã quá hạn thanh toán (hạn "
-                    + payment.getExpiresAt() + ") và không có kết quả xác minh từ VNPay.");
-            paymentRepository.save(payment);
+            // ⚠️ (BUG-FIN-03) Khoá dòng + kiểm tra lại trạng thái trước khi đóng.
+            Payment locked = paymentRepository.findByIdForUpdate(payment.getId()).orElse(null);
+            if (locked == null) {
+                continue;
+            }
+            if (locked.getStatus() != PaymentStatus.PENDING
+                    && locked.getStatus() != PaymentStatus.PROCESSING) {
+                continue;
+            }
+            if (!isReallyOverdue(locked, now)) {
+                continue;
+            }
+            locked.markExpired("Giao dịch đã quá hạn thanh toán (hạn "
+                    + locked.getExpiresAt() + ") và không có kết quả xác minh từ VNPay.");
+            paymentRepository.save(locked);
             log.info("[Payment][Expiry] txnRef={} đã quá hạn thanh toán (hạn {}) — chuyển sang EXPIRED.",
-                    payment.getTxnRef(), payment.getExpiresAt());
+                    locked.getTxnRef(), locked.getExpiresAt());
         }
     }
 
@@ -722,6 +734,17 @@ public class PaymentService {
      * <p>Đây là nơi xử lý trung tâm của UC-04 (duplicate) và UC-05 (late payment).
      */
     private PaymentOutcome applyVnPayResult(Payment payment, Map<String, String> result, String source) {
+        // ⚠️ (BUG-FIN-03) LOST UPDATE — phải đọc LẠI dòng giao dịch dưới khoá ghi
+        // và kiểm tra trạng thái MỚI NHẤT trước khi áp dụng kết quả.
+        //
+        // `payment` là snapshot có thể đã cũ: trong lúc ta đang hỏi VNPay, một luồng
+        // khác (IPN/Return) đã commit SUCCESS + paid_at. Nếu ta ghi đè bằng snapshot
+        // cũ ⇒ đơn đã thanh toán bị coi là chưa thu tiền ⇒ mất tiền khách và mất
+        // khả năng tạo yêu cầu hoàn cho đổi hành khách.
+        Payment current = paymentRepository.findByIdForUpdate(payment.getId()).orElse(payment);
+        if (current != payment) {
+            payment = current;
+        }
         String responseCode = result.get("vnp_ResponseCode");
         String transactionStatus = result.get("vnp_TransactionStatus");
         String message = result.get("vnp_Message");
@@ -893,11 +916,21 @@ public class PaymentService {
         List<Payment> stranded = paymentRepository.findStrandedPaymentsOfPaidBookings(
                 bookingIds, List.of(PaymentStatus.PENDING, PaymentStatus.PROCESSING));
         for (Payment payment : stranded) {
-            payment.markSuperseded("Giao dịch đã bị thay thế: đơn hàng đã được thanh toán thành công "
+            // ⚠️ (BUG-FIN-03) Khoá dòng + kiểm tra lại trạng thái trước khi đóng.
+            // Nếu không, một luồng khác vừa commit SUCCESS sẽ bị ghi đè ⇒ mất paid_at.
+            Payment locked = paymentRepository.findByIdForUpdate(payment.getId()).orElse(null);
+            if (locked == null) {
+                continue;
+            }
+            if (locked.getStatus() != PaymentStatus.PENDING
+                    && locked.getStatus() != PaymentStatus.PROCESSING) {
+                continue;
+            }
+            locked.markSuperseded("Giao dịch đã bị thay thế: đơn hàng đã được thanh toán thành công "
                     + "bởi một giao dịch khác.");
-            paymentRepository.save(payment);
+            paymentRepository.save(locked);
             log.info("[Payment] txnRef={} đã bị thay thế — booking {} đã được thanh toán bởi giao dịch khác.",
-                    payment.getTxnRef(), payment.getBooking().getId());
+                    locked.getTxnRef(), locked.getBooking().getId());
         }
     }
 
@@ -966,12 +999,27 @@ public class PaymentService {
         if (bookingStatus != BookingStatus.CONFIRMED && bookingStatus != BookingStatus.COMPLETED) {
             return false;
         }
+        // ⚠️ (BUG-FIN-03) LOST UPDATE — phải khoá dòng rồi KIỂM TRA LẠI trạng thái.
+        //
+        // `payment` ở đây là SNAPSHOT đọc trước (không khoá). Nếu trong lúc ta đang
+        // hỏi VNPay, một luồng khác (IPN/Return) đã commit trạng thái SUCCESS thì
+        // `paymentRepository.save(payment)` sẽ GHI ĐÈ ⇒ xoá `SUCCESS` + `paid_at`
+        // ⇒ đơn đã thanh toán bị coi như chưa thu tiền ⇒ mất tiền khách.
+        Payment locked = paymentRepository.findByIdForUpdate(payment.getId()).orElse(null);
+        if (locked == null) {
+            return false;
+        }
+        // Đã có kết quả cuối cùng rõ ràng (thành công / thất bại / hủy) ⇒ KHÔNG đụng vào.
+        if (locked.getStatus() != PaymentStatus.PENDING
+                && locked.getStatus() != PaymentStatus.PROCESSING) {
+            return false;
+        }
         // Booking đã được thanh toán ⇒ giao dịch này (chưa có kết quả) bị thay thế.
-        payment.markSuperseded("Giao dịch đã bị thay thế: đơn hàng đã được thanh toán thành công "
+        locked.markSuperseded("Giao dịch đã bị thay thế: đơn hàng đã được thanh toán thành công "
                 + "bởi một giao dịch khác.");
-        paymentRepository.save(payment);
+        paymentRepository.save(locked);
         log.info("[Payment] txnRef={} đã bị thay thế — booking {} đã được thanh toán bởi giao dịch khác.",
-                payment.getTxnRef(), booking.getId());
+                locked.getTxnRef(), booking.getId());
         return true;
     }
 
