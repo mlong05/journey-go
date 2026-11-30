@@ -46,10 +46,13 @@ export function tripGroupOf(b, today, refundState, journeyInProgress = false) {
   if (refundState === "processing") return "refunding";
   if (refundState === "resolved") return "refunded";
   if (b.status === "COMPLETED") return "completed";
+  // Đơn đã xác nhận nhưng đã qua ngày trải nghiệm (chưa hoàn thành) ⇒ chuyển sang
+  // mục "Đã hủy / Hết hạn" (đồng bộ với mobile, kể cả khi hành trình cũ còn IN_PROGRESS).
+  const lastDate = b.experienceEndDate || b.experienceDate;
+  if (b.status === "CONFIRMED" && lastDate && String(lastDate).slice(0, 10) < today) {
+    return "closed";
+  }
   if (b.status === "CONFIRMED" && (journeyInProgress || b.experienceDate === today)) return "experiencing";
-  // Đơn đã xác nhận nhưng ngày đi tour đã qua mà backend chưa kịp đánh dấu
-  // COMPLETED ⇒ vẫn coi là "đã hoàn thành" cho đúng trải nghiệm người dùng.
-  if (b.status === "CONFIRMED" && b.experienceDate && b.experienceDate < today) return "completed";
   if (b.status === "CONFIRMED") return "purchased";
   if (b.status === "PENDING_PAYMENT") return "pending";
   return "closed";
@@ -305,17 +308,15 @@ function NextTrip({ booking, today, isGuest }) {
 
 function TripCard({ b, refundByBooking, isGuest, past, group }) {
   const { t, locale } = useI18n();
-  // ⚠️ Nhãn trạng thái phải KHỚP với NHÓM đang hiển thị, không dùng thẳng
-  // `b.status`:
-  //  • Nhóm "Đã hoàn thành" gồm cả đơn CONFIRMED có ngày đi đã qua (backend
-  //    chưa kịp đánh dấu COMPLETED) ⇒ hiện "Đã xác nhận" ở tab "Đã hoàn thành"
-  //    là SAI ⇒ gán lại "Đã hoàn thành".
-  const effectiveStatus = group === "completed" ? "COMPLETED" : b.status;
+  // ⚠️ Nhãn trạng thái phải KHỚP với NHÓM đang hiển thị, không dùng thẳng `b.status`:
+  //  • Đơn CONFIRMED đã quá ngày trải nghiệm nằm ở nhóm "closed" ⇒ hiện "Đã hết hạn".
+  const experienceExpired = group === "closed" && b.status === "CONFIRMED";
+  const effectiveStatus = experienceExpired ? "EXPIRED" : group === "completed" ? "COMPLETED" : b.status;
   const st = BOOKING_STATUS[effectiveStatus] || BOOKING_STATUS.CANCELLED;
   const statusLabel = t(BOOKING_STATUS[effectiveStatus] ? `bookingStatus.${effectiveStatus}` : "bookingStatus.CANCELLED");
   const refund = refundBadgeFor(b.id, refundByBooking, t);
   const refundState = refundStateOf(latestRefundOf(b.id, refundByBooking));
-  const closed = b.status === "CANCELLED" || b.status === "EXPIRED";
+  const closed = b.status === "CANCELLED" || b.status === "EXPIRED" || experienceExpired;
   const title = getTourPreview(b.tourId, locale)?.title || b.tourTitle;
   // ⚠️ "Đặt lại tour" hiện khi:
   //  • đơn ĐÃ xử lý xong hoàn tiền (tránh mua trùng lúc tiền hoàn còn bay),

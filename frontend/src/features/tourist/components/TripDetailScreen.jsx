@@ -16,7 +16,7 @@ import BookingChatPanel from "./TripChatPanel";
 import { TripReviewCard } from "@/features/tourreviews";
 import { touristService } from "../services/touristService";
 import { useTouristSession } from "../hooks/useTouristSession";
-import { BOOKING_STATUS, dateTime, isPassengerChangeRefund, longDate, vnd } from "../utils";
+import { BOOKING_STATUS, REFUND_OPEN_STATUSES, dateTime, isPassengerChangeRefund, longDate, todayIso, vnd } from "../utils";
 import { useI18n, translate, getLocale } from "@/i18n";
 
 /** Đếm ngược tới hạn thanh toán; gọi onExpire một lần khi hết giờ. */
@@ -47,6 +47,8 @@ function TripDetail({ bookingId }) {
   // Đơn đã được HOÀN TIỀN xong ⇒ không còn nhắc "còn N ngày nữa là đến ngày đi tour"
   // (tiền đã trả lại ⇒ chuyến đi đó không còn ý nghĩa).
   const [refunded, setRefunded] = useState(false);
+  // Đơn có yêu cầu hoàn hủy tour (đang mở hoặc đã hoàn tất) ⇒ khóa mời / đổi hành khách.
+  const [hasOpenRefund, setHasOpenRefund] = useState(false);
   // ⚠️ (BUG-REF-01) Tổng số tiền ĐÃ HOÀN do yêu cầu đổi hành khách — fallback khi
   // backend chưa trả `passengerChangeRefundAmount` / `netAmount`.
   const [passengerChangeRefunded, setPassengerChangeRefunded] = useState(0);
@@ -76,7 +78,11 @@ function TripDetail({ bookingId }) {
         const done = (refunds || []).some((r) =>
           !isPassengerChangeRefund(r)
           && ["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(r.status));
+        const revokesAccess = (refunds || []).some((r) =>
+          !isPassengerChangeRefund(r)
+          && (REFUND_OPEN_STATUSES.includes(r.status) || r.status === "REFUNDED"));
         setRefunded(done);
+        setHasOpenRefund(revokesAccess);
         // ⚠️ (BUG-REF-01) Tính fallback: tổng tiền đã hoàn do đổi hành khách.
         const changeRefunded = (refunds || [])
           .filter((r) => isPassengerChangeRefund(r) && r.status === "REFUNDED")
@@ -115,8 +121,12 @@ function TripDetail({ bookingId }) {
   if (error) return <p role="alert" className="mx-auto max-w-md px-4 py-20 text-center font-bold text-rose-600">{error}</p>;
   if (!booking) return <p className="flex justify-center gap-2 py-24 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />{t("common.loading")}</p>;
 
-  const st = BOOKING_STATUS[booking.status] || BOOKING_STATUS.CANCELLED;
-  const statusLabel = t(BOOKING_STATUS[booking.status] ? `bookingStatus.${booking.status}` : "bookingStatus.CANCELLED");
+  const lastDate = booking.experienceEndDate || booking.experienceDate;
+  const isExperienceExpired =
+    booking.status === "CONFIRMED" && Boolean(lastDate) && String(lastDate).slice(0, 10) < todayIso();
+  const effectiveStatus = isExperienceExpired ? "EXPIRED" : booking.status;
+  const st = BOOKING_STATUS[effectiveStatus] || BOOKING_STATUS.CANCELLED;
+  const statusLabel = t(BOOKING_STATUS[effectiveStatus] ? `bookingStatus.${effectiveStatus}` : "bookingStatus.CANCELLED");
   const pending = booking.status === "PENDING_PAYMENT" && !timeUp && new Date(booking.paymentDeadline).getTime() > loadedAt;
   const passengers = (booking.passengers || []).filter((p) => p.status !== "REVOKED" && p.status !== "REPLACED");
   // Người đặt tour (chủ đơn) vs hành khách được mời — quyền khác nhau.
@@ -193,7 +203,7 @@ function TripDetail({ bookingId }) {
       <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><CalendarDays size={15} />{longDate(booking.experienceDate, locale)}</p>
 
       {/* Giờ khởi hành + nơi tập trung + giờ đón — thứ khách cần nhất trước ngày đi. */}
-      {(pending || booking.status === "CONFIRMED") && !refunded && (booking.departureTime || booking.meetingPoint || booking.pickupInfo) && (
+      {(pending || (booking.status === "CONFIRMED" && !isExperienceExpired)) && !refunded && (booking.departureTime || booking.meetingPoint || booking.pickupInfo) && (
         <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5">
           <h2 className="mb-3 font-extrabold text-slate-900">{t("trips.departureInfo")}</h2>
           <dl className="grid gap-4 text-sm sm:grid-cols-3">
@@ -247,7 +257,7 @@ function TripDetail({ bookingId }) {
         ⚠️ Đơn ĐÃ HOÀN TIỀN xong ⇒ KHÔNG hiện nhắc "còn N ngày nữa là đến ngày
         đi tour" (tiền đã trả lại ⇒ chuyến đi đó không còn hiệu lực).
       */}
-      {booking.status === "CONFIRMED" && !refunded && (
+      {booking.status === "CONFIRMED" && !isExperienceExpired && !refunded && (
         <>
           <div className="mt-5 flex items-start gap-3 rounded-3xl border border-teal-200 bg-teal-50 p-5 text-sm text-teal-900">
             <Smartphone size={20} className="mt-0.5 shrink-0" />
@@ -298,7 +308,7 @@ function TripDetail({ bookingId }) {
       )}
 
       <div className="mt-5 grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
-        <PassengerGroupPanel booking={booking} isOwner={isOwner} />
+        <PassengerGroupPanel booking={booking} isOwner={isOwner} hasOpenRefund={hasOpenRefund} />
         <section className="rounded-3xl border border-slate-200 bg-white p-5 text-sm">
           <h2 className="mb-3 font-extrabold text-slate-900">{t("trips.paymentSection")}</h2>
           <dl className="space-y-2.5">
@@ -364,7 +374,7 @@ function TripDetail({ bookingId }) {
       {booking.paidAt && isOwner && <RefundPanel booking={booking} />}
 
       {/* Đánh giá xác thực sau khi hoàn thành chuyến đi. */}
-      {!refunded && (booking.status === "COMPLETED" || booking.status === "CONFIRMED") && (
+      {!refunded && (booking.status === "COMPLETED" || (booking.status === "CONFIRMED" && !isExperienceExpired)) && (
         <TripReviewCard booking={booking} />
       )}
 
@@ -386,7 +396,7 @@ function TripDetail({ bookingId }) {
         ⚠️ CHỈ khi đơn đã HỦY / HẾT HẠN. Đơn `COMPLETED` (đã đi xong) vẫn là tour
         "đã mua" ⇒ không được đặt lại (xem BookingService.validateTourNotAlreadyPurchased).
       */}
-      {isOwner && (booking.status === "CANCELLED" || booking.status === "EXPIRED") && (
+      {isOwner && (booking.status === "CANCELLED" || booking.status === "EXPIRED" || isExperienceExpired) && (
         <div className="mt-5 rounded-3xl border border-teal-200 bg-teal-50 p-5">
           <p className="text-sm font-bold text-teal-900">{t("trips.rebookTitle")}</p>
           <p className="mt-1 text-sm text-teal-800/80">

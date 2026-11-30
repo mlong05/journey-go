@@ -199,22 +199,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     return null;
   }
 
-  /// Yêu cầu hoàn tiền chỉ được gửi TRƯỚC ngày khởi hành (tour chưa bắt đầu).
+  /// Đơn còn ở trạng thái ĐÃ MUA (`CONFIRMED`), không dính yêu cầu hoàn hủy tour
+  /// và còn TRƯỚC ngày trải nghiệm (UTC+7).
   ///
-  /// ── Vì sao không dùng mốc 24h kể từ `paidAt`? ──
-  /// Chính sách mới bỏ hoàn toàn cửa sổ 24h sau thanh toán. Điều kiện duy nhất là
-  /// booking đã thanh toán thành công và ngày trải nghiệm còn ở tương lai.
-  bool get _withinRefundWindow {
-    final booking = _booking;
-    if (booking?.experienceDate == null) return false;
-    final today = DateTime.now();
-    final start = DateTime(
-      booking!.experienceDate!.year,
-      booking.experienceDate!.month,
-      booking.experienceDate!.day,
-    );
-    return start.isAfter(today);
-  }
+  /// Đây là điều kiện bắt buộc để thao tác:
+  ///   • Gửi lời mời tham gia tour
+  ///   • Yêu cầu đổi hành khách
+  ///   • Yêu cầu hoàn tiền
+  bool _canModifyBeforeTrip(BookingModel booking) =>
+      booking.isConfirmed && !_hasOpenRefund && booking.isTourLocked;
 
   /// Đã có yêu cầu hoàn tiền nào (chặn tạo yêu cầu mới) cho đơn này chưa.
   ///
@@ -231,11 +224,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (booking == null) return false;
     // ⚠️ BUG-BIZ-06: người được mời (chưa xác nhận) không được yêu cầu hoàn tiền.
     if (_isPreviewOnly) return false;
-    if (!booking.isConfirmed && !booking.isCompleted) return false;
-    if (booking.isCompleted) return false;
+    if (!_canModifyBeforeTrip(booking)) return false;
     if (_successfulPayment == null) return false;
-    if (!_withinRefundWindow) return false;
-    if (_hasOpenRefund) return false;
     return true;
   }
 
@@ -626,10 +616,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         ],
         const SizedBox(height: 14),
         _buildPassengersCard(booking),
-        const SizedBox(height: 14),
-        _buildPassengerChangeCard(booking),
-        const SizedBox(height: 14),
-        _buildExperiencesCard(booking),
+        if (_showPassengerChangeCard(booking)) ...[
+          const SizedBox(height: 14),
+          _buildPassengerChangeCard(booking),
+        ],
         const SizedBox(height: 14),
         _buildOrderInfoCard(booking),
         const SizedBox(height: 14),
@@ -646,33 +636,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           const SizedBox(height: 14),
           _buildAuditHistoryCard(),
         ],
-        if (_successfulPayment != null && !_withinRefundWindow) ...[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),            decoration: BoxDecoration(
-              color: AppCultureColors.rewardBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.info_outline_rounded,
-                    size: 16, color: AppCultureColors.rewardText),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    context.l10n.bdRefundWindowClosed,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.35,
-                      color: AppCultureColors.rewardText,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (!_hasOpenRefund && (booking.isCompleted || booking.isConfirmed)) ...[
+        if (!_hasOpenRefund &&
+            (booking.isCompleted || (booking.isConfirmed && !booking.isExperienceExpired))) ...[
           const SizedBox(height: 14),
           BookingReviewCard(bookingId: booking.id),
         ],
@@ -684,7 +649,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   // ── Hero: mã đơn + trạng thái + tổng tiền ────────────────────────────────
   /// Thẻ hero sáng: nền trắng → ngọc nhạt, chữ màu mực, tổng tiền màu xanh ngọc đậm.
   Widget _buildHeroHeader(BookingModel booking) {
-    final tone = _statusTone(booking.status);
+    final tone = _statusTone(booking);
     final l10n = context.l10n;
     const eyebrow = TextStyle(
       fontSize: 11.5,
@@ -701,27 +666,24 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.bdEyebrowCode, style: eyebrow),
-                    const SizedBox(height: 3),
-                    Text(
-                      booking.bookingCode.isEmpty ? '#${booking.id}' : booking.bookingCode,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.4,
-                        color: AppCultureColors.textDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Text(l10n.bdEyebrowCode, style: eyebrow),
               _buildStatusBadge(booking),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            booking.bookingCode.isEmpty ? '#${booking.id}' : booking.bookingCode,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+              color: AppCultureColors.textDark,
+            ),
           ),
           const SizedBox(height: 14),
           Text(
@@ -761,44 +723,20 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.bdEyebrowTotal, style: eyebrow),
-                    const SizedBox(height: 3),
-                    Text(
-                      booking.formattedTotal,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppCultureColors.jadeDark,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ],
+              Text(l10n.bdEyebrowTotal, style: eyebrow),
+              const SizedBox(height: 3),
+              Text(
+                booking.formattedTotal,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppCultureColors.jadeDark,
+                  letterSpacing: -0.3,
                 ),
               ),
-              if (booking.experienceCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppCultureColors.brassTint,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTone.brass.soft),
-                  ),
-                  child: Text(
-                    l10n.bdExperienceCount(booking.experienceCount),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppCultureColors.brass800,
-                    ),
-                  ),
-                ),
             ],
           ),
           if (tone.statusHint.isNotEmpty) ...[
@@ -1002,137 +940,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
   }
 
-  // ── Trải nghiệm đã đặt ──────────────────────────────────────────────────
-  Widget _buildExperiencesCard(BookingModel booking) {
-    final holds = booking.slotHolds;
-
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _CardTitle(
-                    icon: Icons.map_outlined, text: context.l10n.bdExperiencesTitle),
-              ),
-              if (holds.isNotEmpty)
-                Text(
-                  context.l10n.bdItemCount(holds.length),
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppCultureColors.textMuted,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            context.l10n.bdExperiencesHint,
-            style: const TextStyle(fontSize: 11.5, color: AppCultureColors.textMuted),
-          ),
-          const SizedBox(height: 12),
-          if (holds.isEmpty)
-            Text(
-              context.l10n.bdNoExperiences,
-              style: const TextStyle(fontSize: 12.5, color: AppCultureColors.textMuted),
-            )
-          else
-            ...holds.map((h) => _buildExperienceRow(booking, h)),
-          if (holds.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            const Divider(height: 16, color: AppCultureColors.borderLight),
-            _buildInfoRow(
-              context.l10n.bdExperiencesTotal,
-              booking.formattedTotal,
-              bold: true,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExperienceRow(BookingModel booking, SlotHoldModel hold) {
-    final tone = _holdTone(booking, hold);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: tone.bg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(tone.icon, size: 17, color: tone.fg),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hold.experienceTitle ?? context.l10n.bdExperienceNumber('${hold.experienceId ?? '-'}'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppCultureColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: tone.bg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        tone.label,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: tone.fg,
-                        ),
-                      ),
-                    ),
-                    if (hold.experiencePrice > 0) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        formatVndAmount(hold.experiencePrice),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppCultureColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ── Thông tin đơn ───────────────────────────────────────────────────────
-  /// Thông tin khởi hành chỉ hữu ích khi đơn còn hiệu lực (đang giữ chỗ / đã xác nhận, chưa hoàn tiền).
+  /// Thông tin khởi hành chỉ hữu ích khi đơn còn hiệu lực (đang giữ chỗ / đã xác nhận, chưa hoàn tiền, chưa quá ngày).
   ///
   /// ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH không làm mất hiệu lực đơn
   /// ⇒ đơn vẫn phải hiện thông tin giờ khởi hành / điểm tập trung / giờ đón.
   bool _showDepartureInfo(BookingModel booking) =>
       (booking.status == BookingStatus.confirmed || booking.status == BookingStatus.pendingPayment) &&
+      !booking.isExperienceExpired &&
       !_refunds.any((r) => r.revokesTourAccess) &&
       DepartureInfoList.hasAny(booking.departureTime, booking.meetingPoint, booking.pickupInfo);
 
@@ -1170,8 +985,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               booking.formattedExperienceDate.isEmpty
                   ? '—'
                   : booking.formattedExperienceDate),
-          _buildInfoRow(l10n.bdRowExperienceCount,
-              l10n.bdExperienceCount(booking.experienceCount)),
           // Chỉ giữ mốc thời gian có ích theo trạng thái (giờ giao dịch chi tiết đã có ở
           // "Lịch sử thanh toán"; xác nhận diễn ra ngay khi thanh toán nên không lặp lại):
           //  • Chờ thanh toán: Đặt lúc + Hạn thanh toán
@@ -1352,6 +1165,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               const Divider(height: 18, color: AppCultureColors.borderLight),
           ],
           if (_isBookingCustomer &&
+              _canModifyBeforeTrip(booking) &&
               passengers.any((p) =>
                   p.emailRequired && (p.canBeInvited || p.invitationExpired)))
             Padding(
@@ -1395,6 +1209,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     // khoản để xác nhận lời mời ⇒ không hiện nút "Mời tham gia".
     final isInvitable = p.emailRequired;
     final canInvite = _isBookingCustomer &&
+        _canModifyBeforeTrip(booking) &&
         isInvitable &&
         (p.canBeInvited || p.invitationExpired);
 
@@ -1498,6 +1313,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   // ── Yêu cầu đổi hành khách (lô 1..N) ──────────────────────────────────
 
+  /// Chỉ hiện thẻ "Yêu cầu đổi hành khách" khi là người đặt tour VÀ
+  /// (đơn còn được thao tác trước ngày trải nghiệm HOẶC đã có lịch sử đổi).
+  bool _showPassengerChangeCard(BookingModel booking) {
+    if (!_isBookingCustomer) return false;
+    return _canModifyBeforeTrip(booking) || _changes.isNotEmpty;
+  }
+
   /// Card "Yêu cầu đổi hành khách" — chọn nhiều hành khách, gửi 1 yêu cầu.
   Widget _buildPassengerChangeCard(BookingModel booking) {
     final passengers = booking.passengers
@@ -1507,6 +1329,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     // Không phải người đặt ⇒ không được gửi yêu cầu thay đổi.
     if (!_isBookingCustomer) return const SizedBox.shrink();
 
+    final canChange = _canModifyBeforeTrip(booking);
+    if (!canChange && _changes.isEmpty) return const SizedBox.shrink();
+
     final l10n = context.l10n;
     return _card(
       child: Column(
@@ -1514,28 +1339,32 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         children: [
           _CardTitle(
               icon: Icons.swap_horiz_rounded, text: l10n.bdChangeTitle),
-          const SizedBox(height: 4),
-          Text(
-            l10n.bdChangeHint,
-            style: const TextStyle(
-                fontSize: 11.5, height: 1.4, color: AppCultureColors.textMuted),
-          ),
-          const SizedBox(height: 12),
-          if (passengers.isEmpty)
+          if (canChange) ...[
+            const SizedBox(height: 4),
             Text(
-              l10n.bdPassengersHint,
+              l10n.bdChangeHint,
               style: const TextStyle(
-                  fontSize: 12.5, color: AppCultureColors.textMuted),
-            )
-          else
-            ...passengers.map((p) => _buildChangeSelectRow(p)),
-          if (_selectedForChange.isNotEmpty) ...[
+                  fontSize: 11.5, height: 1.4, color: AppCultureColors.textMuted),
+            ),
             const SizedBox(height: 12),
-            _buildChangeBatchForm(),
+            if (passengers.isEmpty)
+              Text(
+                l10n.bdPassengersHint,
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppCultureColors.textMuted),
+              )
+            else
+              ...passengers.map((p) => _buildChangeSelectRow(p)),
+            if (_selectedForChange.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _buildChangeBatchForm(),
+            ],
           ],
           if (_changes.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const Divider(color: AppCultureColors.borderLight),
+            if (canChange) ...[
+              const SizedBox(height: 14),
+              const Divider(color: AppCultureColors.borderLight),
+            ],
             const SizedBox(height: 10),
             Text(
               l10n.bdChangeHistoryTitle,
@@ -2860,43 +2689,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
   }
 
-  /// Trạng thái của một slot hold — phụ thuộc BOTH trạng thái đơn và cờ `released`.
-  _HoldTone _holdTone(BookingModel booking, SlotHoldModel hold) {
-    if (hold.released) {
-      return _HoldTone(
-        context.l10n.holdReleased,
-        Icons.event_busy_rounded,
-        AppCultureColors.textLight,
-        AppCultureColors.surfaceSubtle,
-      );
-    }
-    if (booking.isConfirmed || booking.isCompleted) {
-      return _HoldTone(
-        context.l10n.statusConfirmed,
-        Icons.verified_rounded,
-        AppCultureColors.jadeDark,
-        AppCultureColors.jadeLight,
-      );
-    }
-    if (booking.isCancelled || booking.isExpired) {
-      return _HoldTone(
-        context.l10n.holdFreed,
-        Icons.event_busy_rounded,
-        AppCultureColors.error,
-        AppCultureColors.lacquer50,
-      );
-    }
-    return _HoldTone(
-      context.l10n.holdHolding,
-      Icons.lock_clock_rounded,
-      AppCultureColors.rewardText,
-      AppCultureColors.rewardBg,
-    );
-  }
-
   /// Màu/nhãn/hint của trạng thái đơn.
-  _StatusTone _statusTone(String status) {
-    switch (status) {
+  _StatusTone _statusTone(BookingModel booking) {
+    if (booking.isConfirmed && booking.isExperienceExpired) {
+      return _StatusTone(
+        context.l10n.statusExpired,
+        Icons.event_busy_rounded,
+        AppCultureColors.textMuted,
+        AppCultureColors.surfaceSubtle,
+        context.l10n.tdExperienceExpired,
+      );
+    }
+    switch (booking.status) {
       case 'CONFIRMED':
         return _StatusTone(
           context.l10n.statusConfirmed,
@@ -2949,7 +2753,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Widget _buildStatusBadge(BookingModel booking) {
-    final tone = _statusTone(booking.status);
+    final tone = _statusTone(booking);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -3281,15 +3085,6 @@ class _StatusTone {
   final String statusHint;
 
   const _StatusTone(this.label, this.icon, this.fg, this.bg, this.statusHint);
-}
-
-class _HoldTone {
-  final String label;
-  final IconData icon;
-  final Color fg;
-  final Color bg;
-
-  const _HoldTone(this.label, this.icon, this.fg, this.bg);
 }
 
 /// Một dòng nhật ký kiểm toán kèm yêu cầu hoàn tiền tương ứng.

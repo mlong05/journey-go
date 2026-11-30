@@ -120,6 +120,11 @@ public class BookingInvitationService {
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
         booking = managedBooking;
 
+        if (!booking.isEditableBeforeExperience()) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Chỉ có thể gửi lời mời tham gia tour khi đơn đã được xác nhận và trước ngày trải nghiệm");
+        }
+
         BookingPassenger passenger = passengerRepository.findByIdAndBooking_Id(passengerId, booking.getId())
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
 

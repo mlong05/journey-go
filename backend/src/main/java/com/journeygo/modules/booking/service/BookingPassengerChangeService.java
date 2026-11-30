@@ -152,7 +152,7 @@ public class BookingPassengerChangeService {
                                                       BatchChangePassengerRequest request) {
         if (booking.isLockedForPassengerChange()) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
-                    "Không thể thay đổi hành khách của booking đã hoàn thành hoặc đã hủy");
+                    "Chỉ có thể yêu cầu đổi hành khách khi đơn đã được xác nhận và trước ngày trải nghiệm");
         }
 
         // Quy tắc: chỉ người đặt tour mới được gửi yêu cầu thay đổi.

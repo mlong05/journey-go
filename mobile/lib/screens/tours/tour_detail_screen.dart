@@ -1203,88 +1203,99 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
             color: Colors.white,
             border: Border(top: BorderSide(color: AppCultureColors.border)),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppCultureColors.jadeLight,
-                ),
-                child: const Icon(
-                  Icons.confirmation_number_rounded,
-                  size: 20,
-                  color: AppCultureColors.heritageJade,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.tdOwned,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppCultureColors.textDark,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppCultureColors.jadeLight,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      booked.isTourLocked
-                          ? context.l10n.tdDaysUntilStart(booked.daysUntilStart)
-                          : expired
-                              ? context.l10n.tdExperienceWindow(booked.experienceWindowLabel)
-                              : context.l10n.tdExperienceDate(formatLocalDateString(booked.experienceDate?.toIso8601String())),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppCultureColors.textMuted,
-                      ),
+                    child: const Icon(
+                      Icons.confirmation_number_rounded,
+                      size: 20,
+                      color: AppCultureColors.heritageJade,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.tdOwned,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          booked.isTourLocked
+                              ? context.l10n.tdDaysUntilStart(booked.daysUntilStart)
+                              : expired
+                                  ? context.l10n.tdExperienceWindow(booked.experienceWindowLabel)
+                                  : context.l10n.tdExperienceDate(formatLocalDateString(booked.experienceDate?.toIso8601String())),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppCultureColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               if (!booked.isTourLocked && expired) ...[
-                const SizedBox(width: 10),
-                FilledButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.event_busy_rounded, size: 18),
-                  label: Text(
-                    context.l10n.tdExperienceExpired,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: FilledButton.icon(
+                    onPressed: null,
+                    icon: const Icon(Icons.event_busy_rounded, size: 18),
+                    label: Text(
+                      context.l10n.tdExperienceExpired,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: FilledButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),
               ],
               if (!booked.isTourLocked && !expired) ...[
-                const SizedBox(width: 10),
-                FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => JourneyScreen(
-                        tourId: booked.tourId,
-                        bookingId: booked.id,
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => JourneyScreen(
+                          tourId: booked.tourId,
+                          bookingId: booked.id,
+                        ),
                       ),
                     ),
-                  ),
-                  icon: const Icon(Icons.explore_rounded, size: 18),
-                  label: Text(
-                    context.l10n.tdStartExperience,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppCultureColors.heritageJade,
-                    minimumSize: const Size(0, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                    icon: const Icon(Icons.explore_rounded, size: 18),
+                    label: Text(
+                      context.l10n.tdStartExperience,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppCultureColors.heritageJade,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),

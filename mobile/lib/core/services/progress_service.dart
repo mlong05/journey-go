@@ -61,9 +61,34 @@ class ProgressService {
   Future<List<TourJourney>> getJourneys() => _journeys.getMine();
 
   /// Hành trình đang đi (ưu tiên mới nhất), hoặc null nếu chưa có.
+  ///
+  /// ⚠️ Loại bỏ hành trình cũ đã quá ngày trải nghiệm (hoặc đơn đã hủy/hết hạn/hoàn thành)
+  /// dù trạng thái `TourJourney` vẫn còn `IN_PROGRESS` ⇒ không hiện lại trên Trang chủ.
   Future<TourJourney?> getActiveJourney() async {
-    final list = await _journeys.getMine();
-    final active = list.where((j) => j.status == ProgressStatus.inProgress).toList();
+    final results = await Future.wait<Object>([
+      _journeys.getMine(),
+      _bookings.getAccessibleBookings().catchError((_) => <BookingModel>[]),
+    ]);
+    final list = results[0] as List<TourJourney>;
+    final bookings = results[1] as List<BookingModel>;
+    final bookingById = {for (final b in bookings) b.id: b};
+
+    final nowVn = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final todayVn = DateTime(nowVn.year, nowVn.month, nowVn.day);
+
+    bool isStillActive(TourJourney j) {
+      if (j.status != ProgressStatus.inProgress) return false;
+      final b = j.bookingId == null ? null : bookingById[j.bookingId];
+      if (b != null) {
+        return b.isConfirmed && !b.isExperienceExpired;
+      }
+      final started = j.startedAt;
+      if (started == null) return false;
+      final sVn = started.toUtc().add(const Duration(hours: 7));
+      return !DateTime(sVn.year, sVn.month, sVn.day).isBefore(todayVn);
+    }
+
+    final active = list.where(isStillActive).toList();
     if (active.isEmpty) return null;
     return _journeys.getById(active.first.id); // bản đầy đủ có điểm đến và nhiệm vụ
   }

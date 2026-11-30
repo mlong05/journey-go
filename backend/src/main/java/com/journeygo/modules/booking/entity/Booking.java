@@ -228,8 +228,20 @@ public class Booking {
         return status == BookingStatus.COMPLETED;
     }
 
-    /** Booking đã trải nghiệm xong hoặc bị hủy — không thay đổi hành khách được. */
+    /**
+     * Đơn đã mua ({@code CONFIRMED}) và còn TRƯỚC ngày trải nghiệm (giờ Việt Nam).
+     *
+     * <p>Là điều kiện bắt buộc để gửi lời mời tham gia tour hoặc gửi yêu cầu đổi hành khách.
+     */
+    public boolean isEditableBeforeExperience() {
+        if (status != BookingStatus.CONFIRMED) return false;
+        if (experienceDate == null) return false;
+        LocalDate todayVn = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        return experienceDate.isAfter(todayVn);
+    }
+
+    /** Booking không còn được phép thay đổi hành khách (chưa mua, đã hủy/hết hạn, hoàn thành, hoặc đã tới/qua ngày trải nghiệm). */
     public boolean isLockedForPassengerChange() {
-        return status == BookingStatus.COMPLETED || status == BookingStatus.CANCELLED;
+        return !isEditableBeforeExperience();
     }
 }

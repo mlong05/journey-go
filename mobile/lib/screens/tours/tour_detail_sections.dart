@@ -833,7 +833,56 @@ class _InfoPill extends StatelessWidget {
   }
 }
 
-/// Đoạn văn dài: hiện 5 dòng đầu, bấm "Xem thêm" để mở hết.
+/// Chuyển cú pháp Markdown nhẹ (`**đậm**`, `*nghiêng*`, đầu dòng `- ` / `# `)
+/// sang [TextSpan] để không hiện thô ký tự `**...**` trên UI.
+TextSpan _buildMarkdownSpan(String raw, TextStyle baseStyle) {
+  final boldStyle = baseStyle.copyWith(
+    fontWeight: FontWeight.w700,
+    color: AppCultureColors.textDark,
+  );
+  final italicStyle = baseStyle.copyWith(fontStyle: FontStyle.italic);
+
+  // Chuẩn hóa đầu dòng `- ` hoặc `* ` thành `• `, và bỏ ký hiệu heading `# `.
+  final lines = raw.replaceAll('\r\n', '\n').split('\n');
+  final spans = <InlineSpan>[];
+  final tokenRegex = RegExp(r'\*\*(.+?)\*\*|__(.+?)__|\*([^*\n]+?)\*');
+
+  for (var i = 0; i < lines.length; i++) {
+    if (i > 0) spans.add(const TextSpan(text: '\n'));
+    var line = lines[i];
+    var lineStyle = baseStyle;
+
+    final headingMatch = RegExp(r'^\s*#{1,6}\s+(.*)$').firstMatch(line);
+    if (headingMatch != null) {
+      line = headingMatch.group(1)!;
+      lineStyle = boldStyle;
+    } else {
+      line = line.replaceFirst(RegExp(r'^\s*[-*]\s+'), '• ');
+    }
+
+    var cursor = 0;
+    for (final match in tokenRegex.allMatches(line)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: line.substring(cursor, match.start), style: lineStyle));
+      }
+      final boldText = match.group(1) ?? match.group(2);
+      final italicText = match.group(3);
+      if (boldText != null) {
+        spans.add(TextSpan(text: boldText, style: boldStyle));
+      } else if (italicText != null) {
+        spans.add(TextSpan(text: italicText, style: italicStyle));
+      }
+      cursor = match.end;
+    }
+    if (cursor < line.length) {
+      spans.add(TextSpan(text: line.substring(cursor), style: lineStyle));
+    }
+  }
+
+  return TextSpan(style: baseStyle, children: spans);
+}
+
+/// Đoạn văn dài: hiện 5 dòng đầu, bấm "Xem thêm" để mở hết (hỗ trợ Markdown nhẹ).
 class _ExpandableText extends StatefulWidget {
   final String text;
   const _ExpandableText(this.text);
@@ -847,9 +896,10 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
   @override
   Widget build(BuildContext context) {
+    final span = _buildMarkdownSpan(widget.text, _body);
     return LayoutBuilder(builder: (context, box) {
       final painter = TextPainter(
-        text: TextSpan(text: widget.text, style: _body),
+        text: span,
         maxLines: 5,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: box.maxWidth);
@@ -857,9 +907,8 @@ class _ExpandableTextState extends State<_ExpandableText> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            widget.text,
-            style: _body,
+          Text.rich(
+            span,
             maxLines: _expanded ? null : 5,
             overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
           ),
@@ -1178,7 +1227,7 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
           ],
           if (stop.shortDescription != null) ...[
             const SizedBox(height: 12),
-            Text(stop.shortDescription!, style: _body),
+            Text.rich(_buildMarkdownSpan(stop.shortDescription!, _body)),
           ],
           if (stop.guestNote != null) ...[
             const SizedBox(height: 12),
@@ -1213,7 +1262,8 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
             const SizedBox(height: 20),
             Text(l10n.tdCulturalStory, style: _bodyStrong),
             const SizedBox(height: 6),
-            if (stop.culturalContent != null) Text(stop.culturalContent!, style: _body),
+            if (stop.culturalContent != null)
+              Text.rich(_buildMarkdownSpan(stop.culturalContent!, _body)),
             if (stop.culturalImages.isNotEmpty) ...[
               const SizedBox(height: 10),
               PhotoGridPreview(
@@ -1385,7 +1435,7 @@ class _PolicyTile extends StatelessWidget {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         leading: Icon(icon, color: AppCultureColors.textMuted, size: 20),
         title: Text(title, style: _bodyStrong),
-        children: [Text(text, style: _body)],
+        children: [Text.rich(_buildMarkdownSpan(text, _body))],
       ),
     );
   }

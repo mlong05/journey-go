@@ -10,7 +10,7 @@ import { ROUTES } from "@/constants/routes";
 import { BANKS, findBankName } from "@/constants/banks";
 import { touristService } from "../services/touristService";
 import {
-  REFUND_REASON, REFUND_STATUS, REFUND_OPEN_STATUSES, dateTime, isPassengerChangeRefund, vnd,
+  REFUND_REASON, REFUND_STATUS, REFUND_OPEN_STATUSES, dateTime, isPassengerChangeRefund, todayIso, vnd,
 } from "../utils";
 import { useT, useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
 import { getPersonalRefundTiers } from "../refundPolicy";
@@ -648,11 +648,13 @@ export function RefundPanel({ booking }) {
   // (khách vẫn đi tour) ⇒ KHÔNG coi là yêu cầu đang mở để chặn khách hủy tour.
   const active = refunds.find((r) => !isPassengerChangeRefund(r) && REFUND_OPEN_STATUSES.includes(r.status));
   const experienceDate = parseExperienceDate(booking.experienceDate);
-  // Backend chỉ nhận yêu cầu TRƯỚC ngày trải nghiệm.
-  // ⚠️ `now` lấy từ state (cập nhật khi load) thay vì gọi `Date.now()` trong render —
-  // render phải thuần khiết (React Compiler / eslint react-hooks/purity).
-  const beforeExperience = experienceDate ? experienceDate.getTime() > now : true;
-  const inWindow = beforeExperience;
+  // Chỉ mở yêu cầu hoàn tiền khi đơn ĐÃ MUA (CONFIRMED) và còn TRƯỚC ngày trải nghiệm.
+  const beforeExperience = Boolean(booking.experienceDate) && String(booking.experienceDate).slice(0, 10) > todayIso();
+  const inWindow = booking.status === "CONFIRMED" && beforeExperience;
+
+  // Cách A (đồng bộ mobile): ẩn hẳn thẻ yêu cầu hoàn tiền nếu đơn không còn điều kiện
+  // gửi mới và cũng chưa từng có lịch sử hoàn tiền nào.
+  if (!inWindow && refunds.length === 0 && !msg.ok) return null;
 
   return (
     <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5" aria-labelledby="refund-title">

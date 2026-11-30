@@ -22,7 +22,30 @@ import { usePurchasedBooking } from "../hooks/usePurchasedBooking";
 import { dateTime, durationLabel, shortDate, longDate, tomorrowIso, vnd } from "../utils";
 import { useT, useI18n, translate, getLocale } from "@/i18n";
 
-/** "**08:00** Đón khách" → giờ in đậm + nội dung. */
+/** Render Markdown inline nhẹ (`**đậm**`, `*nghiêng*`) để không hiện thô ký tự `**...**`. */
+function renderInlineMarkdown(text) {
+  const raw = String(text || "");
+  const parts = [];
+  const regex = /\*\*(.+?)\*\*|__(.+?)__|\*([^*\n]+?)\*/g;
+  let cursor = 0;
+  let match;
+  let key = 0;
+  while ((match = regex.exec(raw)) !== null) {
+    if (match.index > cursor) parts.push(raw.slice(cursor, match.index));
+    const bold = match[1] ?? match[2];
+    const italic = match[3];
+    if (bold != null) {
+      parts.push(<strong key={`b-${key++}`} className="font-bold text-slate-900">{bold}</strong>);
+    } else if (italic != null) {
+      parts.push(<em key={`i-${key++}`}>{italic}</em>);
+    }
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < raw.length) parts.push(raw.slice(cursor));
+  return parts;
+}
+
+/** "**08:00** Đón khách" → giờ in đậm + nội dung (hỗ trợ `**đậm**` bên trong câu). */
 function ItineraryContent({ text }) {
   const lines = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean);
   return (
@@ -32,7 +55,14 @@ function ItineraryContent({ text }) {
         return (
           <li key={i} className="relative text-sm text-slate-700">
             <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-teal-600" />
-            {m ? <><b className="mr-2 tabular-nums text-teal-800">{m[1]}</b>{m[2]}</> : line}
+            {m ? (
+              <>
+                <b className="mr-2 tabular-nums text-teal-800">{m[1]}</b>
+                {renderInlineMarkdown(m[2])}
+              </>
+            ) : (
+              renderInlineMarkdown(line)
+            )}
           </li>
         );
       })}
@@ -466,7 +496,7 @@ export default function TourDetailScreen({ tourId }) {
             <Gallery cover={tour.coverImageUrl} album={album} title={tour.title} tourId={tour.tourId} />
 
             <Section title={t("tour.overview")}>
-              <p className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{tour.description}</p>
+              <p className="whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{renderInlineMarkdown(tour.description)}</p>
               {tour.highlights?.length > 0 && (
                 <ul className="mt-4 grid gap-2 sm:grid-cols-2">
                   {tour.highlights.map((h) => (

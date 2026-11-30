@@ -169,16 +169,30 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     return date.year == now.year && date.month == now.month && date.day == now.day;
   }
 
-  /// Đơn đang trải nghiệm: đã thanh toán, không mất quyền truy cập tour, chưa xong,
-  /// và đã bắt đầu hành trình (IN_PROGRESS) hoặc hôm nay là ngày đi tour.
+  /// Đơn đang trải nghiệm: đã thanh toán, chưa quá ngày trải nghiệm, không mất
+  /// quyền truy cập tour, và đã bắt đầu hành trình (IN_PROGRESS) hoặc hôm nay là ngày đi tour.
   bool _isExperiencing(BookingModel b) =>
       b.isConfirmed &&
+      !b.isExperienceExpired &&
       !_revokesTourAccess(b) &&
       (_activeJourneyBookingIds.contains(b.id) || _isExperienceDay(b));
 
-  /// Đơn đã thanh toán và KHÔNG mất quyền truy cập tour, CHƯA đi, chưa đang trải nghiệm.
+  /// Đơn đã mua (`CONFIRMED`) nhưng đã quá ngày trải nghiệm mà chưa bắt đầu /
+  /// chưa hoàn thành (và không dính hoàn tiền) ⇒ chuyển sang mục "Đã hủy / Hết hạn".
+  bool _isExperienceExpiredClosed(BookingModel b) =>
+      b.isConfirmed &&
+      b.isExperienceExpired &&
+      !_isExperiencing(b) &&
+      !_revokesTourAccess(b);
+
+  /// Đơn đã thanh toán và KHÔNG mất quyền truy cập tour, CHƯA đi, chưa đang trải nghiệm
+  /// và chưa quá ngày trải nghiệm.
   bool _isPurchased(BookingModel b) =>
-      b.isPaid && !b.isCompleted && !_revokesTourAccess(b) && !_isExperiencing(b);
+      b.isPaid &&
+      !b.isCompleted &&
+      !_revokesTourAccess(b) &&
+      !_isExperiencing(b) &&
+      !_isExperienceExpiredClosed(b);
 
   /// Đơn đã đi xong (trải nghiệm đã hoàn thành).
   bool _isCompleted(BookingModel b) => b.isCompleted;
@@ -190,18 +204,18 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   bool _isPendingPayment(BookingModel b) =>
       b.isPendingPayment && b.isPaymentWindowOpen;
 
-  /// Đơn đã hủy hoặc hết hạn thanh toán — KHÔNG còn hiệu lực trải nghiệm.
+  /// Đơn đã hủy, hết hạn thanh toán hoặc đã quá ngày trải nghiệm — KHÔNG còn
+  /// hiệu lực trải nghiệm.
   ///
-  /// ⚠️ Gồm 2 trường hợp:
+  /// ⚠️ Gồm 3 trường hợp:
   ///   • Trạng thái TERMINAL (`CANCELLED` / `EXPIRED`) — chỗ đã được giải phóng.
   ///   • `PENDING_PAYMENT` đã quá hạn 10 phút — chỗ đã/như sẽ được trả lại.
-  ///
-  /// Cả hai đều KHÔNG được hiển thị như "đã thanh toán thành công" và KHÔNG
-  /// được cho truy cập trải nghiệm.
+  ///   • `CONFIRMED` đã quá ngày trải nghiệm mà chưa đi — hết hạn trải nghiệm.
   bool _isClosed(BookingModel b) =>
       b.isCancelled ||
       b.isExpired ||
-      (b.isPendingPayment && !b.isPaymentWindowOpen);
+      (b.isPendingPayment && !b.isPaymentWindowOpen) ||
+      _isExperienceExpiredClosed(b);
 
   /// Đơn này ĐÃ từng thanh toán thành công (có giao dịch `SUCCESS`).
   ///
@@ -209,13 +223,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   /// vẫn `isPaid` = false. Đây là nguồn sự thật về "đã trả tiền hay chưa".
   bool _hasSuccessfulPayment(BookingModel b) => _paidBookingIds.contains(b.id);
 
-  /// Đơn đã hủy/hết hạn NHƯNG vẫn có giao dịch thành công ⇒ tiền đã thu nhưng
-  /// chỗ đã được trả lại ⇒ cần đưa vào quy trình hoàn tiền.
+  /// Đơn đã hủy/hết hạn thanh toán NHƯNG vẫn có giao dịch thành công ⇒ tiền đã
+  /// thu nhưng chỗ đã được trả lại ⇒ cần đưa vào quy trình hoàn tiền.
   ///
-  /// ⚠️ Đây là trường hợp "đơn chết" mà app phải hiển thị ĐÚNG, không phải
-  /// "Thanh toán thành công" (không có chỗ để trải nghiệm).
+  /// ⚠️ Không áp dụng cho đơn `CONFIRMED` quá ngày trải nghiệm (không thuộc diện
+  /// cảnh báo hoàn tiền do hết hạn thanh toán).
   bool _isClosedButPaid(BookingModel b) =>
-      _isClosed(b) && _hasSuccessfulPayment(b);
+      _isClosed(b) && !_isExperienceExpiredClosed(b) && _hasSuccessfulPayment(b);
 
   /// Mở hành trình — nhưng nếu ngày trải nghiệm còn ở tương lai thì mở màn CHI TIẾT
   /// TOUR (không vào hành trình vì backend đang khoá tour tới ngày đó).
@@ -295,7 +309,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                   Expanded(
                     child: TabBarView(
                       children: [
-                        _list(all, l10n.mbEmptyAll, _ticketTile),
+                        _list(
+                          all,
+                          l10n.mbEmptyAll,
+                          (b) => _isClosed(b) && !_isRefunding(b) && !_isRefunded(b)
+                              ? _closedTile(b)
+                              : _ticketTile(b),
+                        ),
                         _list(purchased, l10n.mbEmptyPurchased, _ticketTile),
                         _list(pending, l10n.mbEmptyPending, _pendingTile),
                         _list(experiencing, l10n.mbEmptyExperiencing, _ticketTile),
@@ -496,6 +516,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   /// (nếu đã trả tiền) hướng dẫn yêu cầu hoàn tiền.
   Widget _closedTile(BookingModel b) {
     final cancelled = b.isCancelled;
+    final experienceExpired = _isExperienceExpiredClosed(b);
     final paidButClosed = _isClosedButPaid(b);
     final reason = (b.cancellationReason ?? '').trim();
     final l10n = context.l10n;
@@ -516,7 +537,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  cancelled ? l10n.statusCancelled : l10n.statusPaymentExpired,
+                  cancelled
+                      ? l10n.statusCancelled
+                      : experienceExpired
+                          ? l10n.tdExperienceExpired
+                          : l10n.statusPaymentExpired,
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,

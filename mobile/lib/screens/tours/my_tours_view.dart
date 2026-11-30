@@ -266,12 +266,15 @@ class _MyToursViewState extends State<MyToursView> {
       final journey = mine.where((j) => j.status == ProgressStatus.inProgress).firstOrNull ??
           mine.where((j) => j.isCompleted).firstOrNull;
       if (journey != null) usedJourneys.add(journey.id);
-      // Chưa có hành trình ⇒ xếp theo ngày (giờ VN): chưa tới ngày ⇒ Sắp khởi hành;
-      // trong thời gian tour ⇒ Đang diễn ra (chờ bấm "Bắt đầu"); quá ngày cuối ⇒ Đã kết thúc.
-      final stage = journey?.status == ProgressStatus.inProgress
-          ? _Stage.active
-          : (journey?.isCompleted ?? false) || b.status == BookingStatus.completed || b.isExperienceExpired
-              ? _Stage.done
+      // Đã xong hoặc đã quá ngày trải nghiệm ⇒ Đã kết thúc (kể cả hành trình còn IN_PROGRESS).
+      // Ngược lại: có hành trình đang chạy hoặc trong thời gian tour ⇒ Đang diễn ra;
+      // chưa tới ngày ⇒ Sắp khởi hành.
+      final stage = (journey?.isCompleted ?? false) ||
+              b.status == BookingStatus.completed ||
+              b.isExperienceExpired
+          ? _Stage.done
+          : journey?.status == ProgressStatus.inProgress
+              ? _Stage.active
               : b.isTourLocked
                   ? _Stage.ready
                   : _Stage.active;
@@ -613,6 +616,8 @@ class _FilterBar extends StatelessWidget {
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutCubic,
                     height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: f == selected ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
@@ -620,41 +625,42 @@ class _FilterBar extends StatelessWidget {
                           ? [BoxShadow(color: TripsPalette.ink.withValues(alpha: 0.10), blurRadius: 8, offset: const Offset(0, 2))]
                           : null,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
                             _label(f),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: f == selected ? TripsPalette.ink : TripsPalette.slate,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          height: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: f == selected ? TripsPalette.accent : TripsPalette.chipIdle,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${counts[f] ?? 0}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: f == selected ? Colors.white : const Color(0xFF334155),
+                          const SizedBox(width: 3),
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            height: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: f == selected ? TripsPalette.accent : TripsPalette.chipIdle,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${counts[f] ?? 0}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: f == selected ? Colors.white : const Color(0xFF334155),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -768,19 +774,10 @@ class _TripCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        height: 24,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: EdgeInsets.zero,
-                          children: [
-                            for (final (i, chip) in _chips(context).indexed) ...[
-                              if (i > 0) const SizedBox(width: 6),
-                              chip,
-                            ],
-                          ],
-                        ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: _chips(context),
                       ),
                       const SizedBox(height: 6),
                       SizedBox(
@@ -1204,13 +1201,13 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(radius)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 6)],
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: foreground)),
+          if (leading != null) ...[leading!, const SizedBox(width: 5)],
+          Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: foreground)),
         ],
       ),
     );

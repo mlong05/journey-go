@@ -5,7 +5,7 @@ import { Loader2, AlertTriangle, UserPlus, UserCog, Send, X, CheckCircle2, Trash
 import { touristService } from "../services/touristService";
 import BankCombobox from "@/components/ui/BankCombobox";
 import PassengerChangeRefundPolicy from "@/features/booking/components/PassengerChangeRefundPolicy";
-import { ageAt, dateTime, vnd } from "../utils";
+import { ageAt, dateTime, todayIso, vnd } from "../utils";
 import { useGuestTypes } from "@/lib/guestTypes";
 import { useT } from "@/i18n";
 
@@ -40,7 +40,7 @@ const EMPTY_ITEM = { fullName: "", birthDate: "", gender: "MALE", email: "", gue
  * ⚠️ Backend chỉ cho NGƯỜI ĐẶT gửi lời mời / yêu cầu thay đổi ⇒ các nút chỉ hiện khi
  * `isOwner` (đơn do chính người xem đặt).
  */
-export default function PassengerGroupPanel({ booking, isOwner }) {
+export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = false }) {
   const t = useT();
   /** Loại khách + khoảng tuổi (Admin cấu hình ở /admin/guest-types). */
   const guestTypes = useGuestTypes();
@@ -214,20 +214,26 @@ export default function PassengerGroupPanel({ booking, isOwner }) {
   };
 
   const rows = active();
-  const isActiveBooking = ["PENDING_PAYMENT", "CONFIRMED"].includes(booking?.status);
+  // Chỉ mở gửi lời mời & đổi hành khách khi đơn ĐÃ MUA (CONFIRMED), không dính
+  // hoàn hủy tour, và còn TRƯỚC ngày trải nghiệm (đồng bộ với mobile & backend).
+  const canModifyBeforeTrip =
+    booking?.status === "CONFIRMED" &&
+    !hasOpenRefund &&
+    Boolean(booking?.experienceDate) &&
+    String(booking.experienceDate).slice(0, 10) > todayIso();
   /**
-   * Hành khách có thể mời: đơn còn hiệu lực, không phải người đặt, là người lớn,
-   * và chưa có lời mời đang hiệu lực.
+   * Hành khách có thể mời: đơn đã mua trước ngày trải nghiệm, không phải người đặt,
+   * là người lớn, và chưa có lời mời đang hiệu lực.
    */
   const canInvite = (p) =>
     isOwner &&
-    isActiveBooking &&
+    canModifyBeforeTrip &&
     !p.bookingCustomer &&
     String(p.guestType || "").toUpperCase() === "ADULT" &&
     p.invitationStatus !== "PENDING" &&
     p.invitationStatus !== "ACCEPTED";
-  /** Hành khách có thể gửi yêu cầu thay đổi: đơn còn hiệu lực, không phải người đặt. */
-  const canChange = (p) => isOwner && isActiveBooking && !p.bookingCustomer;
+  /** Hành khách có thể gửi yêu cầu thay đổi: đơn đã mua trước ngày trải nghiệm, không phải người đặt. */
+  const canChange = (p) => isOwner && canModifyBeforeTrip && !p.bookingCustomer;
 
   const selectedRows = useMemo(
     () => rows.filter((p) => selected.includes(p.id)),

@@ -7,16 +7,19 @@ import '../../core/models/auth_models.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/models/destination_model.dart';
 import '../../core/models/gamification_model.dart' show formatThousands;
+import '../../core/models/refund_model.dart';
 import '../../core/models/tour_journey_model.dart';
 import '../../core/models/tour_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/app_route_observer.dart';
 import '../../core/services/area_service.dart';
+import '../../core/services/booking_events.dart';
 import '../../core/services/booking_service.dart';
 import '../../core/services/catalog_service.dart';
 import '../../core/services/destination_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/progress_service.dart';
+import '../../core/services/refund_service.dart';
 import '../../core/services/tour_service.dart';
 import '../../l10n/locale_controller.dart';
 import '../chat/ai_guide_chat_screen.dart';
@@ -62,13 +65,28 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     }
   }
 
-  /// Quay về Trang chủ từ màn phía trên (trang tour, màn thanh toán…) ⇒ kiểm tra lại đơn giữ chỗ.
+  /// Quay về Trang chủ từ màn phía trên (trang tour, màn thanh toán…) ⇒ kiểm tra lại đơn giữ chỗ và tour đã mua.
   @override
-  void didPopNext() => _loadPending();
+  void didPopNext() {
+    _loadPending();
+    _refreshOwnedTourIds();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadPending();
+    if (state == AppLifecycleState.resumed) {
+      _loadPending();
+      _refreshOwnedTourIds();
+    }
+  }
+
+  Future<void> _refreshOwnedTourIds() async {
+    try {
+      final ids = await _loadOwnedTourIds();
+      if (mounted) setState(() => _ownedTourIds = ids);
+    } catch (_) {
+      // Giữ danh sách hiện có khi lỗi mạng.
+    }
   }
 
   Future<void> _loadPending() async {
@@ -102,6 +120,7 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
   final DestinationService _destinationService = DestinationService();
   final ProgressService _progress = ProgressService();
   final BookingService _bookingService = BookingService();
+  final RefundService _refundService = RefundService();
 
   List<TourModel> _tours = [];
 
@@ -133,15 +152,22 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     LocaleController.instance.addListener(_onLocaleChanged);
+    BookingEvents.bookingsChanged.addListener(_onBookingsChanged);
     _loadAllData();
   }
 
   @override
   void dispose() {
+    BookingEvents.bookingsChanged.removeListener(_onBookingsChanged);
     LocaleController.instance.removeListener(_onLocaleChanged);
     WidgetsBinding.instance.removeObserver(this);
     appRouteObserver.unsubscribe(this);
     super.dispose();
+  }
+
+  void _onBookingsChanged() {
+    if (!mounted) return;
+    _loadAllData();
   }
 
   void _onLocaleChanged() {
@@ -201,15 +227,67 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     _loadPending();
   }
 
-  /// Id các tour du khách đã mua và CÒN CHẶN đặt lại ⇒ loại khỏi danh sách hiển thị.
+  /// Id các tour du khách đang sở hữu (đã mua còn hiệu lực, đang đi dở hoặc
+  /// đang có lời mời chờ xác nhận) ⇒ ẩn khỏi Trang chủ.
   ///
-  /// ⚠️ Chỉ đơn `CONFIRMED` còn hiệu lực mới chặn. Đơn `COMPLETED` (đã đi xong) hoặc
-  /// `CONFIRMED` có ngày đi đã qua ⇒ tour hiện lại, du khách đặt tiếp được.
-  ///
-  /// ⚠️ `size: 200` để không bỏ sót tour đã mua khi du khách có nhiều đơn.
+  /// ⚠️ Đơn đã hoàn thành (`COMPLETED`), đã hủy (`CANCELLED`), hết hạn (`EXPIRED`),
+  /// hoặc đã/đang hoàn tiền hủy tour ⇒ VẪN hiện để khách đặt lại.
   Future<Set<int>> _loadOwnedTourIds() async {
-    final bookings = await _bookingService.getMine(size: 200);
-    return {for (final b in bookings) if (b.blocksRebook) b.tourId};
+    Future<T> safe<T>(Future<T> Function() fn, T fallback) async {
+      try {
+        return await fn();
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    final results = await Future.wait<Object>([
+      _bookingService.getAccessibleBookings(),
+      safe<List<RefundModel>>(() => _refundService.getMyRefunds(page: 0, size: 100), const []),
+      safe<List<TourJourney>>(_progress.getJourneys, const []),
+      safe<List<Map<String, dynamic>>>(_bookingService.getMyPendingInvitations, const []),
+    ]);
+
+    final bookings = results[0] as List<BookingModel>;
+    final refundIndex = RefundStateIndex.fromRefunds(results[1] as List<RefundModel>);
+    final journeys = results[2] as List<TourJourney>;
+    final invitations = results[3] as List<Map<String, dynamic>>;
+
+    final bookingById = {for (final b in bookings) b.id: b};
+    final nowVn = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final todayVn = DateTime(nowVn.year, nowVn.month, nowVn.day);
+
+    bool isJourneyStillActive(TourJourney j) {
+      if (j.status != ProgressStatus.inProgress) return false;
+      if (j.bookingId != null && refundIndex.revokesTourAccess(j.bookingId!)) {
+        return false;
+      }
+      final b = j.bookingId == null ? null : bookingById[j.bookingId];
+      if (b != null) {
+        return b.isConfirmed && !b.isExperienceExpired;
+      }
+      final started = j.startedAt;
+      if (started == null) return false;
+      final sVn = started.toUtc().add(const Duration(hours: 7));
+      return !DateTime(sVn.year, sVn.month, sVn.day).isBefore(todayVn);
+    }
+
+    final ids = <int>{
+      for (final b in bookings)
+        if (b.blocksRebook && !refundIndex.revokesTourAccess(b.id)) b.tourId,
+      for (final j in journeys)
+        if (isJourneyStillActive(j)) j.tourId,
+    };
+
+    for (final inv in invitations) {
+      final tourId = inv['tourId'];
+      if (tourId == null) continue;
+      if (inv['status'] != 'PENDING' || inv['usable'] == false) continue;
+      final parsed = tourId is int ? tourId : int.tryParse('$tourId');
+      if (parsed != null) ids.add(parsed);
+    }
+
+    return ids;
   }
 
   /// Ảnh cho thẻ hành trình: ảnh điểm dừng đang mở (tour 5 bước) → ảnh bìa tour.
