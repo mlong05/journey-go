@@ -4,7 +4,6 @@
  *
  * Các endpoint tích hợp:
  *  - GET    /api/v1/destinations              (đã duyệt) — công khai
- *  - GET    /api/v1/destinations/approved     — Tất cả role
  *  - GET    /api/v1/destinations/deleted      — CONTENT_MODERATOR
  *  - GET    /api/v1/destinations/{id}         — Tất cả role
  *  - POST   /api/v1/destinations              — CONTENT_MODERATOR/CONTENT_PROVIDER
@@ -17,7 +16,6 @@ import { apiClient } from "@/services/apiClient";
 
 const ENDPOINTS = {
   ROOT: "/destinations",
-  APPROVED: "/destinations/approved",
   MINE: "/destinations/my",
   DELETED: "/destinations/deleted",
   BY_ID: (id) => `/destinations/${id}`,
@@ -90,11 +88,6 @@ export async function updateDestination(id, payload) {
 
 export async function getAllDestinations(params = {}) {
   const res = await apiClient.get(`${ENDPOINTS.ROOT}?${buildListQuery(params)}`);
-  return extractList(res);
-}
-
-export async function getApprovedDestinations(params = {}) {
-  const res = await apiClient.get(`${ENDPOINTS.APPROVED}?${buildListQuery(params)}`);
   return extractList(res);
 }
 
@@ -205,7 +198,6 @@ export const destinationService = {
   update: updateDestination,
   submit: submitDestination,
   getAll: getAllDestinations,
-  getApproved: getApprovedDestinations,
   getMine: getMyDestinations,
   getDeleted: getDeletedDestinations,
   getById: getDestinationById,

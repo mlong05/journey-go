@@ -4,9 +4,9 @@
  * Trang thiết lập mật khẩu lần đầu cho đối tác mới được duyệt.
  *
  * Link trong email duyệt dẫn tới `/activate?token=...` — token này chỉ dùng được
- * một lần và hết hạn sau 72 giờ (backend kiểm tra).
+ * một lần và hết hạn sau 72 giờ (backend kiểm tra cả khi vừa mở trang lẫn khi gửi).
  */
-import React, { useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -17,10 +17,24 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from "lucide-react";
-import { activateAccount } from "@/features/partnerapplication/services/partnerApplicationService";
+import {
+  activateAccount,
+  checkActivationToken,
+} from "@/features/partnerapplication/services/partnerApplicationService";
 import { ROUTES } from "@/constants/routes";
-import { useT } from "@/i18n";
+import { STORAGE_KEYS } from "@/constants";
+import { useT, translate, getLocale } from "@/i18n";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher";
+
+/** Xóa phiên đăng nhập cũ (vd. Admin/Tourist đang đăng nhập sẵn trên cùng trình duyệt) trước khi sang /login. */
+function clearExistingSession() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("journey_go_auth");
+  localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.USER_INFO);
+  window.dispatchEvent(new Event("storage"));
+}
 
 function ActivateForm() {
   const router = useRouter();
@@ -28,11 +42,46 @@ function ActivateForm() {
   const t = useT();
   const token = searchParams.get("token") || "";
 
+  const [checkingToken, setCheckingToken] = useState(() => Boolean(token));
+  const [tokenError, setTokenError] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+
+  const redirectTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+  }, []);
+
+  // Kiểm tra token ngay khi mở trang: nếu link đã dùng hoặc hết hạn thì chặn luôn, không hiện form.
+  useEffect(() => {
+    if (!token) return undefined;
+    let alive = true;
+    checkActivationToken(token)
+      .then(() => {
+        if (alive) setTokenError("");
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setTokenError(
+          err?.message ||
+          err?.response?.data?.message ||
+          translate(getLocale(), "misc.activate.invalidLinkDesc"),
+        );
+      })
+      .finally(() => {
+        if (alive) setCheckingToken(false);
+      });
+    return () => { alive = false; };
+  }, [token]);
+
+  const goToLogin = () => {
+    clearExistingSession();
+    router.push(ROUTES.LOGIN);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,8 +99,9 @@ function ActivateForm() {
     setLoading(true);
     try {
       await activateAccount(token, password, confirmPassword);
+      clearExistingSession();
       setDone(true);
-      setTimeout(() => router.push(ROUTES.LOGIN), 2500);
+      redirectTimerRef.current = setTimeout(() => router.push(ROUTES.LOGIN), 2500);
     } catch (err) {
       setError(
         err?.message ||
@@ -63,7 +113,7 @@ function ActivateForm() {
     }
   };
 
-  if (!token) {
+  if (!token || tokenError) {
     return (
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
         <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-8 ring-rose-100">
@@ -71,14 +121,32 @@ function ActivateForm() {
         </div>
         <h1 className="text-lg font-bold text-slate-900">{t("misc.activate.invalidLinkTitle")}</h1>
         <p className="mt-2 text-sm text-slate-500">
-          {t("misc.activate.invalidLinkDesc")}
+          {tokenError || t("misc.activate.invalidLinkDesc")}
         </p>
-        <Link
-          href={ROUTES.HOME}
-          className="mt-6 inline-flex items-center justify-center rounded-xl border border-slate-200 px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
-        >
-          {t("misc.activate.backHome")}
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={goToLogin}
+            className="inline-flex items-center justify-center rounded-xl bg-teal-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-teal-700 cursor-pointer"
+          >
+            {t("auth.login.submit")}
+          </button>
+          <Link
+            href={ROUTES.HOME}
+            className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            {t("misc.activate.backHome")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkingToken) {
+    return (
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <Loader2 size={28} className="mx-auto animate-spin text-teal-600" />
+        <p className="mt-3 text-sm text-slate-500">{t("common.loading")}</p>
       </div>
     );
   }
@@ -95,6 +163,13 @@ function ActivateForm() {
         <p className="mt-2 text-sm text-slate-500">
           {t("misc.activate.successDesc")}
         </p>
+        <button
+          type="button"
+          onClick={goToLogin}
+          className="mt-6 inline-flex items-center justify-center rounded-xl bg-teal-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-teal-700 cursor-pointer"
+        >
+          {t("auth.login.submit")}
+        </button>
       </div>
     );
   }

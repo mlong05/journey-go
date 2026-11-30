@@ -56,7 +56,8 @@ public class CommunityController {
     ) {
         Long currentUserId = userPrincipal != null ? userPrincipal.getId() : null;
         boolean canModerate = userPrincipal != null && userPrincipal.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_MODERATOR".equals(a.getAuthority()));
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
+                        || "ROLE_CONTENT_MODERATOR".equals(a.getAuthority()));
         PostResponse post = communityService.getPostDetail(id, currentUserId, canModerate);
         if (!canModerate) {
             post = tourTranslationService.localizePost(post, LocaleContextHolder.getLocale());
@@ -216,6 +217,19 @@ public class CommunityController {
     ) {
         Page<PostResponse> page = communityService.getPendingPosts(pageable);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách bài viết chờ duyệt thành công", page));
+    }
+
+    @GetMapping("/moderation/posts")
+    @PreAuthorize("hasAnyRole('CONTENT_MODERATOR', 'ADMIN')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Lấy danh sách bài viết theo trạng thái kiểm duyệt (Moderator)",
+               description = "Lọc bài viết cộng đồng theo trạng thái: PENDING_REVIEW, PUBLISHED, NEEDS_REVISION, REJECTED")
+    public ResponseEntity<ApiResponse<Page<PostResponse>>> getModerationPosts(
+            @RequestParam(defaultValue = "PENDING_REVIEW") com.journeygo.modules.community.entity.enums.PostStatus status,
+            @PageableDefault(size = 10) Pageable pageable
+    ) {
+        Page<PostResponse> page = communityService.getPostsByModerationStatus(status, pageable);
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách bài viết thành công", page));
     }
 
     @PostMapping("/moderation/posts/{id}")

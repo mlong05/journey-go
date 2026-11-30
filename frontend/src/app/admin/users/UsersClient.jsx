@@ -2176,7 +2176,7 @@ const ERROR_GUIDE = {
       <strong>Cách khắc phục:</strong> Vui lòng đăng nhập lại với tài khoản
       ADMIN. Truy cập{" "}
       <a
-        href="/auth/login"
+        href="/login"
         className="underline font-bold"
         target="_self"
       >
@@ -2276,20 +2276,9 @@ function FallbackBanner({ errorType, message, apiBaseUrl, onRetry }) {
               <RefreshCw size={12} />
               Thử lại
             </button>
-            {errorType === "network" && (
-              <a
-                href={`${apiBaseUrl.replace("/api/v1", "")}/swagger-ui.html`}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-[11px] inline-flex items-center gap-1.5"
-              >
-                <Globe size={12} />
-                Mở Swagger UI
-              </a>
-            )}
             {errorType === "auth" && (
               <a
-                href="/auth/login"
+                href="/login"
                 className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 font-bold text-[11px] inline-flex items-center gap-1.5"
               >
                 <KeyRound size={12} />

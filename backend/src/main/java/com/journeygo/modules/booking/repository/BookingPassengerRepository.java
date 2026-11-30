@@ -22,12 +22,26 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
 
     Optional<BookingPassenger> findByIdAndBooking_Id(Long id, Long bookingId);
 
+    boolean existsByBooking_IdAndLinkedUserIdAndStatus(Long bookingId, Long linkedUserId, BookingPassengerStatus status);
+
     /** Hành khách đã liên kết với một User cụ thể (dùng để kiểm tra quyền truy cập). */
     List<BookingPassenger> findByLinkedUserIdAndStatus(Long linkedUserId, BookingPassengerStatus status);
 
-    /** Tất cả hành khách đang hoạt động của một User (dùng để tính quyền xem tour). */
-    List<BookingPassenger> findByLinkedUserIdAndBooking_StatusIn(Long linkedUserId,
-                                                                List<com.journeygo.modules.booking.entity.enums.BookingStatus> statuses);
+    /**
+     * Tất cả hành khách đang hoạt động của một User (dùng để tính quyền xem tour).
+     *
+     * <p>⚠️ BUG-BIZ-03: chỉ lấy hành khách {@code ACTIVE}. Hành khách đã bị THAY THẾ
+     * ({@code REPLACED}) hoặc bị THU HỒI ({@code REVOKED}) không còn quyền xem tour
+     * của booking đó.
+     */
+    @Query("""
+            SELECT p FROM BookingPassenger p
+            WHERE p.linkedUserId = :linkedUserId
+              AND p.status = com.journeygo.modules.booking.entity.enums.BookingPassengerStatus.ACTIVE
+              AND p.booking.status IN :statuses
+            """)
+    List<BookingPassenger> findByLinkedUserIdAndBooking_StatusIn(@Param("linkedUserId") Long linkedUserId,
+                                                                @Param("statuses") List<com.journeygo.modules.booking.entity.enums.BookingStatus> statuses);
 
     /**
      * Thống kê hành khách ĐANG HOẠT ĐỘNG theo (tour, ngày, trạng thái booking, loại khách)

@@ -58,9 +58,13 @@ public class ProviderProfileController {
     }
 
     @GetMapping("/active")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CONTENT_PROVIDER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Danh sách đối tác đang hoạt động")
+    @Operation(summary = "Danh sách đối tác đang hoạt động (ADMIN)",
+            description = "⚠️ SECURITY (1.1.4): trước đây CONTENT_PROVIDER cũng gọi được và "
+                    + "thấy toàn bộ đối tác (kèm commissionRate) — dữ liệu tài chính của đối tác khác. "
+                    + "Giờ chỉ ADMIN được xem; provider dùng /provider-profiles/by-user/{userId} "
+                    + "để lấy hồ sơ của chính mình.")
     public ResponseEntity<ApiResponse<List<ProviderProfileResponse>>> getActive() {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đối tác thành công",
                 providerProfileService.getActiveProviderProfiles()));

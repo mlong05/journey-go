@@ -217,9 +217,9 @@ export default function ProviderOverviewPage() {
       tooltip:
         "Tiền đối tác thực nhận sau hoa hồng nền tảng, voucher và hoàn tiền. Số tiền sắp về ví của bạn.",
       value: `${compactMoney(net)} ₫`,
-      change: deltas.revenue,
+      change: null,
       tone: "emerald",
-      sparkline: sparks.revenue,
+      sparkline: null,
       href: "/provider/finance/settlements",
       footnote:
         held > 0

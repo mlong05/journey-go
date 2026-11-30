@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/constants/app_theme.dart';
 import 'core/models/auth_models.dart';
 import 'core/services/auth_service.dart';
+import 'core/services/experience_feedback.dart';
 import 'core/services/goong_map_style.dart';
 import 'core/services/google_auth_service.dart';
 import 'core/services/invitation_deep_link_service.dart';
@@ -92,6 +93,7 @@ void main() async {
   // Ngôn ngữ giao diện đã chọn lần trước (mặc định tiếng Việt).
   LocaleController.onUserLocaleChanged = (code) => AuthService().updatePreferredLanguage(code);
   await LocaleController.instance.load();
+  await ExperienceFeedback.instance.load();
 
   // Kiểm tra phiên đăng nhập đã lưu
   UserModel? savedUser;
@@ -111,10 +113,15 @@ void main() async {
     await TokenStorage.clear();
   }
 
+  JourneyGoTouristApp.currentUser.value = savedUser;
   runApp(JourneyGoTouristApp(initialUser: savedUser));
 }
 
 class JourneyGoTouristApp extends StatefulWidget {
+  /// Phiên người dùng hiện tại (cập nhật khi đăng nhập / đăng xuất) để khi `MaterialApp`
+  /// dựng lại do đổi ngôn ngữ không bao giờ dùng `initialUser` cũ bị đóng băng từ lúc mở app.
+  static final ValueNotifier<UserModel?> currentUser = ValueNotifier<UserModel?>(null);
+
   final UserModel? initialUser;
 
   const JourneyGoTouristApp({super.key, this.initialUser});
@@ -139,6 +146,9 @@ class _JourneyGoTouristAppState extends State<JourneyGoTouristApp> with WidgetsB
   @override
   void initState() {
     super.initState();
+    if (widget.initialUser != null && JourneyGoTouristApp.currentUser.value == null) {
+      JourneyGoTouristApp.currentUser.value = widget.initialUser;
+    }
     WidgetsBinding.instance.addObserver(this);
     _sessionExpirySub = SessionExpiry.events.listen(_onSessionExpired);
     if (widget.initialUser != null) {
@@ -189,6 +199,7 @@ class _JourneyGoTouristAppState extends State<JourneyGoTouristApp> with WidgetsB
         ),
       );
       if (user == null) return;
+      JourneyGoTouristApp.currentUser.value = user;
       if (previousUserId != null && user.id != previousUserId) {
         navigator.pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => TouristHomeScreen(initialUser: user)),
@@ -240,26 +251,24 @@ class _JourneyGoTouristAppState extends State<JourneyGoTouristApp> with WidgetsB
       scaffoldMessengerKey: _scaffoldMessengerKey,
       navigatorObservers: [appRouteObserver],
       theme: AppTheme.light(),
-      // ⚠️ `InvitationDeepLinkHost` đặt trong `builder` (NGOÀI Navigator) vì deep
-      // link lời mời có thể mở app khi khách CHƯA đăng nhập; nếu bọc trong `home`
-      // thì route gốc bị `pushReplacement` khi đăng nhập ⇒ mất listener.
+      // ⚠️ `InvitationDeepLinkHost` và `PendingPaymentHost` đều đặt trong `builder`
+      // (NGOÀI Navigator) để không bị hủy khi route gốc bị `pushReplacement` lúc đăng nhập/đăng xuất.
       builder: (context, child) => InvitationDeepLinkHost(
         navigatorKey: _navigatorKey,
         scaffoldMessengerKey: _scaffoldMessengerKey,
-        // Bong bóng đồng hồ đếm ngược của hoạt động thực địa: nổi trên mọi màn khi rời màn nhiệm vụ
-        child: ActivityTimerBubbleHost(
+        child: PendingPaymentHost(
           navigatorKey: _navigatorKey,
-          child: child ?? const SizedBox.shrink(),
+          scaffoldMessengerKey: _scaffoldMessengerKey,
+          // Bong bóng đồng hồ đếm ngược của hoạt động thực địa: nổi trên mọi màn khi rời màn nhiệm vụ
+          child: ActivityTimerBubbleHost(
+            navigatorKey: _navigatorKey,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
-      home: PendingPaymentHost(
-        // ⚠️ `PendingPaymentHost` bọc TOÀN BỘ app (kể cả màn đăng nhập) vì deep
-        // link thanh toán có thể mở app khi khách CHƯA đăng nhập (endpoint
-        // `/return-result` là public). Kết quả được giữ lại và phát lại sau.
-        child: widget.initialUser != null
-            ? TouristHomeScreen(initialUser: widget.initialUser!)
-            : const TouristAuthScreen(),
-      ),
+      home: JourneyGoTouristApp.currentUser.value != null
+          ? TouristHomeScreen(initialUser: JourneyGoTouristApp.currentUser.value!)
+          : const TouristAuthScreen(),
     );
   }
 }

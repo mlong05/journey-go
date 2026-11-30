@@ -210,9 +210,8 @@ class _TouristHomeScreenState extends State<TouristHomeScreen> with WidgetsBindi
 
   Widget _buildBottomNav() {
     final l10n = context.l10n;
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppCultureColors.surface,
         border: const Border(top: BorderSide(color: AppCultureColors.borderLight)),
         boxShadow: [
           BoxShadow(
@@ -222,17 +221,19 @@ class _TouristHomeScreenState extends State<TouristHomeScreen> with WidgetsBindi
           ),
         ],
       ),
-      child: SafeArea(
-        child: SizedBox(
-          height: 66,
-          child: Row(
-            children: [
-              _buildNavItem(
-                index: 0,
-                icon: Icons.home_rounded,
-                unselectedIcon: Icons.home_outlined,
-                label: l10n.navHome,
-              ),
+      child: Material(
+        color: AppCultureColors.surface,
+        child: SafeArea(
+          child: SizedBox(
+            height: 66,
+            child: Row(
+              children: [
+                _buildNavItem(
+                  index: 0,
+                  icon: Icons.home_rounded,
+                  unselectedIcon: Icons.home_outlined,
+                  label: l10n.navHome,
+                ),
               _buildNavItem(
                 index: 1,
                 icon: Icons.confirmation_number_rounded,
@@ -276,6 +277,7 @@ class _TouristHomeScreenState extends State<TouristHomeScreen> with WidgetsBindi
               ),
             ],
           ),
+        ),
         ),
       ),
     );

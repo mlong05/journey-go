@@ -6,9 +6,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProviderMessageRepository extends JpaRepository<ProviderMessage, Long> {
+
+    /** Tin nhắn gần nhất mà một người dùng đã gửi (dùng làm mốc hoạt động gần nhất khi SSE offline). */
+    Optional<ProviderMessage> findTopBySenderIdOrderByCreatedAtDesc(Long senderId);
 
     /** Tin nhắn của một cuộc trò chuyện (cũ nhất trước ⇒ hiển thị đúng thứ tự). */
     List<ProviderMessage> findByConversation_IdOrderByCreatedAtAsc(Long conversationId);

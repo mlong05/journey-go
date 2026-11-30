@@ -44,12 +44,16 @@ export const VIDEO_SOURCES = [
 
 /** Giới hạn — khớp TourSubmissionValidator ở backend. */
 export const LIMITS = {
+  TITLE_MIN: 10,
   TITLE_MAX: 80,
+  DESCRIPTION_MIN: 30,
+  DAY_TRIP_MIN_MINUTES: 30,
+  MAX_GUESTS_MAX: 500,
   HIGHLIGHTS_MIN: 3,
   HIGHLIGHTS_MAX: 5,
-  /** Ảnh tour (ngoài ảnh bìa): đúng 5 ảnh. */
-  IMAGES_MIN: 5,
-  IMAGES_MAX: 5,
+  /** Ảnh tour (ngoài ảnh bìa): từ 3 đến 8 ảnh. */
+  IMAGES_MIN: 3,
+  IMAGES_MAX: 8,
   QUIZ_MIN: 1,
   QUIZ_MAX: 4,
   EXPERIENCES_MIN: 1,
@@ -126,6 +130,31 @@ export const STEP_LABEL = {
   REVIEW: "Bước 6 – Xem lại",
   ACCOUNT: "Tài khoản đối tác",
 };
+
+/** Nhãn tiếng Việt cho mã trường trong ghi chú kiểm duyệt (khớp anchor của TourContentView). */
+export const REVIEW_FIELD_LABEL = {
+  title: "Tên, hình thức, khu vực, chủ đề",
+  description: "Mô tả & điểm nổi bật",
+  notices: "Những thông tin cần lưu ý",
+  images: "Hình ảnh",
+  prices: "Bảng giá & số chỗ",
+  cancellationPolicy: "Chính sách hủy",
+  info: "Thông tin & vị trí",
+  culturalContent: "Câu chuyện văn hóa",
+  itinerary: "Lịch trình",
+  departureInfo: "Thông tin khởi hành",
+  departureDates: "Ngày khởi hành",
+};
+
+export function formatReviewField(field) {
+  if (!field) return "";
+  if (REVIEW_FIELD_LABEL[field]) return REVIEW_FIELD_LABEL[field];
+  const quizMatch = /^quiz\[(\d+)\]$/.exec(field);
+  if (quizMatch) return `Câu đố ${Number(quizMatch[1]) + 1}`;
+  const expMatch = /^experiences\[(\d+)\]$/.exec(field);
+  if (expMatch) return `Trải nghiệm ${Number(expMatch[1]) + 1}`;
+  return field;
+}
 
 /** Bước 1 — "Những thông tin cần lưu ý" (không bắt buộc), hiển thị dạng mục xổ xuống cho khách. */
 export const NOTICE_SECTIONS = [

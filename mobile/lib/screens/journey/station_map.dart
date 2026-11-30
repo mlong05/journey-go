@@ -22,6 +22,7 @@ class StationMap extends StatefulWidget {
 
   /// Du khách đã ở trong bán kính: vòng tròn đổi sang màu xanh ngọc.
   final bool inside;
+  final bool showStationLabel;
 
   /// Màu vòng bán kính tuỳ chỉnh (vd theo mức "nóng – lạnh"); null thì theo [inside].
   final Color? ringColor;
@@ -39,6 +40,7 @@ class StationMap extends StatefulWidget {
     required this.satellite,
     this.route,
     this.inside = false,
+    this.showStationLabel = true,
     this.ringColor,
     this.fitPadding = const EdgeInsets.all(56),
   });
@@ -145,7 +147,7 @@ class StationMapState extends State<StationMap> {
             ),
             child: PlacePin(
               color: AppCultureColors.heritageJade,
-              label: widget.stationName,
+              label: widget.showStationLabel ? widget.stationName : null,
               emphasized: true,
               child: const Icon(Icons.flag_rounded, color: Colors.white, size: 22),
             ),

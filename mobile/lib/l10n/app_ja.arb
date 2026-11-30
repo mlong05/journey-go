@@ -226,6 +226,9 @@
   "tdContinuePayment": "支払いを続ける",
   "tdBookAgain": "もう一度予約",
   "tdBookNow": "今すぐ予約",
+  "tdPreviewOnlyTitle": "ツアーの情報をプレビュー中です",
+  "tdPreviewOnlyDesc": "この旅程に参加招待されています。招待を確認して参加してください。",
+  "tdPreviewOnlyButton": "プレビューのみ — 予約できません",
   "tdRefundProcessingTitle": "返金手続き中",
   "tdRefundDoneTitle": "返金処理済み",
   "tdRefundProcessingMessage": "この予約は返金手続き中です。",
@@ -477,6 +480,7 @@
   "bdOrderInfoTitle": "予約情報",
   "bdRowCode": "予約コード",
   "bdRowTour": "ツアー",
+  "bdViewTourDetail": "ツアーの詳細を見る",
   "bdRowExperienceCount": "体験数",
   "bdRowPaidAt": "支払い日時",
   "bdRowBookedAt": "予約日時",
@@ -652,6 +656,7 @@
   "invJoinedDetail": "参加者が予約に紐づけられました。予約の詳細を確認し、ツアーにアクセスできます。",
   "invNoneLeft": "招待はもうありません",
   "invNoneLeftHint": "確認待ちのツアー招待はありません。",
+  "invPreviewNotice": "承認待ちです。「参加を承認」をタップして旅程に参加してください",
   "invLoginSnack": "ツアーに招待されています。ログインして招待を確認してください。",
   "invTagSent": "招待送信済み",
   "invTagJoined": "参加済み",
@@ -865,8 +870,33 @@
   "chatInputHint": "ツアー会社にメッセージ…",
   "pcVerified": "認証済みパートナー",
   "pcOnline": "オンライン",
+  "pcActiveJustNow": "数分前にアクティブ",
+  "pcActiveMinutes": "{minutes}分前にアクティブ",
+  "@pcActiveMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveHours": "{hours}時間前にアクティブ",
+  "@pcActiveHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "pcActiveDays": "{days}日前にアクティブ",
+  "@pcActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "pcReplyFewMinutes": "通常数分以内に返信",
-  "pcReplyMinutes": "通常約{minutes}分で返信",
+  "pcReplyMinutes": "通常{minutes}分以内に返信",
   "@pcReplyMinutes": {
     "placeholders": {
       "minutes": {
@@ -874,7 +904,7 @@
       }
     }
   },
-  "pcReplyHours": "通常約{hours}時間で返信",
+  "pcReplyHours": "通常{hours}時間以内に返信",
   "@pcReplyHours": {
     "placeholders": {
       "hours": {
@@ -884,6 +914,18 @@
   },
   "pcReplyDay": "通常1日以内に返信",
   "pcReplyDays": "通常数日以内に返信",
+  "pcFilterAll": "すべて",
+  "pcFilterUnread": "未読",
+  "pcSearchHint": "ツアー会社・ツアー・予約を検索…",
+  "pcEmptyFilter": "該当する会話がありません。",
+  "pcBookingCode": "予約 {code}",
+  "@pcBookingCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "pcNotifyReply": "ツアー会社から返信があると通知が届きます",
   "pcAskingAbout": "問い合わせ中：{tour}",
   "@pcAskingAbout": {
@@ -1510,6 +1552,11 @@
   "scStopHeader": "{n}か所目  ·  文化コンテンツ",
   "scVideo": "解説動画",
   "scImages": "画像",
+  "scFunFact": "豆知識",
+  "scTimeline": "歴史年表",
+  "scGlossary": "文化用語集",
+  "tkTextAnswerTip": "短いキーワードを入力してください（大文字・小文字は区別されません）。",
+  "tkAttemptsLeft": "残り{count}回",
   "scImageCount": "{count}枚",
   "scArtifactCount": "{count}点",
   "scNoContent": "提携先はこの地点の文化コンテンツをまだ追加していません。",
@@ -1567,6 +1614,7 @@
   "locPermissionNeeded": "目的地でチェックインするには位置情報へのアクセスを許可してください。",
   "locPermissionBlocked": "位置情報の権限がブロックされています。アプリの設定で再度許可してください。",
   "locUnknown": "現在地を特定できません。開けた場所に移動してもう一度お試しください。",
+  "locMocked": "現在地はモック（模擬GPS）になっています。開発者オプションの模擬位置をオフにして、もう一度お試しください。",
   "destLoadFailed": "目的地 #{id} を読み込めませんでした。接続を確認してもう一度お試しください。",
   "ccAudio": "音声ガイド",
   "ccVideo": "資料動画",
@@ -1695,10 +1743,76 @@
   "scThenNowThen": "昔",
   "scThenNowHint": "線をドラッグして比較",
   "scThenNowCredit": "資料写真: {credit}",
-  "tkMatchingHint": "A列の項目をタップし、対応するB列の項目をタップして結びます。全問正解でポイント獲得。",
+  "tkMatchingHint": "ドラッグでつなぐか、A列の項目をタップしてから対応するB列の項目をタップしてください。全問正解でポイント獲得。",
   "tkMatchingColA": "A列",
   "tkMatchingColB": "B列",
   "tkMatchingTapZoom": "画像をタップして拡大",
   "tkMatchingCorrectPairs": "正しい組み合わせ",
-  "tkMatchingClear": "解除"
+  "tkMatchingClear": "解除",
+  "rvTabLabel": "レビュー",
+  "rvSectionTitle": "体験者による認証済みレビュー",
+  "rvVerifiedBadge": "体験認証済み",
+  "rvVerifiedDate": "体験日: {date}",
+  "rvEditedLabel": "編集済み",
+  "rvEmptyTitle": "まだレビューがありません",
+  "rvEmptyDesc": "ツアーを完了した旅行者の認証済みレビューがここに表示されます。",
+  "rvTotalCount": "認証済みレビュー {count}件",
+  "rvReplyRate": "事業者返信率 {rate}%",
+  "rvFilterAll": "すべて",
+  "rvFilterStars": "{star}つ星",
+  "rvFilterPhotos": "写真あり",
+  "rvSortNewest": "新着順",
+  "rvSortHighest": "評価が高い順",
+  "rvSortLowest": "評価が低い順",
+  "rvCriteriaGuide": "ガイド対応",
+  "rvCriteriaCulture": "文化体験の充実度",
+  "rvCriteriaSchedule": "スケジュール遵守",
+  "rvCriteriaValue": "コストパフォーマンス",
+  "rvProviderReplyTitle": "ツアー事業者からの返信",
+  "rvWriteReview": "レビューを書く",
+  "rvEditReview": "編集",
+  "rvDeleteReview": "削除",
+  "rvDeleteConfirmTitle": "レビューを削除しますか？",
+  "rvDeleteConfirmDesc": "ツアーページから完全に削除され、元に戻せません。",
+  "rvTripCardTitle": "ツアー体験を評価する",
+  "rvTripEligibleDesc": "ツアー完了お疲れさまでした！他の旅行者のために感想を共有しましょう。",
+  "rvModalCreateTitle": "体験済みツアーを評価",
+  "rvModalEditTitle": "レビューを編集（7日以内）",
+  "rvOverallLabel": "総合評価 *",
+  "rvCriteriaOptional": "項目別評価（任意）",
+  "rvTitleLabel": "タイトル（任意）",
+  "rvTitlePlaceholder": "例：歴史と文化を深く学べる素晴らしい旅でした",
+  "rvCommentLabel": "レビュー内容 *",
+  "rvCommentPlaceholder": "ガイドの案内や立ち寄り先の感想を10文字以上でご記入ください...",
+  "rvPhotosLabel": "現地写真（最大5枚）",
+  "rvAddPhoto": "写真を追加",
+  "rvUploading": "アップロード中...",
+  "rvSubmit": "レビューを投稿",
+  "rvSaveChanges": "変更を保存",
+  "rvCancel": "閉じる",
+  "rvLoadMore": "さらに表示",
+  "rvErrMinComment": "レビュー内容は10文字以上で入力してください",
+  "rvErrRating": "総合評価を1〜5つ星で選択してください",
+  "rvErrMaxPhotos": "写真は最大5枚まで添付できます",
+  "rvHiddenNotice": "このレビューはモデレーターにより非表示にされています: {reason}",
+  "rvSavedToast": "認証済みレビューを保存しました！",
+  "rvDeletedToast": "レビューを削除しました。",
+  "ovEnableBanner": "ホーム画面にタイマーを表示",
+  "ovEnableAction": "オンにする",
+  "seInProgressTime": "進行中 · {time}",
+  "seTimeUpScanQr": "終了 · QRスキャン待ち",
+  "seContinue": "続ける",
+  "seScanQrShort": "QRスキャン",
+  "settingsSoundTitle": "効果音",
+  "settingsSoundSubtitle": "通知・チェックイン・チャレンジ完了時に音を鳴らす",
+  "settingsHapticsTitle": "バイブレーション",
+  "settingsHapticsSubtitle": "通知や体験マイルストーンで振動させる",
+  "scAudioTitle": "文化オーディオガイド",
+  "scAudioSubtitle": "アプリの言語で自動読み上げ",
+  "scAudioReading": "再生中: {section}",
+  "scAudioPaused": "一時停止: {section}",
+  "scModeCards": "カード",
+  "scModeFull": "全文",
+  "scPartOf": "パート {current} / {total}",
+  "scExploreDetail": "タップして詳細を見る"
 }

@@ -35,6 +35,8 @@ export const ROUTES = {
   ACCOUNT_NOTIFICATIONS: "/account/notifications",
   /** Bài viết cộng đồng của tôi: /account/posts */
   ACCOUNT_POSTS: "/account/posts",
+  /** Đánh giá của tôi: /account/reviews */
+  ACCOUNT_REVIEWS: "/account/reviews",
   /** Lời mời tham gia tour đang chờ tôi xác nhận: /account/invitations */
   ACCOUNT_INVITATIONS: "/account/invitations",
   /** Yêu cầu tạo tour riêng theo nhu cầu: /account/requests */
@@ -75,13 +77,18 @@ export const ROUTES = {
   ADMIN_FINANCE: "/admin/finance",
   ADMIN_SETTLEMENTS: "/admin/settlements",
   ADMIN_AUDIT_LOGS: "/admin/audit-logs",
+  ADMIN_REVIEWS: "/admin/reviews",
+  /** Admin — xuất dữ liệu ra Excel / CSV (báo cáo & đối soát). */
+  ADMIN_EXPORTS: "/admin/exports",
 
   // ── Khu vực kiểm duyệt ────────────────────────────────────────────────────
   MODERATOR: "/moderator",
+  MODERATOR_REVIEWS: "/moderator/reviews",
 
   // ── Khu vực đối tác cung cấp nội dung (CONTENT_PROVIDER) ───────────────────
   PROVIDER: "/provider",
   PROVIDER_TOURS: "/provider/tours",
+  PROVIDER_REVIEWS: "/provider/reviews",
   /** Đối tác — tab "Thông tin đối tác" (hồ sơ đăng ký + yêu cầu đổi thông tin). */
   PROVIDER_PARTNER_INFO: "/provider/partner-info",
   /** Đối tác — danh sách khách hàng đã đặt tour + duyệt thay đổi hành khách. */

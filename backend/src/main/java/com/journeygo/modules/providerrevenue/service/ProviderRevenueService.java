@@ -32,13 +32,19 @@ import com.journeygo.modules.settlement.entity.SettlementPeriod;
 import com.journeygo.modules.settlement.entity.enums.FinancialAdjustmentStatus;
 import com.journeygo.modules.settlement.repository.FinancialAdjustmentRepository;
 import com.journeygo.modules.user.entity.User;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -80,6 +86,12 @@ public class ProviderRevenueService {
 
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
+    /** Số lần thử lại tối đa khi tính lại doanh thu sau refund thất bại (mục 0.3.3). */
+    private static final int REVENUE_RECALC_MAX_ATTEMPTS = 3;
+
+    /** Thời gian chờ giữa hai lần thử lại (mục 0.3.3). */
+    private static final long REVENUE_RECALC_RETRY_DELAY_MS = 500L;
+
     private final ProviderRevenueRepository revenueRepository;
     private final ProviderProfileRepository providerProfileRepository;
     private final BookingRepository bookingRepository;
@@ -89,6 +101,25 @@ public class ProviderRevenueService {
     private final FinancialAdjustmentRepository financialAdjustmentRepository;
     private final FinanceProperties financeProperties;
     private final CommissionPolicyService commissionPolicyService;
+
+    /**
+     * Transaction manager — dùng để mở giao dịch RIÊNG ({@code REQUIRES_NEW}) cho
+     * listener {@code RefundCompletedEvent} (mục 0.3.3).
+     */
+    private final PlatformTransactionManager transactionManager;
+
+    /**
+     * Template chạy trong giao dịch độc lập — listener sự kiện dùng template này để
+     * việc tính lại doanh thu KHÔNG giao dịch với giao dịch gốc đã commit.
+     */
+    private TransactionTemplate revenueTransactionTemplate;
+
+    @PostConstruct
+    void initTransactionTemplate() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.revenueTransactionTemplate = template;
+    }
 
     // ── Ghi nhận doanh thu ────────────────────────────────────────────────────
 
@@ -206,15 +237,51 @@ public class ProviderRevenueService {
 
     /**
      * Refund hoàn tất thành công → cập nhật số tiền hoàn và tính lại doanh thu ProviderProfile.
+     *
+     * <p>⚠️ <b>AFTER_COMMIT + REQUIRES_NEW + cô lập lỗi + thử lại</b> (mục 0.3.3):
+     * <ul>
+     *   <li>Sự kiện được xử lý <b>SAU</b> khi giao dịch ghi nhận {@code REFUNDED} đã
+     *       commit — nếu tính lại doanh thu lỗi thì KHÔNG được kéo ngược trạng thái
+     *       {@code REFUNDED} về {@code rollback} (tiền đã về tài khoản khách rồi).</li>
+     *   <li>Chạy trong giao dịch <b>RIÊNG</b> ({@code REQUIRES_NEW}) ⇒ lỗi ở đây
+     *       không ảnh hưởng giao dịch gốc.</li>
+     *   <li>Lỗi được bắt lại và <b>thử lại</b> (tối đa {@value #REVENUE_RECALC_MAX_ATTEMPTS} lần);
+     *       nếu vẫn fail thì chỉ ghi log ⇒ không làm hỏng cả chuỗi sự kiện. Tác vụ nền
+     *       đối soát sẽ tính lại doanh thu ở lần chạy kế tiếp.</li>
+     * </ul>
      */
-    @EventListener
-    @Transactional
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onRefundCompleted(RefundCompletedEvent event) {
         log.info("[ProviderRevenue] Nhận sự kiện Refund hoàn thành id={} booking={}",
                 event.refundId(), event.bookingId());
-        if (event.bookingId() != null) {
-            reevaluateForBooking(event.bookingId());
+        if (event.bookingId() == null) {
+            return;
         }
+        Long bookingId = event.bookingId();
+        for (int attempt = 1; attempt <= REVENUE_RECALC_MAX_ATTEMPTS; attempt++) {
+            try {
+                revenueTransactionTemplate.executeWithoutResult(status ->
+                        reevaluateForBooking(bookingId));
+                return;
+            } catch (Exception e) {
+                // ⚠️ CÔ LẬP LỖI — không được làm hỏng giao dịch đã commit (tiền đã hoàn).
+                log.error("[ProviderRevenue] Không tính lại được doanh thu cho booking {} sau refund {} "
+                                + "(lần {}/{}): {}",
+                        bookingId, event.refundId(), attempt, REVENUE_RECALC_MAX_ATTEMPTS,
+                        e.getMessage(), e);
+                if (attempt < REVENUE_RECALC_MAX_ATTEMPTS) {
+                    try {
+                        Thread.sleep(REVENUE_RECALC_RETRY_DELAY_MS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }
+        log.error("[ProviderRevenue] BỎ QUA tính lại doanh thu cho booking {} sau refund {} — "
+                        + "sẽ được tác vụ nền đối soát xử lý lại",
+                bookingId, event.refundId());
     }
 
     // ── Đánh giá điều kiện (Mục 5 — 9 điều kiện) ─────────────────────────────
@@ -319,16 +386,24 @@ public class ProviderRevenueService {
                         : unresolved.size() + " yêu cầu refund đang chờ/processing"));
         if (!unresolved.isEmpty() && deferred == null) deferred = DeferredReason.REFUND_PENDING;
 
-        // 4. Đã cập nhật Refund thành công — số tiền hoàn phải khớp tổng đã hoàn thành
+        // 4. Đã cập nhật Refund thành công — số tiền hoàn trên khoản doanh thu này
+        //    phải KHỚP với số tiền hoàn đã hoàn thành (đã phân bổ theo tỷ lệ gross).
+        //
+        //    ⚠️ Điều kiện cũ dùng `refundAmount <= refundedTotal` ⇒ bị ĐẢO:
+        //    khi khoản doanh thu CHƯA cập nhật refund (refundAmount = 0) thì 0 <= tổng
+        //    ⇒ điều kiện lại TRUE ⇒ hệ thống tưởng đã áp refund và cho qua bước 4.
+        //    Điều kiện đúng là so sánh với SỐ TIỀN HOÀN ĐÃ PHÂN BỔ cho khoản doanh thu này.
         BigDecimal refundedTotal = refunds.stream()
                 .filter(r -> r.getStatus() == RefundStatus.REFUNDED)
                 .map(RefundRequest::getRefundedAmount)
                 .filter(a -> a != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal expectedRefundShare = resolveRefundShare(revenue, refundedTotal);
         boolean refundApplied = revenue.getRefundAmount() != null
-                && revenue.getRefundAmount().compareTo(refundedTotal) <= 0;
+                && revenue.getRefundAmount().compareTo(expectedRefundShare) == 0;
         checks.add(check("4_REFUND_APPLIED", "Số tiền Refund thành công đã được cập nhật", refundApplied,
-                "refundAmount=" + revenue.getRefundAmount() + " / đã hoàn thành=" + refundedTotal));
+                "refundAmount=" + revenue.getRefundAmount() + " / đã hoàn thành=" + refundedTotal
+                        + " / kỳ vọng=" + expectedRefundShare));
 
         // 5. Không có vấn đề đối soát — chưa có khoản điều chỉnh tài chính chờ xử lý
         boolean hasPendingAdjustment = financialAdjustmentRepository
@@ -450,18 +525,27 @@ public class ProviderRevenueService {
         BigDecimal refundedTotal = refundRepository
                 .sumRefundedAmountByPayment(revenue.getPayment().getId());
 
-        // Nếu Booking có nhiều ProviderProfile, mỗi ProviderProfile gánh một phần refund tương ứng với
-        // tỷ lệ doanh thu của họ trong tổng giá trị Booking.
+        revenue.setRefundAmount(resolveRefundShare(revenue, refundedTotal));
+        revenue.recalculate();
+    }
+
+    /**
+     * Phân bổ số tiền hoàn cho một khoản doanh thu.
+     *
+     * <p>Nếu Booking có nhiều ProviderProfile, mỗi ProviderProfile gánh một phần refund
+     * tương ứng với tỷ lệ doanh thu của họ trong tổng giá trị Booking.
+     */
+    private BigDecimal resolveRefundShare(ProviderRevenue revenue, BigDecimal refundedTotal) {
+        if (refundedTotal == null || refundedTotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
         BigDecimal bookingGross = totalGrossOfBooking(revenue.getBooking());
-        BigDecimal share = refundedTotal;
         if (bookingGross != null && bookingGross.compareTo(BigDecimal.ZERO) > 0
                 && revenue.getGrossAmount() != null) {
-            share = refundedTotal.multiply(revenue.getGrossAmount())
+            return refundedTotal.multiply(revenue.getGrossAmount())
                     .divide(bookingGross, 2, RoundingMode.HALF_UP);
         }
-
-        revenue.setRefundAmount(share);
-        revenue.recalculate();
+        return refundedTotal;
     }
 
     /**
@@ -495,8 +579,7 @@ public class ProviderRevenueService {
                 return result;
             }
             providerProfileRepository.findByUser_Id(owner.getId()).ifPresent(profile ->
-                    result.put(profile.getId(),
-                            booking.getTotalAmount() != null ? booking.getTotalAmount() : BigDecimal.ZERO));
+                    result.put(profile.getId(), resolveWizardGrossAmount(booking)));
             return result;
         }
         List<Long> destinationIds = booking.getTour().getTourDestinations() == null
@@ -539,6 +622,25 @@ public class ProviderRevenueService {
             result.merge(providerProfileId, price, BigDecimal::add);
         }
         return result;
+    }
+
+    /**
+     * Doanh thu gốc (trước voucher) của tour tạo theo wizard.
+     *
+     * <p>⚠️ {@code booking.totalAmount} là số tiền ĐÃ TRỪ voucher ⇒ dùng nó làm
+     * {@code grossAmount} sẽ khiến {@link ProviderRevenue#recalculate()} trừ voucher
+     * MỘT LẦN NỮA (gross đã ròng + voucherDiscount lại bị trừ) ⇒ đối tác mất tiền
+     * oan. Vì vậy gross phải là giá GỐC (chưa trừ voucher), giống hệt cách tính
+     * gross của tour thường (tổng giá các Experience).
+     *
+     * <p>Giá gốc = {@code totalAmount + discountAmount}.
+     */
+    private BigDecimal resolveWizardGrossAmount(Booking booking) {
+        BigDecimal total = booking.getTotalAmount() != null ? booking.getTotalAmount() : BigDecimal.ZERO;
+        BigDecimal discount = booking.getDiscountAmount() != null
+                ? booking.getDiscountAmount()
+                : BigDecimal.ZERO;
+        return total.add(discount);
     }
 
     /**

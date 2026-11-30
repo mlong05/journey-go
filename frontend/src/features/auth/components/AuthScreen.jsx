@@ -38,11 +38,17 @@ export default function AuthScreen({ initialTab = "login" }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Form Đăng nhập (để trống — người dùng tự nhập)
-  const [loginForm, setLoginForm] = useState({
-    identifier: "",
-    password: "",
-    rememberMe: true,
+  // Form Đăng nhập (tự điền email nếu vừa chuyển từ trang đăng ký qua ?email=...)
+  const [loginForm, setLoginForm] = useState(() => {
+    const prefilled =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("email") || ""
+        : "";
+    return {
+      identifier: prefilled,
+      password: "",
+      rememberMe: true,
+    };
   });
 
   // Form Đăng ký tài khoản
@@ -77,7 +83,8 @@ export default function AuthScreen({ initialTab = "login" }) {
     }, 3800);
   };
 
-  // Bị chuyển tới đây vì hết phiên / chưa đăng nhập (?reason=expired|required) ⇒ báo rõ lý do.
+  // Bị chuyển tới đây vì hết phiên / chưa đăng nhập / phiên bị đá
+  // (?reason=expired|required|revoked) ⇒ báo rõ lý do.
   useEffect(() => {
     const reason = typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("reason")
@@ -86,11 +93,31 @@ export default function AuthScreen({ initialTab = "login" }) {
       ? translate(getLocale(), "misc.auth.reasonExpired")
       : reason === "required"
         ? translate(getLocale(), "misc.auth.reasonRequired")
-        : readLoginReasonMessage();
+        : reason === "revoked"
+          ? translate(getLocale(), "misc.auth.reasonRevoked")
+          : readLoginReasonMessage();
     if (!msg) return undefined;
     const timer = setTimeout(() => {
       setToast({ type: "info", message: msg });
       setTimeout(() => setToast(null), 6000);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  /**
+   * ⚠️ BUG-BIZ-06: email mời có link `/login?email=<email được mời>&callbackUrl=...`
+   * ⇒ điền sẵn email vào ô đăng nhập (VÀ ô đăng ký) để người được mời chỉ cần
+   * nhập mật khẩu / điền thông tin còn thiếu — không phải gõ lại email dài.
+   */
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const email = new URLSearchParams(window.location.search).get("email");
+    if (!email || !email.includes("@")) return undefined;
+    const trimmed = email.trim();
+    // Trì hoãn 1 nhịp để không setState đồng bộ trong effect (render kép).
+    const timer = setTimeout(() => {
+      setLoginForm((prev) => (prev.identifier ? prev : { ...prev, identifier: trimmed }));
+      setRegisterForm((prev) => (prev.email ? prev : { ...prev, email: trimmed }));
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -260,12 +287,39 @@ export default function AuthScreen({ initialTab = "login" }) {
         throw new Error(result?.message || t("misc.auth.registerFailedRetry"));
       }
 
-      // Đăng ký xong KHÔNG tự đăng nhập/chuyển trang: ở lại trang xác thực, chuyển sang tab
-      // Đăng nhập với email vừa tạo để người dùng tự đăng nhập.
+      // Đăng ký xong: hiện hộp thông báo "Đăng ký thành công" giống luồng đăng nhập,
+      // rồi tự động chuyển về trang đăng nhập (/login) với email đã điền sẵn.
+      const registeredEmail = registerForm.email.trim();
       setLoading(false);
-      setLoginForm((prev) => ({ ...prev, identifier: registerForm.email.trim(), password: "" }));
-      setActiveTab("login");
-      showToast("success", t("misc.auth.registerSuccessToast"));
+      setRegisterForm({
+        fullName: "",
+        phone: "",
+        email: "",
+        password: "",
+        confirmPassword: "",
+        agreeTerms: false,
+      });
+      setLoginForm((prev) => ({ ...prev, identifier: registeredEmail, password: "" }));
+      setFeedbackModal({
+        isOpen: true,
+        type: "register",
+        title: t("misc.feedback.registerSuccess"),
+        subtitle: "",
+        roleBadge: "",
+        targetLabel: "",
+        redirectPath: ROUTES.LOGIN || "/login",
+      });
+
+      setTimeout(() => {
+        setFeedbackModal((prev) => ({ ...prev, isOpen: false }));
+        const onRegisterRoute =
+          typeof window !== "undefined" && window.location.pathname.startsWith("/register");
+        if (onRegisterRoute) {
+          router.push(`${ROUTES.LOGIN || "/login"}?email=${encodeURIComponent(registeredEmail)}`);
+        } else {
+          setActiveTab("login");
+        }
+      }, 1250);
     } catch (err) {
       console.error("[Register Error]", err);
       showToast("error", err?.message || t("misc.auth.registerFailedRetry"));

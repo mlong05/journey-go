@@ -6,6 +6,7 @@ import { Loader2, AlertTriangle, Mail, CheckCircle2, Clock, Ticket } from "lucid
 import { ROUTES } from "@/constants/routes";
 import AccountLayout from "./AccountLayout";
 import { touristService } from "../services/touristService";
+import { emitBookingsChanged } from "../services/bookingEvents";
 import { longDate, dateTime } from "../utils";
 import { useI18n, translate, getLocale } from "@/i18n";
 
@@ -37,6 +38,8 @@ export default function InvitationsScreen() {
     setBusyId(inv.id); setActionError("");
     try {
       await touristService.confirmInvitation(inv.id);
+      // ⚠️ BUG-BIZ-06: báo cho màn "Chuyến đi của tôi" cập nhật ngay (không cần F5).
+      emitBookingsChanged({ bookingId: inv.bookingId });
       await load();
     } catch (err) {
       setActionError(err?.message || t("trips.invErrConfirm"));

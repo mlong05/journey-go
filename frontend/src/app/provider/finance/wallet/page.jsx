@@ -16,6 +16,7 @@ export default function ProviderFinanceWalletPage() {
     providerProfile,
     providerProfileId,
     loading: loadingProfile,
+    error: profileError,
   } = useProviderProfileContext();
 
   const [wallet, setWallet] = useState(null);
@@ -27,7 +28,10 @@ export default function ProviderFinanceWalletPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    if (!providerProfileId) return;
+    if (!providerProfileId) {
+      if (!loadingProfile) setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -46,7 +50,7 @@ export default function ProviderFinanceWalletPage() {
     } finally {
       setLoading(false);
     }
-  }, [providerProfileId, page]);
+  }, [providerProfileId, page, loadingProfile]);
 
   useEffect(() => {
     // Gọi trong IIFE bất đồng bộ ⇒ không `setState` đồng bộ trong effect.
@@ -73,9 +77,9 @@ export default function ProviderFinanceWalletPage() {
         </p>
       </div>
 
-      {error && (
+      {(profileError || error) && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
+          {profileError || error}
         </div>
       )}
 

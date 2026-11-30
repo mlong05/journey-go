@@ -189,10 +189,15 @@ class BookingPassengerModel {
   ///
   /// Điều kiện: là hành khách thường (không phải người đặt), còn hiệu lực,
   /// chưa có tài khoản, có email và chưa có lời mời đang chờ.
+  ///
+  /// ⚠️ CHỈ NGƯỜI LỚN được mời tham gia tour. Trẻ em / Trẻ nhỏ / Em bé là
+  /// hành khách do người đặt khai báo, không tự đăng ký / đăng nhập được ⇒
+  /// không có tài khoản để xác nhận lời mời ⇒ không gửi lời mời cho họ.
   bool get canBeInvited =>
       !bookingCustomer &&
       isActive &&
       !hasAccount &&
+      emailRequired &&
       (email?.isNotEmpty ?? false) &&
       invitationStatus != 'PENDING' &&
       invitationStatus != 'ACCEPTED';

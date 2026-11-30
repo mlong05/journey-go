@@ -101,10 +101,20 @@ export default function PassengerGroupPanel({ booking, isOwner }) {
   };
 
   const rows = active();
-  /** Hành khách có thể mời: không phải người đặt, chưa có lời mời đang hiệu lực. */
-  const canInvite = (p) => isOwner && !p.bookingCustomer && p.invitationStatus !== "PENDING" && p.invitationStatus !== "ACCEPTED";
-  /** Hành khách có thể gửi yêu cầu thay đổi: không phải người đặt. */
-  const canChange = (p) => isOwner && !p.bookingCustomer;
+  const isActiveBooking = ["PENDING_PAYMENT", "CONFIRMED"].includes(booking?.status);
+  /**
+   * Hành khách có thể mời: đơn còn hiệu lực, không phải người đặt, là người lớn,
+   * và chưa có lời mời đang hiệu lực.
+   */
+  const canInvite = (p) =>
+    isOwner &&
+    isActiveBooking &&
+    !p.bookingCustomer &&
+    String(p.guestType || "").toUpperCase() === "ADULT" &&
+    p.invitationStatus !== "PENDING" &&
+    p.invitationStatus !== "ACCEPTED";
+  /** Hành khách có thể gửi yêu cầu thay đổi: đơn còn hiệu lực, không phải người đặt. */
+  const canChange = (p) => isOwner && isActiveBooking && !p.bookingCustomer;
 
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-5" aria-labelledby="group-title">
@@ -156,7 +166,11 @@ export default function PassengerGroupPanel({ booking, isOwner }) {
                   {canInvite(p) && (
                     <button
                       type="button"
-                      onClick={() => { setInvitingId(invitingId === p.id ? null : p.id); setError(""); }}
+                      onClick={() => {
+                        setInvitingId(invitingId === p.id ? null : p.id);
+                        setEmail("");
+                        setError("");
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
                     >
                       <Send size={13} />{t("checkout.group.inviteBtn")}
@@ -165,7 +179,11 @@ export default function PassengerGroupPanel({ booking, isOwner }) {
                   {canChange(p) && (
                     <button
                       type="button"
-                      onClick={() => { setChangingId(changingId === p.id ? null : p.id); setError(""); }}
+                      onClick={() => {
+                        setChangingId(changingId === p.id ? null : p.id);
+                        setChangeForm({ newFullName: "", newDateOfBirth: "", newGender: "MALE", reason: "" });
+                        setError("");
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:border-amber-300 hover:text-amber-700"
                     >
                       <UserCog size={13} />{t("checkout.group.requestChangeBtn")}

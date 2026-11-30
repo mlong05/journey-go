@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -261,4 +262,33 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
             WHERE r.declaredReasonCode = :code OR r.approvedReasonCode = :code
             """)
     long countByDeclaredReasonCodeOrApprovedReasonCode(@Param("code") String code);
+
+    /**
+     * (Batch 2.1) Xuất dữ liệu — đẩy bộ lọc xuống SQL.
+     *
+     * <p>⚠️ Vì sao cần method riêng? Trước đây {@code ExportDataService} gọi
+     * {@code findAll(pageable)} (50 000 dòng) rồi lọc trong bộ nhớ ⇒ tải toàn bộ
+     * bảng lên RAM dù có bộ lọc rất hẹp.
+     *
+     * <p>Khoảng ngày được tính theo múi giờ {@code Asia/Ho_Chi_Minh} — giống hệt
+     * logic cũ (in-memory) nên kết quả xuất không đổi.
+     */
+    @Query("""
+            SELECT r FROM RefundRequest r
+            WHERE (:from IS NULL OR r.createdAt >= :from)
+              AND (:to IS NULL OR r.createdAt < :to)
+              AND (:status IS NULL OR r.status = :status)
+              AND (:keyword IS NULL
+                   OR LOWER(r.refundCode) LIKE :keyword
+                   OR LOWER(COALESCE(r.payment.booking.bookingCode, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.tourist.fullName, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.tourist.email, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.approvedReasonCode, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.declaredReasonCode, '')) LIKE :keyword)
+            """)
+    List<RefundRequest> findForExport(@Param("from") Instant from,
+                                      @Param("to") Instant to,
+                                      @Param("status") RefundStatus status,
+                                      @Param("keyword") String keyword,
+                                      Pageable pageable);
 }

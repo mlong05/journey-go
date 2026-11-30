@@ -5,6 +5,8 @@ import com.journeygo.modules.tour.entity.Tour;
 import com.journeygo.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,6 +27,10 @@ public class TourReview {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tour_id", nullable = false)
+    // ⚠️ BUG-DATA-01: `Tour` có `@SQLRestriction("deleted = false")` ⇒ tour bị XOÁ MỀM sẽ
+    // không được tìm thấy khi khởi tạo proxy ⇒ `EntityNotFoundException`. `@NotFound(IGNORE)`
+    // ⇒ trả về `null` an toàn cho các luồng đọc.
+    @NotFound(action = NotFoundAction.IGNORE)
     private Tour tour;
 
     /** Phiên bản tour được gửi duyệt lần này. */

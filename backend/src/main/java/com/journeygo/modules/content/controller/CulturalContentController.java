@@ -56,15 +56,35 @@ public class CulturalContentController {
     }
 
     @GetMapping("/api/v1/cultural-contents/{id}")
-    @Operation(summary = "Lấy chi tiết một nội dung văn hóa theo ID")
+    @Operation(summary = "Lấy chi tiết một nội dung văn hóa theo ID",
+            description = "Du khách chưa check-in chỉ thấy phần giới thiệu (locked = true); "
+                    + "toàn văn + media chỉ mở sau khi check-in tại điểm đến.")
     public ResponseEntity<ApiResponse<CulturalContentResponse>> getById(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin nội dung văn hóa thành công",
                 culturalContentService.getById(id)));
     }
 
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): bản xem trước công khai — không bao giờ lộ toàn văn / media.
+     */
+    @GetMapping("/api/v1/cultural-contents/{id}/preview")
+    @Operation(summary = "Xem trước một nội dung văn hóa (công khai)",
+            description = "Chỉ trả phần giới thiệu (tiêu đề, mô tả, loại, thời lượng, ảnh bìa). "
+                    + "Không tăng playCount và không lộ toàn văn / media.")
+    public ResponseEntity<ApiResponse<CulturalContentResponse>> preview(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy bản xem trước nội dung văn hóa thành công",
+                culturalContentService.getPreview(id)));
+    }
+
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): phát nội dung — chỉ du khách đã check-in tại điểm đến
+     * (hoặc quản trị / kiểm duyệt viên / chủ nội dung) mới được phát.
+     */
     @GetMapping("/api/v1/cultural-contents/{id}/play")
+    @SecurityRequirement(name = "Bearer Authentication")
     @Operation(summary = "Phát / xem nội dung (play)",
-            description = "Tăng lượt phát (playCount) và trả về thông tin đa phương tiện để phát trực tiếp")
+            description = "Tăng lượt phát (playCount) và trả về thông tin đa phương tiện để phát trực tiếp. "
+                    + "Yêu cầu đăng nhập và đã check-in tại điểm đến của nội dung này.")
     public ResponseEntity<ApiResponse<CulturalContentResponse>> play(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Phát nội dung văn hóa thành công",
                 culturalContentService.play(id)));

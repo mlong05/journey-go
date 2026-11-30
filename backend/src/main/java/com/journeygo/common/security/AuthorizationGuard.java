@@ -51,6 +51,18 @@ public final class AuthorizationGuard {
         return currentPrincipal().getId();
     }
 
+    /**
+     * Lấy userId của người gọi hiện tại, hoặc {@code null} nếu request không đăng nhập
+     * (khách vãng lai / anonymous). Dùng cho các truy vấn công khai cần phân biệt
+     * "khách" với "chủ nội dung / kiểm duyệt viên".
+     */
+    public static Long currentUserIdOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) return null;
+        if (!(auth.getPrincipal() instanceof UserPrincipal up)) return null;
+        return up.getId();
+    }
+
     public static boolean isAdmin() {
         return hasRole("ADMIN");
     }

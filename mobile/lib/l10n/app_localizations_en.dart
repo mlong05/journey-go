@@ -863,6 +863,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tdBookNow => 'Book now';
 
   @override
+  String get tdPreviewOnlyTitle => 'You are previewing this tour';
+
+  @override
+  String get tdPreviewOnlyDesc =>
+      'You have been invited to this trip. Confirm the invitation to join.';
+
+  @override
+  String get tdPreviewOnlyButton => 'Preview only — booking unavailable';
+
+  @override
   String get tdRefundProcessingTitle => 'Refund in progress';
 
   @override
@@ -1847,6 +1857,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bdRowTour => 'Tour';
 
   @override
+  String get bdViewTourDetail => 'View tour details';
+
+  @override
   String get bdRowExperienceCount => 'Experiences';
 
   @override
@@ -2457,6 +2470,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get invNoneLeftHint =>
       'You have no tour invitations awaiting confirmation.';
+
+  @override
+  String get invPreviewNotice =>
+      'Waiting for confirmation. Tap \"Confirm participation\" to join the trip';
 
   @override
   String get invLoginSnack =>
@@ -3200,26 +3217,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pcVerified => 'Verified partner';
 
   @override
-  String get pcOnline => 'Online now';
+  String get pcOnline => 'Active now';
+
+  @override
+  String get pcActiveJustNow => 'Active a few minutes ago';
+
+  @override
+  String pcActiveMinutes(int minutes) {
+    return 'Active $minutes min ago';
+  }
+
+  @override
+  String pcActiveHours(int hours) {
+    return 'Active $hours h ago';
+  }
+
+  @override
+  String pcActiveDays(int days) {
+    return 'Active $days d ago';
+  }
 
   @override
   String get pcReplyFewMinutes => 'Usually replies within minutes';
 
   @override
   String pcReplyMinutes(int minutes) {
-    return 'Usually replies in about $minutes min';
+    return 'Usually replies in $minutes min';
   }
 
   @override
   String pcReplyHours(int hours) {
-    return 'Usually replies in about $hours h';
+    return 'Usually replies in $hours h';
   }
 
   @override
-  String get pcReplyDay => 'Usually replies within a day';
+  String get pcReplyDay => 'Usually replies within 1 day';
 
   @override
   String get pcReplyDays => 'Usually replies within a few days';
+
+  @override
+  String get pcFilterAll => 'All';
+
+  @override
+  String get pcFilterUnread => 'Unread';
+
+  @override
+  String get pcSearchHint => 'Search operator, tour, booking…';
+
+  @override
+  String get pcEmptyFilter => 'No matching conversations.';
+
+  @override
+  String pcBookingCode(String code) {
+    return 'Booking $code';
+  }
 
   @override
   String get pcNotifyReply => 'You will be notified when the operator replies';
@@ -5215,6 +5267,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scImages => 'Images';
 
   @override
+  String get scFunFact => 'Did you know?';
+
+  @override
+  String get scTimeline => 'Historical timeline';
+
+  @override
+  String get scGlossary => 'Cultural glossary';
+
+  @override
+  String get tkTextAnswerTip =>
+      'Enter a short keyword — capitalization and accents don\'t matter.';
+
+  @override
+  String tkAttemptsLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attempts left',
+      one: '1 attempt left',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String scImageCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5427,6 +5503,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get locUnknown =>
       'Couldn\'t determine your location. Move to an open area and try again.';
+
+  @override
+  String get locMocked =>
+      'Your location appears to be mocked. Turn off mock location in developer options and try again.';
 
   @override
   String destLoadFailed(String id) {
@@ -5902,7 +5982,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tkMatchingHint =>
-      'Tap an item in Column A, then tap its match in Column B. All pairs must be correct to earn points.';
+      'Drag to connect or tap an item in Column A then its match in Column B. All pairs must be correct to earn points.';
 
   @override
   String get tkMatchingColA => 'Column A';
@@ -5918,4 +5998,227 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tkMatchingClear => 'Unlink';
+
+  @override
+  String get rvTabLabel => 'Reviews';
+
+  @override
+  String get rvSectionTitle => 'Verified Traveler Reviews';
+
+  @override
+  String get rvVerifiedBadge => 'Verified Experience';
+
+  @override
+  String rvVerifiedDate(String date) {
+    return 'Experienced on $date';
+  }
+
+  @override
+  String get rvEditedLabel => 'Edited';
+
+  @override
+  String get rvEmptyTitle => 'No verified reviews yet';
+
+  @override
+  String get rvEmptyDesc =>
+      'Verified reviews from travelers who completed this tour will appear here.';
+
+  @override
+  String rvTotalCount(int count) {
+    return '$count verified reviews';
+  }
+
+  @override
+  String rvReplyRate(int rate) {
+    return '$rate% provider reply rate';
+  }
+
+  @override
+  String get rvFilterAll => 'All';
+
+  @override
+  String rvFilterStars(int star) {
+    return '$star★';
+  }
+
+  @override
+  String get rvFilterPhotos => 'With photos';
+
+  @override
+  String get rvSortNewest => 'Newest';
+
+  @override
+  String get rvSortHighest => 'Highest rated';
+
+  @override
+  String get rvSortLowest => 'Lowest rated';
+
+  @override
+  String get rvCriteriaGuide => 'Tour Guide';
+
+  @override
+  String get rvCriteriaCulture => 'Cultural Depth';
+
+  @override
+  String get rvCriteriaSchedule => 'Schedule Punctuality';
+
+  @override
+  String get rvCriteriaValue => 'Value for Money';
+
+  @override
+  String get rvProviderReplyTitle => 'Response from Tour Provider';
+
+  @override
+  String get rvWriteReview => 'Write a Verified Review';
+
+  @override
+  String get rvEditReview => 'Edit';
+
+  @override
+  String get rvDeleteReview => 'Delete';
+
+  @override
+  String get rvDeleteConfirmTitle => 'Delete your review?';
+
+  @override
+  String get rvDeleteConfirmDesc =>
+      'Your review will be permanently removed from the tour page.';
+
+  @override
+  String get rvTripCardTitle => 'Rate Your Experience';
+
+  @override
+  String get rvTripEligibleDesc =>
+      'Your trip is complete! Share your genuine feedback with fellow travelers.';
+
+  @override
+  String get rvModalCreateTitle => 'Review Your Completed Tour';
+
+  @override
+  String get rvModalEditTitle => 'Edit Review (within 7 days)';
+
+  @override
+  String get rvOverallLabel => 'Overall Rating *';
+
+  @override
+  String get rvCriteriaOptional => 'Detailed Criteria (optional)';
+
+  @override
+  String get rvTitleLabel => 'Headline (optional)';
+
+  @override
+  String get rvTitlePlaceholder => 'e.g. Inspiring cultural journey';
+
+  @override
+  String get rvCommentLabel => 'Your Review *';
+
+  @override
+  String get rvCommentPlaceholder =>
+      'Share your experience with the guide and stops (at least 10 characters)...';
+
+  @override
+  String get rvPhotosLabel => 'Trip Photos (up to 5)';
+
+  @override
+  String get rvAddPhoto => 'Add photo';
+
+  @override
+  String get rvUploading => 'Uploading...';
+
+  @override
+  String get rvSubmit => 'Submit Review';
+
+  @override
+  String get rvSaveChanges => 'Save Changes';
+
+  @override
+  String get rvCancel => 'Cancel';
+
+  @override
+  String get rvLoadMore => 'Load more reviews';
+
+  @override
+  String get rvErrMinComment =>
+      'Please enter at least 10 characters for your review';
+
+  @override
+  String get rvErrRating => 'Please select an overall rating from 1 to 5 stars';
+
+  @override
+  String get rvErrMaxPhotos => 'Maximum 5 photos per review';
+
+  @override
+  String rvHiddenNotice(String reason) {
+    return 'This review has been hidden by a moderator: $reason';
+  }
+
+  @override
+  String get rvSavedToast => 'Your verified review has been saved!';
+
+  @override
+  String get rvDeletedToast => 'Review deleted.';
+
+  @override
+  String get ovEnableBanner => 'Enable floating timer on home screen';
+
+  @override
+  String get ovEnableAction => 'Enable';
+
+  @override
+  String seInProgressTime(String time) {
+    return 'In progress · $time';
+  }
+
+  @override
+  String get seTimeUpScanQr => 'Time\'s up · Scan QR';
+
+  @override
+  String get seContinue => 'Continue';
+
+  @override
+  String get seScanQrShort => 'Scan QR';
+
+  @override
+  String get settingsSoundTitle => 'Sound effects';
+
+  @override
+  String get settingsSoundSubtitle =>
+      'Play chimes for notifications, check-ins, and challenges';
+
+  @override
+  String get settingsHapticsTitle => 'Haptic vibration';
+
+  @override
+  String get settingsHapticsSubtitle =>
+      'Vibrate for notifications and journey milestones';
+
+  @override
+  String get scAudioTitle => 'Cultural Audio Guide';
+
+  @override
+  String get scAudioSubtitle => 'Auto-reads in your app language';
+
+  @override
+  String scAudioReading(String section) {
+    return 'Reading: $section';
+  }
+
+  @override
+  String scAudioPaused(String section) {
+    return 'Paused: $section';
+  }
+
+  @override
+  String get scModeCards => 'Cards';
+
+  @override
+  String get scModeFull => 'Full text';
+
+  @override
+  String scPartOf(String current, String total) {
+    return 'PART $current / $total';
+  }
+
+  @override
+  String get scExploreDetail => 'Tap to explore details';
 }

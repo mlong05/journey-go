@@ -15,11 +15,13 @@ import Breadcrumbs from "./Breadcrumbs";
 import { RefundGuide } from "./RefundsScreen";
 import { PaymentCountdown } from "./PendingBooking";
 import { touristService, getTourPreview } from "../services/touristService";
+import { onBookingsChanged } from "../services/bookingEvents";
 import {
   BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, longDate, todayIso, vnd,
 } from "../utils";
 import { useT, useI18n, INTL_LOCALE, translate, getLocale } from "@/i18n";
 import PaginationBar from "@/components/ui/PaginationBar";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { PAGE_SIZE } from "@/lib/pagination";
 
 /**
@@ -171,8 +173,16 @@ function PendingRow({ b, onChange }) {
       setBusy("");
     }
   };
+  const { confirm, confirmDialog } = useConfirm();
   const cancel = async () => {
-    if (!window.confirm(t("trips.confirmCancel", { code: b.bookingCode }))) return;
+    const ok = await confirm({
+      tone: "danger",
+      icon: "reject",
+      title: t("trips.confirmCancel", { code: b.bookingCode }),
+      confirmLabel: t("common.confirm"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
     setBusy("cancel");
     setError("");
     try {
@@ -186,6 +196,7 @@ function PendingRow({ b, onChange }) {
 
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+      {confirmDialog}
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700"><Timer size={18} /></span>
       <div className="min-w-0 flex-1">
         <p className="font-bold text-slate-900">
@@ -388,23 +399,28 @@ function Trips() {
     // ⇒ du khách được mời sẽ không thấy chuyến đi của mình. Tải song song danh sách tour công khai để có ảnh bìa.
     // ⚠️ Phân trang chạy phía client (mỗi tab một danh sách riêng) ⇒ phải tải ĐỦ đơn,
     //    nếu không sẽ thiếu chuyến ở các trang sau. `all: true` ⇒ gọi hết các trang.
-    Promise.all([
-      touristService.myBookings({ all: true }),
-      touristService.accessibleBookings().catch(() => []),
-      touristService.publishedTours().catch(() => null),
-    ]).then(([mine, accessible]) => {
-      if (!alive) return;
-      const mineIds = new Set(mine.map((b) => String(b.id)));
-      const invited = accessible.filter((b) => !mineIds.has(String(b.id)));
-      setGuestIds(new Set(invited.map((b) => String(b.id))));
-      const merged = [...mine, ...invited].sort((a, b) =>
-        String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      setState({ loading: false, items: merged, error: "" });
-    }).catch((err) => {
-      if (!alive) return;
-      setState({ loading: false, items: [], error: err?.message || translate(getLocale(), "trips.errLoadTrips") });
-    });
-    return () => { alive = false; };
+    const loadTrips = () => {
+      Promise.all([
+        touristService.myBookings({ all: true }),
+        touristService.accessibleBookings().catch(() => []),
+        touristService.publishedTours().catch(() => null),
+      ]).then(([mine, accessible]) => {
+        if (!alive) return;
+        const mineIds = new Set(mine.map((b) => String(b.id)));
+        const invited = accessible.filter((b) => !mineIds.has(String(b.id)));
+        setGuestIds(new Set(invited.map((b) => String(b.id))));
+        const merged = [...mine, ...invited].sort((a, b) =>
+          String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+        setState((s) => ({ ...s, loading: false, items: merged, error: "" }));
+      }).catch((err) => {
+        if (!alive) return;
+        setState((s) => ({ ...s, loading: false, items: [], error: err?.message || translate(getLocale(), "trips.errLoadTrips") }));
+      });
+    };
+    loadTrips();
+    // ⚠️ BUG-BIZ-06: sau khi xác nhận lời mời, danh sách phải cập nhật NGAY (không cần F5).
+    const off = onBookingsChanged(() => loadTrips());
+    return () => { alive = false; off(); };
   }, [locale]);
 
   // Nạp yêu cầu hoàn tiền để gắn nhãn và phân nhóm (không chặn render).

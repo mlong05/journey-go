@@ -43,6 +43,8 @@ import com.journeygo.modules.user.repository.UserRepository;
 import com.journeygo.modules.voucher.dto.request.ValidateVoucherRequest;
 import com.journeygo.modules.voucher.entity.enums.VoucherScope;
 import com.journeygo.modules.voucher.service.VoucherService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -95,6 +97,12 @@ public class BookingService {
     /** Thời hạn thanh toán: 10 phút kể từ khi tạo Booking. */
     public static final Duration PAYMENT_DEADLINE = Duration.ofMinutes(10);
 
+    /**
+     * FIN-03: mỗi đơn đặt phải có ít nhất 1 hành khách từ 12 tuổi trở lên
+     * (tính tại ngày trải nghiệm). Ngưỡng cứng theo quyết định nghiệp vụ.
+     */
+    public static final int MIN_ADULT_AGE = 12;
+
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final BookingRepository bookingRepository;
@@ -113,6 +121,7 @@ public class BookingService {
     private final VoucherService voucherService;
     private final ProviderProfileRepository providerProfileRepository;
     private final TourMergeRepository tourMergeRepository;
+    private final BookingExpiryService expiryService;
 
     // ── Create ────────────────────────────────────────────────────────────────
 
@@ -183,7 +192,9 @@ public class BookingService {
 
         if (request.voucherCode() != null && !request.voucherCode().isBlank()) {
             String code = request.voucherCode().trim();
-            UserVoucher uv = userVoucherRepository.findByUserVoucherCodeAndUserId(code, touristId)
+            // (CON-04 / Batch 1.5.3) KHOÁ UserVoucher ⇒ 2 request đặt tour song song
+            // không thể cùng dùng 1 mã voucher (voucher chỉ dùng được 1 lần).
+            UserVoucher uv = userVoucherRepository.findByUserVoucherCodeAndUserIdForUpdate(code, touristId)
                     .orElseThrow(() -> new AppException(ErrorCode.VOUCHER_NOT_FOUND,
                             "Mã voucher không tồn tại hoặc không thuộc về bạn"));
 
@@ -219,6 +230,12 @@ public class BookingService {
         BigDecimal finalTotal = originalTotal.subtract(discountAmount);
         if (finalTotal.compareTo(BigDecimal.ZERO) < 0) {
             finalTotal = BigDecimal.ZERO;
+        }
+
+        // FIN-03: đơn 0đ không được tạo (rủi ro gian lận / lệch sổ sách doanh thu).
+        if (finalTotal.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new AppException(ErrorCode.BOOKING_ZERO_TOTAL_AMOUNT,
+                    "Tổng tiền đơn đặt phải lớn hơn 0");
         }
 
         // ── Lưu Booking ──────────────────────────────────────────────────────
@@ -266,6 +283,15 @@ public class BookingService {
             passengerRepository.save(passenger);
         }
 
+        // ⚠️ BUG-BIZ-06: TỰ ĐỘNG gửi lời mời cho hành khách có email (không phải người đặt).
+        // Trước đây người đặt phải bấm tay "Gửi lời mời" ở trang chi tiết đơn ⇒ dễ quên ⇒
+        // người được mời không nhận được email. Lỗi gửi email KHÔNG làm hỏng việc tạo đơn.
+        try {
+            invitationService.autoInviteForNewBooking(saved, touristId);
+        } catch (Exception ex) {
+            log.warn("Không gửi được lời mời tự động cho booking {}: {}", saved.getId(), ex.getMessage());
+        }
+
         // ── Ghi nhận slot đã giữ ─────────────────────────────────────────────
         BookingSlotHold hold = BookingSlotHold.builder()
                 .booking(saved)
@@ -287,7 +313,17 @@ public class BookingService {
 
     /**
      * Giữ chỗ trên {@link TourSlot}; nếu slot đang nằm trong đoàn ghép {@code APPROVED},
-     * khóa cả 2 slot theo thứ tự ID tăng dần (tránh deadlock) và kiểm tra trần {@code mergedCapacity}.
+     * khoá cả 2 slot theo thứ tự ID tăng dần (tránh deadlock) và kiểm tra trần {@code mergedCapacity}.
+     *
+     * <p>⚠️ (CON-02 / Batch 0.4.3) THỨ TỰ KHOÁ THỐNG NHẤT TOÀN HỆ THỐNG:
+     * <b>{@code TourSlot (id TĂNG DẦN) → TourMerge}</b>.
+     * <ul>
+     *   <li>Trước đây: khoá {@code TourMerge} TRƯỚC rồi mới khoá {@code TourSlot}, trong khi
+     *       {@code TourMergeService.reviewByMod} khoá theo chiều ngược lại ⇒ deadlock AB-BA
+     *       khi du khách đặt tour đúng lúc Moderator duyệt ghép đoàn.</li>
+     *   <li>Nay: đọc yêu cầu ghép (KHÔNG khoá) để biết trước slot đối tác ⇒ khoá cả 2 slot
+     *       theo id tăng dần ⇒ SAU ĐÓ mới khoá {@code TourMerge}.</li>
+     * </ul>
      */
     private TourSlot reserveWizardTourSlot(Tour tour, LocalDate experienceDate, int requestedSeats) {
         if (requestedSeats <= 0) {
@@ -300,27 +336,49 @@ public class BookingService {
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
                         "Tour chưa mở bán ngày " + experienceDate));
 
-        TourMerge approvedMerge = tourMergeRepository
-                .findApprovedBySlotIdForUpdate(candidate.getId())
-                .orElse(null);
+        // ── Bước 1: đọc (KHÔNG khoá) yêu cầu ghép để biết trước CẢ HAI slot ──
+        TourMerge preMerge = tourMergeRepository.findApprovedBySlotId(candidate.getId()).orElse(null);
 
-        if (approvedMerge != null) {
-            return reserveWithinMergedGroup(approvedMerge, candidate.getId(), experienceDate, requestedSeats);
+        // ── Bước 2: khoá slot theo ID TĂNG DẦN (luôn TourSlot trước TourMerge) ──
+        Long candidateId = candidate.getId();
+        Long otherId = preMerge == null ? null : otherSlotIdOf(preMerge, candidateId);
+
+        Map<Long, TourSlot> locked = lockSlotsAscending(candidateId, otherId);
+
+        TourSlot lockedSlot = locked.get(candidateId);
+        if (lockedSlot == null) {
+            throw new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
+                    "Tour chưa mở bán ngày " + experienceDate);
+        }
+        // Slot đã khoá phải đúng ngày khởi hành yêu cầu (phòng trường hợp lịch tour
+        // vừa bị Provider sửa giữa lúc đọc và lúc khoá).
+        if (!experienceDate.equals(lockedSlot.getSlotDate())) {
+            throw new AppException(ErrorCode.BOOKING_SLOT_RETRY,
+                    "Lịch khởi hành vừa được cập nhật, vui lòng thử lại");
         }
 
-        TourSlot lockedSlot = tourSlotRepository
-                .findByTourAndDateForUpdate(tour.getTourId(), experienceDate)
-                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
-                        "Tour chưa mở bán ngày " + experienceDate));
-
-        // Double-check sau khi giữ khóa slot đề phòng Moderator vừa duyệt ghép cùng thời điểm.
-        TourMerge lateMerge = tourMergeRepository
-                .findApprovedBySlotIdForUpdate(lockedSlot.getId())
+        // ── Bước 3: SAU KHI đã khoá slot thì mới khoá TourMerge ──
+        TourMerge merge = tourMergeRepository
+                .findApprovedBySlotIdForUpdate(candidateId)
                 .orElse(null);
-        if (lateMerge != null) {
-            return reserveWithinMergedGroupAfterSlotLock(lateMerge, lockedSlot, experienceDate, requestedSeats);
+
+        if (merge != null) {
+            Long mergeOtherId = otherSlotIdOf(merge, candidateId);
+            if (!locked.containsKey(mergeOtherId)) {
+                // Yêu cầu ghép đã đổi sang cặp slot khác giữa lúc đọc và lúc khoá
+                // (hiếm gặp) ⇒ không thể khoá slot đối tác theo thứ tự tăng dần nữa.
+                // Trả lỗi để client thử lại thay vì khoá sai thứ tự (tránh deadlock).
+                throw new AppException(ErrorCode.BOOKING_SLOT_RETRY,
+                        "Lịch khởi hành vừa được cập nhật, vui lòng thử lại");
+            }
+            return reserveWithinMergedGroup(merge, locked.get(candidateId), locked.get(mergeOtherId),
+                    experienceDate, requestedSeats);
         }
 
+        if (lockedSlot.getStatus() != TourSlotStatus.OPEN) {
+            throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
+                    "Tour đã đóng bán ngày " + experienceDate);
+        }
         if (lockedSlot.getCapacity() == null || lockedSlot.getCapacity() <= 0) {
             throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
                     "Tour đã hết chỗ ngày " + experienceDate);
@@ -330,36 +388,93 @@ public class BookingService {
             throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
                     "Tour đã hết chỗ ngày " + experienceDate);
         }
+        // ⚠️ (CON-06 / Phase 3.1) TUYỆT ĐỐI KHÔNG ghi đè entity bằng giá trị TUYỆT ĐỐI.
+        //
+        // `atomicReserveSlots` đã cập nhật `booked_count` trong DB bằng câu UPDATE nguyên tử.
+        // Nếu ta gọi `lockedSlot.setBookedCount(currentBooked + requestedSeats)` với giá trị
+        // đọc từ PersistenceContext (có thể đã cũ), Hibernate sẽ flush entity đó ở cuối
+        // transaction và GHI ĐÈ đèm đúng giá trị trong DB ⇒ MẤT CẬP NHẬT (lost update).
+        //
+        // Hệ quả đã quan sát được bằng test tích hợp (BookingOversellingIT):
+        // 12 đơn đặt đồng thời trên slot sức chứa 5 ⇒ cả 12 đều "thành công" (vì
+        // `atomicReserveSlots` vẫn chạy đúng), nhưng `booked_count` cuối cùng chỉ = 2
+        // thay vì 5 ⇒ sức chứa thực tế vượt quá `capacity` ⇒ OVERSELLING.
+        //
+        // Cách sửa: đồng bộ entity với giá trị THỰC TẾ đọc lại từ DB (scalar query,
+        // bypass PersistenceContext) ⇒ không bao giờ ghi một giá trị tuyệt đối có thể đã cũ.
+        syncBookedCountFromDatabase(lockedSlot);
         return lockedSlot;
     }
 
-    private TourSlot reserveWithinMergedGroup(TourMerge merge, Long targetSlotId,
-                                              LocalDate experienceDate, int requestedSeats) {
-        Long hostId = merge.getHostSlot().getId();
-        Long guestId = merge.getGuestSlot().getId();
-        Long firstId = Math.min(hostId, guestId);
-        Long secondId = Math.max(hostId, guestId);
-
-        TourSlot firstLocked = tourSlotRepository.findByIdForUpdate(firstId)
-                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
-                        "Tour chưa mở bán ngày " + experienceDate));
-        TourSlot secondLocked = tourSlotRepository.findByIdForUpdate(secondId)
-                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
-                        "Tour chưa mở bán ngày " + experienceDate));
-
-        TourSlot bookedSlot = targetSlotId.equals(firstId) ? firstLocked : secondLocked;
-        return checkMergedCapacityAndReserve(merge, firstLocked, secondLocked, bookedSlot, experienceDate, requestedSeats);
+    /**
+     * (CON-06 / Phase 3.1) Đồng bộ {@code bookedCount} của entity trong PersistenceContext
+     * với GIÁ TRỊ THỰC TẾ trong DB sau khi một bulk UPDATE đã chạy.
+     *
+     * <p>⚠️ Vì sao cần?
+     * Bulk UPDATE không cập nhật PersistenceContext ⇒ entity vẫn giữ giá trị cũ. Nếu ta
+     * ghi entity đó (đặc biệt là {@code setBookedCount}), Hibernate sẽ flush giá trị cũ
+     * xuống DB ở cuối transaction ⇒ mất cập nhật ⇒ overselling.
+     *
+     * <p>⇒ Đọc lại từ DB bằng scalar query (không bị cache trong PersistenceContext).
+     */
+    private void syncBookedCountFromDatabase(TourSlot slot) {
+        Integer actual = tourSlotRepository.findBookedCountForUpdate(slot.getId());
+        if (actual != null) {
+            slot.setBookedCount(actual);
+        }
     }
 
-    private TourSlot reserveWithinMergedGroupAfterSlotLock(TourMerge merge, TourSlot alreadyLocked,
-                                                           LocalDate experienceDate, int requestedSeats) {
+    /** Slot đối tác (khác {@code slotId}) trong cặp ghép. */
+    private Long otherSlotIdOf(TourMerge merge, Long slotId) {
         Long hostId = merge.getHostSlot().getId();
         Long guestId = merge.getGuestSlot().getId();
-        Long otherId = alreadyLocked.getId().equals(hostId) ? guestId : hostId;
-        TourSlot otherSlot = tourSlotRepository.findById(otherId)
-                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
-                        "Tour chưa mở bán ngày " + experienceDate));
-        return checkMergedCapacityAndReserve(merge, alreadyLocked, otherSlot, alreadyLocked, experienceDate, requestedSeats);
+        if (slotId.equals(hostId)) {
+            return guestId;
+        }
+        if (slotId.equals(guestId)) {
+            return hostId;
+        }
+        return null;
+    }
+
+    /**
+     * Khoá 1 hoặc 2 {@link TourSlot} theo {@code id} TĂNG DẦN — thứ tự khoá thống nhất
+     * với {@code TourMergeService} (CON-02 / Batch 0.4.3).
+     */
+    private Map<Long, TourSlot> lockSlotsAscending(Long firstId, Long secondId) {
+        Map<Long, TourSlot> result = new java.util.LinkedHashMap<>();
+        Long low = firstId;
+        Long high = secondId;
+        if (high != null && high < low) {
+            Long tmp = low;
+            low = high;
+            high = tmp;
+        }
+        if (low != null) {
+            TourSlot slot = tourSlotRepository.findByIdForUpdate(low)
+                    .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
+                            "Tour chưa mở bán ngày này"));
+            result.put(low, slot);
+        }
+        if (high != null) {
+            TourSlot slot = tourSlotRepository.findByIdForUpdate(high)
+                    .orElseThrow(() -> new AppException(ErrorCode.BOOKING_SLOT_NOT_FOUND,
+                            "Tour chưa mở bán ngày này"));
+            result.put(high, slot);
+        }
+        return result;
+    }
+
+    /**
+     * Giữ chỗ trong đoàn ghép: kiểm tra tổng sức chứa ghép rồi cộng số chỗ vào slot đích.
+     *
+     * <p>Cả 2 slot đã được khoá pessimistic write ⇒ việc đọc {@code bookedCount} rồi ghi
+     * lại là an toàn (không có request nào khác ghi vào 2 slot này trong lúc khoá).
+     */
+    private TourSlot reserveWithinMergedGroup(TourMerge merge, TourSlot targetSlot, TourSlot otherSlot,
+                                              LocalDate experienceDate, int requestedSeats) {
+        return checkMergedCapacityAndReserve(merge, targetSlot, otherSlot, targetSlot,
+                experienceDate, requestedSeats);
     }
 
     private TourSlot checkMergedCapacityAndReserve(TourMerge merge, TourSlot slotA, TourSlot slotB,
@@ -375,9 +490,21 @@ public class BookingService {
             throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
                     "Tour đã hết chỗ ngày " + experienceDate);
         }
-        int currentBooked = targetSlot.getBookedCount() == null ? 0 : targetSlot.getBookedCount();
-        targetSlot.setBookedCount(currentBooked + requestedSeats);
-        return tourSlotRepository.saveAndFlush(targetSlot);
+        // ⚠️ (CON-06 / Phase 3.1) Cập nhật NGUYÊN TỬ bằng SQL.
+        // Xem giải thích đầy đủ trong `reserveWizardTourSlot`.
+        //
+        // ⚠️ Dùng `atomicIncrementBookedCount` (KHÔNG dùng `atomicReserveSlots`) vì trong
+        // doàn ghép, sức chứa là `mergedCapacity` — MỘT con số dùng chung cho CẢ HAI slot —
+        // nên điều kiện `booked_count + n <= capacity` của từng slot không áp dụng được.
+        // Việc kiểm tra sức chứa ghép đã thực hiện ở trên, dưới khoá pessimistic write
+        // của CẢ HAI slot.
+        int updated = tourSlotRepository.atomicIncrementBookedCount(targetSlot.getId(), requestedSeats);
+        if (updated == 0) {
+            throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
+                    "Tour đã hết chỗ ngày " + experienceDate);
+        }
+        syncBookedCountFromDatabase(targetSlot);
+        return targetSlot;
     }
 
     /**
@@ -467,6 +594,7 @@ public class BookingService {
         List<PassengerDraft> drafts = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         int slotCount = 0;
+        int adultCount = 0;
         boolean customerAssigned = false;
         java.util.Set<String> seenEmails = new java.util.LinkedHashSet<>();
 
@@ -475,6 +603,13 @@ public class BookingService {
             GuestType guestType = p.guestType() != null
                     ? p.guestType()
                     : GuestAgeResolver.resolveGuestTypeOrAdult(p.birthDate(), experienceDate);
+
+            // FIN-03: đếm người lớn theo TUỔI THỰC tại ngày trải nghiệm (không tin loại khách
+            // do client khai) — một đơn phải có ít nhất 1 người từ 12 tuổi trở lên.
+            Integer age = GuestAgeResolver.ageAt(p.birthDate(), experienceDate);
+            if (age != null && age >= MIN_ADULT_AGE) {
+                adultCount++;
+            }
 
             if (!table.sells(guestType)) {
                 throw new AppException(ErrorCode.BOOKING_GUEST_TYPE_NOT_AVAILABLE,
@@ -516,6 +651,12 @@ public class BookingService {
             if (countsSlot) {
                 slotCount++;
             }
+        }
+
+        if (adultCount == 0) {
+            throw new AppException(ErrorCode.BOOKING_NO_ADULT_PASSENGER,
+                    "Đơn đặt phải có ít nhất 1 hành khách từ "
+                            + MIN_ADULT_AGE + " tuổi trở lên");
         }
 
         if (!customerAssigned) {
@@ -577,7 +718,14 @@ public class BookingService {
                 && booking.getTourist().getId().equals(callerId);
         // Hành khách được mời: xem được Booking nhưng không xem PII của người khác.
         boolean isGuestPassenger = !isOwner && !isAdmin && callerId != null
-                && passengers.stream().anyMatch(p -> callerId.equals(p.getLinkedUserId()));
+                && passengers.stream().anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && callerId.equals(p.getLinkedUserId()));
+        // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận (xem trước) ⇒ cũng chỉ thấy PII
+        // của chính mình (nếu đã có tài khoản khớp email) — không thấy của người khác.
+        String callerMail = (callerId != null) ? callerEmail(callerId) : null;
+        boolean isPendingInvitee = !isOwner && !isAdmin && !isGuestPassenger && callerId != null
+                && invitationService.hasUsablePendingInvitation(booking.getId(), callerMail);
+        boolean isLimitedViewer = isGuestPassenger || isPendingInvitee;
 
         // Lời mời gần nhất của từng hành khách (để UI hiển thị trạng thái "đã gửi mời"...).
         Map<Long, BookingPassengerInvitation> latestInvitations = new HashMap<>();
@@ -590,7 +738,10 @@ public class BookingService {
         List<BookingPassengerResponse> passengerResponses = passengers.stream()
                 .map(p -> {
                     boolean self = callerId != null && callerId.equals(p.getLinkedUserId());
-                    boolean visible = isAdmin || isOwner || self;
+                    // ⚠️ BUG-BIZ-06: người xem trước (chưa xác nhận lời mời) cũng chỉ thấy
+                    // PII của chính mình (khớp email được mời) — không thấy của người khác.
+                    boolean visible = isAdmin || isOwner || self
+                            || (isLimitedViewer && isSelfByEmail(p, callerMail));
                     BookingPassengerInvitation inv = latestInvitations.get(p.getId());
                     InvitationStatus invStatus = inv != null ? inv.getStatus() : null;
                     Instant invExpires = inv != null ? inv.getExpiresAt() : null;
@@ -642,6 +793,13 @@ public class BookingService {
      *
      * <p>Chỉ cho phép hủy khi Booking chưa thanh toán (PENDING_PAYMENT). Booking đã thanh toán
      * thành công phải đi qua luồng Refund.
+     *
+     * <p>⚠️ SECURITY / BUG-BIZ-02: nhánh "đơn đã quá hạn thanh toán" gọi
+     * {@link #expireAndRelease(Booking)} rồi NÉM lỗi. Nếu cả hai cùng nằm trong transaction
+     * này ⇒ lỗi làm ROLLBACK toàn bộ ⇒ "EXPIRED + giải phóng slot" bị mất ⇒ slot vẫn bị giữ
+     * ⇒ overselling và khách vẫn bị chặn thanh toán vô lý. Vì vậy phần hết hạn được tách sang
+     * transaction RIÊNG ({@link BookingExpiryService#expireIfNeeded(Long)},
+     * {@code Propagation.REQUIRES_NEW}) để được COMMIT độc lập, rồi mới ném lỗi.
      */
     @Transactional
     public BookingResponse cancelBooking(Long bookingId, Long callerId, boolean isAdmin, String reason) {
@@ -649,7 +807,8 @@ public class BookingService {
         checkOwnership(booking, callerId, isAdmin);
 
         if (booking.getStatus() == BookingStatus.PENDING_PAYMENT && booking.isDeadlinePassed(Instant.now())) {
-            expireAndRelease(booking);
+            // Transaction RIÊNG: hết hạn + giải phóng slot phải được commit dù caller ném lỗi.
+            expiryService.expireIfNeeded(bookingId);
             throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
                     "Booking đã hết hạn thanh toán và được chuyển sang EXPIRED");
         }
@@ -724,22 +883,14 @@ public class BookingService {
     /**
      * Kiểm tra và xử lý hết hạn cho MỘT Booking (dùng khi có request liên quan tới Booking).
      *
+     * <p>⚠️ Ủy quyền cho {@link BookingExpiryService} (bean RIÊNG) vì {@code REQUIRES_NEW}
+     * chỉ có hiệu lực khi gọi qua proxy của Spring — self-invocation sẽ bỏ qua proxy và
+     * dùng chung transaction với caller ⇒ caller ném lỗi ⇒ mọi thay đổi bị rollback.
+     *
      * @return true nếu Booking vừa được chuyển sang EXPIRED
      */
-    @Transactional
     public boolean expireIfNeeded(Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId).orElse(null);
-        if (booking == null) {
-            return false;
-        }
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            return false;
-        }
-        if (!booking.isDeadlinePassed(Instant.now())) {
-            return false;
-        }
-        expireAndRelease(booking);
-        return true;
+        return expiryService.expireIfNeeded(bookingId);
     }
 
     /**
@@ -768,14 +919,12 @@ public class BookingService {
 
     /**
      * Đánh dấu hết hạn và giải phóng slot (gọi trong transaction hiện tại).
+     *
+     * <p>Ủy quyền cho {@link BookingExpiryService} để chỉ có MỘT bản triển khai logic
+     * giải phóng slot/voucher (tránh trôi logic giữa 2 class).
      */
     private void expireAndRelease(Booking booking) {
-        booking.expire();
-        bookingRepository.save(booking);
-        releaseSlots(booking);
-        releaseVoucherIfApplied(booking);
-        // Lời mời chưa sử dụng cũng bị vô hiệu hóa khi booking hết hạn thanh toán.
-        invitationService.revokeAllForBooking(booking.getId());
+        expiryService.expireAndReleaseInCurrentTransaction(booking);
     }
 
     /**
@@ -791,56 +940,22 @@ public class BookingService {
      * </ul>
      */
     private void releaseSlots(Booking booking) {
-        List<BookingSlotHold> holds = slotHoldRepository.findByBooking_Id(booking.getId());
-        if (holds.isEmpty()) {
-            return;
-        }
-
-        // Gom ID slot cần giải phóng + đánh dấu hold TRƯỚC khi chạy bulk UPDATE.
-        List<Long> slotIds = new java.util.ArrayList<>();
-        List<Long> tourSlotIds = new java.util.ArrayList<>();
-        for (BookingSlotHold hold : holds) {
-            if (!hold.markReleased()) {
-                // Đã giải phóng trước đó — bỏ qua để không cộng/trừ sai số chỗ.
-                continue;
-            }
-            slotHoldRepository.save(hold);
-            int count = Math.max(1, hold.getSlotCount());
-            if (hold.getTourSlot() != null) {
-                tourSlotIds.add(hold.getTourSlot().getId());
-            } else if (hold.getExperienceSlot() != null) {
-                slotIds.add(hold.getExperienceSlot().getId());
-            }
-        }
-
-        // Bulk UPDATE sau khi đã thu thập xong ID ⇒ PersistenceContext không bị clear
-        // giữa chừng ⇒ lazy collection của Booking vẫn khởi tạo được trong transaction.
-        for (Long slotId : slotIds) {
-            experienceSlotRepository.atomicReleaseSlot(slotId);
-        }
-        for (Long tourSlotId : tourSlotIds) {
-            tourSlotRepository.atomicReleaseSlots(tourSlotId, booking.getSlotCount());
-        }
+        expiryService.releaseSlots(booking);
     }
 
     /**
      * Giải phóng slot nếu Booking đã hết hạn — gọi từ PaymentService trước khi cho phép
      * tạo Payment attempt mới (UC-01: "Không cho tạo Payment attempt mới cho Booking đã hết hạn").
+     *
+     * <p>⚠️ (Batch 1.5.4) Dùng {@code REQUIRES_NEW} ⇒ giao dịch hết hạn được COMMIT
+     * NGAY, độc lập với giao dịch của caller. Lý do: caller (PaymentService) ném
+     * {@code AppException} ngay sau khi gọi hàm này ⇒ nếu dùng {@code REQUIRED}, toàn bộ
+     * thay đổi "EXPIRED + giải phóng slot" sẽ bị ROLLBACK ⇒ slot vẫn bị giữ ⇒
+     * overselling và khách vẫn bị chặn thanh toán vô lý.
      */
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean expireIfNeededInCurrentTransaction(Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId).orElse(null);
-        if (booking == null) {
-            return false;
-        }
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            return false;
-        }
-        if (!booking.isDeadlinePassed(Instant.now())) {
-            return false;
-        }
-        expireAndRelease(booking);
-        return true;
+        return expiryService.expireIfNeeded(bookingId);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -873,7 +988,8 @@ public class BookingService {
         boolean isOwner = booking.getTourist() != null && userId.equals(booking.getTourist().getId());
         boolean isPassenger = passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId()).stream()
-                .anyMatch(p -> userId.equals(p.getLinkedUserId()));
+                .anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && userId.equals(p.getLinkedUserId()));
         if (!isOwner && !isPassenger) {
             throw new AppException(ErrorCode.UNAUTHORIZED,
                     "Bạn không có quyền bắt đầu hành trình của booking này");
@@ -960,11 +1076,37 @@ public class BookingService {
         }
         if (callerId != null && passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId()).stream()
-                .anyMatch(p -> callerId.equals(p.getLinkedUserId()))) {
+                .anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && callerId.equals(p.getLinkedUserId()))) {
+            return;
+        }
+        // ⚠️ BUG-BIZ-06: người được mời CHƯA xác nhận cũng được XEM thông tin tour
+        // (chỉ xem — không mua/thanh toán/hủy được). Nếu không có nhánh này, nút
+        // "Xem đơn" ở màn "Lời mời tham gia tour" báo 403 "Bạn không có quyền truy cập".
+        if (callerId != null && invitationService.hasUsablePendingInvitation(
+                booking.getId(), callerEmail(callerId))) {
             return;
         }
         throw new AppException(ErrorCode.UNAUTHORIZED,
                 "Bạn không có quyền truy cập Booking này");
+    }
+
+    /** Email của user (null nếu không tìm thấy). */
+    private String callerEmail(Long userId) {
+        if (userId == null || userRepository == null) return null;
+        return userRepository.findById(userId)
+                .map(User::getEmail)
+                .orElse(null);
+    }
+
+    /**
+     * Hành khách này là của chính người đang xem (khớp email) — dùng cho người được mời
+     * CHƯA xác nhận lời mời (chưa có {@code linkedUserId}).
+     */
+    private boolean isSelfByEmail(BookingPassenger passenger, String callerMail) {
+        if (passenger == null || callerMail == null || callerMail.isBlank()) return false;
+        String passengerEmail = passenger.getEmail();
+        return passengerEmail != null && callerMail.trim().equalsIgnoreCase(passengerEmail.trim());
     }
 
     /**
@@ -1067,18 +1209,7 @@ public class BookingService {
      * Hoàn trả voucher về trạng thái AVAILABLE nếu booking áp dụng voucher bị hủy hoặc hết hạn.
      */
     private void releaseVoucherIfApplied(Booking booking) {
-        if (booking.getAppliedVoucherCode() != null && !booking.getAppliedVoucherCode().isBlank()) {
-            userVoucherRepository.findByUserVoucherCode(booking.getAppliedVoucherCode())
-                    .filter(uv -> uv.getStatus() == UserVoucherStatus.USED)
-                    .ifPresent(uv -> {
-                        uv.setStatus(UserVoucherStatus.AVAILABLE);
-                        uv.setUsedAt(null);
-                        uv.setUsedOrderReference(null);
-                        userVoucherRepository.save(uv);
-                        log.info("Đã hoàn lại voucher {} về AVAILABLE cho user {} do booking {} bị hủy/hết hạn",
-                                uv.getUserVoucherCode(), uv.getUserId(), booking.getBookingCode());
-                    });
-        }
+        expiryService.releaseVoucherIfApplied(booking);
     }
 
     /**

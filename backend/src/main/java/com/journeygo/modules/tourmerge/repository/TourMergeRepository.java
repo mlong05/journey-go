@@ -50,6 +50,21 @@ public interface TourMergeRepository extends JpaRepository<TourMerge, Long> {
             """)
     Optional<TourMerge> findApprovedBySlotIdForUpdate(@Param("slotId") Long slotId);
 
+    /**
+     * Đọc (KHÔNG khoá) yêu cầu ghép tour đang {@code APPROVED} có chứa slot này.
+     *
+     * <p>(CON-02 / Batch 0.4.3) Dùng để biết TRƯỚC khi khoá slot là slot đối tác nào ⇒
+     * khoá được CẢ HAI slot theo {@code id} TĂNG DẦN, rồi mới khoá {@code TourMerge}.
+     * Nhờ vậy thứ tự khoá luôn là {@code TourSlot → TourMerge} ở mọi nơi ⇒ không
+     * deadlock AB-BA.
+     */
+    @Query("""
+            SELECT m FROM TourMerge m
+            WHERE (m.hostSlot.id = :slotId OR m.guestSlot.id = :slotId)
+              AND m.status = com.journeygo.modules.tourmerge.entity.enums.TourMergeStatus.APPROVED
+            """)
+    Optional<TourMerge> findApprovedBySlotId(@Param("slotId") Long slotId);
+
     @Query("""
             SELECT m FROM TourMerge m
             JOIN FETCH m.hostSlot hs

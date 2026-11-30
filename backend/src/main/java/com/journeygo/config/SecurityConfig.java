@@ -67,6 +67,8 @@ public class SecurityConfig {
             // Danh mục tour cho du khách: danh sách tour đã xuất bản và trang chi tiết công khai
             "/api/v1/tours/published",
             "/api/v1/tours/*/public-detail",
+            "/api/v1/tours/*/reviews",
+            "/api/v1/tours/*/reviews/summary",
             // Số chỗ còn theo ngày — du khách cần xem trước khi đặt (không cần đăng nhập).
             "/api/v1/tours/*/availability",
             // Lịch khởi hành theo ngày (màn "Xem tour theo ngày") — xem trước khi đăng nhập.
@@ -115,6 +117,11 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/regions/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/themes/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/cultural-contents/**").permitAll()
+                        // ⚠️ SECURITY (BUG-SEC-02): phát nội dung văn hóa (media + toàn văn)
+                        // chỉ mở sau khi du khách check-in tại điểm đến ⇒ bắt buộc đăng nhập.
+                        // Bản xem trước `/cultural-contents/{id}/preview` vẫn công khai.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/cultural-contents/*/play")
+                        .authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2

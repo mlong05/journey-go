@@ -52,6 +52,17 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("Xác thực tài khoản Google thành công", authResponse));
     }
 
+    @PostMapping("/oauth2/exchange")
+    @Operation(summary = "Đổi mã OAuth2 một lần lấy token",
+            description = "Nhận mã đổi một lần (do backend cấp trên query string sau khi đăng nhập OAuth2) "
+                    + "và trả về Access Token + Refresh Token. Mã chỉ dùng được 1 lần và tự hết hạn sau 60 giây. "
+                    + "Mục đích: token KHÔNG BAO GIỜ nằm trên URL (tránh rò rỉ qua lịch sử trình duyệt / Referer / log proxy).")
+    public ResponseEntity<ApiResponse<AuthResponse>> exchangeOAuth2Code(
+            @Valid @RequestBody OAuth2CodeExchangeRequest request) {
+        AuthResponse authResponse = authService.exchangeOAuth2Code(request);
+        return ResponseEntity.ok(ApiResponse.success("Đổi mã đăng nhập thành công", authResponse));
+    }
+
     @PostMapping("/refresh")
     @Operation(summary = "Làm mới Access Token", description = "Cung cấp Refresh Token hợp lệ để nhận Access Token mới")
     public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {

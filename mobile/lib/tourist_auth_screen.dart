@@ -4,6 +4,7 @@ import 'core/services/auth_service.dart';
 import 'core/services/google_auth_service.dart';
 import 'screens/account/password_screens.dart';
 import 'core/services/token_storage.dart';
+import 'main.dart' show JourneyGoTouristApp;
 import 'screens/tourist_home_screen.dart';
 
 import 'core/constants/app_colors.dart';
@@ -64,6 +65,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
   /// Đăng nhập / đăng ký xong: chế độ đăng nhập lại ⇒ quay về màn đang xem;
   /// bình thường ⇒ vào Trang chủ.
   void _finishAuth(UserModel user) {
+    JourneyGoTouristApp.currentUser.value = user;
     if (_isRelogin) {
       Navigator.of(context).pop(user);
       return;
@@ -136,6 +138,13 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
 
   // Xử lý nộp form đăng nhập / đăng ký
   Future<void> _handleSubmit() async {
+    // ⚠️ BUG-MOB-02: chặn double submit.
+    // Trước đây thiếu guard này ⇒ người dùng chạm nút 2 lần trong lúc mạng
+    // chậm sẽ gửi 2 request SONG SONG. Request 1 thành công, request 2 thất bại
+    // vì "Email đã tồn tại" (đăng ký) ⇒ hiển thị lỗi gây hoang mang dù đã
+    // đăng ký/đăng nhập thành công.
+    if (_isLoading) return;
+
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) {
       return;
@@ -332,56 +341,54 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
     );
   }
 
-  // Xử lý đăng nhập Mạng xã hội (Google / Apple) với kiểm tra bảo mật vai trò nghiêm ngặt
+  // Xử lý đăng nhập Mạng xã hội (chỉ Google) với kiểm tra bảo mật vai trò nghiêm ngặt
   Future<void> _handleSocialLogin(String provider, {String? token}) async {
+    // ⚠️ BUG-MOB-02: chặn double submit cho luồng đăng nhập MXH.
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _isLoading = true;
     });
 
     try {
-      AuthResponseModel? auth;
-      if (token != null && token.isNotEmpty) {
-        if (provider.toLowerCase().contains('google')) {
+      AuthResponseModel auth;
+      if (provider.toLowerCase().contains('google')) {
+        if (token != null && token.isNotEmpty) {
           auth = await _authService.loginWithGoogle(idToken: token);
-        } else if (provider.toLowerCase().contains('apple')) {
-          auth = await _authService.loginWithApple(identityToken: token);
-        }
-      } else {
-        // Chưa có token -> mở SDK Google/Apple thật
-        if (provider.toLowerCase().contains('google')) {
+        } else {
+          // Chưa có token -> mở SDK Google thật
           final idToken = await GoogleAuthService.signInAndGetIdToken();
           auth = await _authService.loginWithGoogle(idToken: idToken);
-        } else if (provider.toLowerCase().contains('apple')) {
-          // TODO: tích hợp sign_in_with_apple sau. Hiện tại chưa hỗ trợ Apple trên Android.
-          throw Exception(appL10n.authAppleUnsupported);
         }
+      } else {
+        // Apple Sign-In đã bị ẩn (API-02) — backend không có endpoint /auth/apple.
+        throw Exception(appL10n.authAppleUnsupported);
       }
 
-      if (auth != null) {
-        final loggedInUser = auth.user;
-        // KIỂM TRA BẢO MẬT: Chỉ cho phép USER / TOURIST
-        if (!isTouristRole(loggedInUser.role)) {
-          await TokenStorage.clear();
-          throw Exception(kInvalidAuthErrorMessage);
-        }
-
-        if (!mounted) return;
-        setState(() {
-          _isLoading = false;
-        });
-
-        _showSuccessFeedback(
-          title: appL10n.authLoginSuccess,
-          message: appL10n.authWelcomeBack,
-          isReward: false,
-        );
-
-        await Future.delayed(const Duration(milliseconds: 250));
-        if (!mounted) return;
-
-        _finishAuth(loggedInUser);
+      // Lưu ý: nhánh Google luôn gán auth (không null), nhánh khác đã throw ⇒ auth
+      // chắc chắn khác null tại đây.
+      final loggedInUser = auth.user;
+      // KIỂM TRA BẢO MẬT: Chỉ cho phép USER / TOURIST
+      if (!isTouristRole(loggedInUser.role)) {
+        await TokenStorage.clear();
+        throw Exception(kInvalidAuthErrorMessage);
       }
+
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+
+      _showSuccessFeedback(
+        title: appL10n.authLoginSuccess,
+        message: appL10n.authWelcomeBack,
+        isReward: false,
+      );
+
+      await Future.delayed(const Duration(milliseconds: 250));
+      if (!mounted) return;
+
+      _finishAuth(loggedInUser);
     } on AuthRoleException {
       // TUYỆT ĐỐI KHÔNG hiển thị dialog lộ thông tin vai trò hệ thống
       await TokenStorage.clear();

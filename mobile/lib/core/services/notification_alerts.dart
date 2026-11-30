@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/notification_model.dart';
 import '../constants/app_colors.dart';
 import '../../l10n/locale_controller.dart';
+import 'experience_feedback.dart';
 
 /// Báo thông báo mới bằng thông báo hệ thống: phát âm thanh thông báo mặc định của điện thoại và rung,
 /// hiện banner trên cùng màn hình và lưu lại trong thanh thông báo.
@@ -244,17 +245,20 @@ class NotificationAlerts {
     }
   }
 
-  /// Chỉ rung nhẹ, không âm thanh, không banner (dùng cho tin nhắn chat).
-  void vibrateOnly() => HapticFeedback.lightImpact();
+  /// Âm thanh nhẹ + rung cho tin nhắn chat mới.
+  void vibrateOnly() => ExperienceFeedback.instance.onNotification();
 
   /// Phát âm thanh + rung cho thông báo mới. Trả về true khi đã hiện thông báo hệ thống
   /// (khi đó màn chính không cần hiện thêm banner trong app).
   Future<bool> alert(AppNotification n) async {
+    final feedback = ExperienceFeedback.instance;
     if (!_ready || !_allowed) {
-      HapticFeedback.vibrate();
+      feedback.onNotification();
       return false;
     }
     try {
+      // Phát hiệu ứng trong app nhẹ nhàng (tôn trọng công tắc Âm thanh & Rung của người dùng)
+      feedback.onNotification();
       // Id thông báo của backend có thể vượt quá số nguyên 32 bit mà Android yêu cầu
       final id = n.id.hashCode & 0x7fffffff;
       _shown[id] = n;
@@ -270,8 +274,8 @@ class NotificationAlerts {
             channelDescription: appL10n.notifChannelMainDesc,
             importance: Importance.high,
             priority: Priority.high,
-            playSound: true,
-            enableVibration: true,
+            playSound: feedback.soundEnabled.value,
+            enableVibration: feedback.hapticsEnabled.value,
             vibrationPattern: Int64List.fromList([0, 250, 150, 250]),
             styleInformation: BigTextStyleInformation(n.body),
             color: AppCultureColors.jade600,
@@ -282,7 +286,7 @@ class NotificationAlerts {
       return true;
     } catch (e) {
       debugPrint('Không hiện được thông báo hệ thống: $e');
-      HapticFeedback.vibrate();
+      feedback.onNotification();
       return false;
     }
   }

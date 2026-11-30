@@ -84,8 +84,11 @@ export default function ProviderTourRequestsScreen() {
     fetchList(activeTab, nextPage);
   };
 
+  const [actionError, setActionError] = useState("");
+
   // Hành động Đối tác bấm nhận yêu cầu
   const handleAccept = async (requestId) => {
+    setActionError("");
     try {
       setActionLoading((prev) => ({ ...prev, [requestId]: true }));
       await providerTourService.acceptRequest(requestId);
@@ -96,7 +99,7 @@ export default function ProviderTourRequestsScreen() {
         setSelectedRequest(updated);
       }
     } catch (err) {
-      alert(err?.message || "Không thể nhận yêu cầu này.");
+      setActionError(err?.message || "Không thể nhận yêu cầu này.");
     } finally {
       setActionLoading((prev) => ({ ...prev, [requestId]: false }));
     }
@@ -104,6 +107,7 @@ export default function ProviderTourRequestsScreen() {
 
   // Hành động Tạo tour theo yêu cầu này
   const handleCreateTourForRequest = async (item) => {
+    setActionError("");
     try {
       setActionLoading((prev) => ({ ...prev, [`create_${item.id}`]: true }));
       // Tạo draft tour với thông tin gắn sẵn
@@ -116,13 +120,18 @@ export default function ProviderTourRequestsScreen() {
       // Điều hướng ngay sang wizard chỉnh sửa tour
       router.push(`/provider/tours/${draft.tourId}/edit`);
     } catch (err) {
-      alert(err?.message || "Không thể tạo bản nháp tour.");
+      setActionError(err?.message || "Không thể tạo bản nháp tour.");
       setActionLoading((prev) => ({ ...prev, [`create_${item.id}`]: false }));
     }
   };
 
   return (
     <div className="space-y-6">
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+          {actionError}
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -131,13 +140,14 @@ export default function ProviderTourRequestsScreen() {
             Yêu cầu tạo tour theo nhu cầu
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Xem các yêu cầu từ du khách, nhận thiết kế và phát hành tour riêng (Specific User) dành riêng cho khách
+            Xem các yêu cầu từ du khách, nhận thiết kế và phát hành tour riêng dành riêng cho khách
           </p>
         </div>
         <button
           type="button"
+          disabled={loading}
           onClick={() => fetchList(activeTab, page)}
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           Làm mới
@@ -425,7 +435,9 @@ export default function ProviderTourRequestsScreen() {
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                 <span className="text-slate-500 font-medium">Số lượng khách</span>
-                <p className="font-bold text-slate-800 mt-1">{selectedRequest.guestCount || "Chưa chọn"} người</p>
+                <p className="font-bold text-slate-800 mt-1">
+                  {selectedRequest.guestCount ? `${selectedRequest.guestCount} người` : "Chưa chọn"}
+                </p>
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 col-span-2 sm:col-span-1">
                 <span className="text-slate-500 font-medium">Ngân sách dự kiến</span>

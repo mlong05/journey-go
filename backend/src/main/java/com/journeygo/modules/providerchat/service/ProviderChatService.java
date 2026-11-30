@@ -4,6 +4,7 @@ import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
+import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.booking.repository.BookingRepository;
 import com.journeygo.modules.providerchat.dto.request.SendProviderMessageRequest;
@@ -187,7 +188,9 @@ public class ProviderChatService {
         }
         for (BookingPassenger p : passengerRepository
                 .findByBooking_IdOrderByCreatedAtAsc(booking.getId())) {
-            if (userId.equals(p.getLinkedUserId())) {
+            // ⚠️ BUG-BIZ-03: chỉ hành khách ACTIVE mới được vào khung chat của đơn.
+            if (p.getStatus() == BookingPassengerStatus.ACTIVE
+                    && userId.equals(p.getLinkedUserId())) {
                 return true;
             }
         }
@@ -566,7 +569,24 @@ public class ProviderChatService {
 
         return ProviderConversationResponse.fromEntity(
                 c, touristName, providerName, tourTitle, bookingCode, lastMessage, unread,
-                sseHub.isOnline(c.getProviderId()), replyMinutesOf(c.getProviderId()));
+                sseHub.isOnline(c.getProviderId()),
+                replyMinutesOf(c.getProviderId()),
+                lastActiveAtOf(c.getProviderId()));
+    }
+
+    /**
+     * Thời điểm hoạt động gần nhất của nhà tour:
+     * ưu tiên mốc kết nối SSE gần nhất, kết hợp với tin nhắn gần nhất mà nhà tour đã gửi.
+     */
+    private Instant lastActiveAtOf(Long providerId) {
+        if (providerId == null) return null;
+        Instant fromSse = sseHub.lastActiveAt(providerId);
+        Instant fromMsg = messageRepository.findTopBySenderIdOrderByCreatedAtDesc(providerId)
+                .map(ProviderMessage::getCreatedAt)
+                .orElse(null);
+        if (fromSse == null) return fromMsg;
+        if (fromMsg == null) return fromSse;
+        return fromSse.isAfter(fromMsg) ? fromSse : fromMsg;
     }
 
     /**

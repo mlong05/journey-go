@@ -160,12 +160,14 @@ export default function MyPostsScreen() {
   /** Gửi bài (bản nháp / bị từ chối / cần chỉnh sửa) đi kiểm duyệt lại. */
   const submitForReview = async (post) => {
     setBusyId(post.id);
+    setNotice("");
+    setError("");
     try {
       await touristService.submitCommunityPost(post.id);
       setNotice(t("community.submitReviewSuccess", { title: post.title }));
       load();
     } catch (err) {
-      setNotice(err?.message || t("community.errorSubmitReview"));
+      setError(err?.message || t("community.errorSubmitReview"));
     } finally {
       setBusyId(null);
     }
@@ -183,12 +185,14 @@ export default function MyPostsScreen() {
     });
     if (!ok) return;
     setBusyId(post.id);
+    setNotice("");
+    setError("");
     try {
       await touristService.deleteCommunityPost(post.id);
       setNotice(t("community.deletePostSuccess"));
       load();
     } catch (err) {
-      setNotice(err?.message || t("community.errorDeletePost"));
+      setError(err?.message || t("community.errorDeletePost"));
     } finally {
       setBusyId(null);
     }

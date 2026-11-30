@@ -7,6 +7,7 @@ import com.journeygo.modules.refund.repository.RefundRequestRepository;
 import com.journeygo.modules.refund.service.RefundService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +57,9 @@ public class RefundStatusScheduler {
     @Scheduled(fixedDelayString = "${app.finance.refund-status-check-interval-seconds:300}",
             initialDelayString = "${app.finance.refund-status-check-interval-seconds:300}",
             timeUnit = TimeUnit.SECONDS)
+    @SchedulerLock(name = "refundStatusScheduler",
+            lockAtMostFor = "PT5M",
+            lockAtLeastFor = "PT30S")
     public void refreshPendingRefunds() {
         try {
             List<RefundRequest> pending = refundRepository.findByStatusAndMethod(

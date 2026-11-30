@@ -14,7 +14,8 @@ import java.math.BigDecimal;
  *
  * <p>Tham chiếu tài liệu "Booking - Payment - Refund - Wallet &amp; Settlement":
  * <ul>
- *   <li>Thời hạn gửi yêu cầu Refund: 24 giờ kể từ thời điểm thanh toán thành công đã xác minh.</li>
+ *   <li>Thời hạn gửi yêu cầu Refund: 3 BẬC chính sách V50 tính theo thời điểm hủy so
+ *       với ngày trải nghiệm (xem {@code PersonalRefundPolicy}).</li>
  *   <li>Tỷ lệ hoa hồng nền tảng mặc định khi ProviderProfile chưa có cấu hình riêng.</li>
  *   <li>Số phút cho phép tạo một đợt tất toán sau khi kỳ doanh thu kết thúc.</li>
  * </ul>
@@ -24,12 +25,6 @@ import java.math.BigDecimal;
 @Setter
 @ConfigurationProperties(prefix = "app.finance")
 public class FinanceProperties {
-
-    /**
-     * Thời hạn (giờ) để Tourist gửi yêu cầu Refund kể từ thời điểm thanh toán thành công
-     * đã được xác minh. Mặc định 24 giờ theo tài liệu.
-     */
-    private int refundWindowHours = 24;
 
     /**
      * Số giờ trước ngày trải nghiệm mà yêu cầu hoàn tiền của nhóm cá nhân bị tính

@@ -34,6 +34,13 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /**
+     * ⚠️ SECURITY (SESSION-01): header đánh dấu "phiên đăng nhập đã bị thu hồi vì tài
+     * khoản được đăng nhập ở nơi khác". Client đọc header này để hiển thị đúng
+     * thông báo và chuyển về trang đăng nhập.
+     */
+    public static final String SESSION_REVOKED_HEADER = "X-Session-Revoked";
+
     /** Tệp vượt giới hạn multipart của Spring (100MB) — trả thông báo dễ hiểu thay vì lỗi 500. */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
@@ -64,7 +71,14 @@ public class GlobalExceptionHandler {
                 .code(errorCode.getHttpStatus().value())
                 .message(appMessage(ex))
                 .build();
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(errorCode.getHttpStatus());
+        // ⚠️ SECURITY (SESSION-01): phiên bị đá (đăng nhập ở nơi khác) — đánh dấu bằng
+        // header riêng để client biết cần hiển thị đúng thông báo (thay vì "hết hạn").
+        if (errorCode == ErrorCode.SESSION_REVOKED) {
+            builder.header(SESSION_REVOKED_HEADER, "true");
+        }
+        return builder.body(response);
     }
 
     /**

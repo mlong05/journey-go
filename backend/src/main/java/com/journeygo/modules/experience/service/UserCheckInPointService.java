@@ -77,11 +77,18 @@ public class UserCheckInPointService {
         BigDecimal distance = null;
         boolean isValid = false;
 
+        // ⚠️ Chỉ GPS và QR được coi là xác thực thật. Trước đây `MANUAL` (tự khai) được
+        // đánh dấu isValid=true ⇒ du khách check-in ở bất kỳ đâu cũng được tính là hợp lệ
+        // (và cộng vào thống kê check-in của đối tác). `BEACON` chưa có hạ tầng ⇒ luôn false.
         switch (body.verificationMethod()) {
             case GPS -> {
                 if (body.latitude() == null || body.longitude() == null) {
                     throw new BusinessException("BR-UCIP-GPS",
                             "Verification GPS yêu cầu latitude & longitude");
+                }
+                if (cip.getLatitude() == null || cip.getLongitude() == null) {
+                    throw new BusinessException("BR-UCIP-GPS",
+                            "Trạm check-in này chưa được cấu hình tọa độ — không thể xác thực bằng GPS");
                 }
                 distance = GeoUtils.haversineMeters(
                         body.latitude(), body.longitude(),
@@ -96,17 +103,12 @@ public class UserCheckInPointService {
                     throw new BusinessException("BR-UCIP-QR",
                             "Verification QR yêu cầu qrValue");
                 }
-                isValid = cip.getQrToken().equalsIgnoreCase(body.qrValue().trim());
+                isValid = cip.getQrToken() != null
+                        && cip.getQrToken().equalsIgnoreCase(body.qrValue().trim());
                 log.info("CheckIn QR match={}", isValid);
             }
-            case MANUAL -> {
-
-                isValid = true;
-            }
-            case BEACON -> {
-
-                isValid = false;
-            }
+            case MANUAL, BEACON -> throw new BusinessException("BR-UCIP-METHOD",
+                    "Phương thức xác thực không hợp lệ — chỉ chấp nhận GPS hoặc quét mã QR");
         }
 
         UserCheckInPoint ucp = UserCheckInPoint.builder()

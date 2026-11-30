@@ -2,6 +2,7 @@ package com.journeygo.modules.tour.importer;
 
 import com.journeygo.modules.tour.dto.wizard.TourWizardRequests;
 import com.journeygo.modules.tour.entity.GuestType;
+import com.journeygo.modules.tour.entity.QuestionType;
 import com.journeygo.modules.tour.entity.TourFormat;
 import com.journeygo.modules.tour.entity.VideoSource;
 import com.journeygo.modules.tour.entity.enums.TourVisibility;
@@ -76,13 +77,18 @@ final class TourExcelParser {
     /** Điểm đến đang dựng — gom quiz / trải nghiệm / cổ vật theo mã. */
     private static final class StopDraft {
         final int index;
-        final String name, shortDescription, guestNote, imageUrl, videoUrl, culturalContent;
+        final String name, shortDescription, guestNote, imageUrl, videoUrl, culturalContent, funFact;
+        final List<String> galleryImages;
+        final List<TourWizardRequests.TimelineItem> timeline;
+        final List<TourWizardRequests.GlossaryItem> glossary;
         final List<TourWizardRequests.QuestionItem> quiz = new ArrayList<>();
         final List<TourWizardRequests.ExperienceItem> experiences = new ArrayList<>();
         final List<TourWizardRequests.ArtifactItem> artifacts = new ArrayList<>();
 
         StopDraft(int index, String name, String shortDescription, String guestNote, String imageUrl,
-                  String videoUrl, String culturalContent) {
+                  String videoUrl, String culturalContent, String funFact,
+                  List<TourWizardRequests.TimelineItem> timeline, List<TourWizardRequests.GlossaryItem> glossary,
+                  List<String> galleryImages) {
             this.index = index;
             this.name = name;
             this.shortDescription = shortDescription;
@@ -90,14 +96,18 @@ final class TourExcelParser {
             this.imageUrl = imageUrl;
             this.videoUrl = videoUrl;
             this.culturalContent = culturalContent;
+            this.funFact = funFact;
+            this.timeline = timeline;
+            this.glossary = glossary;
+            this.galleryImages = galleryImages;
         }
 
         TourWizardRequests.StopItem toItem() {
             return new TourWizardRequests.StopItem(null, name, shortDescription, guestNote, imageUrl,
-                    videoUrl, videoSourceOf(videoUrl), culturalContent, List.of(),
+                    videoUrl, videoSourceOf(videoUrl), culturalContent, galleryImages,
                     List.copyOf(artifacts), List.copyOf(quiz), List.copyOf(experiences),
                     // File Excel không có vị trí check-in: đối tác chọn trên bản đồ sau khi nhập.
-                    null, null, null, null);
+                    null, null, null, null, null, funFact, timeline, glossary);
         }
     }
 
@@ -463,7 +473,9 @@ final class TourExcelParser {
             result.locator.put(path + ".videoSource", SHEET_STOPS, r, STOP_COLUMNS[5]);
             byCode.put(key, new StopDraft(i, cellText(row.getCell(1)), cellText(row.getCell(2)),
                     cellText(row.getCell(3)), cellText(row.getCell(4)), cellText(row.getCell(5)),
-                    cellText(row.getCell(6))));
+                    cellText(row.getCell(6)), cellText(row.getCell(7)),
+                    parseTimeline(cellText(row.getCell(8))), parseGlossary(cellText(row.getCell(9))),
+                    parseImageList(cellText(row.getCell(10)))));
         });
 
         eachDataRow(workbook.getSheet(SHEET_QUIZ), SHEET_QUIZ, QUIZ_COLUMNS, (row, r) -> {
@@ -473,6 +485,49 @@ final class TourExcelParser {
             result.locator.put(path, SHEET_QUIZ, r, null);
             result.locator.put(path + ".content", SHEET_QUIZ, r, QUIZ_COLUMNS[1]);
             result.locator.put(path + ".answers", SHEET_QUIZ, r, QUIZ_COLUMNS[6]);
+
+            String rawType = cellText(row.getCell(7));
+            QuestionType qType = parseQuizType(rawType);
+            if (rawType != null && qType == null) {
+                result.errors.add(issue(SHEET_QUIZ, r, QUIZ_EXTRA_COLUMNS[0],
+                        "Loại câu hỏi không hợp lệ: \"" + rawType + "\" (chọn Trắc nghiệm, Sắp xếp hoặc Nối cột)"));
+                return;
+            }
+
+            if (qType == QuestionType.ORDERING) {
+                List<TourWizardRequests.AnswerItem> items = new ArrayList<>();
+                for (int k = 0; k < 4; k++) {
+                    String content = cellText(row.getCell(2 + k));
+                    if (content != null) {
+                        result.locator.put(path + ".answers[" + items.size() + "]", SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k]);
+                        items.add(new TourWizardRequests.AnswerItem(content, false));
+                    }
+                }
+                stop.quiz.add(new TourWizardRequests.QuestionItem(QuestionType.ORDERING, cellText(row.getCell(1)),
+                        items, null));
+                return;
+            }
+
+            if (qType == QuestionType.MATCHING) {
+                List<TourWizardRequests.AnswerItem> pairs = new ArrayList<>();
+                for (int k = 0; k < 4; k++) {
+                    String raw = cellText(row.getCell(2 + k));
+                    if (raw == null) continue;
+                    int sep = raw.indexOf('|');
+                    if (sep <= 0 || sep >= raw.length() - 1) {
+                        result.errors.add(issue(SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k],
+                                "Cặp nối cột phải theo dạng \"Cột A | Cột B\""));
+                        continue;
+                    }
+                    String left = raw.substring(0, sep).trim();
+                    String right = raw.substring(sep + 1).trim();
+                    result.locator.put(path + ".answers[" + pairs.size() + "]", SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k]);
+                    pairs.add(new TourWizardRequests.AnswerItem(left, false, null, right));
+                }
+                stop.quiz.add(new TourWizardRequests.QuestionItem(QuestionType.MATCHING, cellText(row.getCell(1)),
+                        pairs, null));
+                return;
+            }
 
             String correct = cellText(row.getCell(6));
             int correctIndex = -1;
@@ -729,6 +784,56 @@ final class TourExcelParser {
         if (url == null) return null;
         String lower = url.toLowerCase(Locale.ROOT);
         return lower.contains("youtube.com") || lower.contains("youtu.be") ? VideoSource.YOUTUBE : VideoSource.MP4_LINK;
+    }
+
+    private static List<TourWizardRequests.TimelineItem> parseTimeline(String raw) {
+        if (raw == null) return List.of();
+        List<TourWizardRequests.TimelineItem> items = new ArrayList<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            int sep = trimmed.indexOf('|');
+            if (sep > 0 && sep < trimmed.length() - 1) {
+                items.add(new TourWizardRequests.TimelineItem(
+                        trimmed.substring(0, sep).trim(), trimmed.substring(sep + 1).trim()));
+            }
+        }
+        return items;
+    }
+
+    private static List<TourWizardRequests.GlossaryItem> parseGlossary(String raw) {
+        if (raw == null) return List.of();
+        List<TourWizardRequests.GlossaryItem> items = new ArrayList<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            int sep = trimmed.indexOf('|');
+            if (sep > 0 && sep < trimmed.length() - 1) {
+                items.add(new TourWizardRequests.GlossaryItem(
+                        trimmed.substring(0, sep).trim(), trimmed.substring(sep + 1).trim()));
+            }
+        }
+        return items;
+    }
+
+    private static List<String> parseImageList(String raw) {
+        if (raw == null) return List.of();
+        List<String> urls = new ArrayList<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty()) urls.add(trimmed);
+        }
+        return urls;
+    }
+
+    private static QuestionType parseQuizType(String raw) {
+        if (raw == null) return QuestionType.MULTIPLE_CHOICE;
+        return switch (normalize(raw)) {
+            case "trắc nghiệm", "trac nghiem", "multiple_choice", "mc" -> QuestionType.MULTIPLE_CHOICE;
+            case "sắp xếp", "sap xep", "xếp thứ tự", "xep thu tu", "ordering" -> QuestionType.ORDERING;
+            case "nối cột", "noi cot", "nối", "noi", "matching" -> QuestionType.MATCHING;
+            default -> null;
+        };
     }
 
     private static TourImportIssue issue(String sheet, Integer rowIndex, String column, String message) {

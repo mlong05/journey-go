@@ -47,6 +47,12 @@ export async function getPendingPosts({ page = 0, size = 10 } = {}) {
   return toPage(await unwrap(res));
 }
 
+/** status: "PENDING_REVIEW" | "PUBLISHED" | "NEEDS_REVISION" | "REJECTED" */
+export async function getModerationPosts({ status = "PENDING_REVIEW", page = 0, size = 10 } = {}) {
+  const res = await apiClient.get(`${BASE}/posts?${query({ status, page, size })}`);
+  return toPage(await unwrap(res));
+}
+
 /** action: "APPROVE" | "REJECT" | "REQUEST_REVISION" */
 export async function moderatePost(postId, { action, note }) {
   const res = await apiClient.post(`${BASE}/posts/${postId}`, {
@@ -104,6 +110,7 @@ export async function dismissCommentReport(reportId, note) {
 
 export const communityModerationService = {
   getPendingPosts,
+  getModerationPosts,
   moderatePost,
   setPostHidden,
   getReports,

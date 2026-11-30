@@ -112,8 +112,8 @@ export default function BookingChatPanel({ bookingId, currentUserId, className =
 
         {!loading && messages.length > 0 && (
           <>
-            {/* Đầu danh sách: nút load thêm lịch sử cũ / dòng "đã xem hết". */}
-            {hasMore ? (
+            {/* Đầu danh sách: nút load thêm lịch sử cũ. */}
+            {hasMore && (
               <div className="flex justify-center pb-1">
                 <button
                   type="button"
@@ -132,10 +132,6 @@ export default function BookingChatPanel({ bookingId, currentUserId, className =
                   )}
                 </button>
               </div>
-            ) : (
-              <p className="pb-1 text-center text-[11px] text-gray-400">
-                Bạn đã xem hết lịch sử tin nhắn
-              </p>
             )}
 
             <ul className="space-y-2.5">

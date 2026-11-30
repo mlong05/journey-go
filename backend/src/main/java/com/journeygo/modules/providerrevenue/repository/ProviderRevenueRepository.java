@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -119,4 +120,27 @@ public interface ProviderRevenueRepository extends JpaRepository<ProviderRevenue
             WHERE r.settlementId = :settlementId
             """)
     List<ProviderRevenue> findBySettlementId(@Param("settlementId") Long settlementId);
+
+    /**
+     * (Batch 2.1) Xuất dữ liệu — đẩy bộ lọc xuống SQL.
+     *
+     * <p>⚠️ Vì sao cần method riêng? Trước đây {@code ExportDataService} gọi
+     * {@code findAll(pageable)} (50 000 dòng) rồi lọc trong bộ nhớ ⇒ tải toàn bộ
+     * bảng lên RAM dù có bộ lọc rất hẹp.
+     */
+    @Query("""
+            SELECT r FROM ProviderRevenue r
+            WHERE (:from IS NULL OR r.completedDate >= :from)
+              AND (:to IS NULL OR r.completedDate <= :to)
+              AND (:status IS NULL OR r.status = :status)
+              AND (:keyword IS NULL
+                   OR LOWER(COALESCE(r.revenuePeriod, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.providerProfile.providerName, '')) LIKE :keyword
+                   OR LOWER(COALESCE(r.booking.bookingCode, '')) LIKE :keyword)
+            """)
+    List<ProviderRevenue> findForExport(@Param("from") LocalDate from,
+                                        @Param("to") LocalDate to,
+                                        @Param("status") ProviderRevenueStatus status,
+                                        @Param("keyword") String keyword,
+                                        Pageable pageable);
 }

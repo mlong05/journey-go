@@ -159,7 +159,7 @@ class _WalletScreenState extends State<WalletScreen> {
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      itemCount: _history.isEmpty ? 3 : _history.length + 3,
+      itemCount: _history.isEmpty ? 4 : _history.length + 4,
       itemBuilder: (context, index) {
         if (index == 0) return _buildBalanceCard();
         if (index == 1) return _buildActions();

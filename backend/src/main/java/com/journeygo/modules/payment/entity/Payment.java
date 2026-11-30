@@ -135,6 +135,11 @@ public class Payment {
     @Builder.Default
     private boolean duplicatePayment = false;
 
+    /** Giao dịch thành công "dư" (Booking đã được thanh toán bởi giao dịch khác). */
+    public boolean isDuplicatePayment() {
+        return duplicatePayment;
+    }
+
     /** Số lần IPN callback đã nhận — dùng để đối soát callback trùng. */
     @Column(name = "ipn_count", nullable = false)
     @Builder.Default

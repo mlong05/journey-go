@@ -946,10 +946,13 @@ public class SettlementService {
      *
      * <p>Kỳ tất toán chia tháng thành các CHU KỲ 10 NGÀY (1-10, 11-20, 21-cuối tháng).
      * Chỉ tạo được đợt cho kỳ đã qua NGÀY CUỐI của kỳ.
+     *
+     * <p>⚠️ Mốc đóng kỳ = sau 23:59:59 NGÀY CUỐI kỳ theo giờ Việt Nam
+     * (Asia/Ho_Chi_Minh) — xem {@link SettlementPeriod#isClosed(java.time.Clock)}.
      */
     private void validatePeriodClosed(SettlementPeriod period) {
-        LocalDate today = LocalDate.now();
-        if (!period.isClosed(today) && !financeProperties.isAllowOpenPeriodSettlement()) {
+        if (!period.isClosed(SettlementPeriod.SYSTEM_VIETNAM_CLOCK)
+                && !financeProperties.isAllowOpenPeriodSettlement()) {
             throw new AppException(ErrorCode.SETTLEMENT_PERIOD_NOT_CLOSED,
                     "Chỉ cho phép tạo đợt tất toán cho kỳ doanh thu đã kết thúc. Kỳ "
                             + period.toDisplayLabel() + " chưa kết thúc.");
@@ -958,7 +961,9 @@ public class SettlementService {
         if (financeProperties.getSettlementGraceMinutes() > 0) {
             java.time.LocalDateTime earliest = period.getEnd().plusDays(1).atStartOfDay()
                     .plusMinutes(financeProperties.getSettlementGraceMinutes());
-            if (java.time.LocalDateTime.now().isBefore(earliest)) {
+            java.time.LocalDateTime now = java.time.LocalDateTime.now(
+                    java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+            if (now.isBefore(earliest)) {
                 throw new AppException(ErrorCode.SETTLEMENT_PERIOD_NOT_CLOSED,
                         "Chưa đến thời điểm cho phép tạo đợt tất toán cho kỳ " + period.toDisplayLabel());
             }

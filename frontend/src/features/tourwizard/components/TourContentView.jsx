@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import {
   Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, CheckCircle2, MapPin, Timer, Film, Clock,
-  CalendarDays, Users, BookOpen, Lock, Globe, QrCode, HelpCircle, Compass, Map as MapIcon, Flag, Layers,
+  CalendarDays, Users, BookOpen, Lock, Globe, QrCode, HelpCircle, Compass, Map as MapIcon, Flag, Layers, Lightbulb,
 } from "lucide-react";
 import NoticeAccordion from "./NoticeAccordion";
 import ItineraryView from "./ItineraryView";
@@ -12,6 +12,7 @@ import CheckpointMap from "./stops/CheckpointMap";
 import { CheckpointDistanceNotice } from "./stops/StopActivitiesEditor";
 import ExperienceQr from "./stops/ExperienceQr";
 import VideoPreview from "./VideoPreview";
+import { LIMITS } from "../constants";
 import { formatLocalDate } from "@/lib/money";
 import { useGuestTypes } from "@/lib/guestTypes";
 
@@ -32,13 +33,17 @@ function DefaultBlock({ children, className = "" }) {
   return <div className={className}>{children}</div>;
 }
 
-function Section({ id, index, title, subtitle, step, onEdit, rightSlot, children }) {
+function Section({ id, index, title, subtitle, step, onEdit, rightSlot, accent = false, children }) {
   return (
-    <section id={id} className="rounded-2xl border border-slate-200 bg-white shadow-2xs scroll-mt-16 overflow-hidden">
-      <header className="px-4 py-3 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+    <section id={id} className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs scroll-mt-4 overflow-hidden">
+      <header className={`px-4 py-3 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 ${
+        accent ? "bg-indigo-50/50 border-l-4 border-l-indigo-600" : "bg-slate-50/80"
+      }`}>
         <div className="flex items-center gap-2.5 min-w-0">
           {index != null && (
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-slate-900 text-[11px] font-extrabold text-white">
+            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg text-[11px] font-extrabold text-white ${
+              accent ? "bg-indigo-600" : "bg-slate-900"
+            }`}>
               {index}
             </span>
           )}
@@ -146,10 +151,14 @@ function QuestionView({ q, label, points }) {
           ))}
         </ul>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {(q?.answers || []).map((a, i) => (
-            <li key={i} className={`px-2 py-1 rounded-md text-xs flex items-center gap-1.5 ${a.correct ? "bg-emerald-50 text-emerald-800 font-bold" : "bg-slate-50 text-slate-600"}`}>
-              {a.correct && <CheckCircle2 size={12} />} {String.fromCharCode(65 + i)}. {a.content || "—"}
+            <li key={i} className={`px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 ${
+              a.correct
+                ? "bg-emerald-50 text-emerald-900 font-bold border border-emerald-300 shadow-2xs"
+                : "bg-slate-50 text-slate-600 border border-transparent"
+            }`}>
+              {a.correct && <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />} {String.fromCharCode(65 + i)}. {a.content || "—"}
             </li>
           ))}
         </ul>
@@ -170,19 +179,69 @@ function QuestionView({ q, label, points }) {
 function StoryCard({ stop: s, panel = true }) {
   const words = (s.culturalContent || "").trim().split(/\s+/).filter(Boolean).length;
   return (
-    <div className={`overflow-hidden rounded-xl ${panel ? "border border-slate-800/10 sm:grid sm:grid-cols-[168px_minmax(0,1fr)]" : ""}`}>
-      {panel && <div className="flex items-center gap-3 bg-slate-900 px-4 py-3 text-white sm:flex-col sm:items-start sm:justify-between sm:py-4">
+    <div className={`overflow-hidden rounded-xl ${panel ? "border border-emerald-200/70 sm:grid sm:grid-cols-[168px_minmax(0,1fr)]" : ""}`}>
+      {panel && <div className="flex items-center gap-3 bg-emerald-50/60 border-b sm:border-b-0 sm:border-r border-emerald-100 px-4 py-3 text-slate-800 sm:flex-col sm:items-start sm:justify-between sm:py-4">
         <div className="flex items-center gap-2.5 sm:flex-col sm:items-start sm:gap-2">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-amber-300"><BookOpen size={18} /></span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700"><BookOpen size={18} /></span>
           <div>
-            <p className="text-sm font-bold leading-tight">Câu chuyện</p>
-            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-300"><Lock size={11} />Mở sau khi khách check-in</p>
+            <p className="text-sm font-bold leading-tight text-slate-900">Câu chuyện</p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500"><Lock size={11} />Mở sau khi khách check-in</p>
           </div>
         </div>
-        <p className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold tabular-nums text-slate-400 sm:ml-0">{words.toLocaleString("vi-VN")} chữ</p>
+        <p className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-semibold tabular-nums text-emerald-700/80 sm:ml-0">{words.toLocaleString("vi-VN")} chữ</p>
       </div>}
       <div className={`min-w-0 bg-white ${panel ? "p-4" : ""}`}>
         <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-line">{s.culturalContent || <i className="text-slate-400">Chưa nhập câu chuyện văn hóa</i>}</p>
+
+        {s.funFact && (
+          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2.5">
+            <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700">
+              <Lightbulb size={13} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Điểm nhấn / Bạn có biết?</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-950 whitespace-pre-line">{s.funFact}</p>
+            </div>
+          </div>
+        )}
+
+        {s.timeline?.length > 0 && (
+          <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              Dòng thời gian lịch sử ({s.timeline.length})
+            </p>
+            <ol className="relative pl-4 space-y-2 before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-px before:bg-teal-200">
+              {s.timeline.map((item, idx) => (
+                <li key={idx} className="relative text-xs">
+                  <span className="absolute -left-[15px] top-1.5 h-2 w-2 rounded-full bg-teal-600 ring-2 ring-white" />
+                  {item.period && (
+                    <span className="inline-block rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 mr-1.5">
+                      {item.period}
+                    </span>
+                  )}
+                  <span className="text-slate-700 leading-relaxed">{item.event || "—"}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {s.glossary?.length > 0 && (
+          <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              Thuật ngữ văn hóa ({s.glossary.length})
+            </p>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {s.glossary.map((g, idx) => (
+                <div key={idx} className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-xs">
+                  <dt className="font-bold text-slate-900">{g.term || "—"}</dt>
+                  <dd className="mt-0.5 text-slate-600 leading-relaxed">{g.meaning || "—"}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+
         {s.culturalImages?.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {s.culturalImages.map((u) => (
@@ -258,12 +317,14 @@ export default function TourContentView({
   const stopFlagCount = (stopId) =>
     flaggedNotes.filter((n) => n.step === "STOPS" && String(n.stopId) === String(stopId)).length;
 
+  const adultPrice = (tour.prices || []).find((p) => p.guestType === "ADULT")?.price;
+
   return (
     <div className="space-y-4">
-      <Section id="sec-BASIC_INFO" index={1} title="Thông tin Tour" step="BASIC_INFO" onEdit={onEdit}>
+      <Section id="sec-BASIC_INFO" index={1} title="Thông tin Tour" step="BASIC_INFO" onEdit={onEdit} accent={moderationMode}>
         <Block anchor={{ step: "BASIC_INFO", field: "title" }} label="Tên, hình thức, khu vực, chủ đề">
           <div className="flex items-center gap-2 flex-wrap">
-            <h4 className="text-lg font-bold text-slate-900">{tour.title}</h4>
+            <h4 className="text-lg font-extrabold text-slate-900">{tour.title}</h4>
             {tour.visibility === "SPECIFIC_USER" ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-xs font-bold text-teal-800">
                 <Lock size={12} className="text-teal-600" /> Tour riêng cho khách: {tour.specificUserEmail || "Chỉ định"}
@@ -274,11 +335,35 @@ export default function TourContentView({
               </span>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 mt-1.5 text-xs">
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1"><Clock size={12} />{durationText(tour)}</span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">Khu vực: {tour.region?.name || "—"}</span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">Chủ đề: {tour.theme?.name || "—"}</span>
-          </div>
+          {/* Thanh tóm tắt nhanh: Mod liếc 2 giây nắm ngay thông số cốt lõi */}
+          <dl className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Clock size={11} className="text-indigo-500" /> Thời lượng
+              </dt>
+              <dd className="mt-0.5 text-xs font-extrabold text-slate-900 truncate">{durationText(tour)}</dd>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <MapPin size={11} className="text-emerald-600" /> Khu vực
+              </dt>
+              <dd className="mt-0.5 text-xs font-extrabold text-slate-900 truncate">{tour.region?.name || "—"}</dd>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Compass size={11} className="text-amber-600" /> Chủ đề
+              </dt>
+              <dd className="mt-0.5 text-xs font-extrabold text-slate-900 truncate">{tour.theme?.name || "—"}</dd>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Users size={11} className="text-teal-600" /> Giá NL · Số chỗ
+              </dt>
+              <dd className="mt-0.5 text-xs font-extrabold text-slate-900 truncate">
+                {adultPrice != null ? money(adultPrice) : "—"} · {tour.maxGuestsPerSlot ?? "—"} chỗ
+              </dd>
+            </div>
+          </dl>
         </Block>
         <Block anchor={{ step: "BASIC_INFO", field: "description" }} label="Mô tả và điểm nổi bật">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">Mô tả & Điểm nổi bật</p>
@@ -313,11 +398,13 @@ export default function TourContentView({
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">1 ảnh bìa · {(tour.images || []).filter((url) => url !== tour.coverImageUrl).length}/5 ảnh tour</p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            1 ảnh bìa · {(tour.images || []).filter((url) => url !== tour.coverImageUrl).length} ảnh tour (yêu cầu {LIMITS.IMAGES_MIN}–{LIMITS.IMAGES_MAX} ảnh)
+          </p>
         </Block>
       </Section>
 
-      <Section id="sec-PRICING" index={2} title="Giá vé & Chính sách hủy" step="PRICING" onEdit={onEdit}>
+      <Section id="sec-PRICING" index={2} title="Giá vé & Chính sách hủy" step="PRICING" onEdit={onEdit} accent={moderationMode}>
         <Block anchor={{ step: "PRICING", field: "prices" }} label="Bảng giá và số chỗ">
           <div className="flex flex-wrap gap-2 text-xs mb-2">
             <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold inline-flex items-center gap-1"><Users size={12} />{tour.maxGuestsPerSlot ?? "—"} chỗ / slot</span>
@@ -351,6 +438,7 @@ export default function TourContentView({
         subtitle={`Điểm thưởng ${rp.snapshot ? "đã chốt" : "cấu hình hiện tại"}: +${rp.quizPerQuestion ?? "—"}đ/câu đố · +${rp.perExperience ?? "—"}đ/trải nghiệm · tối đa ${rp.maxTotalPoints ?? 0}đ`}
         step="STOPS"
         onEdit={onEdit}
+        accent={moderationMode}
         rightSlot={
           moderationMode && stops.length > 1 ? (
             <button
@@ -424,29 +512,29 @@ export default function TourContentView({
           const showStopMap = !moderationMode || Boolean(openMaps[stopMapKey]);
 
           return (
-            <div key={s.id} id={`stop-${s.id}`} className="rounded-2xl border border-slate-300/90 bg-slate-50/60 overflow-hidden shadow-2xs">
+            <div key={s.id} id={`stop-${s.id}`} className="rounded-2xl border border-slate-200/90 bg-slate-50/40 overflow-hidden shadow-2xs">
               {/* ── CẤP CHA: Thanh định danh Điểm đến ── */}
-              <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+              <div className={`px-4 py-3 bg-gradient-to-r from-emerald-50/85 via-teal-50/45 to-white border-l-4 border-l-teal-600 flex flex-wrap items-center justify-between gap-2 ${open ? "border-b border-slate-200/80" : ""}`}>
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-500 text-xs font-extrabold text-slate-950">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-600 text-xs font-extrabold text-white shadow-2xs">
                     {i + 1}
                   </span>
                   <div className="min-w-0">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-700">
                       Điểm đến #{i + 1}
                     </span>
-                    <h4 className="text-sm sm:text-base font-extrabold text-white truncate">
+                    <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                       {s.name || "Chưa đặt tên"}
                     </h4>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                  <span className="rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
                     {s.quiz?.length || 0} câu đố · {s.experiences?.length || 0} trải nghiệm · +{s.maxPoints ?? 0}đ
                   </span>
                   {collapsibleStops && (
                     <button type="button" onClick={() => setOpenStops((o) => ({ ...o, [s.id]: !o[s.id] }))}
-                      className="px-2.5 py-1 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white inline-flex items-center gap-1 cursor-pointer">
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/50 text-[11px] font-bold text-slate-700 hover:text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer">
                       {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {open ? "Thu gọn" : "Xem chi tiết"}
                     </button>
                   )}
@@ -534,6 +622,9 @@ export default function TourContentView({
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-amber-900">
                             <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5 tabular-nums">{stopWords.toLocaleString("vi-VN")} chữ</span>
+                            {s.funFact && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">Điểm nhấn</span>}
+                            {(s.timeline?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.timeline.length} mốc LS</span>}
+                            {(s.glossary?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.glossary.length} thuật ngữ</span>}
                             {(s.culturalImages?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.culturalImages.length} ảnh</span>}
                             {(s.artifacts?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.artifacts.length} cổ vật</span>}
                             {s.videoUrl && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">Có video</span>}
@@ -685,14 +776,14 @@ export default function TourContentView({
         })}
       </Section>
 
-      <Section id="sec-ITINERARY" index={4} title="Lịch trình theo ngày" step="ITINERARY" onEdit={onEdit}>
+      <Section id="sec-ITINERARY" index={4} title="Lịch trình theo ngày" step="ITINERARY" onEdit={onEdit} accent={moderationMode}>
         <Block anchor={{ step: "ITINERARY", field: "itinerary" }} label="Lịch trình">
           <ItineraryView tour={tour} title={null} showEmpty />
         </Block>
       </Section>
 
       {showSchedule && (
-        <Section id="sec-SCHEDULE" index={5} title="Lịch khởi hành & Điểm đón" step="SCHEDULE" onEdit={onEdit}>
+        <Section id="sec-SCHEDULE" index={5} title="Lịch khởi hành & Điểm đón" step="SCHEDULE" onEdit={onEdit} accent={moderationMode}>
           <Block anchor={{ step: "SCHEDULE", field: "departureInfo" }} label="Thông tin khởi hành">
             <dl className="grid gap-2 text-sm sm:grid-cols-[150px_minmax(0,1fr)]">
               {[["Giờ khởi hành", tour.departureTime], ["Địa điểm tập trung", tour.meetingPoint], ["Giờ đón và điểm đón", tour.pickupInfo]].map(([k, v]) => (

@@ -113,7 +113,7 @@ class RefundService {
     return ApiClient.asList(data).map(RefundModel.fromJson).toList();
   }
 
-  /// Tra cứu yêu cầu hoàn tiền theo mã.
+  /// Tra cứu yêu cầu hoàn tiền theo mã (chỉ chủ sở hữu yêu cầu hoặc ADMIN).
   Future<RefundModel> getRefundByCode(String refundCode) async {
     final data = await ApiClient.request(
       'GET',

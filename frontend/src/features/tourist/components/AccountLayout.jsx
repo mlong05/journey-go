@@ -13,11 +13,14 @@ import {
   Sparkles,
   Compass,
   PenSquare,
+  Star,
+  Bell,
   ChevronDown,
   Check,
   ArrowLeft,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import { useNotifications } from "@/context/NotificationContext";
 import TouristShell from "./TouristShell";
 import RequireTourist from "./RequireTourist";
 import { touristService } from "../services/touristService";
@@ -36,6 +39,7 @@ export const ACCOUNT_GROUPS = [
       { href: ROUTES.ACCOUNT_ACHIEVEMENTS, labelKey: "account.achievements", Icon: Trophy, match: (p) => p.startsWith("/account/achievements"), badge: "achievements" },
       { href: ROUTES.ACCOUNT_REWARDS, labelKey: "nav.rewards", Icon: Gift, match: (p) => p.startsWith("/account/rewards") },
       { href: ROUTES.ACCOUNT_POSTS, labelKey: "account.myPosts", Icon: PenSquare, match: (p) => p.startsWith("/account/posts") },
+      { href: ROUTES.ACCOUNT_REVIEWS, labelKey: "account.myReviews", Icon: Star, match: (p) => p.startsWith("/account/reviews") },
     ],
   },
   {
@@ -44,6 +48,7 @@ export const ACCOUNT_GROUPS = [
       { href: ROUTES.ACCOUNT_TOUR_REQUESTS, label: "Tour theo nhu cầu", labelKey: "nav.tourRequests", Icon: Compass, match: (p) => p.startsWith("/account/requests") },
       { href: ROUTES.ACCOUNT_AI_GUIDE, labelKey: "merge.nav.aiGuide", Icon: Sparkles, match: (p) => p.startsWith("/account/ai-guide") },
       { href: ROUTES.ACCOUNT_MESSAGES, labelKey: "account.providerMessages", Icon: MessageCircle, match: (p) => p.startsWith("/account/messages"), badge: "unread" },
+      { href: ROUTES.ACCOUNT_NOTIFICATIONS, labelKey: "notif.title", Icon: Bell, match: (p) => p.startsWith("/account/notifications"), badge: "notifications" },
       { href: ROUTES.ACCOUNT_INVITATIONS, labelKey: "account.invitations", Icon: Ticket, match: (p) => p.startsWith("/account/invitations") },
     ],
   },
@@ -126,7 +131,7 @@ function UserCard({ summary }) {
   );
 }
 
-function NavItem({ item, pathname, unread, unclaimedAchievements, onClick }) {
+function NavItem({ item, pathname, unread, unreadNotifications, unclaimedAchievements, onClick }) {
   const on = item.match(pathname);
   const t = useT();
   return (
@@ -153,6 +158,14 @@ function NavItem({ item, pathname, unread, unclaimedAchievements, onClick }) {
           {unread}
         </span>
       )}
+      {item.badge === "notifications" && unreadNotifications > 0 && (
+        <span
+          className="grid h-5 min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 text-[11px] font-bold tabular-nums text-white"
+          aria-label={t("notif.bellUnread", { count: unreadNotifications })}
+        >
+          {unreadNotifications > 99 ? "99+" : unreadNotifications}
+        </span>
+      )}
       {item.badge === "achievements" && unclaimedAchievements > 0 && (
         <span
           className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white"
@@ -167,7 +180,7 @@ function NavItem({ item, pathname, unread, unclaimedAchievements, onClick }) {
 }
 
 /** Điện thoại / máy tính bảng: một nút chọn mục thay cho cột trái. */
-function MobileSectionPicker({ pathname, unread, unclaimedAchievements }) {
+function MobileSectionPicker({ pathname, unread, unreadNotifications, unclaimedAchievements }) {
   const [open, setOpen] = useState(false);
   const t = useT();
   const ref = useRef(null);
@@ -209,7 +222,7 @@ function MobileSectionPicker({ pathname, unread, unclaimedAchievements }) {
               <p className="px-3 pb-1 pt-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t(g.titleKey)}</p>
               {g.items.map((it) => (
                 <div key={it.href} className="relative">
-                  <NavItem item={it} pathname={pathname} unread={unread} unclaimedAchievements={unclaimedAchievements} onClick={() => setOpen(false)} />
+                  <NavItem item={it} pathname={pathname} unread={unread} unreadNotifications={unreadNotifications} unclaimedAchievements={unclaimedAchievements} onClick={() => setOpen(false)} />
                   {it.match(pathname) && <Check size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-teal-700" />}
                 </div>
               ))}
@@ -247,12 +260,14 @@ export default function AccountLayout({ title, description, actions, backHref, c
 
 function AccountBody({ pathname, title, description, actions, backHref, narrow, children }) {
   const summary = useAccountSummary();
+  const notif = useNotifications();
   const t = useT();
   const unread = summary?.unread || 0;
+  const unreadNotifications = notif?.unreadCount || 0;
   const unclaimedAchievements = summary?.unclaimedAchievements || 0;
   return (
     <div className="mx-auto grid max-w-page grid-cols-1 gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7 lg:px-8">
-      <MobileSectionPicker pathname={pathname} unread={unread} unclaimedAchievements={unclaimedAchievements} />
+      <MobileSectionPicker pathname={pathname} unread={unread} unreadNotifications={unreadNotifications} unclaimedAchievements={unclaimedAchievements} />
       <aside className="hidden min-w-0 space-y-3.5 lg:sticky lg:top-24 lg:block lg:self-start">
         <UserCard summary={summary} />
         <nav
@@ -269,6 +284,7 @@ function AccountBody({ pathname, title, description, actions, backHref, narrow, 
                     item={it}
                     pathname={pathname}
                     unread={unread}
+                    unreadNotifications={unreadNotifications}
                     unclaimedAchievements={unclaimedAchievements}
                   />
                 ))}

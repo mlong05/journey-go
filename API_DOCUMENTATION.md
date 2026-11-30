@@ -43,6 +43,23 @@
 
 **Base path:** `/api/v1/auth`
 
+> ⚠️ **SESSION-01 — Chính sách 1 tài khoản / 1 phiên Web.**
+>
+> Mỗi request đăng nhập (Web) gửi kèm `"clientType": "WEB"`:
+>
+> | `clientType` | Hành vi |
+> |---|---|
+> | `WEB` | Mở phiên Web mới ⇒ **thu hồi ngay** mọi phiên Web cũ của tài khoản. |
+> | `MOBILE` | Đăng nhập độc lập (nhiều thiết bị) ⇒ **không** bị phiên Web đá. |
+> | thiếu / sai | `UNKNOWN` ⇒ không áp dụng chính sách thu hồi (fail-safe). |
+>
+> Khi phiên Web bị thu hồi, mọi request cũ trả **401** kèm header `X-Session-Revoked: true`.
+> Client nên đưa người dùng về `/login?reason=revoked` (kèm thông báo
+> *"Phiên đăng nhập của bạn đã kết thúc vì tài khoản này được đăng nhập ở nơi khác"*).
+>
+> Heartbeat: `GET /api/v1/session/ping` (mục 2.12) để phát hiện phiên bị đá mà
+> không cần tương tác với trang.
+
 ### 2.1 POST `/login` — Đăng nhập
 
 **Auth:** Không cần
@@ -51,7 +68,8 @@
 ```json
 {
   "email": "user@example.com",
-  "password": "secret123"
+  "password": "secret123",
+  "clientType": "WEB"
 }
 ```
 
@@ -216,6 +234,22 @@
   "newPassword": "newSecret123"
 }
 ```
+
+---
+
+### 2.12 GET `/api/v1/session/ping` — Kiểm tra phiên còn hiệu lực
+
+**Auth:** Bearer
+
+**Base path:** `/api/v1/session` (ngoài `/auth/**` ⇒ bắt buộc JWT)
+
+**Response:**
+```json
+{ "code": 200, "message": "Phiên đăng nhập còn hiệu lực", "data": null }
+```
+
+**Mục đích (SESSION-01):** heartbeat định kỳ. Nếu phiên Web đã bị thu hồi (tài
+khoản đăng nhập ở nơi khác) ⇒ trả **401** kèm header `X-Session-Revoked: true`.
 
 ---
 
@@ -479,7 +513,7 @@ Shortcut cho `PATCH /{id}/status` với `active=true`.
 }
 ```
 
-**verificationMethod:** `GPS | QR | MANUAL`
+**verificationMethod:** `GPS | QR` (check-in của du khách chỉ chấp nhận 2 phương thức này)
 
 ---
 
@@ -717,9 +751,9 @@ Shortcut cho `PATCH /{id}/status` với `active=true`.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/check-in-points/{id}/check-in` | Check-in — gửi GPS **hoặc** QR **hoặc** MANUAL |
+| POST | `/check-in-points/{id}/check-in` | Check-in — gửi GPS **hoặc** QR (MANUAL/BEACON bị từ chối) |
 
-**Request body (3 loại, gửi 1 trong 3):**
+**Request body (2 loại, gửi 1 trong 2):**
 ```json
 // GPS
 {
@@ -733,13 +767,10 @@ Shortcut cho `PATCH /{id}/status` với `active=true`.
   "method": "QR",
   "qrValue": "CHECKIN_COT_TAM_QUAN_001"
 }
-
-// MANUAL (admin duyệt)
-{
-  "method": "MANUAL",
-  "note": "Khách đã đến điểm, xác nhận thủ công"
-}
 ```
+
+> ⚠️ `MANUAL` / `BEACON` bị từ chối (mã lỗi `BR-UCIP-METHOD`): đây là các đường vòng cho phép
+> check-in mà không có bằng chứng vị trí. Chỉ GPS (trong bán kính) và QR (đúng mã) là xác thực thật.
 
 **Response:**
 ```json

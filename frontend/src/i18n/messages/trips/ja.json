@@ -137,5 +137,6 @@
   "trips.invAcceptSubtitleAfter": " 様としてツアーに招待されています。",
   "trips.invDefaultPassenger": "参加者",
   "trips.invConfirmTourBtn": "ツアーへの参加を承認",
-  "trips.invUnusable": "この招待は期限切れ、または無効になっています。"
+  "trips.invUnusable": "この招待は期限切れ、または無効になっています。",
+  "trips.invPreviewNotice": "承認待ちです。「参加を承認」をタップして旅程に参加してください"
 }

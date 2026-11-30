@@ -64,6 +64,14 @@ public class ExperienceService {
 
     @Transactional(readOnly = true)
     public Page<ExperienceResponse> list(ExperienceStatus status, boolean includeInactive, Long destinationId, Pageable pageable) {
+        // ⚠️ SECURITY (BUG-SEC-02): du khách / khách vãng lai chỉ được thấy trải nghiệm
+        // ĐÃ DUYỆT & đang phát hành. Trước đây `/experiences` mặc định trả về mọi
+        // trạng thái khác INACTIVE ⇒ bản nháp / bị từ chối lộ ra công khai.
+        boolean publicCaller = !isStaffOrProvider();
+        if (publicCaller) {
+            status = ExperienceStatus.PUBLISHED;
+            includeInactive = false;
+        }
         Page<Experience> page;
         if (destinationId != null) {
             if (status != null) {
@@ -112,7 +120,10 @@ public class ExperienceService {
                         ownerId, destinationId, ExperienceStatus.INACTIVE, pageable);
             }
         } else if (status != null) {
-            page = experienceRepository.findByStatusWithCreatedBy(status, pageable);
+            // ⚠️ SECURITY (1.1.4): TRƯỚC đây gọi findByStatusWithCreatedBy (KHÔNG lọc
+            // theo chủ sở hữu) ⇒ /experiences/mine?status=PUBLISHED trả về trải
+            // nghiệm của MỌI provider. Nay lọc theo createdBy.id.
+            page = experienceRepository.findByCreatedByIdAndStatus(ownerId, status, pageable);
         } else if (includeInactive) {
             page = experienceRepository.findByCreatedById(ownerId, pageable);
         } else {
@@ -155,6 +166,12 @@ public class ExperienceService {
 
         User creator = userRepository.findById(creatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", creatorId));
+
+        // ⚠️ SECURITY (1.1.4): CONTENT_PROVIDER chỉ được tạo trải nghiệm cho điểm đến
+        // CỦA CHÍNH MÌNH. Trước đây chỉ có @PreAuthorize(CONTENT_PROVIDER) nên provider
+        // có thể gắn trải nghiệm vào điểm đến của đối tác khác chỉ bằng cách đổi
+        // destinationId trong body ⇒ ghi nội dung lên tài nguyên của người khác.
+        assertDestinationOwnership(destination, creator);
 
         Experience e = Experience.builder()
                 .destination(destination)
@@ -279,13 +296,32 @@ public class ExperienceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Experience", id));
     }
 
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): người gọi có quyền quản trị nội dung không
+     * (ADMIN / CONTENT_MODERATOR / CONTENT_PROVIDER)?
+     *
+     * <p>Du khách (TOURIST) và khách vãng lai (chưa đăng nhập) ⇒ {@code false},
+     * tức chỉ thấy trải nghiệm đã duyệt & đang phát hành.
+     */
+    private boolean isStaffOrProvider() {
+        return AuthorizationGuard.hasRole("ADMIN")
+                || AuthorizationGuard.hasRole("CONTENT_MODERATOR")
+                || AuthorizationGuard.hasRole("CONTENT_PROVIDER");
+    }
+
 
     private boolean isAccessibleToCurrentUser(Experience e) {
         if (e.getStatus() == ExperienceStatus.INACTIVE) {
             return false;
         }
         if (e.getStatus() == ExperienceStatus.PUBLISHED) {
-            return true;
+            // ⚠️ SECURITY (BUG-SEC-02): trải nghiệm chưa được duyệt (PENDING / REJECTED)
+            // không được lộ cho du khách / khách vãng lai.
+            if (isStaffOrProvider()) {
+                return true;
+            }
+            return e.getReviewStatus() == null
+                    || e.getReviewStatus() == ExperienceReviewStatus.APPROVED;
         }
         if (e.getStatus() == ExperienceStatus.DRAFT) {
             try {
@@ -305,6 +341,30 @@ public class ExperienceService {
     private void hideDraftFromNonOwner(Experience e) {
         if (!isAccessibleToCurrentUser(e)) {
             throw new ResourceNotFoundException("Experience", e.getId());
+        }
+    }
+
+    /**
+     * ⚠️ SECURITY (1.1.4): CONTENT_PROVIDER chỉ được tạo trải nghiệm cho điểm đến của mình.
+     *
+     * <p>ADMIN và CONTENT_MODERATOR được phép với mọi điểm đến (quản trị / kiểm duyệt).
+     */
+    private void assertDestinationOwnership(Destination destination, User creator) {
+        if (creator == null || creator.getRole() == null) {
+            return;
+        }
+        Role role = creator.getRole();
+        if (role.isAdmin() || role.isContentModerator()) {
+            return;
+        }
+        if (!role.isContentProvider()) {
+            return;
+        }
+        User owner = destination.getCreatedBy();
+        Long ownerId = owner != null ? owner.getId() : null;
+        if (ownerId == null || !ownerId.equals(creator.getId())) {
+            throw new BusinessException(AuthorizationGuard.FORBIDDEN_NOT_OWNER,
+                    "Bạn chỉ được tạo trải nghiệm cho điểm đến của chính mình");
         }
     }
 }

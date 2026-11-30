@@ -11,6 +11,7 @@ import {
   Wallet,
   UserCog,
   GitMerge,
+  Star,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -73,6 +74,14 @@ const PROVIDER_NAV_ITEMS = [
     badge: null,
   },
   {
+    id: "reviews",
+    label: "Đánh giá từ khách",
+    href: "/provider/reviews",
+    icon: Star,
+    group: "Vận hành",
+    badge: null,
+  },
+  {
     id: "finance",
     label: "Tài chính & Doanh thu",
     href: "/provider/finance",
@@ -92,7 +101,8 @@ const PROVIDER_NAV_ITEMS = [
 
 function ProviderLayoutInner({ children }) {
   const pathname = usePathname();
-  const authData = useRequireLogin();
+  // ⚠️ SECURITY (BUG-WEB-02): chỉ CONTENT_PROVIDER mới được vào khu vực /provider.
+  const authData = useRequireLogin({ allowedRoles: ["CONTENT_PROVIDER"], areaPath: "/provider" });
   const { performLogout, logoutModal } = useLogout();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarWide, setIsSidebarWide] = useState(true);
@@ -140,6 +150,7 @@ function ProviderLayoutInner({ children }) {
     pathname?.startsWith("/provider/bookings") ||
     pathname?.startsWith("/provider/tour-merges") ||
     pathname?.startsWith("/provider/support") ||
+    pathname?.startsWith("/provider/reviews") ||
     pathname?.startsWith("/provider/partner-info") ||
     pathname?.startsWith("/provider/finance");
 

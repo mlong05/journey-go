@@ -3,6 +3,7 @@ package com.journeygo.modules.experience.entity;
 import com.journeygo.modules.experience.entity.enums.SlotStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,6 +17,7 @@ import java.time.LocalDate;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@DynamicUpdate
 public class ExperienceSlot {
 
     @Id
@@ -35,7 +37,17 @@ public class ExperienceSlot {
     private Integer maxTourPerDay = 0;
 
 
-    @Column(name = "booked_tour_count", nullable = false)
+    /**
+     * Số tour đã bán trên slot này.
+     *
+     * <p>⚠️ (CON-06 / Phase 3.1) {@code updatable = false} — cột này CHỈ được cập nhật
+     * bằng câu UPDATE nguyên tử ({@code atomicReserveSlot} / {@code atomicReleaseSlot}).
+     *
+     * <p>Vì sao? Bulk UPDATE không cập nhật PersistenceContext ⇒ entity vẫn giữ giá trị CŨ.
+     * Nếu Hibernate được phép flush cột này, nó sẽ ghi đè giá trị đúng trong DB bằng giá
+     * trị cũ ⇒ MẤT CẬP NHẬT ⇒ overselling (xem {@code TourSlot.bookedCount}).
+     */
+    @Column(name = "booked_tour_count", nullable = false, updatable = false)
     @Builder.Default
     private Integer bookedTourCount = 0;
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/experience_feedback.dart';
 import '../../core/services/notification_alerts.dart';
 import '../../l10n/locale_controller.dart';
 import 'activity_overlay.dart';
@@ -166,6 +167,28 @@ class ActiveActivityTimer {
     } catch (_) {}
   }
 
+  /// Xoá toàn bộ hoạt động đang đếm (dùng khi đăng xuất để không rò rỉ bong bóng sang tài khoản khác).
+  Future<void> clearAll() async {
+    final a = current.value;
+    current.value = null;
+    openTaskId.value = null;
+    bubbleHidden.value = false;
+    _overlayDismissed = false;
+    _dueTimer?.cancel();
+    _dueTimer = null;
+    if (a != null) {
+      NotificationAlerts.instance.cancelReminder(NotificationAlerts.activityCountdownId(a.journeyId, a.taskId));
+      NotificationAlerts.instance.cancelReminder(NotificationAlerts.activityReminderId(a.journeyId, a.taskId));
+    }
+    await closeOverlay();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefsKey);
+      await prefs.remove(OverlayPayload.prefsKey);
+      await prefs.remove(OverlayPayload.dismissedEndsAtKey);
+    } catch (_) {}
+  }
+
   // ── Thông báo đồng hồ đếm ngược (màn hình khoá) ───────────────────────────
 
   /// Thông báo cố định có đồng hồ hệ thống đếm ngược — hiện cả trên màn hình khoá, kể cả khi app tắt.
@@ -198,20 +221,51 @@ class ActiveActivityTimer {
   // ── Ô đồng hồ nổi trên màn hình chính (Android) ───────────────────────────
 
   static bool get _overlaySupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get isOverlaySupported => _overlaySupported;
+
+  /// Quyền "Hiển thị trên ứng dụng khác" (Android) — để màn đếm ngược hiện nút gợi ý bật khi chưa cấp.
+  final ValueNotifier<bool> overlayPermissionGranted = ValueNotifier(true);
 
   /// Du khách đã bấm X → "Ẩn" cho lượt đếm hiện tại ⇒ không tự mở lại khi rời app lần nữa.
   bool _overlayDismissed = false;
+  bool _overlayOpening = false;
+  bool _appInBackground = false;
 
   static const String _permAskedKey = 'activity_overlay_perm_asked';
+
+  /// Cập nhật trạng thái quyền hiển thị trên ứng dụng khác.
+  Future<bool> refreshOverlayPermission() async {
+    if (!_overlaySupported) {
+      overlayPermissionGranted.value = true;
+      return true;
+    }
+    try {
+      final granted = await FlutterOverlayWindow.isPermissionGranted();
+      overlayPermissionGranted.value = granted;
+      return granted;
+    } catch (_) {
+      return overlayPermissionGranted.value;
+    }
+  }
+
+  /// Mở thẳng trang Cài đặt cấp quyền "Hiển thị trên ứng dụng khác" (khi du khách bấm nút bật).
+  Future<void> requestOverlayPermission() async {
+    if (!_overlaySupported) return;
+    try {
+      await FlutterOverlayWindow.requestPermission();
+      await refreshOverlayPermission();
+    } catch (e) {
+      debugPrint('Không mở được cài đặt quyền hiển thị trên ứng dụng khác: $e');
+    }
+  }
 
   /// Hỏi quyền "hiển thị trên ứng dụng khác" (một lần) khi du khách bắt đầu hoạt động có đếm giờ.
   Future<void> askOverlayPermissionOnce(BuildContext context) async {
     if (!_overlaySupported) return;
     try {
-      if (await FlutterOverlayWindow.isPermissionGranted()) return;
+      if (await refreshOverlayPermission()) return;
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(_permAskedKey) ?? false) return;
-      await prefs.setBool(_permAskedKey, true);
       if (!context.mounted) return;
       final allow = await showDialog<bool>(
         context: context,
@@ -225,7 +279,13 @@ class ActiveActivityTimer {
           ],
         ),
       );
-      if (allow == true) await FlutterOverlayWindow.requestPermission();
+      if (allow == true) {
+        await requestOverlayPermission();
+        if (overlayPermissionGranted.value) await prefs.setBool(_permAskedKey, true);
+      } else {
+        // Chỉ ghi cờ "đã hỏi" khi du khách chọn Để sau (nếu bấm Cho phép nhưng chưa kịp gạt, vẫn có thể nhắc lại).
+        await prefs.setBool(_permAskedKey, true);
+      }
     } catch (e) {
       debugPrint('Không xin được quyền hiển thị trên ứng dụng khác: $e');
     }
@@ -234,9 +294,12 @@ class ActiveActivityTimer {
   /// Rời app khi đang đếm ⇒ mở ô đồng hồ nổi (nếu có quyền và du khách chưa ẩn lượt này).
   Future<void> showOverlay() async {
     final a = current.value;
-    if (!_overlaySupported || a == null || _overlayDismissed) return;
+    if (!_overlaySupported || a == null || _overlayDismissed || _overlayOpening) return;
+    _appInBackground = true;
+    _overlayOpening = true;
     try {
-      if (!await FlutterOverlayWindow.isPermissionGranted()) return;
+      if (!await refreshOverlayPermission()) return;
+      if (!_appInBackground) return;
       // Ô nổi (engine riêng) ghi cờ "đã ẩn" vào bộ nhớ máy ⇒ đọc lại để biết du khách đã ẩn lượt này chưa
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -256,6 +319,7 @@ class ActiveActivityTimer {
         cancel: appL10n.ovCancel,
       ));
       await prefs.setString(OverlayPayload.prefsKey, payload);
+      if (!_appInBackground) return;
       if (!await FlutterOverlayWindow.isActive()) {
         // showOverlay nhận PIXEL (khác resizeOverlay nhận dp) ⇒ đổi dp → px, nếu không ô chỉ còn ~90 dp,
         // chữ bị ép mất và tràn ngang ("OVERFLOWED").
@@ -271,14 +335,21 @@ class ActiveActivityTimer {
           visibility: NotificationVisibility.visibilityPublic,
         );
       }
+      if (!_appInBackground) {
+        await closeOverlay();
+        return;
+      }
       await FlutterOverlayWindow.shareData(payload);
     } catch (e) {
       debugPrint('Không mở được ô đồng hồ nổi: $e');
+    } finally {
+      _overlayOpening = false;
     }
   }
 
   /// Quay lại app / xong hoạt động ⇒ đóng ô nổi (trong app đã có bong bóng).
   Future<void> closeOverlay() async {
+    _appInBackground = false;
     if (!_overlaySupported) return;
     try {
       if (await FlutterOverlayWindow.isActive()) await FlutterOverlayWindow.closeOverlay();
@@ -287,6 +358,22 @@ class ActiveActivityTimer {
 
   /// Ô nổi báo du khách đã bấm "Ẩn".
   void markOverlayDismissed() => _overlayDismissed = true;
+
+  /// Lắng nghe sự kiện từ ô nổi MỘT LẦN DUY NHẤT ở singleton (vì `overlayListener` là
+  /// single-subscription stream — lắng nghe lại khi `ActivityTimerBubbleHost` dựng lại
+  /// sau khi đổi ngôn ngữ / reload sẽ ném `Bad state: Stream has already been listened to`).
+  StreamSubscription<dynamic>? _overlaySub;
+
+  void ensureOverlayListener() {
+    if (!_overlaySupported || _overlaySub != null) return;
+    try {
+      _overlaySub = FlutterOverlayWindow.overlayListener.listen((event) {
+        if (event == OverlayPayload.dismissedMessage) markOverlayDismissed();
+      });
+    } catch (e) {
+      debugPrint('Không lắng nghe được sự kiện từ ô đồng hồ nổi: $e');
+    }
+  }
 }
 
 /// Bọc toàn app (đặt trong `MaterialApp.builder`): hiện bong bóng đồng hồ nổi khi có hoạt động
@@ -303,7 +390,6 @@ class ActivityTimerBubbleHost extends StatefulWidget {
 
 class _ActivityTimerBubbleHostState extends State<ActivityTimerBubbleHost> with WidgetsBindingObserver {
   final _timer = ActiveActivityTimer.instance;
-  StreamSubscription<dynamic>? _overlaySub;
 
   /// Vị trí bong bóng (tính từ mép dưới bên phải); null = vị trí mặc định.
   Offset? _offset;
@@ -318,12 +404,11 @@ class _ActivityTimerBubbleHostState extends State<ActivityTimerBubbleHost> with 
     // Đổi ngôn ngữ khi đang đếm ⇒ thông báo dùng ngôn ngữ mới
     LocaleController.instance.addListener(_timer.relocalize);
     if (ActiveActivityTimer._overlaySupported) {
-      // Ô nổi báo du khách bấm "Ẩn" ⇒ không tự mở lại lượt này
-      _overlaySub = FlutterOverlayWindow.overlayListener.listen((event) {
-        if (event == OverlayPayload.dismissedMessage) _timer.markOverlayDismissed();
-      });
+      // Lắng nghe ở singleton để không bị lỗi "Stream has already been listened to" khi host dựng lại
+      _timer.ensureOverlayListener();
       // Mở app lại khi ô nổi còn treo (app bị tắt lúc đang ở màn hình chính) ⇒ đóng đi
       _timer.closeOverlay();
+      _timer.refreshOverlayPermission();
     }
   }
 
@@ -332,17 +417,18 @@ class _ActivityTimerBubbleHostState extends State<ActivityTimerBubbleHost> with 
     WidgetsBinding.instance.removeObserver(this);
     LocaleController.instance.removeListener(_timer.relocalize);
     if (NotificationAlerts.instance.onOpenActivity == _openById) NotificationAlerts.instance.onOpenActivity = null;
-    _overlaySub?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Rời app (về màn hình chính / mở app khác) ⇒ ô đồng hồ nổi; quay lại ⇒ đóng (trong app có bong bóng)
-    if (state == AppLifecycleState.paused) {
+    // Gọi showOverlay sớm ở `hidden` (trước khi Android 12+/14+ / MIUI chặn startForegroundService ở `paused`)
+    // và giữ `paused` làm dự phòng. Quay lại `resumed` ⇒ đóng ô nổi + cập nhật trạng thái quyền.
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       _timer.showOverlay();
     } else if (state == AppLifecycleState.resumed) {
       _timer.closeOverlay();
+      _timer.refreshOverlayPermission();
     }
   }
 
@@ -381,39 +467,40 @@ class _ActivityTimerBubbleHostState extends State<ActivityTimerBubbleHost> with 
     return Stack(
       children: [
         widget.child,
-        ValueListenableBuilder<ActiveActivity?>(
-          valueListenable: _timer.current,
-          builder: (context, activity, _) => ValueListenableBuilder<int?>(
-            valueListenable: _timer.openTaskId,
-            builder: (context, openTaskId, _) => ValueListenableBuilder<bool>(
-              valueListenable: _timer.bubbleHidden,
-              builder: (context, hidden, _) {
-              final visible = activity != null && openTaskId != activity.taskId && !hidden;
-              if (!visible) return const SizedBox.shrink();
-              final media = MediaQuery.of(context);
-              // Mặc định: góc dưới phải, nằm trên thanh điều hướng + nút Check-in nổi
-              final offset = _offset ?? Offset(12, media.padding.bottom + 108);
-              return Positioned(
-                right: offset.dx,
-                bottom: offset.dy,
-                child: GestureDetector(
-                  onPanUpdate: (d) => setState(() {
-                    final size = media.size;
-                    _offset = Offset(
-                      (offset.dx - d.delta.dx).clamp(8.0, size.width - 260),
-                      (offset.dy - d.delta.dy).clamp(media.padding.bottom + 8, size.height - media.padding.top - 80),
-                    );
-                  }),
-                  child: _TimerBubble(
-                    activity: activity,
-                    onTap: () => _open(activity),
-                    onClose: _confirmHide,
-                  ),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            _timer.current,
+            _timer.openTaskId,
+            _timer.bubbleHidden,
+          ]),
+          builder: (context, _) {
+            final activity = _timer.current.value;
+            final openTaskId = _timer.openTaskId.value;
+            final hidden = _timer.bubbleHidden.value;
+            final visible = activity != null && openTaskId != activity.taskId && !hidden;
+            if (!visible) return const SizedBox.shrink();
+            final media = MediaQuery.of(context);
+            // Mặc định: góc dưới phải, nằm trên thanh điều hướng + nút Check-in nổi
+            final offset = _offset ?? Offset(12, media.padding.bottom + 108);
+            return Positioned(
+              right: offset.dx,
+              bottom: offset.dy,
+              child: GestureDetector(
+                onPanUpdate: (d) => setState(() {
+                  final size = media.size;
+                  _offset = Offset(
+                    (offset.dx - d.delta.dx).clamp(8.0, size.width - 260),
+                    (offset.dy - d.delta.dy).clamp(media.padding.bottom + 8, size.height - media.padding.top - 80),
+                  );
+                }),
+                child: _TimerBubble(
+                  activity: activity,
+                  onTap: () => _open(activity),
+                  onClose: _confirmHide,
                 ),
-              );
-              },
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -470,10 +557,9 @@ class _TimerBubbleState extends State<_TimerBubble> {
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted) return;
       final done = widget.activity.isDone;
-      // Hết giờ khi đang ở màn khác trong app ⇒ rung mạnh để du khách biết quay lại quét QR
+      // Hết giờ khi đang ở màn khác trong app ⇒ phát âm thanh + rung để du khách biết quay lại quét QR
       if (done && !_wasDone) {
-        HapticFeedback.heavyImpact();
-        Future.delayed(const Duration(milliseconds: 180), HapticFeedback.heavyImpact);
+        ExperienceFeedback.instance.onComplete();
       }
       _wasDone = done;
       setState(() {});

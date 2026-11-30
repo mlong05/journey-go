@@ -126,6 +126,14 @@ class TourModel {
   final String? providerName;
   final int? providerId;
 
+  /// ID hồ sơ đối tác (provider_profiles.id) — dùng để áp dụng voucher đúng phạm vi.
+  /// KHÁC với [providerId] (đây là users.id).
+  final int? providerProfileId;
+
+  /// Đánh giá xác thực từ du khách đã trải nghiệm.
+  final double? averageRating;
+  final int reviewCount;
+
   const TourModel({
     required this.id,
     required this.title,
@@ -149,6 +157,9 @@ class TourModel {
     this.nextDepartureDate,
     this.providerName,
     this.providerId,
+    this.providerProfileId,
+    this.averageRating,
+    this.reviewCount = 0,
   });
 
   factory TourModel.fromJson(Map<String, dynamic> json) {
@@ -184,6 +195,9 @@ class TourModel {
       providerName: json['providerName']?.toString() ??
           json['createdBy']?.toString(),
       providerId: _asIntOrNull(json['providerId']),
+      providerProfileId: _asIntOrNull(json['providerProfileId']),
+      averageRating: _asDoubleOrNull(json['averageRating']),
+      reviewCount: _asInt(json['reviewCount']),
     );
   }
 

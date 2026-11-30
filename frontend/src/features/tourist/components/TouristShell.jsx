@@ -221,7 +221,7 @@ export function TouristFooter() {
           ? [[ROUTES.HOME, t("footer.exploreTours")], [ROUTES.TRIPS, t("nav.myTrips")], [ROUTES.ACCOUNT, t("nav.myAccount")]]
           : [[ROUTES.HOME, t("footer.exploreTours")], [ROUTES.TRIPS, t("nav.myTrips")], [ROUTES.REGISTER, t("footer.createAccount")]]} />
         {!isTourist && <FooterCol title={t("footer.partners")} links={[[ROUTES.PARTNER_REGISTER, t("footer.becomePartner")], [ROUTES.PARTNER_PROGRAM, t("footer.partnerBenefits")], [ROUTES.LOGIN, t("footer.partnerLogin")]]} />}
-        <FooterCol title={t("footer.support")} links={[[`${ROUTES.HOME}#vi-sao`, t("footer.whyUs")], [`${ROUTES.HOME}#tai-app`, t("footer.mobileApp")]]} />
+        <FooterCol title={t("footer.support")} links={[[ROUTES.COMMUNITY, t("nav.community")], [ROUTES.PARTNER_PROGRAM, t("footer.partnerBenefits")]]} />
       </div>
     </footer>
   );

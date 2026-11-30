@@ -60,55 +60,58 @@ class _PointsBurstState extends State<_PointsBurst>
             ((t - 0.45) / 0.55).clamp(0.0, 1.0),
           );
           final opacity = 1 - ((t - 0.7) / 0.3).clamp(0.0, 1.0);
-          return Center(
-            child: Transform.translate(
-              offset: Offset(0, -160 * rise),
-              child: Opacity(
-                opacity: opacity,
-                child: Stack(
-                  alignment: Alignment.center,
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (var i = 0; i < 8; i++) _sparkle(i, t),
-                    Transform.scale(
-                      scale: scale,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [AppCultureColors.brass200, AppCultureColors.brass300],
+          return SafeArea(
+            child: Align(
+              alignment: const Alignment(0, -0.72),
+              child: Transform.translate(
+                offset: Offset(0, -64 * rise),
+                child: Opacity(
+                  opacity: opacity,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (var i = 0; i < 8; i++) _sparkle(i, t),
+                      Transform.scale(
+                        scale: scale,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
                           ),
-                          borderRadius: BorderRadius.circular(30),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppCultureColors.brass500.withValues(alpha: 0.4),
-                              blurRadius: 24,
-                              offset: const Offset(0, 8),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppCultureColors.brass200, AppCultureColors.brass300],
                             ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(widget.icon, color: AppCultureColors.brass800, size: 26),
-                            const SizedBox(width: 8),
-                            Text(
-                              widget.text,
-                              style: const TextStyle(
-                                color: AppCultureColors.brass900,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                decoration: TextDecoration.none,
+                            borderRadius: BorderRadius.circular(30),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppCultureColors.brass500.withValues(alpha: 0.38),
+                                blurRadius: 20,
+                                offset: const Offset(0, 6),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(widget.icon, color: AppCultureColors.brass800, size: 22),
+                              const SizedBox(width: 7),
+                              Text(
+                                widget.text,
+                                style: const TextStyle(
+                                  color: AppCultureColors.brass900,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

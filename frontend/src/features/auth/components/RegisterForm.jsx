@@ -94,7 +94,7 @@ export default function RegisterForm({
 
   return (
     <form onSubmit={submit} noValidate className="space-y-3.5 w-full">
-      <div className="grid grid-cols-2 gap-3 w-full items-start">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full items-start">
         {/* Họ và tên */}
         <div>
           <div className={boxCls(err("fullName"))}>
@@ -173,7 +173,7 @@ export default function RegisterForm({
       </div>
 
       {/* Mật khẩu & Xác nhận */}
-      <div className="grid grid-cols-2 gap-3 w-full items-start">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full items-start">
         <div>
           <div className={boxCls(err("password"))}>
             <label htmlFor="reg-pass" className="absolute -top-2.5 left-3.5 bg-white px-1.5 text-[10px] font-bold text-emerald-800 tracking-wide select-none z-10">

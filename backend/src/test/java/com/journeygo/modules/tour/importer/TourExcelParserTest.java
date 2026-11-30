@@ -219,6 +219,83 @@ class TourExcelParserTest {
     }
 
     @Test
+    @DisplayName("Đọc ảnh điểm đến bổ sung và các dạng quiz Sắp xếp / Nối cột")
+    void stopGalleryImagesAndRichQuizTypes() throws IOException {
+        try (XSSFWorkbook wb = template(true)) {
+            TourExcelParser.Result r = parse(wb);
+            assertTrue(r.errors.isEmpty(), () -> "Không mong có lỗi: " + r.errors);
+            assertEquals(2, r.stops.stops().get(0).culturalImages().size());
+            assertEquals(2, r.stops.stops().get(1).culturalImages().size());
+
+            var stop2Quiz = r.stops.stops().get(1).quiz();
+            assertEquals(2, stop2Quiz.size());
+            assertEquals(com.journeygo.modules.tour.entity.QuestionType.ORDERING, stop2Quiz.get(0).type());
+            assertEquals(4, stop2Quiz.get(0).answers().size());
+            assertEquals(com.journeygo.modules.tour.entity.QuestionType.MATCHING, stop2Quiz.get(1).type());
+            assertEquals(4, stop2Quiz.get(1).answers().size());
+            assertTrue(stop2Quiz.get(1).answers().stream()
+                    .allMatch(a -> a.content() != null && !a.content().isBlank()
+                            && a.matchText() != null && !a.matchText().isBlank()));
+        }
+    }
+
+    @Test
+    @DisplayName("Tất cả 8 file Excel mẫu đều parse sạch lỗi và tương thích ngược")
+    void allSampleTourExcelsParseCleanly() throws IOException {
+        java.nio.file.Path dir = java.nio.file.Path.of("..", "docs", "du-lieu-mau");
+        if (!java.nio.file.Files.isDirectory(dir)) return;
+        Map<String, Long> regions = new java.util.HashMap<>(Map.ofEntries(
+                Map.entry(normalize("Miền Bắc"), 1L),
+                Map.entry(normalize("Miền Trung"), 2L),
+                Map.entry(normalize("Miền Nam"), 3L),
+                Map.entry(normalize("Miền Tây Nam Bộ"), 4L),
+                Map.entry(normalize("Tây Nguyên"), 5L),
+                Map.entry(normalize("Đồng bằng sông Hồng"), 6L),
+                Map.entry(normalize("Đông Nam Bộ"), 7L)
+        ));
+        Map<String, Long> themes = new java.util.HashMap<>(Map.ofEntries(
+                Map.entry(normalize("Lịch sử"), 1L),
+                Map.entry(normalize("Lễ hội"), 2L),
+                Map.entry(normalize("Nghề truyền thống"), 3L),
+                Map.entry(normalize("Làng nghề"), 4L),
+                Map.entry(normalize("Văn hóa bản địa"), 5L),
+                Map.entry(normalize("Kiến trúc"), 6L),
+                Map.entry(normalize("Tâm linh"), 7L),
+                Map.entry(normalize("Ẩm thực"), 8L),
+                Map.entry(normalize("Nghệ thuật"), 9L),
+                Map.entry(normalize("Thiên nhiên & Văn hóa"), 10L)
+        ));
+        List<java.nio.file.Path> files;
+        try (var s = java.nio.file.Files.list(dir)) {
+            files = s.filter(p -> p.getFileName().toString().startsWith("import-tour-")
+                    && p.toString().endsWith(".xlsx")).sorted().toList();
+        }
+        assertEquals(8, files.size());
+        for (java.nio.file.Path file : files) {
+            try (var in = java.nio.file.Files.newInputStream(file); XSSFWorkbook wb = new XSSFWorkbook(in)) {
+                Sheet lists = wb.getSheet(SHEET_LISTS);
+                if (lists != null) {
+                    for (int rowIdx = 1; rowIdx <= lists.getLastRowNum(); rowIdx++) {
+                        Row listRow = lists.getRow(rowIdx);
+                        if (listRow == null) continue;
+                        String reg = TourExcelParser.cellText(listRow.getCell(0));
+                        String thm = TourExcelParser.cellText(listRow.getCell(1));
+                        if (reg != null) regions.putIfAbsent(normalize(reg), regions.size() + 1L);
+                        if (thm != null) themes.putIfAbsent(normalize(thm), themes.size() + 1L);
+                    }
+                }
+                TourExcelParser.Result r = new TourExcelParser(regions, themes, TODAY).parse(wb);
+                assertTrue(r.errors.isEmpty(), () -> file.getFileName() + " có lỗi: " + r.errors);
+                assertFalse(r.stops.stops().isEmpty(), () -> file.getFileName() + " thiếu điểm đến");
+                for (var stop : r.stops.stops()) {
+                    assertTrue(stop.quiz().size() <= 4,
+                            () -> file.getFileName() + " / " + stop.name() + " vượt quá 4 câu quiz");
+                }
+            }
+        }
+    }
+
+    @Test
     void locatorFallsBackToParentPath() {
         CellLocator locator = new CellLocator();
         locator.put("stops.stops[1].quiz[0]", SHEET_QUIZ, 2, null);

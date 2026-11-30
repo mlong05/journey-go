@@ -129,13 +129,12 @@ export default function ForgotPasswordFlow({
         body: JSON.stringify({ email: trimmedEmail }),
       });
 
-      const data = await response.json().catch(() => null);
-
       if (!response.ok) {
-        if (response.status === 404 || data?.message?.includes("USER_NOT_EXISTED")) {
-          throw new Error(t("misc.forgot.errEmailNotRegistered"));
-        }
-        throw new Error(data?.message || t("misc.forgot.errRequestFailed", { status: response.status }));
+        // ⚠️ SECURITY (BUG-SEC-01): KHÔNG phân nhánh theo 404/USER_NOT_EXISTED.
+        // Backend đã trả 200 chung chung cho mọi trường hợp (kể cả email không
+        // tồn tại) ⇒ frontend cũng phải hiển thị chung chung, tránh lộ email nào
+        // đã đăng ký.
+        throw new Error(t("misc.forgot.errRequestFailed", { status: response.status }));
       }
 
       setSuccessMsg(t("misc.forgot.otpSent"));

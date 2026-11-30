@@ -309,13 +309,15 @@ export default function ProviderHeader({
                 <button
                   type="button"
                   onClick={applyCustom}
-                  disabled={!isDraftValid()}
+                  disabled={Boolean(dateError) || !isDraftValid()}
                   title={
                     dateError
                       ? dateError
                       : !draft.from || !draft.to
                         ? "Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc."
-                        : "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
+                        : !isDraftValid()
+                          ? "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
+                          : undefined
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >

@@ -50,9 +50,13 @@ export default function TouristNotificationBell() {
 
   const openItem = (n) => {
     ctx?.markRead(n.id);
-    if (n.link) {
+    // ⚠️ BUG-BIZ-06: thông báo lời mời phải điều hướng tới màn "Lời mời tham gia tour".
+    // Backend đã gán `link`, nhưng thông báo CŨ (tạo trước khi sửa) vẫn có `link = null`
+    // ⇒ cần fallback theo `refType` để không bấm được gì.
+    const target = n.link || (n.refType === "TOUR_INVITATION" ? ROUTES.ACCOUNT_INVITATIONS : null);
+    if (target) {
       setOpen(false);
-      router.push(n.link);
+      router.push(target);
     }
   };
 

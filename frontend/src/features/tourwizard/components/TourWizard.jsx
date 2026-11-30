@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useTourDraft, issuesForStep } from "../hooks/useTourDraft";
 import { providerTourService, catalogService, extractIssues } from "../services/providerTourService";
@@ -38,22 +38,18 @@ function SaveIndicator({ saveState, lastSavedAt, saveError, onRetry }) {
 
 const AFTER_SUBMIT_HREF = "/provider/tours";
 
-const NOTICE_MS = 2500;
-
 /**
  * Hộp thông báo "gửi tour thành công" giữa màn hình (trang phía sau mờ đi).
- * Dấu tích gọn gàng, nút "Về danh sách tour" hiện mượt sau 350ms;
- * bấm nút hoặc hết đếm ngược sẽ tải lại sạch trang danh sách tour.
+ * Đối tác đọc xong và chủ động bấm "Về danh sách tour" (không tự chuyển trang bất ngờ).
  */
 function SubmittedNotice({ onDone }) {
-  const [showBtn, setShowBtn] = useState(false);
+  const [navigating, setNavigating] = useState(false);
 
-  useEffect(() => {
-    const reveal = setTimeout(() => setShowBtn(true), 350);
-    const done = setTimeout(onDone, NOTICE_MS);
-    return () => { clearTimeout(reveal); clearTimeout(done); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const handleGo = () => {
+    if (navigating) return;
+    setNavigating(true);
+    onDone();
+  };
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-[2px] animate-in fade-in duration-200">
@@ -68,18 +64,24 @@ function SubmittedNotice({ onDone }) {
         <p className="text-xs text-slate-600 leading-relaxed">
           Tour đã được gửi cho kiểm duyệt viên và chuyển sang <b>Chờ duyệt</b>. Bạn sẽ nhận thông báo và email khi có kết quả.
         </p>
-        <div className={`pt-1 transition-all duration-300 ${showBtn ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-2 scale-95 pointer-events-none"}`}>
+        <div className="pt-1">
           <button
             type="button"
-            onClick={onDone}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition cursor-pointer"
+            disabled={navigating}
+            onClick={handleGo}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-70 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition cursor-pointer disabled:cursor-wait"
           >
-            Về danh sách tour <ArrowRight size={15} />
+            {navigating ? (
+              <>
+                <Loader2 size={15} className="animate-spin" /> Đang chuyển trang…
+              </>
+            ) : (
+              <>
+                Về danh sách tour <ArrowRight size={15} />
+              </>
+            )}
           </button>
         </div>
-        <p className="text-[11px] text-slate-400 inline-flex items-center gap-1.5">
-          <Loader2 size={12} className="animate-spin" /> Tự động tải lại trang danh sách tour…
-        </p>
       </div>
     </div>
   );
@@ -95,11 +97,49 @@ export default function TourWizard({ tourId, initialStep }) {
   const [regions, setRegions] = useState([]);
   const [themes, setThemes] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [savingDraftBtn, setSavingDraftBtn] = useState(false);
+  const [draftJustSaved, setDraftJustSaved] = useState(false);
   const [notice, setNotice] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   // Ô nội dung bước tự cuộn (layout đối tác khóa cuộn của trang) — dùng để cuộn về đầu khi đổi bước.
   const contentRef = useRef(null);
+  // Ghi nhớ người dùng đã bấm "Lưu nháp" chủ động và chưa có chỉnh sửa mới ⇒ rời trang không hỏi lại.
+  const draftConfirmedRef = useRef(false);
+  const noticeTimerRef = useRef(null);
+  const savedBadgeTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    clearTimeout(noticeTimerRef.current);
+    clearTimeout(savedBadgeTimerRef.current);
+  }, []);
+
+  const handleQueueSave = (stepKey, body, onSaved) => {
+    draftConfirmedRef.current = false;
+    setDraftJustSaved(false);
+    queueSave(stepKey, body, onSaved);
+  };
+
+  const handleSaveDraft = async () => {
+    setSavingDraftBtn(true);
+    setNotice("");
+    try {
+      const ok = await flush();
+      if (ok) {
+        draftConfirmedRef.current = true;
+        setDraftJustSaved(true);
+        setNotice("Đã lưu bản nháp thành công. Bạn có thể thoát và quay lại chỉnh sửa bất cứ lúc nào.");
+        clearTimeout(noticeTimerRef.current);
+        clearTimeout(savedBadgeTimerRef.current);
+        noticeTimerRef.current = setTimeout(() => setNotice(""), 4000);
+        savedBadgeTimerRef.current = setTimeout(() => setDraftJustSaved(false), 2500);
+      } else {
+        setNotice(saveError || "Chưa lưu được bản nháp. Vui lòng kiểm tra lại rồi thử lại.");
+      }
+    } finally {
+      setSavingDraftBtn(false);
+    }
+  };
   // Tải trước danh sách tour để sau khi gửi duyệt chuyển trang gần như tức thì.
   useEffect(() => { router.prefetch(AFTER_SUBMIT_HREF); }, [router]);
   // Cache Components giữ state trang khi điều hướng (React <Activity>): gửi duyệt xong rồi mở lại tour
@@ -133,13 +173,14 @@ export default function TourWizard({ tourId, initialStep }) {
   const [gateNotice, setGateNotice] = useState("");
   const [checking, setChecking] = useState(false);
 
-  // Bước xa nhất người dùng đã mở trong phiên này — bước chưa mở thì chưa báo lỗi trên thanh bước.
-  const [maxVisited, setMaxVisited] = useState(() => Math.max(0, WIZARD_STEPS.findIndex((s) => s.key === step)));
+  // Các bước người dùng đã bấm "Tiếp tục" / kiểm tra — với Bản nháp mới, chỉ hiện lỗi sau khi người dùng thử đi tiếp.
+  const [attemptedSteps, setAttemptedSteps] = useState(() => new Set());
+  const isDraft = status === "DRAFT";
+  const stepShowsErrors = (key) => !isDraft || attemptedSteps.has(key);
 
   const goTo = async (key, stopIndex = null) => {
     await flush();
     setStep(key);
-    setMaxVisited((m) => Math.max(m, WIZARD_STEPS.findIndex((s) => s.key === key)));
     setGateNotice("");
     setFocusStop(stopIndex != null ? { index: stopIndex, nonce: (focusSeq.current += 1) } : null);
     contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -178,6 +219,7 @@ export default function TourWizard({ tourId, initialStep }) {
       }
       const blocked = WIZARD_STEPS.slice(0, target).find((s) => countStepIssues(fresh, s.key) > 0);
       if (blocked) {
+        setAttemptedSteps((prev) => new Set(prev).add(blocked.key));
         if (blocked.key !== step) await goTo(blocked.key);
         setGateNotice(`Vui lòng điền đầy đủ các trường còn thiếu ở bước "${blocked.label}" trước khi tiếp tục.`);
         contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -207,7 +249,7 @@ export default function TourWizard({ tourId, initialStep }) {
         const leave = await confirm({ tone: "warning", icon: "warning", title: "Còn thay đổi chưa lưu",
           description: "Một số thay đổi chưa lưu được lên máy chủ. Rời trang sẽ mất các thay đổi này.", confirmLabel: "Vẫn rời trang" });
         if (!leave) return;
-      } else if (CONTENT_EDITABLE.includes(status)) {
+      } else if (CONTENT_EDITABLE.includes(status) && !draftConfirmedRef.current) {
         const leave = await confirm({
           tone: "warning", icon: "warning", title: "Bạn có chắc chắn muốn thoát?",
           subject: tour?.title || "Tour chưa đặt tên",
@@ -273,6 +315,7 @@ export default function TourWizard({ tourId, initialStep }) {
       if (res) setTour(res);
       setNotice(message);
     } catch (err) {
+      setSaveState("error");
       setNotice(err?.message || "Thao tác thất bại.");
     } finally {
       setBusy(false);
@@ -318,45 +361,93 @@ export default function TourWizard({ tourId, initialStep }) {
           onJumpNote={(n) => goTo(n.step, n.stopIndex)}
           onDuplicate={() => runAction(() => providerTourService.duplicate(tourId), "Đã tạo bản nháp mới")} />
       </div>
-      {notice && <p className="shrink-0 text-xs font-bold text-slate-700 bg-slate-100 rounded-xl px-3 py-2">{notice}</p>}
+      {notice && (
+        <div
+          role="status"
+          className={`shrink-0 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+            saveState === "error"
+              ? "border-rose-200 bg-rose-50 text-rose-700"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {saveState === "error" ? <AlertCircle size={15} className="shrink-0" /> : <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />}
+          <span>{notice}</span>
+        </div>
+      )}
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[230px_1fr] lg:grid-rows-[minmax(0,1fr)] gap-5">
+      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[244px_1fr] lg:grid-rows-[minmax(0,1fr)] gap-5">
         {/* Thanh tiến độ — giữ cố định, không cuộn theo nội dung */}
-        <nav className="self-start rounded-2xl border border-slate-200 bg-white p-2 flex lg:flex-col gap-1 overflow-x-auto">
-          {WIZARD_STEPS.map((s, i) => {
-            const active = s.key === step;
-            // Bản nháp: chỉ báo lỗi ở bước đã mở (chưa tới bước đó thì chưa báo). Tour đã gửi/đang bán: báo hết.
-            const seen = !gated || i <= Math.max(maxVisited, stepIndex);
-            const errors = seen ? stepState[s.key] : 0;
-            const done = !errors && i < stepIndex;
-            const locked = !active && isLocked(i);
+        <aside className="self-start rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2.5 shadow-2xs">
+          {/* Thanh tiến trình theo bước hiện tại (khớp 100% với 6 bước tạo tour) */}
+          {(() => {
+            const currentStepNum = stepIndex + 1;
+            const totalSteps = WIZARD_STEPS.length;
+            const pct = Math.round((currentStepNum / totalSteps) * 100);
             return (
-              <button key={s.key} type="button" onClick={() => navigate(s.key)} disabled={checking}
-                title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
-                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 cursor-pointer disabled:cursor-wait ${active ? "bg-emerald-50 text-emerald-900" : locked ? "text-slate-400 hover:bg-slate-50" : "hover:bg-slate-50 text-slate-600"}`}>
-                <StepNumber n={i + 1} status={active ? (errors ? "error" : "active") : locked ? "locked" : errors ? "error" : done ? "done" : "idle"} />
-                <span className="text-xs font-bold whitespace-nowrap">
-                  <span className="hidden sm:inline">{s.label}</span><span className="sm:hidden">{s.short}</span>
-                </span>
-                {errors > 0 && !active && !locked && <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline">{errors} lỗi</span>}
-              </button>
+              <div className="hidden lg:block px-2 pt-1 pb-2 border-b border-slate-100">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1.5">
+                  <span>Tiến trình</span>
+                  <span className="tabular-nums text-emerald-700">Bước {currentStepNum}/{totalSteps}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
             );
-          })}
-        </nav>
+          })()}
+
+          <nav className="flex lg:flex-col gap-1 overflow-x-auto" aria-label="Các bước tạo tour">
+            {WIZARD_STEPS.map((s, i) => {
+              const active = s.key === step;
+              const errors = stepShowsErrors(s.key) ? stepState[s.key] : 0;
+              const done = stepState[s.key] === 0 && i < WIZARD_STEPS.length - 1 && (i < stepIndex || !isDraft);
+              const locked = !active && isLocked(i);
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => navigate(s.key)}
+                  disabled={checking}
+                  title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition cursor-pointer disabled:cursor-wait ${
+                    active
+                      ? "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
+                      : locked
+                        ? "text-slate-400 hover:bg-slate-50"
+                        : "hover:bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <StepNumber n={i + 1} status={active ? (errors ? "error" : "active") : locked ? "locked" : errors ? "error" : done ? "done" : "idle"} />
+                  <span className="text-xs font-bold whitespace-nowrap">
+                    <span className="hidden sm:inline">{s.label}</span><span className="sm:hidden">{s.short}</span>
+                  </span>
+                  {errors > 0 && !active && !locked && <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline">{errors} lỗi</span>}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
         {/* Khung nội dung bước + thanh điều hướng cố định phía dưới */}
         <div className="min-w-0 min-h-0 h-full flex flex-col rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
           {/* Vùng nội dung cuộn dọc */}
           <div
             ref={contentRef}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
           >
-            <h2 className="text-base font-bold text-slate-900 mb-4">
-              Bước {stepIndex + 1} – {WIZARD_STEPS[stepIndex].label}
-            </h2>
+            <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                  Bước {stepIndex + 1} / {WIZARD_STEPS.length}
+                </p>
+                <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
+                  {WIZARD_STEPS[stepIndex].label}
+                </h2>
+              </div>
+            </div>
             {gateNotice && (
-              <p className="mb-4 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 flex items-center gap-1.5">
-                <AlertCircle size={14} className="shrink-0" />
+              <p className="mb-5 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 flex items-center gap-2">
+                <AlertCircle size={15} className="shrink-0" />
                 {gateNotice}
               </p>
             )}
@@ -365,30 +456,33 @@ export default function TourWizard({ tourId, initialStep }) {
                 <BasicInfoStep
                   key={tour.tourId}
                   {...common}
+                  showErrors={stepShowsErrors("BASIC_INFO")}
                   regions={regions}
                   themes={themes}
                   readOnly={contentReadOnly}
-                  onSave={(body) => queueSave("BASIC_INFO", body)}
+                  onSave={(body) => handleQueueSave("BASIC_INFO", body)}
                 />
               )}
               {step === "PRICING" && (
                 <PricingStep
                   key={tour.tourId}
                   {...common}
+                  showErrors={stepShowsErrors("PRICING")}
                   readOnly={pricingReadOnly}
                   isLive={isLive}
-                  onSave={(body) => queueSave("PRICING", body)}
+                  onSave={(body) => handleQueueSave("PRICING", body)}
                 />
               )}
               {step === "STOPS" && (
                 <StopsStep
                   key={tour.tourId}
                   {...common}
+                  showErrors={stepShowsErrors("STOPS")}
                   readOnly={contentReadOnly}
                   focus={focusStop}
                   onFlush={flush}
                   onValidate={refreshIssues}
-                  onSave={(body, onSaved) => queueSave("STOPS", body, onSaved)}
+                  onSave={(body, onSaved) => handleQueueSave("STOPS", body, onSaved)}
                 />
               )}
               {step === "ITINERARY" && (
@@ -396,16 +490,17 @@ export default function TourWizard({ tourId, initialStep }) {
                   key={tour.tourId}
                   {...common}
                   readOnly={contentReadOnly}
-                  onSave={(body) => queueSave("ITINERARY", body)}
+                  onSave={(body) => handleQueueSave("ITINERARY", body)}
                 />
               )}
               {step === "SCHEDULE" && (
                 <ScheduleStep
                   key={tour.tourId}
                   {...common}
+                  showErrors={stepShowsErrors("SCHEDULE")}
                   readOnly={pricingReadOnly}
                   isLive={isLive}
-                  onSave={(body) => queueSave("SCHEDULE", body)}
+                  onSave={(body) => handleQueueSave("SCHEDULE", body)}
                 />
               )}
               {step === "REVIEW" && (
@@ -421,34 +516,62 @@ export default function TourWizard({ tourId, initialStep }) {
             </div>
           </div>
 
-          {/* Thanh nút "Quay lại" và "Tiếp tục" - Cố định ở đáy, không bị cuộn theo nội dung */}
-          <div className="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-between z-10">
+          {/* Thanh nút "Quay lại", "Lưu nháp" và "Tiếp tục" - Cố định ở đáy */}
+          <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3 z-10">
             <button
               type="button"
               disabled={stepIndex === 0}
               onClick={() => goTo(WIZARD_STEPS[stepIndex - 1].key)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:bg-slate-50 transition"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:bg-slate-50 transition"
             >
               <ArrowLeft size={15} /> Quay lại
             </button>
-            {stepIndex < WIZARD_STEPS.length - 1 && (
-              <button
-                type="button"
-                onClick={() => navigate(WIZARD_STEPS[stepIndex + 1].key)}
-                disabled={checking}
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait transition"
-              >
-                {checking ? (
-                  <>
-                    <Loader2 size={15} className="animate-spin" /> Đang kiểm tra…
-                  </>
-                ) : (
-                  <>
-                    Tiếp tục <ArrowRight size={15} />
-                  </>
-                )}
-              </button>
-            )}
+            <div className="flex items-center gap-2.5">
+              {(!contentReadOnly || !pricingReadOnly) && (
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  disabled={saveState === "saving" || savingDraftBtn}
+                  className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition ${
+                    draftJustSaved
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {savingDraftBtn || saveState === "saving" ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" /> Đang lưu…
+                    </>
+                  ) : draftJustSaved ? (
+                    <>
+                      <CheckCircle2 size={14} /> {contentReadOnly ? "Đã lưu thay đổi" : "Đã lưu nháp"}
+                    </>
+                  ) : (
+                    <>
+                      <Save size={14} /> {contentReadOnly ? "Lưu thay đổi" : "Lưu nháp"}
+                    </>
+                  )}
+                </button>
+              )}
+              {stepIndex < WIZARD_STEPS.length - 1 && (
+                <button
+                  type="button"
+                  onClick={() => navigate(WIZARD_STEPS[stepIndex + 1].key)}
+                  disabled={checking}
+                  className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-wait transition"
+                >
+                  {checking ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" /> Đang kiểm tra…
+                    </>
+                  ) : (
+                    <>
+                      Tiếp tục <ArrowRight size={15} />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

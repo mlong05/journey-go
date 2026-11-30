@@ -86,6 +86,14 @@ public class PartnerApplicationController {
                 Map.of("url", url, "fileUrl", url)));
     }
 
+    @GetMapping("/activate/check")
+    @Operation(summary = "Kiểm tra activation token còn hợp lệ",
+            description = "Dùng khi đối tác mở link thiết lập mật khẩu — báo ngay nếu link đã dùng hoặc hết hạn")
+    public ResponseEntity<ApiResponse<Void>> checkActivationToken(@RequestParam("token") String token) {
+        partnerApplicationService.validateActivationToken(token);
+        return ResponseEntity.ok(ApiResponse.success("Link thiết lập mật khẩu hợp lệ", null));
+    }
+
     @PostMapping("/activate")
     @Operation(summary = "Thiết lập mật khẩu bằng activation token",
             description = "Đối tác dùng token nhận được qua email duyệt để thiết lập mật khẩu lần đầu")

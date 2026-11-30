@@ -107,7 +107,10 @@ export default function ProviderFinanceOverviewPage() {
 
   const load = useCallback(
     async (silent = false) => {
-      if (!providerProfileId) return;
+      if (!providerProfileId) {
+        if (!loadingProfile) setLoading(false);
+        return;
+      }
       if (silent) setRefreshing(true);
       else setLoading(true);
       setError("");
@@ -133,7 +136,7 @@ export default function ProviderFinanceOverviewPage() {
         setRefreshing(false);
       }
     },
-    [providerProfileId, periodPage],
+    [providerProfileId, periodPage, loadingProfile],
   );
 
   useEffect(() => {

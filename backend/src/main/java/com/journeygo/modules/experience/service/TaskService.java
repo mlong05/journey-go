@@ -1,5 +1,6 @@
 package com.journeygo.modules.experience.service;
 
+import com.journeygo.common.security.AuthorizationGuard;
 import com.journeygo.modules.experience.dto.request.CreateTaskRequest;
 import com.journeygo.modules.experience.dto.request.ReorderTasksRequest;
 import com.journeygo.modules.experience.dto.request.SetTaskPointsRequest;
@@ -12,6 +13,8 @@ import com.journeygo.modules.experience.entity.Experience;
 import com.journeygo.modules.experience.entity.Task;
 import com.journeygo.modules.experience.entity.TaskType;
 import com.journeygo.modules.experience.entity.UnlockCondition;
+import com.journeygo.modules.experience.entity.enums.ExperienceReviewStatus;
+import com.journeygo.modules.experience.entity.enums.ExperienceStatus;
 import com.journeygo.modules.experience.entity.enums.TaskStatus;
 import com.journeygo.modules.experience.entity.enums.UnlockConditionType;
 import com.journeygo.modules.experience.exception.BusinessException;
@@ -50,11 +53,41 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> listByExperience(Long experienceId) {
+        // ⚠️ SECURITY (BUG-SEC-02): du khách / khách vãng lai chỉ thấy nhiệm vụ ĐANG PHÁT HÀNH
+        // của trải nghiệm đã được duyệt. Trải nghiệm bản nháp / bị từ chối ⇒ 404.
+        Experience experience = findExperienceOrThrow(experienceId);
+        boolean publicCaller = !isStaffOrProvider();
+        if (publicCaller && !isPubliclyVisible(experience)) {
+            throw new ResourceNotFoundException("Experience", experienceId);
+        }
         // Nhiệm vụ đã xoá (INACTIVE) không còn hiển thị ở bất kỳ danh sách nào
         return taskRepository.findByExperienceIdOrderBySequenceOrderAsc(experienceId)
                 .stream()
                 .filter(t -> t.getStatus() != TaskStatus.INACTIVE)
+                .filter(t -> !publicCaller || t.getStatus() == TaskStatus.PUBLISHED)
                 .map(TaskResponse::fromEntity).toList();
+    }
+
+    /**
+     * ⚠️ SECURITY (BUG-SEC-02): trải nghiệm có công khai cho du khách không?
+     * Phải PUBLISHED và đã qua kiểm duyệt (dữ liệu cũ chưa có kết quả kiểm duyệt vẫn cho).
+     */
+    private boolean isPubliclyVisible(Experience experience) {
+        if (experience.getStatus() != ExperienceStatus.PUBLISHED) return false;
+        return experience.getReviewStatus() == null
+                || experience.getReviewStatus() == ExperienceReviewStatus.APPROVED;
+    }
+
+    /** Người gọi có quyền quản trị nội dung không (ADMIN / CONTENT_MODERATOR / CONTENT_PROVIDER). */
+    private boolean isStaffOrProvider() {
+        return AuthorizationGuard.hasRole("ADMIN")
+                || AuthorizationGuard.hasRole("CONTENT_MODERATOR")
+                || AuthorizationGuard.hasRole("CONTENT_PROVIDER");
+    }
+
+    private Experience findExperienceOrThrow(Long experienceId) {
+        return experienceRepository.findById(experienceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Experience", experienceId));
     }
 
     /** Thùng rác: các nhiệm vụ đã xoá của trải nghiệm, mới xoá nằm trên. */

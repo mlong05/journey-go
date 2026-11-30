@@ -26,7 +26,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   static const int _pageSize = 20;
 
   final ForumService _service = ForumService();
-  final ScrollController _scroll = ScrollController();
 
   final List<ForumPost> _posts = [];
   bool _loading = true;
@@ -54,12 +53,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.hasClients &&
-          _scroll.position.pixels >= _scroll.position.maxScrollExtent - 240) {
-        _loadMore();
-      }
-    });
     _load();
     // Thời gian thực: bài được duyệt / từ chối / bị ẩn / có bình luận → cập nhật trạng thái ngay
     _notificationSub = NotificationCenter.instance.incoming.listen((n) {
@@ -72,7 +65,6 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   @override
   void dispose() {
     _notificationSub?.cancel();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -226,28 +218,35 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
                 ),
               ],
             )
-          : ListView.builder(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              itemCount: items.length + (_loadingMore ? 1 : 0),
-              itemBuilder: (_, i) {
-                if (i == items.length) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
-                  );
+          : NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.metrics.pixels >= n.metrics.maxScrollExtent - 240) {
+                  _loadMore();
                 }
-                return Reveal(
-                  key: ValueKey(items[i].id),
-                  order: i < 4 ? i : 0,
-                  child: ForumPostCard(
-                    post: items[i],
-                    showStatus: true,
-                    onTap: () => _open(items[i]),
-                  ),
-                );
+                return false;
               },
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                itemCount: items.length + (_loadingMore ? 1 : 0),
+                itemBuilder: (_, i) {
+                  if (i == items.length) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+                    );
+                  }
+                  return Reveal(
+                    key: ValueKey(items[i].id),
+                    order: i < 4 ? i : 0,
+                    child: ForumPostCard(
+                      post: items[i],
+                      showStatus: true,
+                      onTap: () => _open(items[i]),
+                    ),
+                  );
+                },
+              ),
             ),
     );
   }

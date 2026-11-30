@@ -471,10 +471,25 @@ class CulturalContentScreen extends StatefulWidget {
 
 class _CulturalContentScreenState extends State<CulturalContentScreen> {
   late CulturalContentModel _content = widget.initial;
+  late bool _locked;
 
   @override
   void initState() {
     super.initState();
+    _locked = widget.initial.locked;
+    if (_locked) {
+      // ⚠️ SECURITY (BUG-SEC-02): du khách chưa check-in ⇒ chỉ xem bản xem trước,
+      // không gọi /play (server cũng sẽ từ chối vì chưa check-in).
+      CulturalContentService()
+          .preview(widget.initial.id)
+          .then((preview) {
+            if (mounted) setState(() => _content = preview);
+          })
+          .catchError((_) {
+            // Không lấy được bản xem trước ⇒ giữ nguyên phần giới thiệu đang có.
+          });
+      return;
+    }
     CulturalContentService()
         .play(widget.initial.id)
         .then((fresh) {

@@ -26,9 +26,16 @@ import '../booking/booking_detail_screen.dart';
 import 'payment_success_dialog.dart';
 
 class PendingPaymentHost extends StatefulWidget {
+  final GlobalKey<NavigatorState>? navigatorKey;
+  final GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey;
   final Widget child;
 
-  const PendingPaymentHost({super.key, required this.child});
+  const PendingPaymentHost({
+    super.key,
+    this.navigatorKey,
+    this.scaffoldMessengerKey,
+    required this.child,
+  });
 
   @override
   State<PendingPaymentHost> createState() => _PendingPaymentHostState();
@@ -126,11 +133,13 @@ class _PendingPaymentHostState extends State<PendingPaymentHost> {
     // deep link VÀ polling cùng phát hiện thành công).
     if (!_results.claimDialog(bookingId)) return;
 
+    final dialogContext = widget.navigatorKey?.currentContext ?? context;
     await showPaymentSuccessDialog(
-      context,
+      dialogContext,
       onViewBooking: () {
         if (!mounted) return;
-        Navigator.of(context).push(
+        final navigator = widget.navigatorKey?.currentState ?? Navigator.maybeOf(context);
+        navigator?.push(
           MaterialPageRoute(
             builder: (_) => BookingDetailScreen(
               bookingId: bookingId,
@@ -146,9 +155,10 @@ class _PendingPaymentHostState extends State<PendingPaymentHost> {
   /// Giao dịch thất bại / bị hủy — chỉ thông báo nhẹ, không chặn app.
   void _handleFailed(int bookingId, String message) {
     if (!mounted || !_notified.add(bookingId)) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = widget.scaffoldMessengerKey?.currentState ?? ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
       SnackBar(
-        content: Text(message.isEmpty ? context.l10n.payNotSuccessful : message),
+        content: Text(message.isEmpty ? appL10n.payNotSuccessful : message),
         behavior: SnackBarBehavior.floating,
       ),
     );

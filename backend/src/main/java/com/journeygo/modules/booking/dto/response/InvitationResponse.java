@@ -15,6 +15,7 @@ import java.time.Instant;
 public record InvitationResponse(
 
         @Schema(description = "ID lời mời") Long id,
+        @Schema(description = "ID booking (để mở trang chi tiết đơn)") Long bookingId,
         @Schema(description = "ID hành khách được mời") Long passengerId,
         @Schema(description = "Họ tên hành khách") String passengerName,
         @Schema(description = "Email được mời") String invitedEmail,
@@ -31,6 +32,7 @@ public record InvitationResponse(
         if (inv == null) return null;
         return InvitationResponse.builder()
                 .id(inv.getId())
+                .bookingId(inv.getBooking() != null ? inv.getBooking().getId() : null)
                 .passengerId(inv.getPassenger() != null ? inv.getPassenger().getId() : null)
                 .passengerName(passenger != null ? passenger.getFullName() : null)
                 .invitedEmail(inv.getInvitedEmail())

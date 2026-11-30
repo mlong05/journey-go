@@ -29,6 +29,7 @@ import {
 } from "./overview/TourPerformance";
 import { GRID } from "./overview.tokens";
 import { KPI_HINTS } from "./overview/glossary";
+import PlatformRevenueSection from "./overview/revenue/PlatformRevenueSection";
 
 
 /**
@@ -48,6 +49,8 @@ export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  /** Bộ đếm tăng dần để yêu cầu các khối con nạp lại dữ liệu (thay cho Date.now). */
+  const [refreshTick, setRefreshTick] = useState(0);
   const [error, setError] = useState("");
 
   // Khung so sánh: all | today | weekly | monthly | yearly | custom. Mặc định = all (Tất cả).
@@ -106,6 +109,9 @@ export default function AdminDashboardPage() {
   }, [loadDashboard]);
 
   const refreshAll = useCallback(() => {
+    // ⚠️ `refreshTick` là bộ đếm TĂNG DẦN thay cho `Date.now()` — React Compiler
+    // cấm gọi hàm "impure" (Date.now) trong lúc render (rule react-hooks/purity).
+    setRefreshTick((n) => n + 1);
     loadDashboard(true);
   }, [loadDashboard]);
 
@@ -210,7 +216,9 @@ export default function AdminDashboardPage() {
       label: "Hoàn tiền",
       tooltip: KPI_HINTS.refundRate,
       value: formatVNDNumber(kpis?.refundAmount ?? 0),
-      unit: `đ · ${(Number(kpis?.refundRate) || 0).toFixed(1)}% GMV`,
+      // Đơn vị chính đứng ngay sau số ("64.053.500đ"); phần tỷ lệ nằm dòng dưới.
+      unit: "đ",
+      sub: `${(Number(kpis?.refundRate) || 0).toFixed(1)}% GMV`,
       change: percentChange(kpis?.refundAmount, previousKpis?.refundAmount),
       icon: Percent,
       tone: "rose",
@@ -222,31 +230,30 @@ export default function AdminDashboardPage() {
       label: "Booking thành công",
       tooltip: KPI_HINTS.success,
       value: (kpis?.successfulBookings ?? 0).toLocaleString("vi-VN"),
-      unit: breakdown?.total
-        ? `/ ${breakdown.total.toLocaleString("vi-VN")} lượt · ${Number(breakdown.successRatio || 0).toFixed(0)}%`
-        : "lượt",
+      unit: "lượt",
+      sub: breakdown?.total
+        ? `${breakdown.total.toLocaleString("vi-VN")} lượt - ${Number(breakdown.successRatio || 0).toFixed(0)}%`
+        : "",
       change: percentChange(kpis?.successfulBookings, previousKpis?.successfulBookings),
       sparkline: sparks.successes,
       icon: CheckCircle2,
       tone: "emerald",
+      // ⚠️ Thẻ này TRƯỚC ĐÂY không có nút drill-down ⇒ chiều cao thẻ ngắn hơn
+      // các thẻ khác ⇒ liên kết ở đáy các thẻ lệch hàng (lỗi thấy trên production).
+      // ⇒ Thêm nút cho mọi thẻ để 6 thẻ có cùng cấu trúc.
+      href: "/admin/finance",
+      hrefLabel: "Xem đơn đặt tour",
     },
     {
-      id: "avg",
-      label: "Giá trị đơn trung bình",
-      tooltip: KPI_HINTS.avgBookingValue,
-      value: formatVNDNumber(kpis?.avgBookingValue ?? 0),
-      unit: "đ",
-      change: percentChange(kpis?.avgBookingValue, previousKpis?.avgBookingValue),
-      icon: BadgeDollarSign,
-      tone: "sky",
-    },
-    {
-      id: "tourists",
+      id: "providers",
       label: "Đối tác đang hoạt động",
-      tooltip: KPI_HINTS.tourists,
-      value: (kpis?.activeTourists ?? 0).toLocaleString("vi-VN"),
-      unit: "khách",
-      change: percentChange(kpis?.activeTourists, previousKpis?.activeTourists),
+      // ⚠️ Trước đây thẻ này lấy `activeTourists` (số KHÁCH du lịch có đặt tour) ⇒
+      // nhãn "Đối tác" nhưng số liệu là số khách ⇒ sai hoàn toàn.
+      // Đối tác = `activeProviders` (số chủ tour có tour đang publish trong kỳ).
+      tooltip: KPI_HINTS.providers,
+      value: (kpis?.activeProviders ?? 0).toLocaleString("vi-VN"),
+      unit: "đối tác",
+      change: percentChange(kpis?.activeProviders, previousKpis?.activeProviders),
       icon: Users,
       tone: "slate",
       href: "/admin/partners",
@@ -291,8 +298,13 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* ══ Tầng 1 — KPI CỐT LÕI ══ */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3">
+      {/* ══ Tầng 1 — KPI CỐT LÕI ══
+          * ⚠️ 5 thẻ (đã bỏ "Giá trị đơn trung bình" — số liệu này trùng lặp
+          *   ý nghĩa với GMV và làm 6 thẻ quá chật trên production ⇒ số dài
+          *   tràn ra, đẩy sparkline lọt khỏi thẻ).
+          * ⇒ Grid 5 cột từ breakpoint `xl` trở lên ⇒ mỗi thẻ rộng rãi hơn.
+          */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {kpiCards.map((card) => (
           <KpiCard key={card.id} {...card} loading={isLoading && !data} />
         ))}
@@ -386,6 +398,11 @@ export default function AdminDashboardPage() {
           <TopDestinationsCard destinations={data?.topDestinations} isLoading={isLoading} />
         </div>
       </section>
+
+      {/* ══ Tầng 6 — DOANH THU NỀN TẢNG ══
+          Khối này luôn tính theo THÁNG DƯƠNG LỊCH nên không bị ảnh hưởng bởi
+          khung so sánh / bộ lọc khu vực ở trên. */}
+      <PlatformRevenueSection refreshKey={refreshTick} />
     </div>
   );
 }

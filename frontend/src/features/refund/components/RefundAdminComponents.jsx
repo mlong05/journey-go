@@ -797,14 +797,31 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
 
   // Số tiền gốc của đơn — cơ sở để tính tỷ lệ 50% / 100% / 0%.
   // `paymentAmount` do backend trả về; fallback về `proposedAmount` cho dữ liệu cũ.
-  const paymentAmount = Number(
-    refund?.paymentAmount ?? refund?.proposedAmount ?? 0,
+  //
+  // ⚠️ (BUG-FIN-01): yêu cầu hoàn sinh ra từ ĐỔI HÀNH KHÁCH chỉ là phần CHÊNH LỆCH
+  // (VD: 400.000đ) trong khi khách đã trả 2.000.000đ ⇒ gốc áp chính sách phải là
+  // `policyBaseAmount` (400.000đ), KHÔNG phải `paymentAmount` (2.000.000đ) — nếu
+  // dùng sai gốc, số tiền Admin nhìn thấy sẽ KHÔNG khớp với số tiền backend chấp
+  // nhận ⇒ Admin bị chặn REFUND_AMOUNT_MISMATCH.
+  const policyBaseAmount = Number(
+    refund?.policyBaseAmount ?? refund?.paymentAmount ?? refund?.proposedAmount ?? 0,
   );
+  const paymentAmount = policyBaseAmount;
+
+  /** ⚠️ (BUG-FIN-01): gốc áp chính sách là CHÊNH LỆCH (khác tổng tiền đơn). */
+  const isDeltaBased =
+    refund?.policyBaseAmount != null &&
+    Number(refund?.paymentAmount ?? 0) > 0 &&
+    Number(refund.policyBaseAmount) !== Number(refund.paymentAmount);
 
   // Ngày trải nghiệm + thời điểm khách gửi yêu cầu — dùng để áp cửa sổ no-show 48h
   // cho nhóm PERSONAL (hủy quá muộn → hoàn 0%).
+  //
+  // ⚠️ (BUG-FIN-01): mốc phải là lúc KHÁCH gửi yêu cầu. Với yêu cầu do đổi hành
+  // khách sinh ra thì đó là `policyRequestTime` (lúc khách gửi yêu cầu đổi), KHÔNG
+  // phải `createdAt` (lúc Provider duyệt ⇒ tạo yêu cầu hoàn).
   const experienceDate = refund?.experienceDate ?? null;
-  const requestedAt = refund?.createdAt ?? null;
+  const requestedAt = refund?.policyRequestTime ?? refund?.createdAt ?? null;
 
   // Số ngày từ lúc khách gửi yêu cầu tới ngày trải nghiệm.
   // Dùng để Admin đối chiếu chính sách 3 bậc (80% / 50% / 0%).
@@ -882,11 +899,14 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     setReasonCode(firstActive?.code ?? "");
   };
 
+  const [formError, setFormError] = useState("");
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!approve) {
       if (!rejectionReason.trim()) {
-        alert("Vui lòng nhập lý do từ chối.");
+        setFormError("Vui lòng nhập lý do từ chối.");
         return;
       }
       // ⚠️ Bước xác nhận — từ chối là hành động không thể hoàn tác.
@@ -919,7 +939,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     // ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ Admin PHẢI phân loại trước khi duyệt.
     // Số tiền do hệ thống tính theo nhóm này ⇒ không có nhóm thì không có tỷ lệ.
     if (!reason) {
-      alert(
+      setFormError(
         "Vui lòng chọn nhóm lý do hoàn tiền để hệ thống tính số tiền được duyệt.",
       );
       return;
@@ -1028,6 +1048,11 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
           `form="refund-review-form"` để kích hoạt submit của form trong thân.
         */
         <>
+          {formError && (
+            <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
+              {formError}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -1080,11 +1105,21 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-semibold text-slate-500">
-                    Số tiền của đơn
+                    {/*
+                      ⚠️ (BUG-FIN-01): yêu cầu hoàn sinh ra từ ĐỔI HÀNH KHÁCH chỉ
+                      là phần CHÊNH LỆCH ⇒ gốc áp chính sách là khoản chênh lệch,
+                      KHÔNG phải tổng tiền đơn. Hiển thị rõ để Admin không bị nhầm.
+                    */}
+                    {isDeltaBased ? "Gốc áp chính sách (chênh lệch đổi hành khách)" : "Số tiền của đơn"}
                   </p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900">
                     {formatVND(paymentAmount)}
                   </p>
+                  {isDeltaBased && (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      Tổng tiền đơn: {formatVND(refund?.paymentAmount)}
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] font-semibold text-slate-500">
@@ -1489,14 +1524,17 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
     refund?.approvedAmount ?? refund?.paymentAmount ?? 0,
   );
 
+  const [formError, setFormError] = useState("");
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!reference.trim()) {
-      alert("Vui lòng nhập mã tham chiếu giao dịch chuyển khoản.");
+      setFormError("Vui lòng nhập mã tham chiếu giao dịch chuyển khoản.");
       return;
     }
     if (!evidence.trim()) {
-      alert(
+      setFormError(
         "Vui lòng nhập bằng chứng chuyển khoản (ảnh chụp biên lai hoặc mô tả giao dịch).",
       );
       return;
@@ -1579,6 +1617,11 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
           kích hoạt submit của form trong thân.
         */
         <>
+          {formError && (
+            <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
+              {formError}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}

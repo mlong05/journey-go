@@ -10,6 +10,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import com.journeygo.common.service.EmailHtmlEscaper;
+
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -48,7 +50,9 @@ public class PartnerApplicationEmailService {
     // ── 1. OTP xác minh email ───────────────────────────────────────────────────
 
     public void sendPartnerOtp(String toEmail, String otp, int expiryMinutes) {
-        log.info("===> [OTP ĐĂNG KÝ ĐỐI TÁC] Gửi OTP tới {} | OTP: {} (hạn {} phút)", toEmail, otp, expiryMinutes);
+        // ⚠️ SECURITY (1.2.3): KHÔNG ghi OTP dạng rõ vào log.
+        log.info("===> [OTP ĐĂNG KÝ ĐỐI TÁC] Gửi OTP tới {} | OTP: {} (hạn {} phút)",
+                toEmail, com.journeygo.common.service.LogMasker.maskOtp(otp), expiryMinutes);
 
         String html = """
                 <!DOCTYPE html>
@@ -80,7 +84,8 @@ public class PartnerApplicationEmailService {
                 """;
 
         send(toEmail, "Mã xác thực đăng ký đối tác - JourneyGo",
-                html.replace("{{otp}}", otp).replace("{{expiryMinutes}}", String.valueOf(expiryMinutes)));
+                html.replace("{{otp}}", EmailHtmlEscaper.esc(otp))
+                        .replace("{{expiryMinutes}}", String.valueOf(expiryMinutes)));
     }
 
     // ── 2. Email thông báo được duyệt ───────────────────────────────────────────
@@ -124,10 +129,10 @@ public class PartnerApplicationEmailService {
                 """;
 
         send(toEmail, "Thông báo phê duyệt đơn đăng ký đối tác JourneyGo",
-                html.replace("{{name}}", displayName)
-                        .replace("{{business}}", (businessName != null ? businessName : "doanh nghiệp"))
-                        .replace("{{activationLink}}", activationLink)
-                        .replace("{{loginLink}}", loginLink));
+                html.replace("{{name}}", EmailHtmlEscaper.esc(displayName))
+                        .replace("{{business}}", EmailHtmlEscaper.esc(businessName != null ? businessName : "doanh nghiệp"))
+                        .replace("{{activationLink}}", EmailHtmlEscaper.escUrl(activationLink))
+                        .replace("{{loginLink}}", EmailHtmlEscaper.escUrl(loginLink)));
     }
 
     // ── 3. Email thông báo từ chối ──────────────────────────────────────────────
@@ -165,10 +170,10 @@ public class PartnerApplicationEmailService {
                 """;
 
         send(toEmail, "Thông báo từ chối đơn đăng ký đối tác JourneyGo",
-                html.replace("{{name}}", displayName)
-                        .replace("{{business}}", (businessName != null ? businessName : "doanh nghiệp"))
-                        .replace("{{reason}}", (reason != null ? reason : "Không nêu rõ"))
-                        .replace("{{support}}", (supportContact != null ? supportContact : "support@journeygo.com")));
+                html.replace("{{name}}", EmailHtmlEscaper.esc(displayName))
+                        .replace("{{business}}", EmailHtmlEscaper.esc(businessName != null ? businessName : "doanh nghiệp"))
+                        .replace("{{reason}}", EmailHtmlEscaper.esc(reason != null ? reason : "Không nêu rõ"))
+                        .replace("{{support}}", EmailHtmlEscaper.esc(supportContact != null ? supportContact : "support@journeygo.com")));
     }
 
     /**

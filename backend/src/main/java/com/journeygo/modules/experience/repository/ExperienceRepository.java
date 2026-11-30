@@ -107,6 +107,14 @@ public interface ExperienceRepository extends JpaRepository<Experience, Long> {
             Pageable pageable);
 
     @EntityGraph(attributePaths = {"createdBy"})
+    @Query(value = "SELECT e FROM Experience e WHERE e.createdBy.id = :createdById AND e.status = :status",
+           countQuery = "SELECT count(e) FROM Experience e WHERE e.createdBy.id = :createdById AND e.status = :status")
+    Page<Experience> findByCreatedByIdAndStatus(
+            @Param("createdById") Long createdById,
+            @Param("status") ExperienceStatus status,
+            Pageable pageable);
+
+    @EntityGraph(attributePaths = {"createdBy"})
     @Query(value = "SELECT e FROM Experience e WHERE e.createdBy.id = :createdById AND e.destination.id = :destinationId AND e.status = :status",
            countQuery = "SELECT count(e) FROM Experience e WHERE e.createdBy.id = :createdById AND e.destination.id = :destinationId AND e.status = :status")
     Page<Experience> findByCreatedByIdAndDestinationIdAndStatus(

@@ -5,6 +5,7 @@ import '../../core/models/tour_journey_model.dart';
 import '../../core/models/tour_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/booking_service.dart';
+import '../../core/services/booking_events.dart';
 import '../../core/services/progress_service.dart';
 import '../../core/services/refund_service.dart';
 import '../../core/services/tour_service.dart';
@@ -160,6 +161,20 @@ class _MyToursViewState extends State<MyToursView> {
   void initState() {
     super.initState();
     _load();
+    // ⚠️ BUG-BIZ-06: sau khi xác nhận lời mời tham gia tour, tour mới phải hiện
+    // NGAY ở tab "Chuyến đi" (không cần đóng app / F5).
+    BookingEvents.bookingsChanged.addListener(_handleBookingsChanged);
+  }
+
+  @override
+  void dispose() {
+    BookingEvents.bookingsChanged.removeListener(_handleBookingsChanged);
+    super.dispose();
+  }
+
+  void _handleBookingsChanged() {
+    if (!mounted) return;
+    _load();
   }
 
   @override
@@ -182,6 +197,9 @@ class _MyToursViewState extends State<MyToursView> {
       final results = await Future.wait<Object>([
         // Tất cả đơn của tôi: vé (đã thanh toán) + đơn cần xử lý (giữ chỗ / cần hoàn tiền).
         _bookingService.getMine(),
+        // ⚠️ BUG-BIZ-06: `/bookings/accessible` = đơn tôi đặt + đơn tôi được MỜI tham gia.
+        // Dùng `getMine()` đơn lẻ sẽ không thấy tour vừa xác nhận lời mời ⇒ phải gộp.
+        safe<List<BookingModel>>(_bookingService.getAccessibleBookings, const []),
         safe<List<TourJourney>>(_progress.getJourneys, const []),
         safe<List<TourModel>>(_tourService.getPublishedTours, const []),
         // Yêu cầu hoàn tiền của tôi — dùng để thay nhãn đếm ngược và bật nút
@@ -193,8 +211,13 @@ class _MyToursViewState extends State<MyToursView> {
       ]);
       if (!mounted) return;
       final refundIndex =
-          RefundStateIndex.fromRefunds(results[3] as List<RefundModel>);
-      final bookings = results[0] as List<BookingModel>;
+          RefundStateIndex.fromRefunds(results[4] as List<RefundModel>);
+      // Gộp: đơn của tôi + đơn tôi được mời (bỏ trùng id).
+      final mineIds = (results[0] as List<BookingModel>).map((b) => b.id).toSet();
+      final bookings = <BookingModel>[
+        ...results[0] as List<BookingModel>,
+        ...(results[1] as List<BookingModel>).where((b) => !mineIds.contains(b.id)),
+      ];
       setState(() {
         _pending = bookings.where((b) => b.isPendingPayment && b.isPaymentWindowOpen).toList();
         _refundNeeded = bookings
@@ -202,8 +225,8 @@ class _MyToursViewState extends State<MyToursView> {
             .toList();
         _items = _combine(
           bookings.where((b) => b.isPaid).toList(),
-          results[1] as List<TourJourney>,
-          results[2] as List<TourModel>,
+          results[2] as List<TourJourney>,
+          results[3] as List<TourModel>,
           refundIndex,
         );
         _error = null;
@@ -306,10 +329,23 @@ class _MyToursViewState extends State<MyToursView> {
       return;
     }
 
+    // ⚠️ Hành trình chỉ mở được từ một đơn đặt tour đã thanh toán ⇒ cần `bookingId`.
+    // Hành trình không gắn vé (không còn đơn nào) thì không mở được màn hành trình mới.
+    if (journey == null && booking == null) {
+      await openTourDetailScreen(
+        context,
+        tourId: item.tourId,
+        tour: item.tour,
+        bookedBooking: booking,
+      );
+      if (mounted) _load();
+      return;
+    }
+
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => journey != null && item.stage != _Stage.ready
           ? JourneyScreen(journeyId: journey.id)
-          : JourneyScreen(tourId: item.tourId, bookingId: booking?.id),
+          : JourneyScreen(tourId: item.tourId, bookingId: booking!.id),
     ));
     if (mounted) _load();
   }

@@ -72,3 +72,11 @@ scripts/tmp_*.js
 scripts/tmp_*.mjs
 scripts/tmp_*.sql
 scripts/*.tmp
+
+# Playwright test artifacts
+frontend/playwright-report/
+frontend/test-results/
+playwright/.cache/
+
+# File lock tạm của Excel (~$xxx.xlsx) — KHÔNG commit
+~$*.xlsx

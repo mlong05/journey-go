@@ -66,9 +66,13 @@ public class AiKnowledgeChunk {
 
     /**
      * Vector nhúng 768 chiều (tạo bởi Gemini gemini-embedding-001).
+     *
+     * <p>⚠️ Phải khai báo {@code vector(768)} (không phải TEXT) để khớp với schema thực tế
+     * do {@code V37__ai_virtual_guide_pgvector.sql} tạo. Prod dùng {@code ddl-auto=validate}
+     * ⇒ Hibernate kiểm tra kiểu cột và sẽ crash lúc khởi động nếu khai báo lệch.
      */
     @Convert(converter = PGvectorConverter.class)
-    @Column(name = "embedding", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "embedding", nullable = false, columnDefinition = "vector(768)")
     private float[] embedding;
 
     @Column(name = "created_at", nullable = false, updatable = false)
