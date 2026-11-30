@@ -48,8 +48,12 @@ x-backend-env: &backend-env
   JWT_ACCESS_EXPIRATION_MS: ${JWT_ACCESS_EXPIRATION_MS:-900000}
   JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
   # ── Google OAuth2 ──────────────────────────────────────────────────────────
+  # GOOGLE_CLIENT_ID = Web Client ID (dùng làm "aud" của idToken + cho Spring
+  # OAuth2 login). GOOGLE_ALLOWED_CLIENT_IDS = danh sách client id khác được
+  # phép nhận idToken (VD: Android Client ID), phân tách bởi dấu phẩy.
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_ALLOWED_CLIENT_IDS: ${GOOGLE_ALLOWED_CLIENT_IDS:-}
   # ── Mail (Gmail App Password) ─────────────────────────────────────────────
   SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
   SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
