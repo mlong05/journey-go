@@ -1,6 +1,7 @@
 package com.journeygo.modules.dashboard.service;
 
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.dashboard.dto.ProviderDashboardResponse;
 import com.journeygo.modules.destination.entity.enums.DestinationStatus;
 import com.journeygo.modules.partnerprofileupdate.entity.enums.PartnerProfileUpdateStatus;
@@ -494,6 +495,20 @@ public class ProviderAnalyticsService {
                     oldestWaitingHours("select min(t.updatedAt) from Tour t "
                             + "where t.deleted = false and t.createdBy.id = ?1 and t.status = ?2",
                             userId, TourStatus.PENDING_REVIEW),
+                    null));
+        }
+
+        // Yêu cầu đổi hành khách đang chờ đối tác duyệt.
+        long passengerChangesPending = count("select count(c) from BookingPassengerChange c "
+                + "where c.booking.tour.createdBy.id = ?1 and c.status = ?2",
+                userId, PassengerChangeStatus.PENDING);
+        if (passengerChangesPending > 0) {
+            actions.add(new ProviderDashboardResponse.ActionItem("PASSENGER_CHANGE_PENDING",
+                    "Yêu cầu đổi hành khách chờ duyệt", "Khách yêu cầu đổi hành khách trong đơn của bạn",
+                    "URGENT", passengerChangesPending, "Xét duyệt", "/provider/passenger-changes",
+                    oldestWaitingHours("select min(c.createdAt) from BookingPassengerChange c "
+                            + "where c.booking.tour.createdBy.id = ?1 and c.status = ?2",
+                            userId, PassengerChangeStatus.PENDING),
                     null));
         }
 
