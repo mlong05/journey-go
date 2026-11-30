@@ -8,6 +8,7 @@ import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
 import com.journeygo.modules.booking.entity.BookingPassengerInvitation;
 import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
+import com.journeygo.modules.booking.entity.enums.BookingStatus;
 import com.journeygo.modules.booking.entity.enums.InvitationStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerInvitationRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
@@ -79,7 +80,8 @@ class BookingInvitationServiceTest {
         Booking b = Booking.builder()
                 .id(BOOKING_ID)
                 .tourist(tourist)
-                .experienceDate(java.time.LocalDate.of(2026, 12, 28))
+                .status(BookingStatus.CONFIRMED)
+                .experienceDate(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(10))
                 .build();
         b.getTour();
         return b;

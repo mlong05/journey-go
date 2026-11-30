@@ -101,9 +101,9 @@ class ComparisonPeriodTest {
     @DisplayName("Nhãn mốc so sánh ghi rõ mốc thời gian cụ thể")
     void baselineLabelIsConcrete() {
         Frame frame = ComparisonPeriod.resolve("monthly", null, null);
-        // Dạng "dd/MM – dd/MM" ⇒ người đọc không phải suy nghĩ "tháng trước" là lúc nào.
-        assertTrue(frame.baselineLabel().matches("\\d{2}/\\d{2} – \\d{2}/\\d{2}"),
-                "Nhãn mốc so sánh phải là khoảng ngày cụ thể: " + frame.baselineLabel());
+        // Dạng "dd/MM – dd/MM" (hoặc "dd/MM" vào ngày mùng 1 đầu tháng khi kỳ chỉ có 1 ngày).
+        assertTrue(frame.baselineLabel().matches("\\d{2}/\\d{2}( – \\d{2}/\\d{2})?"),
+                "Nhãn mốc so sánh phải là mốc ngày cụ thể: " + frame.baselineLabel());
     }
 
     @Test

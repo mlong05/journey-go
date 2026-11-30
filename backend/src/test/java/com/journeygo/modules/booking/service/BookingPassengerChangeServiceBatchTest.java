@@ -11,6 +11,7 @@ import com.journeygo.modules.booking.entity.BookingPassenger;
 import com.journeygo.modules.booking.entity.BookingPassengerChange;
 import com.journeygo.modules.booking.entity.BookingPassengerChangeItem;
 import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
+import com.journeygo.modules.booking.entity.enums.BookingStatus;
 import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerChangeRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerInvitationRepository;
@@ -122,6 +123,7 @@ class BookingPassengerChangeServiceBatchTest {
                 .tourist(tourist)
                 .tour(tour)
                 .bookingCode("JG-001")
+                .status(BookingStatus.CONFIRMED)
                 .experienceDate(LocalDate.of(2026, 12, 28))
                 .build();
 
