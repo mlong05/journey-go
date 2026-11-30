@@ -51,6 +51,9 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
      *
      * <p>⚠️ Hành khách của đơn đã được Admin duyệt hoàn tiền bị LOẠI — khách đã
      * hoàn tiền thì không còn tham gia chuyến đi.
+     *
+     * <p>⚠️ (BUG-REF-01) CHỈ loại đơn bị hoàn vì KHÁCH TỪ HỦY. Yêu cầu hoàn do
+     * ĐỔI HÀNH KHÁCH chỉ hoàn phần chênh lệch giá ⇒ khách VẪN đi tour ⇒ phải giữ.
      */
     @Query("""
             SELECT b.tour.tourId, b.experienceDate, b.status, p.guestType,
@@ -63,6 +66,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
               )
             GROUP BY b.tour.tourId, b.experienceDate, b.status, p.guestType
             """)
@@ -76,6 +80,10 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
      * dùng cho bảng tổng hợp hành khách đoàn ghép (Passenger Manifest) của 2 tour ghép.
      *
      * <p>Mỗi dòng: {@code [BookingPassenger, bookingCode, tourId, tourTitle, providerUserId, tourSlotId]}.
+     *
+     * <p>⚠️ (BUG-REF-01) Đơn chỉ bị loại khi KHÁCH TỪ HỦY (không có
+     * {@code refund_source} hoặc khác {@code PASSENGER_CHANGE}). Yêu cầu hoàn do
+     * đổi hành khách ⇒ khách vẫn đi tour ⇒ vẫn phải có mặt trong manifest.
      */
     @Query("""
             SELECT p, b.bookingCode, t.tourId, t.title, t.createdBy.id, h.tourSlot.id
@@ -91,6 +99,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
               )
             ORDER BY h.tourSlot.id ASC, b.id ASC, p.createdAt ASC
             """)

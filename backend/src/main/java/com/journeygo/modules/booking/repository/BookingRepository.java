@@ -87,6 +87,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * <p>⚠️ Đơn đã được Admin duyệt hoàn tiền bị LOẠI — khách đã hoàn tiền thì không
      * còn tham gia chuyến đi, nên đối tác không được thấy họ trong danh sách khách.
      * Việc chỉ tính đơn đã THANH TOÁN được thực hiện ở tầng service.
+     *
+     * <p>⚠️ (BUG-REF-01) CHỈ loại đơn bị hoàn vì KHÁCH TỪ HỦY. Yêu cầu hoàn sinh ra
+     * từ ĐỔI HÀNH KHÁCH chỉ hoàn phần CHÊNH LỆCH GIÁ ⇒ khách VẪN đi tour ⇒ phải
+     * giữ trong danh sách khách tham gia. Vì vậy query chỉ loại các yêu cầu hoàn
+     * có {@code refund_source IS NULL} (hoặc khác {@code PASSENGER_CHANGE}).
      */
     @Query("""
             SELECT b.tour.tourId, b.experienceDate, b.status, COUNT(b), COALESCE(SUM(b.totalAmount), 0)
@@ -97,6 +102,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
               )
             GROUP BY b.tour.tourId, b.experienceDate, b.status
             """)
@@ -111,6 +117,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * <p>Đơn bị hoàn tiền vẫn giữ chỗ trên slot (chưa có luồng giải phóng) ⇒ số chỗ
      * chiếm thực tế của chuyến đi = {@code slot.booked_count} − số chỗ của các đơn này.
      *
+     * <p>⚠️ (BUG-REF-01) KHÔNG trừ chỗ của đơn chỉ hoàn vì đổi hành khách — đơn đó
+     * khách vẫn đi tour ⇒ chỗ vẫn bị chiếm thật.
+     *
      * <p>Mỗi dòng: {@code [tourId, experienceDate, refundedSlots]}.
      */
     @Query("""
@@ -122,6 +131,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
               )
             GROUP BY b.tour.tourId, b.experienceDate
             """)
