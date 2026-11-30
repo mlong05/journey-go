@@ -848,6 +848,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tdTotalPayment => 'Total';
 
   @override
+  String get bdPassengerChangeRefund => 'Refund from passenger change';
+
+  @override
+  String get bdNetAmountPaid => 'Net amount paid';
+
+  @override
   String get tdPerGuest => ' /guest';
 
   @override
@@ -1254,6 +1260,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String bgAgeMismatch(String type) {
     return 'On the experience date this person counts as \"$type\" — please check the guest type.';
+  }
+
+  @override
+  String get bgBirthDateInvalid => 'Invalid date of birth.';
+
+  @override
+  String bgAgeMismatchDetail(String label, String ageRange, int age) {
+    return '$label must be $ageRange on the tour date (currently $age years old).';
   }
 
   @override
@@ -1687,6 +1701,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mbEmptyRefunded => 'No refunded bookings yet.';
 
   @override
+  String get mbRefundPassengerChange => 'Passenger change refund';
+
+  @override
   String get mbEmptyClosed => 'No cancelled or expired bookings.';
 
   @override
@@ -1903,6 +1920,147 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bdInvite => 'Invite';
+
+  @override
+  String get bdChangeTitle => 'Passenger change request';
+
+  @override
+  String get bdChangeHint =>
+      'Select multiple passengers to send one single request. Guest type is recalculated by the system from the birth date. Requests that increase the price cannot be sent.';
+
+  @override
+  String get bdChangeSelectBtn => 'Select to change';
+
+  @override
+  String get bdChangeUnselectBtn => 'Deselect';
+
+  @override
+  String bdChangeBatchTitle(int count) {
+    return 'Change $count passengers';
+  }
+
+  @override
+  String get bdChangeClearBtn => 'Clear selection';
+
+  @override
+  String get bdChangeNewName => 'New passenger name';
+
+  @override
+  String get bdChangeNewBirthDate => 'New passenger birth date';
+
+  @override
+  String get bdChangeNewEmail => 'New passenger email';
+
+  @override
+  String get bdChangeNewGuestType => 'New passenger type';
+
+  @override
+  String get bdChangeTourPricesTitle => 'Tour prices by passenger type';
+
+  @override
+  String bdChangeAgeMismatch(String label, String ageRange, int age) {
+    return '$label must be $ageRange on the tour date (currently $age years old).';
+  }
+
+  @override
+  String get bdChangeReason => 'Reason for the change';
+
+  @override
+  String get bdChangeBankTitle =>
+      'Refund bank account (if the batch reduces the price)';
+
+  @override
+  String get bdChangeBankHint =>
+      'Account number and account holder name are required when the passenger change reduces the price.';
+
+  @override
+  String get bdChangeRefundPolicyTitle => 'Refund policy for passenger changes';
+
+  @override
+  String get bdChangeRefundPolicyFullLabel =>
+      'Refund 100% of the price difference';
+
+  @override
+  String get bdChangeRefundPolicyFullRate => '100%';
+
+  @override
+  String get bdChangeRefundPolicyHint =>
+      'You still join the tour as usual, only at a lower price ⇒ the price difference is refunded in full, with no reduction based on when you submitted the request. The actual amount is approved by the tour operator and transferred to the bank account you provided.';
+
+  @override
+  String get bdChangeBankNumber => 'Account number';
+
+  @override
+  String get bdChangeBankOwner => 'Account holder name';
+
+  @override
+  String get bdChangeBankBranch => 'Bank name';
+
+  @override
+  String bdChangeSubmitBtn(int count) {
+    return 'Request change for $count passengers';
+  }
+
+  @override
+  String get bdChangeSent =>
+      'Passenger change request sent. The tour operator will approve or reject it.';
+
+  @override
+  String get bdChangeCancelled => 'Passenger change request cancelled.';
+
+  @override
+  String get bdChangeCancelBtn => 'Cancel request';
+
+  @override
+  String get bdChangeHistoryTitle => 'Passenger change history';
+
+  @override
+  String bdChangeBatchLabel(int count) {
+    return 'Batch of $count passengers';
+  }
+
+  @override
+  String get bdChangeStatusPending => 'Awaiting tour operator approval';
+
+  @override
+  String get bdChangeStatusApproved => 'Approved';
+
+  @override
+  String get bdChangeStatusRejected => 'Rejected';
+
+  @override
+  String get bdChangeStatusCancelled => 'Cancelled';
+
+  @override
+  String bdChangePriceDelta(String amount) {
+    return 'Price difference: $amount';
+  }
+
+  @override
+  String get bdChangeRefundPendingHint =>
+      'Price reduction approved — the refund request is waiting for admin review. You\'ll be notified once the money is refunded to your account.';
+
+  @override
+  String get bdChangeNoSelection =>
+      'Please select at least one passenger to change.';
+
+  @override
+  String get bdChangeMissingName => 'Please enter the new passenger name.';
+
+  @override
+  String get bdChangeMissingBirthDate =>
+      'Please enter the new passenger birth date.';
+
+  @override
+  String get bdChangeBirthDateInvalid => 'Invalid birth date.';
+
+  @override
+  String get bdChangeMissingGuestType =>
+      'Please select the new passenger type.';
+
+  @override
+  String get bdChangeMissingEmail =>
+      'Adult passengers need an email to receive their ticket.';
 
   @override
   String bdAge(int age) {

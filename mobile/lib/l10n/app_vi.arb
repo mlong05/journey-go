@@ -550,6 +550,8 @@
   "tdContinueJourney": "Tiếp tục hành trình",
   "tdPriceFromAdult": "Giá từ (người lớn)",
   "tdTotalPayment": "Tổng thanh toán",
+  "bdPassengerChangeRefund": "Hoàn tiền do đổi hành khách",
+  "bdNetAmountPaid": "Số tiền thực trả",
   "tdPerGuest": " /khách",
   "tdHolding": "Đang giữ chỗ...",
   "tdContinuePayment": "Tiếp tục thanh toán",
@@ -779,6 +781,21 @@
     "placeholders": {
       "type": {
         "type": "String"
+      }
+    }
+  },
+  "bgBirthDateInvalid": "Ngày sinh không hợp lệ.",
+  "bgAgeMismatchDetail": "{label} phải {ageRange} vào ngày đi tour (hiện {age} tuổi).",
+  "@bgAgeMismatchDetail": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
       }
     }
   },
@@ -1079,6 +1096,7 @@
   "mbEmptyCompleted": "Chưa có đơn nào đã hoàn thành.",
   "mbEmptyRefunding": "Không có đơn nào đang hoàn tiền.",
   "mbEmptyRefunded": "Chưa có đơn nào đã hoàn tiền xong.",
+  "mbRefundPassengerChange": "Hoàn chênh lệch đổi hành khách",
   "mbEmptyClosed": "Không có đơn nào đã hủy hoặc hết hạn.",
   "mbDetails": "Chi tiết",
   "mbRebook": "Đặt lại tour",
@@ -1187,6 +1205,87 @@
   "bdBookerTag": "Người đặt",
   "bdResendInvite": "Gửi lại lời mời",
   "bdInvite": "Mời tham gia",
+  "bdChangeTitle": "Yêu cầu đổi hành khách",
+  "bdChangeHint": "Chọn nhiều hành khách để gửi 1 yêu cầu duy nhất. Loại khách được hệ thống tính lại từ ngày sinh. Yêu cầu làm tăng giá sẽ không được gửi.",
+  "bdChangeSelectBtn": "Chọn để đổi",
+  "bdChangeUnselectBtn": "Bỏ chọn",
+  "bdChangeBatchTitle": "Đổi {count} hành khách",
+  "@bdChangeBatchTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeClearBtn": "Bỏ chọn tất cả",
+  "bdChangeNewName": "Họ tên hành khách mới",
+  "bdChangeNewBirthDate": "Ngày sinh hành khách mới",
+  "bdChangeNewEmail": "Email hành khách mới",
+  "bdChangeNewGuestType": "Loại hành khách mới",
+  "bdChangeTourPricesTitle": "Giá tour này theo loại hành khách",
+  "bdChangeAgeMismatch": "{label} phải {ageRange} vào ngày đi tour (hiện {age} tuổi).",
+  "@bdChangeAgeMismatch": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeReason": "Lý do thay đổi",
+  "bdChangeBankTitle": "Tài khoản nhận tiền hoàn (nếu lô làm giảm giá)",
+  "bdChangeBankHint": "Bắt buộc nhập số tài khoản và tên chủ tài khoản khi việc đổi hành khách làm giảm giá.",
+  "bdChangeRefundPolicyTitle": "Chính sách hoàn tiền khi đổi hành khách",
+  "bdChangeRefundPolicyFullLabel": "Hoàn 100% phần chênh lệch giá",
+  "bdChangeRefundPolicyFullRate": "100%",
+  "bdChangeRefundPolicyHint": "Bạn vẫn đi tour như bình thường, chỉ được giảm giá ⇒ phần chênh lệch được hoàn đúng 100%, không áp mức giảm theo thời điểm gửi yêu cầu. Số tiền thực nhận do nhà tour duyệt và chuyển về tài khoản ngân hàng đã khai báo.",
+  "bdChangeBankNumber": "Số tài khoản",
+  "bdChangeBankOwner": "Tên chủ tài khoản",
+  "bdChangeBankBranch": "Tên ngân hàng",
+  "bdChangeSubmitBtn": "Gửi yêu cầu đổi {count} hành khách",
+  "@bdChangeSubmitBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeSent": "Đã gửi yêu cầu đổi hành khách. Nhà tour sẽ duyệt hoặc từ chối.",
+  "bdChangeCancelled": "Đã hủy yêu cầu thay đổi hành khách.",
+  "bdChangeCancelBtn": "Hủy yêu cầu",
+  "bdChangeHistoryTitle": "Lịch sử yêu cầu thay đổi",
+  "bdChangeBatchLabel": "Lô đổi {count} hành khách",
+  "@bdChangeBatchLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeStatusPending": "Chờ nhà tour duyệt",
+  "bdChangeStatusApproved": "Đã được duyệt",
+  "bdChangeStatusRejected": "Bị từ chối",
+  "bdChangeStatusCancelled": "Đã hủy",
+  "bdChangePriceDelta": "Chênh lệch giá: {amount}",
+  "bdChangeRefundPendingHint": "Đã duyệt phần giảm giá — yêu cầu hoàn tiền đang chờ quản trị viên xét duyệt. Bạn sẽ nhận được thông báo khi tiền được hoàn về tài khoản.",
+  "@bdChangePriceDelta": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "bdChangeNoSelection": "Vui lòng chọn ít nhất một hành khách để đổi.",
+  "bdChangeMissingName": "Vui lòng nhập họ tên hành khách mới.",
+  "bdChangeMissingBirthDate": "Vui lòng nhập ngày sinh hành khách mới.",
+  "bdChangeBirthDateInvalid": "Ngày sinh không hợp lệ.",
+  "bdChangeMissingGuestType": "Vui lòng chọn loại hành khách mới.",
+  "bdChangeMissingEmail": "Hành khách người lớn cần email để nhận vé.",
   "bdAge": "{age} tuổi",
   "@bdAge": {
     "placeholders": {

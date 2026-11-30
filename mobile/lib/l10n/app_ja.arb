@@ -221,6 +221,8 @@
   "tdContinueJourney": "旅を続ける",
   "tdPriceFromAdult": "料金（大人）",
   "tdTotalPayment": "お支払い合計",
+  "bdPassengerChangeRefund": "参加者変更による返金",
+  "bdNetAmountPaid": "実質支払額",
   "tdPerGuest": "／人",
   "tdHolding": "席を確保中...",
   "tdContinuePayment": "支払いを続ける",
@@ -320,6 +322,21 @@
   "bgGender": "性別 *",
   "bgEmailHint": "大人はチケットの受け取り、アカウント連携、ツアー招待のためにメールアドレスが必要です。",
   "bgAgeMismatch": "体験日時点の年齢では「{type}」に該当します。参加者区分をご確認ください。",
+  "bgBirthDateInvalid": "生年月日が不正です。",
+  "bgAgeMismatchDetail": "{label}は旅行当日に{ageRange}である必要があります（現在{age}歳）。",
+  "@bgAgeMismatchDetail": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "calHasDates": "空きあり",
   "calNoDates": "日程なし",
   "calAvailable": "空きあり",
@@ -434,6 +451,7 @@
   "mbEmptyCompleted": "完了した予約はまだありません。",
   "mbEmptyRefunding": "返金中の予約はありません。",
   "mbEmptyRefunded": "返金済みの予約はまだありません。",
+  "mbRefundPassengerChange": "参加者変更返金",
   "mbEmptyClosed": "キャンセル・期限切れの予約はありません。",
   "mbDetails": "詳細",
   "mbRebook": "もう一度予約する",
@@ -493,6 +511,59 @@
   "bdBookerTag": "予約者",
   "bdResendInvite": "招待を再送",
   "bdInvite": "招待する",
+  "bdChangeTitle": "参加者変更のリクエスト",
+  "bdChangeHint": "複数の参加者を選択して、1回のリクエストとして送信できます。年齢区分は生年月日からシステムが再計算します。价格上涨となるリクエストは送信できません。",
+  "bdChangeSelectBtn": "変更対象として選択",
+  "bdChangeUnselectBtn": "選択解除",
+  "bdChangeBatchTitle": "{count}名を変更",
+  "bdChangeClearBtn": "選択をすべて解除",
+  "bdChangeNewName": "新しい参加者名",
+  "bdChangeNewBirthDate": "新しい参加者の生年月日",
+  "bdChangeNewEmail": "新しい参加者のメールアドレス",
+  "bdChangeNewGuestType": "新しい参加者区分",
+  "bdChangeTourPricesTitle": "このツアーの参加者区分別料金",
+  "bdChangeAgeMismatch": "{label}は旅行当日に{ageRange}である必要があります（現在{age}歳）。",
+  "@bdChangeAgeMismatch": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeReason": "変更理由",
+  "bdChangeBankTitle": "返金先口座（価格が下がる場合）",
+  "bdChangeBankHint": "参加者変更により価格が下がる場合、口座番号と口座名義は必須です。",
+  "bdChangeRefundPolicyTitle": "参加者変更時の返金ポリシー",
+  "bdChangeRefundPolicyFullLabel": "価格差額の100%を返金",
+  "bdChangeRefundPolicyFullRate": "100%",
+  "bdChangeRefundPolicyHint": "通常どおりツアーに参加でき、 가격이安くなるだけです。価格差額は、リクエスト送信時点の基準による割引なしで全額返金されます。実際の返金額は運営会社が承認し、指定した口座へ振り込まれます。",
+  "bdChangeBankNumber": "口座番号",
+  "bdChangeBankOwner": "口座名義",
+  "bdChangeBankBranch": "銀行名",
+  "bdChangeSubmitBtn": "{count}名分の変更をリクエスト",
+  "bdChangeSent": "参加者変更のリクエストを送信しました。ツアー会社が承認または却下します。",
+  "bdChangeCancelled": "参加者変更のリクエストを取り消しました。",
+  "bdChangeCancelBtn": "リクエストを取り消す",
+  "bdChangeHistoryTitle": "参加者変更の履歴",
+  "bdChangeBatchLabel": "{count}名の一括変更",
+  "bdChangeStatusPending": "ツアー会社の承認待ち",
+  "bdChangeStatusApproved": "承認済み",
+  "bdChangeStatusRejected": "却下",
+  "bdChangeStatusCancelled": "キャンセル済み",
+  "bdChangePriceDelta": "差額：{amount}",
+  "bdChangeRefundPendingHint": "割引が承認されました — 返金リクエストは管理者の審査待ちです。返金口座に振り込まれる際にお知らせします。",
+  "bdChangeNoSelection": "変更する参加者を1名以上選択してください。",
+  "bdChangeMissingName": "新しい参加者の氏名を入力してください。",
+  "bdChangeMissingBirthDate": "新しい参加者の生年月日を入力してください。",
+  "bdChangeBirthDateInvalid": "生年月日が不正です。",
+  "bdChangeMissingGuestType": "新しい参加者区分を選択してください。",
+  "bdChangeMissingEmail": "大人の参加者にはチケット受取のためメールアドレスが必要です。",
   "bdAge": "{age}歳",
   "bdInfoHidden": "個人情報は非表示",
   "bdNoEmail": "メール未登録",
