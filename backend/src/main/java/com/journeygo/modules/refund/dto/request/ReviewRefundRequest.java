@@ -16,10 +16,14 @@ public record ReviewRefundRequest(
         Boolean approve,
 
         @Schema(description = "Nhóm lý do do Admin xác định: PERSONAL | PLATFORM_FAULT | "
-                + "PROVIDER_FAULT | FORCE_MAJEURE — quyết định tỷ lệ hoàn")
+                + "PROVIDER_FAULT | FORCE_MAJEURE — quyết định tỷ lệ hoàn. "
+                + "⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH thì KHÔNG cần truyền — "
+                + "hệ thống tự xác định nhóm PROVIDER_FAULT (hoàn 100% phần chênh lệch).")
         RefundReason reason,
 
-        @Schema(description = "Mã lý do cụ thể trong nhóm do Admin xác định (VD: HEALTH_ISSUE)")
+        @Schema(description = "Mã lý do cụ thể trong nhóm do Admin xác định (VD: HEALTH_ISSUE). "
+                + "⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH thì KHÔNG cần truyền — "
+                + "hệ thống tự xác định.")
         @Size(max = 60, message = "Mã lý do không được vượt quá 60 ký tự")
         String reasonCode,
 

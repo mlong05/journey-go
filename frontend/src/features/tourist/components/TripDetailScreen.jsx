@@ -16,7 +16,7 @@ import BookingChatPanel from "./TripChatPanel";
 import { TripReviewCard } from "@/features/tourreviews";
 import { touristService } from "../services/touristService";
 import { useTouristSession } from "../hooks/useTouristSession";
-import { BOOKING_STATUS, dateTime, longDate, vnd } from "../utils";
+import { BOOKING_STATUS, dateTime, isPassengerChangeRefund, longDate, vnd } from "../utils";
 import { useI18n, translate, getLocale } from "@/i18n";
 
 /** Đếm ngược tới hạn thanh toán; gọi onExpire một lần khi hết giờ. */
@@ -47,6 +47,9 @@ function TripDetail({ bookingId }) {
   // Đơn đã được HOÀN TIỀN xong ⇒ không còn nhắc "còn N ngày nữa là đến ngày đi tour"
   // (tiền đã trả lại ⇒ chuyến đi đó không còn ý nghĩa).
   const [refunded, setRefunded] = useState(false);
+  // ⚠️ (BUG-REF-01) Tổng số tiền ĐÃ HOÀN do yêu cầu đổi hành khách — fallback khi
+  // backend chưa trả `passengerChangeRefundAmount` / `netAmount`.
+  const [passengerChangeRefunded, setPassengerChangeRefunded] = useState(0);
   const { confirm, confirmDialog } = useConfirm();
   const { user } = useTouristSession();
 
@@ -59,16 +62,26 @@ function TripDetail({ bookingId }) {
   /**
    * Kiểm tra đơn đã hoàn tiền thành công chưa.
    *
-   * <p>Chỉ đánh dấu đã hoàn tiền khi có yêu cầu ở trạng thái REFUNDED.
-   * Các yêu cầu bị từ chối / lỗi / huỷ (REJECTED, FAILED, CANCELLED) không làm mất hiệu lực chuyến đi.
+   * <p>Chỉ tính trạng thái ĐÃ CÓ KẾT QUẢ CUỐI (đã hoàn / bị từ chối / lỗi / huỷ)
+   * ⇒ yêu cầu đang chờ duyệt vẫn phải hiện nhắc nhở đi tour (chưa chắc chắn mất tiền).
+   *
+   * <p>⚠️ (BUG-REF-01) Hoàn tiền do ĐỔI HÀNH KHÁCH KHÔNG khiến đơn mất quyền
+   * đi tour (khách vẫn tham gia, chỉ được giảm giá) ⇒ KHÔNG tính vào `refunded`.
    */
   useEffect(() => {
     let alive = true;
     touristService.refundsForBooking(bookingId)
       .then((refunds) => {
         if (!alive) return;
-        const done = (refunds || []).some((r) => r.status === "REFUNDED");
+        const done = (refunds || []).some((r) =>
+          !isPassengerChangeRefund(r)
+          && ["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(r.status));
         setRefunded(done);
+        // ⚠️ (BUG-REF-01) Tính fallback: tổng tiền đã hoàn do đổi hành khách.
+        const changeRefunded = (refunds || [])
+          .filter((r) => isPassengerChangeRefund(r) && r.status === "REFUNDED")
+          .reduce((sum, r) => sum + Number(r.refundedAmount || 0), 0);
+        setPassengerChangeRefunded(changeRefunded);
       })
       .catch(() => {});
     return () => { alive = false; };
@@ -125,8 +138,41 @@ function TripDetail({ bookingId }) {
 
   const discount = Number(booking.discountAmount || 0);
   const finalTotal = Number(booking.totalAmount || 0);
-  const passengerSum = (booking.passengers || []).reduce((sum, p) => sum + Number(p.price || 0), 0);
-  const originalTotal = passengerSum > 0 ? passengerSum : (discount > 0 ? finalTotal + discount : finalTotal);
+
+  // ⚠️ (BUG-REF-01) "Tiền ban đầu" = số tiền khách ĐÃ THANH TOÁN khi đặt tour.
+  //
+  // ⚠️ Vì sao KHÔNG cộng `p.price` của mọi hành khách?
+  // Sau khi đổi hành khách, booking chứa CẢ:
+  //   • hành khách CŨ  (status = REPLACED, giá 1.250.000đ), và
+  //   • hành khách MỚI (status = ACTIVE,   giá 650.000đ).
+  // Cộng tất cả ⇒ cộng trùm hành khách thay thế ⇒ "Tiền ban đầu" nhảy lên
+  // 3.960.000đ thay vì 3.310.000đ (số tiền thật đã trả).
+  //
+  // ⇒ Nguồn đúng là `totalAmount` — số tiền ĐÃ CHỐT lúc thanh toán (backend cố
+  //   tình bất biến, không bị sửa khi hoàn tiền đổi hành khách). Nếu có voucher
+  //   thì "tiền ban đầu" = tổng trước giảm giá = totalAmount + discountAmount.
+  //   Chỉ fallback về tổng giá hành khách khi `totalAmount` bị thiếu (dữ liệu cũ).
+  const activePassengerSum = passengers.reduce((sum, p) => sum + Number(p.price || 0), 0);
+  const originalTotal =
+    finalTotal > 0
+      ? finalTotal + (discount > 0 ? discount : 0)
+      : activePassengerSum > 0
+        ? activePassengerSum
+        : finalTotal;
+
+  // ⚠️ (BUG-REF-01) Số tiền ĐÃ HOÀN do yêu cầu đổi hành khách.
+  //
+  // Khách đổi hành khách (giảm giá) vẫn ĐI TOUR ⇒ `totalAmount` (số tiền đã chốt
+  // khi thanh toán) KHÔNG được sửa. Nhưng số tiền THỰC TRẢ của đơn = tổng đã trả
+  // − phần đã hoàn. Backend trả sẵn `netAmount`; nếu chưa có (backend cũ) thì tự
+  // trừ từ danh sách yêu cầu hoàn đã nạp.
+  const refundedForChange = Number(
+    booking.passengerChangeRefundAmount ?? passengerChangeRefunded ?? 0,
+  );
+  const netAmount =
+    booking.netAmount != null
+      ? Number(booking.netAmount)
+      : Math.max(0, finalTotal - refundedForChange);
 
   return (
     <div className="min-w-0">
@@ -275,9 +321,21 @@ function TripDetail({ bookingId }) {
                 )}
               </dd>
             </div>
+            {/* ⚠️ (BUG-REF-01) Hoàn tiền do đổi hành khách — khách vẫn đi tour, chỉ
+                được giảm giá ⇒ phần đã hoàn được trừ ra khỏi số tiền thực trả. */}
+            {refundedForChange > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-slate-500">{t("trips.passengerChangeRefund")}</dt>
+                <dd className="tabular-nums font-medium text-emerald-600">
+                  -{vnd(refundedForChange)}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between border-t border-slate-100 pt-2">
-              <dt className="font-bold text-slate-800">{t("trips.amountToPay")}</dt>
-              <dd className="font-extrabold tabular-nums text-slate-900">{vnd(booking.totalAmount)}</dd>
+              <dt className="font-bold text-slate-800">
+                {refundedForChange > 0 ? t("trips.netAmountPaid") : t("trips.amountToPay")}
+              </dt>
+              <dd className="font-extrabold tabular-nums text-slate-900">{vnd(netAmount)}</dd>
             </div>
             {/* Chỉ giữ mốc thời gian có ích theo trạng thái (giống mobile):
                 • Đã thanh toán: Thanh toán lúc (+ Hoàn thành)

@@ -130,7 +130,7 @@ export const REFUND_STATUS = {
  */
 export const REFUND_REASON = {
   PERSONAL: { label: "Lý do cá nhân", note: "Hoàn 80% / 50% / 0% tùy thời điểm hủy" },
-  PLATFORM_FAULT: { label: "Lỗi từ nền tảng", note: "Hoàn 100% sau khi quản trị viên xác minh" },
+  PLATFORM_FAULT: { label: "Lỗi nền tảng", note: "Hoàn 100% sau khi quản trị viên xác minh" },
   PROVIDER_FAULT: { label: "Lỗi từ nhà tour", note: "Hoàn 100% sau khi quản trị viên xác minh" },
   FORCE_MAJEURE: { label: "Bất khả kháng", note: "Không hoàn tiền" },
 };
@@ -156,6 +156,28 @@ export const REFUND_PENDING_STATUSES = [
   "MANUAL_TRANSFER_PENDING",
   "REFUND_PROCESSING",
 ];
+
+/**
+ * (BUG-REF-01) Mã nguồn phát sinh yêu cầu hoàn do ĐỔI HÀNH KHÁCH.
+ *
+ * ⚠️ Yêu cầu hoàn do đổi hành khách KHÁC HOÀN TOÀN với yêu cầu hoàn do khách
+ * tự gửi (khách hủy tour):
+ *   • Đổi hành khách ⇒ khách VẪN ĐI TOUR với danh sách hành khách mới ⇒ đơn
+ *     vẫn hiệu lực, vẫn truy cập tour, đơi tác vẫn thấy khách trong danh sách
+ *     tham gia. Số tiền hoàn chỉ là phần CHÊNH LỆCH GIÁ.
+ *   • Khách hủy tour ⇒ sau khi hoàn xong khách KHÔNG còn truy cập tour.
+ */
+export const REFUND_SOURCE_PASSENGER_CHANGE = "PASSENGER_CHANGE";
+
+/**
+ * (BUG-REF-01) Yêu cầu hoàn này có phát sinh từ ĐỔI HÀNH KHÁCH không?
+ *
+ * @param {{refundSource?: string | null} | null | undefined} refund
+ * @returns {boolean}
+ */
+export function isPassengerChangeRefund(refund) {
+  return Boolean(refund?.refundSource) && refund.refundSource === REFUND_SOURCE_PASSENGER_CHANGE;
+}
 
 /** Cập nhật thông tin người dùng trong phiên đăng nhập (localStorage) để header đổi theo ngay. */
 export function patchSessionUser(patch) {

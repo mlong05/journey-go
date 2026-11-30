@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { AlertTriangle, FileText, ImagePlus, Landmark, Loader2 } from "lucide-react";
+import { AlertTriangle, FileText, ImagePlus, Landmark, Loader2, UsersRound } from "lucide-react";
 import {
   CopyableRow,
   DetailBlock,
@@ -42,6 +42,7 @@ import {
   vnpayResponseCodeForUser,
 } from "@/lib/money";
 import { LimitedField } from "@/components/ui/LimitedField";
+import { REFUND_SOURCE_PASSENGER_CHANGE } from "@/features/tourist/utils";
 
 /**
  * Parse 'YYYY-MM-DD' thành mốc 00:00 theo giờ địa phương — tránh lệch múi giờ
@@ -317,6 +318,28 @@ export function RefundDetailBody({
   return (
     <div className="space-y-5">
       {/*
+        ⚠️ (BUG-REF-01) NHÃN PHÂN LOẠI yêu cầu hoàn — rất quan trọng cho Admin:
+        yêu cầu do KHÁCH TỰ HỦY (khách không đi tour nữa) khác hẳn yêu cầu do
+        ĐỔI HÀNH KHÁCH (khách VẪN đi tour, chỉ hoàn phần chênh lệch giá).
+        Admin cần biết để duyệt đúng nhóm lý do (đổi hành khách luôn hoàn 100%)
+        và để hiểu vì sao đơn vẫn còn hiệu lực.
+      */}
+      {refund?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE && (
+        <div className="flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2.5">
+          <UsersRound size={15} className="mt-0.5 shrink-0 text-teal-700" />
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-teal-900">
+              Yêu cầu hoàn do thay đổi hành khách
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-teal-800">
+              Số tiền hoàn là phần CHÊNH LỆCH GIÁ của yêu cầu đổi hành khách — khách
+              vẫn tham gia tour với danh sách hành khách mới. Hệ thống áp tỷ lệ hoàn
+              100% cho nhóm này.
+            </p>
+          </div>
+        </div>
+      )}
+      {/*
         ⚠️ CHIA 2 NHÓM khi `withSectionTitles`:
         ① "Thông tin giao dịch"   — mã yêu cầu, mã đơn, mã giao dịch, trạng
            thái, ngày trải nghiệm, số tiền, mốc thời gian + PHƯƠNG THỨC THANH
@@ -489,9 +512,15 @@ export function RefundDetailBody({
         </DetailBlock>
       )}
 
+      {/*
+        ⚠️ (WORKFLOW-02) Với yêu cầu hoàn sinh ra từ ĐỔI HÀNH KHÁCH, "Chi tiết lý do"
+        có nhiều dòng (danh sách "khách thay đổi X thành Y", số tiền, trạng thái)
+        ⇒ phải render `whitespace-pre-line` để giữ xuống dòng & dấu đầu dòng,
+        nếu không tất cả gộp thành 1 dòng khó đọc.
+      */}
       {refund?.reasonDetail && (
         <DetailBlock title="Chi tiết lý do">
-          <p className="text-xs text-slate-700 leading-relaxed">
+          <p className="whitespace-pre-line text-xs text-slate-700 leading-relaxed">
             {refund.reasonDetail}
           </p>
         </DetailBlock>
@@ -562,9 +591,9 @@ export function RefundDetailBody({
         </DetailBlock>
       )}
 
-      {/* Ghi chú của nền tảng — Admin nhập khi duyệt / từ chối. Khách cũng thấy. */}
+      {/* Ghi chú của quản trị viên — Admin nhập khi duyệt / từ chối. Khách cũng thấy. */}
       {refund?.adminNote && (
-        <DetailBlock title="Ghi chú của nền tảng">
+        <DetailBlock title="Ghi chú của quản trị viên">
           <p className="text-xs text-slate-700 leading-relaxed">
             {refund.adminNote}
           </p>
@@ -790,9 +819,21 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
 
   // ⚠️ Khách KHÔNG chọn nhóm lý do nữa ⇒ Admin PHẢI tự phân loại dựa trên mô
   // tả của khách. ⇒ Mặc định `null` (chưa chọn) để Admin không duyệt nhầm.
-  const [reason, setReason] = useState(refund?.declaredReason ?? "");
+  //
+  // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ mặc định nhóm 100%
+  // (PROVIDER_FAULT) vì khách không hủy tour, chỉ được giảm giá.
+  const isPassengerChange =
+    refund?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE;
+  const [reason, setReason] = useState(
+    isPassengerChange
+      ? "PROVIDER_FAULT"
+      : refund?.declaredReason ?? "",
+  );
   const [reasonCode, setReasonCode] = useState(
-    refund?.declaredReasonCode ?? "",
+    // ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách ⇒ nhóm bị ép sang PROVIDER_FAULT
+    // nên mã lý do khai báo sẵn (thuộc nhóm cũ) không dùng được ⇒ để trống
+    // cho Admin chọn mã thuộc nhóm 100%.
+    isPassengerChange ? "" : refund?.declaredReasonCode ?? "",
   );
 
   // Số tiền gốc của đơn — cơ sở để tính tỷ lệ 50% / 100% / 0%.
@@ -875,17 +916,25 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
   }, [groups]);
 
   // Số tiền do hệ thống tính — Admin KHÔNG tự nhập.
-  const amount = refundAmountForReasonAt(
-    paymentAmount,
-    reason,
-    rateOverrides,
-    experienceDate,
-    requestedAt,
-  );
+  //
+  // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ hoàn 100% PHẦN CHÊNH LỆCH, KHÔNG áp
+  // bậc thời gian 80%/50%/0% của nhóm "Lỗi khách hàng" (bậc đó dành cho khách HỦY
+  // tour). Khớp với `RefundService.calculatePassengerChangeRefundAmount` (Java) ⇒ số
+  // tiền Admin thấy ở đây = đúng số tiền backend sẽ chấp nhận.
+  const amount = isPassengerChange
+    ? policyBaseAmount
+    : refundAmountForReasonAt(
+        paymentAmount,
+        reason,
+        rateOverrides,
+        experienceDate,
+        requestedAt,
+      );
 
   // Nhóm PERSONAL bị áp bậc 0% (hủy trong vòng 72 giờ / no-show) ⇒ tỷ lệ thực tế
   // là 0% dù cấu hình nhóm là 80%.
-  const noShowApplies = reason === "PERSONAL" && amount === 0 && groupRate > 0;
+  const noShowApplies =
+    !isPassengerChange && reason === "PERSONAL" && amount === 0 && groupRate > 0;
   const effectiveRate =
     paymentAmount > 0 ? amount / paymentAmount : groupRate;
 
@@ -938,7 +987,11 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     }
     // ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ Admin PHẢI phân loại trước khi duyệt.
     // Số tiền do hệ thống tính theo nhóm này ⇒ không có nhóm thì không có tỷ lệ.
-    if (!reason) {
+    //
+    // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ Admin KHÔNG cần chọn nhóm lý do:
+    // hệ thống tự xác định PROVIDER_FAULT (hoàn 100% phần chênh lệch) ⇒ bỏ qua
+    // bước bắt buộc chọn nhóm.
+    if (!reason && !isPassengerChange) {
       setFormError(
         "Vui lòng chọn nhóm lý do hoàn tiền để hệ thống tính số tiền được duyệt.",
       );
@@ -968,12 +1021,17 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
               <li>
                 Số tiền được duyệt:{" "}
                 <strong className="text-slate-900">{formatVND(amount)}</strong>
-                {amount > 0 && effectiveRate > 0 && effectiveRate < 1 && (
-                  <span className="text-slate-400">
-                    {" "}
-                    ({Math.round(effectiveRate * 100)}% số tiền thanh toán)
-                  </span>
-                )}
+                {/* ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách ⇒ hoàn 100% phần chênh lệch
+                    ⇒ KHÔNG hiện tỷ lệ 50%/80% (dễ gây hiểu nhầm là hoàn một phần). */}
+                {!isPassengerChange &&
+                  amount > 0 &&
+                  effectiveRate > 0 &&
+                  effectiveRate < 1 && (
+                    <span className="text-slate-400">
+                      {" "}
+                      ({Math.round(effectiveRate * 100)}% số tiền thanh toán)
+                    </span>
+                  )}
               </li>
               <li>
                 Phương thức hoàn:{" "}
@@ -984,10 +1042,25 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                 </strong>
               </li>
               <li>
-                Nhóm lý do:{" "}
-                <strong className="text-slate-900">
-                  {currentGroup?.name ?? reason}
-                </strong>
+                {/*
+                  ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách ⇒ không có "nhóm lý do do
+                  Admin chọn" ⇒ hiện chính sách áp dụng cho rõ ràng.
+                */}
+                {isPassengerChange ? (
+                  <>
+                    Chính sách:{" "}
+                    <strong className="text-slate-900">
+                      Hoàn 100% phần chênh lệch giá
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    Nhóm lý do:{" "}
+                    <strong className="text-slate-900">
+                      {currentGroup?.name ?? reason}
+                    </strong>
+                  </>
+                )}
               </li>
             </ul>
           )}
@@ -1017,8 +1090,11 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
 
     onSubmit({
       approve: true,
-      reason,
-      reasonCode: reasonCode || undefined,
+      // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ KHÔNG gửi nhóm lý do / mã lý do:
+      // hệ thống tự xác định (PROVIDER_FAULT — hoàn 100% phần chênh lệch). Gửi kèm
+      // sẽ gây nhiễu và dễ khiến Admin phân loại sai.
+      reason: isPassengerChange ? undefined : reason,
+      reasonCode: !isPassengerChange && reasonCode ? reasonCode : undefined,
       method,
       // KHÔNG gửi `amount` — backend tự tính theo chính sách để tránh lệch làm tròn
       // (VD: 999.999 × 50% → 499.999,50 ở backend vs 500.000 ở client).
@@ -1110,7 +1186,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                       là phần CHÊNH LỆCH ⇒ gốc áp chính sách là khoản chênh lệch,
                       KHÔNG phải tổng tiền đơn. Hiển thị rõ để Admin không bị nhầm.
                     */}
-                    {isDeltaBased ? "Gốc áp chính sách (chênh lệch đổi hành khách)" : "Số tiền của đơn"}
+                    {isDeltaBased ? "Phần chênh lệch cần hoàn" : "Số tiền của đơn"}
                   </p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900">
                     {formatVND(paymentAmount)}
@@ -1118,6 +1194,11 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                   {isDeltaBased && (
                     <p className="mt-0.5 text-[10px] text-slate-500">
                       Tổng tiền đơn: {formatVND(refund?.paymentAmount)}
+                    </p>
+                  )}
+                  {isPassengerChange && (
+                    <p className="mt-0.5 text-[10px] font-semibold text-teal-700">
+                      Hoàn 100% phần chênh lệch này
                     </p>
                   )}
                 </div>
@@ -1173,71 +1254,83 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
 
             {approve ? (
               <>
-                <Field label="Nhóm lý do do quản trị viên xác định">
-                  <select
-                    value={reason}
-                    onChange={(e) => handleReasonChange(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:bg-white focus:outline-none"
-                  >
-                    <option value="">— Chọn nhóm lý do —</option>
-                    {(groups.length > 0 ? groups : FALLBACK_GROUPS).map((g) => {
-                      const rate = Number(g.refundRate ?? 0);
-                      /*
-                        ⚠️ Chỉ hiện MỨC HOÀN, KHÔNG kèm số tiền — Admin xem số
-                        tiền ở khối "Số tiền đề xuất" ngay bên dưới.
+                {/*
+                  ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ Admin KHÔNG CẦN chọn
+                  "Nhóm lý do" / "Lý do cụ thể". Cả hai đã được HỆ THỐNG xác định:
+                  nhóm = PROVIDER_FAULT (hoàn 100% phần chênh lệch), mã lý do = null.
+                  Bắt Admin chọn là thừa (và dễ chọn nhầm "Lỗi khách hàng" — sai ngữ
+                  nghĩa, vì khách không hủy tour, chỉ được giảm giá).
+                  ⇒ ẨN cả hai dropdown, chỉ hiện khối "Chính sách áp dụng" bên dưới.
+                */}
+                {!isPassengerChange && (
+                  <>
+                    <Field label="Nhóm lý do do quản trị viên xác định">
+                      <select
+                        value={reason}
+                        onChange={(e) => handleReasonChange(e.target.value)}
+                        className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:bg-white focus:outline-none"
+                      >
+                        <option value="">— Chọn nhóm lý do —</option>
+                        {(groups.length > 0 ? groups : FALLBACK_GROUPS).map((g) => {
+                          const rate = Number(g.refundRate ?? 0);
+                          /*
+                            ⚠️ Chỉ hiện MỨC HOÀN, KHÔNG kèm số tiền — Admin xem số
+                            tiền ở khối "Số tiền đề xuất" ngay bên dưới.
 
-                        Nhóm "Lỗi khách hàng" có 3 BẬC theo thời điểm hủy
-                        (80% / 50% / 0%) ⇒ phải hiện ĐỦ cả 3 mức, nếu không
-                        Admin không thấy nhánh 50%.
-                      */
-                      if (g.code === "PERSONAL") {
-                        const tiers = REFUND_PERSONAL_TIERS.map(
-                          (t) => `${Math.round(t.rate * 100)}%`,
-                        ).join("/ ");
-                        return (
-                          <option key={g.code} value={g.code}>
-                            {g.name} - Hoàn {tiers}
-                          </option>
-                        );
+                            Nhóm "Lỗi khách hàng" có 3 BẬC theo thời điểm hủy
+                            (80% / 50% / 0%) ⇒ phải hiện ĐỦ cả 3 mức, nếu không
+                            Admin không thấy nhánh 50%.
+                          */
+                          if (g.code === "PERSONAL") {
+                            const tiers = REFUND_PERSONAL_TIERS.map(
+                              (t) => `${Math.round(t.rate * 100)}%`,
+                            ).join("/ ");
+                            return (
+                              <option key={g.code} value={g.code}>
+                                {g.name} - Hoàn {tiers}
+                              </option>
+                            );
+                          }
+                          // Nhóm cá nhân có MỨC HOÀN 0% riêng (hủy quá muộn).
+                          const rateText =
+                            rate === 0
+                              ? "0%"
+                              : `${Math.round(rate * 100)}%` +
+                                (g.noShowWindowHours != null
+                                  ? ` / ${Math.round(Number(g.noShowRefundRate ?? 0) * 100)}%`
+                                  : "");
+                          return (
+                            <option key={g.code} value={g.code}>
+                              {g.name} - Hoàn {rateText}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </Field>
+
+                    <Field
+                      label="Lý do cụ thể"
+                      hint={
+                        currentGroup?.description ??
+                        "Chọn lý do cụ thể thuộc nhóm lý do đã chọn để hệ thống ghi nhận đúng nguyên nhân."
                       }
-                      // Nhóm cá nhân có MỨC HOÀN 0% riêng (hủy quá muộn).
-                      const rateText =
-                        rate === 0
-                          ? "0%"
-                          : `${Math.round(rate * 100)}%` +
-                            (g.noShowWindowHours != null
-                              ? ` / ${Math.round(Number(g.noShowRefundRate ?? 0) * 100)}%`
-                              : "");
-                      return (
-                        <option key={g.code} value={g.code}>
-                          {g.name} - Hoàn {rateText}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </Field>
-
-                <Field
-                  label="Lý do cụ thể"
-                  hint={
-                    currentGroup?.description ??
-                    "Chọn lý do cụ thể thuộc nhóm lý do đã chọn để hệ thống ghi nhận đúng nguyên nhân."
-                  }
-                >
-                  <select
-                    value={reasonCode}
-                    onChange={(e) => setReasonCode(e.target.value)}
-                    disabled={groupCodes.length === 0}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
-                  >
-                    <option value="">— Chọn lý do cụ thể —</option>
-                    {groupCodes.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                    >
+                      <select
+                        value={reasonCode}
+                        onChange={(e) => setReasonCode(e.target.value)}
+                        disabled={groupCodes.length === 0}
+                        className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
+                      >
+                        <option value="">— Chọn lý do cụ thể —</option>
+                        {groupCodes.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </>
+                )}
 
                 {/*
                   ── Nhóm "Lỗi khách hàng" ──
@@ -1247,8 +1340,13 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                     • Từ 3 đến 6 ngày (72 giờ – 6 ngày) → Hoàn 50%
                     • Dưới 72 giờ                        → Hoàn 0%
                   ⇒ Hiển thị 2 mốc ngày để Admin tự đối chiếu.
+
+                  ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ TUYỆT ĐỐI KHÔNG hiện bảng
+                  bậc này: khách không hủy tour (vẫn đi tour, chỉ được giảm giá) ⇒
+                  áp bậc thời gian sẽ khiến Admin thấy "80%" ở trên nhưng số tiền
+                  bên dưới lại là 100% chênh lệch ⇒ mâu thuẫn khó hiểu.
                 */}
-                {reason === "PERSONAL" && (
+                {reason === "PERSONAL" && !isPassengerChange && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                     <p className="text-[11px] font-bold text-slate-700">
                       Mốc thời gian áp dụng chính sách
@@ -1320,7 +1418,35 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                   </div>
                 )}
 
-                {groupRate === 0 && (
+                {/*
+                  ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ hiện CHÍNH SÁCH 100%
+                  phần chênh lệch, KHÔNG hiện bảng bậc 80%/50%/0% (bậc đó dành cho
+                  khách HỦY tour — khách đổi hành khách vẫn đi tour, chỉ được giảm
+                  giá). Khớp với `RefundService.calculatePassengerChangeRefundAmount`.
+                */}
+                {isPassengerChange && (
+                  <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3">
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold text-teal-900">
+                      <UsersRound size={13} className="shrink-0" />
+                      Chính sách áp dụng: hoàn 100% phần chênh lệch giá
+                    </p>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-teal-900/80">
+                      Khách không hủy tour — họ vẫn đi tour với danh sách hành khách
+                      mới, chỉ được giảm giá ⇒ <b>không áp bậc thời gian 80% / 50% /
+                      0%</b> của nhóm &quot;Lỗi khách hàng&quot;. Hệ thống hoàn đúng{" "}
+                      <b className="tabular-nums">
+                        {formatVND(policyBaseAmount)}
+                      </b>{" "}
+                      (100% phần chênh lệch), không phải 50% hay 80%.
+                    </p>
+                    <p className="mt-1.5 text-[11px] font-semibold text-teal-900">
+                      ⇒ Áp dụng Hoàn 100% (không theo bậc thời gian của nhóm
+                      &quot;Lỗi khách hàng&quot;).
+                    </p>
+                  </div>
+                )}
+
+                {groupRate === 0 && !isPassengerChange && (
                   <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                     <span>
@@ -1406,12 +1532,19 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                 <Field
                   label="Số tiền duyệt"
                   hint={
-                    // ⚠️ Chưa chọn nhóm lý do ⇒ chưa có tỷ lệ ⇒ chưa tính được.
-                    reason
-                      ? `Tự động tính theo chính sách: ${Math.round(
-                          effectiveRate * 100,
-                        )}% × ${formatVND(paymentAmount)} = ${formatVND(amount)}`
-                      : "Hãy chọn nhóm lý do để hệ thống tính số tiền được duyệt theo chính sách."
+                    // ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách ⇒ công thức là 100% phần
+                    // chênh lệch, KHÔNG phải "tỷ lệ × gốc" (bậc thời gian chỉ áp cho
+                    // khách HỦY tour) ⇒ không được hiện dạng 50%/80% ở đây.
+                    isPassengerChange
+                      ? `Hoàn 100% phần chênh lệch giá: 100% × ${formatVND(
+                          policyBaseAmount,
+                        )} = ${formatVND(amount)}`
+                      : // ⚠️ Chưa chọn nhóm lý do ⇒ chưa có tỷ lệ ⇒ chưa tính được.
+                        reason
+                        ? `Tự động tính theo chính sách: ${Math.round(
+                            effectiveRate * 100,
+                          )}% × ${formatVND(paymentAmount)} = ${formatVND(amount)}`
+                        : "Hãy chọn nhóm lý do để hệ thống tính số tiền được duyệt theo chính sách."
                   }
                 >
                   <input
@@ -1817,7 +1950,7 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
             </Field>
 
             <Field
-              label="Ghi chú của nền tảng"
+              label="Ghi chú của quản trị viên"
               hint="Không bắt buộc — khách sẽ thấy ghi chú này trong lịch sử hoàn tiền."
             >
               <textarea

@@ -13,6 +13,7 @@ import com.journeygo.modules.notification.service.NotificationPublisher;
 import com.journeygo.modules.refund.entity.RefundRequest;
 import com.journeygo.modules.refund.entity.enums.RefundStatus;
 import com.journeygo.modules.refund.repository.RefundRequestRepository;
+import com.journeygo.modules.refund.service.RefundService;
 import com.journeygo.modules.tour.entity.Tour;
 import com.journeygo.modules.tour.entity.enums.TourVisibility;
 import com.journeygo.modules.tour.repository.TourRepository;
@@ -706,7 +707,10 @@ public class TourCustomerReviewService {
         }
 
         List<RefundRequest> refunds = refundRequestRepository.findByBooking_IdOrderByCreatedAtDesc(booking.getId());
+        // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH KHÔNG chặn đánh giá —
+        // khách vẫn đi tour ⇒ vẫn được đánh giá chuyến đi như bình thường.
         boolean hasBlockingRefund = refunds.stream()
+                .filter(rr -> !RefundService.isPassengerChangeRefund(rr))
                 .anyMatch(rr -> rr.getStatus() != null && BLOCKING_REFUND_STATUSES.contains(rr.getStatus()));
         if (hasBlockingRefund) {
             return ErrorCode.TOUR_CUSTOMER_REVIEW_BOOKING_REFUNDED;

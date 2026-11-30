@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/models/booking_model.dart' show GuestType;
 import '../../core/models/tour_detail_model.dart';
 import '../../core/models/tour_model.dart' show formatVndPrice;
 import '../../l10n/locale_controller.dart';
@@ -195,22 +196,29 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   bool get _canConfirm {
     if (_totalGuests == 0) return false;
     // Mọi hành khách phải đủ họ tên + ngày sinh + giới tính; người lớn cần thêm email.
+    // Ngày sinh phải hợp lệ và khớp khoảng tuổi của nhóm (khớp màn đổi hành khách).
     for (final entry in _passengers.entries) {
       final type = _types.where((t) => t.key == entry.key).firstOrNull;
       final isAdult = type?.key == 'ADULT';
       for (final p in entry.value) {
-        if (!_isPassengerComplete(p, isAdult)) return false;
+        if (!_isPassengerComplete(p, isAdult, entry.key)) return false;
       }
     }
     return true;
   }
 
   /// Hành khách đã điền đủ thông tin bắt buộc chưa.
-  bool _isPassengerComplete(PassengerDraft p, bool isAdult) {
+  ///
+  /// ⚠️ Ngoài việc đủ trường, ngày sinh phải HỢP LỆ và khớp khoảng tuổi của
+  /// nhóm khách đang chọn — nếu không, nút "Xác nhận" vẫn bấm được nhưng server
+  /// sẽ từ chối ⇒ khách không hiểu vì sao đặt tour không được.
+  bool _isPassengerComplete(PassengerDraft p, bool isAdult, String groupKey) {
     if (p.fullName.trim().isEmpty || p.birthDate.isEmpty || p.gender.isEmpty) {
       return false;
     }
     if (isAdult && p.email.trim().isEmpty) return false;
+    if (_isBirthDateInvalid(p)) return false;
+    if (!_ageMatchesGroup(p, groupKey)) return false;
     return true;
   }
 
@@ -220,7 +228,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
       final type = _types.where((t) => t.key == entry.key).firstOrNull;
       final isAdult = type?.key == 'ADULT';
       for (final p in entry.value) {
-        if (!_isPassengerComplete(p, isAdult)) return true;
+        if (!_isPassengerComplete(p, isAdult, entry.key)) return true;
       }
     }
     return false;
@@ -284,8 +292,13 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     });
   }
 
-  /// Suy ra loại khách từ tuổi tại NGÀY TRẢI NGHIỆM.
-  String? _inferGuestType(String birthDate) {
+  /// Tuổi tính tại NGÀY TRẢI NGHIỆM từ ngày sinh (ISO `yyyy-MM-dd`).
+  ///
+  /// ⚠️ Tuổi là mốc quyết định giá vé (trẻ em có thể thành người lớn giữa lúc
+  /// đặt và lúc đi) ⇒ tính tại NGÀY TRẢI NGHIỆM, giống backend `GuestAgeResolver`.
+  ///
+  /// @return tuổi, hoặc `null` nếu ngày sinh không hợp lệ / nằm SAU ngày đi tour.
+  int? _ageAtExperience(String birthDate) {
     if (birthDate.isEmpty) return null;
     final birth = DateTime.tryParse(birthDate);
     final on = DateTime.tryParse(widget.experienceDate);
@@ -296,13 +309,71 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
       age -= 1;
     }
     if (age < 0) return null;
-    if (age >= 12) return 'ADULT';
-    if (age >= 5) return 'CHILD';
-    if (age >= 2) return 'TODDLER';
-    return 'INFANT';
+    return age;
+  }
+
+  /// Ngày sinh đã nhập có HỢP LỆ không (đủ dd/MM/yyyy, ngày có thật, không sau
+  /// ngày đi tour)?
+  ///
+  /// ⚠️ Ô nhập lưu theo định dạng hiển thị `dd/MM/yyyy` ⇒ phải chuyển sang ISO
+  /// trước khi kiểm tra (xem `parseBirthDateInput`).
+  ///
+  /// ⚠️ Người dùng đang gõ ⇒ chuỗi CHƯA ĐỦ (vd. "12/05") KHÔNG phải lỗi, chỉ báo
+  /// lỗi khi đã gõ đủ mà ngày không tồn tại / nằm sau ngày đi tour.
+  bool _isBirthDateInvalid(PassengerDraft p) {
+    final raw = _controllers['${p.id}:birthDate']?.text.trim() ?? '';
+    if (raw.isEmpty) return false; // Chưa nhập ⇒ chưa phải lỗi (xử lý ở validate).
+    // Chưa gõ đủ 8 chữ số ⇒ đang nhập, chưa báo lỗi.
+    if (raw.length < 8) return false;
+    final iso = parseBirthDateInput(raw);
+    if (iso.isEmpty) return true;
+    return _ageAtExperience(iso) == null;
+  }
+
+  /// Suy ra loại khách từ tuổi tại NGÀY TRẢI NGHIỆM.
+  ///
+  /// ⚠️ Dùng `GuestType.forAge` — cùng nguồn với màn gửi yêu cầu đổi hành khách
+  /// và khớp với backend `GuestType.forAge`.
+  String? _inferGuestType(String birthDate) {
+    final age = _ageAtExperience(birthDate);
+    if (age == null) return null;
+    return GuestType.forAge(age);
+  }
+
+  /// Ngày sinh có khớp khoảng tuổi của LOẠI KHÁCH ĐÃ CHỌN không?
+  ///
+  /// ⚠️ Khác với `_inferGuestType`: hàm này kiểm tra ngày sinh có nằm trong
+  /// khoảng tuổi của nhóm mà khách đang chọn không (không suy ra nhóm khác) —
+  /// giống hành vi màn gửi yêu cầu đổi hành khách.
+  bool _ageMatchesGroup(PassengerDraft p, String groupKey) {
+    final age = _ageAtExperience(p.birthDate);
+    if (age == null) return true; // Chưa nhập / không hợp lệ ⇒ xử lý ở validate.
+    return GuestType.ageMatches(groupKey, age);
   }
 
   void _confirm() {
+    // ⚠️ Chặn NGAY khi còn hành khách sai thông tin — server sẽ từ chối yêu cầu
+    // đặt tour, nhưng khách không biết vì sao. Báo lỗi CỤ THỂ (nhóm nào, tuổi
+    // bao nhiêu) giống màn gửi yêu cầu đổi hành khách.
+    final l10n = context.l10n;
+    for (final type in _types) {
+      for (final p in _passengers[type.key] ?? const <PassengerDraft>[]) {
+        if (_isBirthDateInvalid(p)) {
+          _toast(l10n.bgBirthDateInvalid);
+          return;
+        }
+        final age = _ageAtExperience(p.birthDate);
+        if (age != null && !_ageMatchesGroup(p, type.key)) {
+          _toast(l10n.bgAgeMismatchDetail(
+            type.label,
+            type.ageRange.isNotEmpty ? type.ageRange : GuestType.ageRange(type.key),
+            age,
+          ));
+          return;
+        }
+      }
+    }
+
     // Gom hành khách theo thứ tự nhóm loại khách; gắn `guestType` của nhóm tương ứng.
     final all = <BookingPassengerInput>[];
     for (final type in _types) {
@@ -319,6 +390,18 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     }
     Navigator.of(context).pop(
       BookingGroupDraft(passengers: all, total: _total),
+    );
+  }
+
+  /// Báo lỗi cho khách (dạng toast nổi trên bottom sheet).
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppCultureColors.error,
+      ),
     );
   }
 
@@ -569,7 +652,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     final passenger = _passengers[type.key]![index];
     final isAdult = type.key == 'ADULT';
     final isOwner = index == 0 && isAdult;
-    final complete = _isPassengerComplete(passenger, isAdult);
+    final complete = _isPassengerComplete(passenger, isAdult, type.key);
     final justAdded = _justAdded.contains(passenger.id);
     final number = _passengerIndex(type, index) + 1;
 
@@ -654,9 +737,16 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   Widget _passengerFields(GuestTypeOption type, int index) {
     final passenger = _passengers[type.key]![index];
     final isAdult = type.key == 'ADULT';
-    final inferred = _inferGuestType(passenger.birthDate);
-    final mismatch = inferred != null && inferred != type.key;
     final l10n = context.l10n;
+
+    // ⚠️ Validate ngày sinh theo khoảng tuổi của NHÓM đang chọn — giống màn gửi
+    // yêu cầu đổi hành khách (báo LỖI đỏ, chặn xác nhận) thay vì chỉ gợi ý vàng.
+    final birthDateInvalid = _isBirthDateInvalid(passenger);
+    final age = _ageAtExperience(passenger.birthDate);
+    final ageMismatch = !birthDateInvalid && age != null && !_ageMatchesGroup(passenger, type.key);
+    final inferred = _inferGuestType(passenger.birthDate);
+    // Nhóm khác mà tuổi thuộc về (chỉ để gợi ý cho khách, không chặn).
+    final suggestsOtherGroup = ageMismatch && inferred != null && inferred != type.key;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -730,6 +820,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
                     label: l10n.bgBirthDate,
                     icon: Icons.cake_outlined,
                     hint: 'dd/mm/yyyy',
+                    errorText: birthDateInvalid ? l10n.bgBirthDateInvalid : null,
                   ),
                 ),
               ),
@@ -777,7 +868,29 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
               ),
             ),
           ],
-          if (mismatch)
+          // ⚠️ LỖI (đỏ) khi ngày sinh không khớp khoảng tuổi của nhóm đang chọn
+          // ⇒ chặn xác nhận (giống màn gửi yêu cầu đổi hành khách).
+          if (ageMismatch)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                l10n.bgAgeMismatchDetail(
+                  type.label,
+                  type.ageRange.isNotEmpty
+                      ? type.ageRange
+                      : GuestType.ageRange(type.key),
+                  // `ageMismatch` chỉ đúng khi `age != null` ⇒ dùng `age` an toàn.
+                  age,
+                ),
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.error,
+                    height: 1.35),
+              ),
+            ),
+          // GỢI Ý (vàng): tuổi thuộc nhóm KHÁC ⇒ khách có thể chuyển nhóm.
+          if (suggestsOtherGroup)
             Padding(
               padding: const EdgeInsets.only(top: 8, left: 2),
               child: Container(
@@ -815,6 +928,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     required String label,
     required IconData icon,
     String? hint,
+    String? errorText,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -823,6 +937,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
+      errorText: errorText,
       isDense: true,
       filled: true,
       fillColor: AppCultureColors.surface,

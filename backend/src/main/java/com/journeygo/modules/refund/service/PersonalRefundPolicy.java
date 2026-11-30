@@ -52,6 +52,12 @@ public final class PersonalRefundPolicy {
     /** Tỷ lệ hoàn khi hủy quá muộn (< 72 giờ) hoặc không đến. */
     public static final BigDecimal LATE_RATE = BigDecimal.ZERO;
 
+    /**
+     * (BUG-REF-01) Tỷ lệ hoàn cho yêu cầu sinh ra từ ĐỔI HÀNH KHÁCH — hoàn 100%
+     * phần chênh lệch giá (không áp bậc thời gian).
+     */
+    public static final BigDecimal FULL_RATE = BigDecimal.ONE;
+
     private PersonalRefundPolicy() {
     }
 
@@ -67,7 +73,16 @@ public final class PersonalRefundPolicy {
         MID(3, MID_RATE, "Từ 3 đến 6 ngày (72 giờ – 6 ngày)"),
 
         /** Dưới 72 giờ (3 ngày) trước khởi hành → hoàn 0%. */
-        LATE(0, LATE_RATE, "Dưới 72 giờ (3 ngày)");
+        LATE(0, LATE_RATE, "Dưới 72 giờ (3 ngày)"),
+
+        /**
+         * ⚠️ (BUG-REF-01) Hoàn <b>100%</b> — dùng cho yêu cầu sinh ra từ ĐỔI HÀNH
+         * KHÁCH (khách vẫn đi tour, chỉ được giảm giá) ⇒ KHÔNG áp bậc thời gian
+         * 80%/50%/0% của nhóm "Lỗi khách hàng".
+         *
+         * <p>Khớp với {@code RefundService.calculatePassengerChangeRefundAmount}.
+         */
+        FULL(0, FULL_RATE, "Hoàn 100% phần chênh lệch");
 
         /** Số ngày tối thiểu trước khởi hành để thuộc bậc này. */
         private final int minDays;

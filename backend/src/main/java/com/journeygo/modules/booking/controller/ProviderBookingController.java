@@ -4,7 +4,9 @@ import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
+import com.journeygo.modules.booking.dto.response.ProviderPassengerChangeResponse;
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.service.ProviderBookingService;
 import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -81,5 +83,30 @@ public class ProviderBookingController {
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin booking thành công",
                 providerBookingService.getProviderBooking(bookingId, userPrincipal.getId())));
+    }
+
+    /**
+     * Danh sách yêu cầu đổi hành khách của các tour do đối tác tạo.
+     *
+     * <p>Đây là màn "xét duyệt" riêng: trước đây đối tác phải mở từng đơn ở tab
+     * "Theo đơn" mới thấy yêu cầu đổi hành khách ⇒ dễ bỏ sót yêu cầu đang chờ.
+     *
+     * @param status lọc theo trạng thái (PENDING | APPROVED | REJECTED | CANCELLED);
+     *              bỏ trống ⇒ trả tất cả
+     * @param tourId lọc theo tour (bỏ trống ⇒ tất cả tour của đối tác)
+     */
+    @GetMapping("/change-requests")
+    @Operation(summary = "Yêu cầu đổi hành khách của các tour tôi tạo",
+            description = "Dùng cho màn xét duyệt yêu cầu đổi hành khách. "
+                    + "Mặc định trả tất cả trạng thái; lọc status=PENDING để xem việc đang chờ. "
+                    + "Chỉ trả yêu cầu thuộc tour do chính đối tác tạo.")
+    public ResponseEntity<ApiResponse<PageResponse<ProviderPassengerChangeResponse>>> listChangeRequests(
+            @RequestParam(required = false) PassengerChangeStatus status,
+            @RequestParam(required = false) Long tourId,
+            @ParameterObject @PageableDefault(page = 0, size = 20, sort = "createdAt",
+                    direction = Sort.Direction.DESC) Pageable pageable,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách yêu cầu đổi hành khách thành công",
+                providerBookingService.listPassengerChanges(userPrincipal.getId(), status, tourId, pageable)));
     }
 }

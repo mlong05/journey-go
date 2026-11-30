@@ -1384,6 +1384,18 @@ abstract class AppLocalizations {
   /// **'Tổng thanh toán'**
   String get tdTotalPayment;
 
+  /// No description provided for @bdPassengerChangeRefund.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoàn tiền do đổi hành khách'**
+  String get bdPassengerChangeRefund;
+
+  /// No description provided for @bdNetAmountPaid.
+  ///
+  /// In vi, this message translates to:
+  /// **'Số tiền thực trả'**
+  String get bdNetAmountPaid;
+
   /// No description provided for @tdPerGuest.
   ///
   /// In vi, this message translates to:
@@ -1977,6 +1989,18 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Tuổi tại ngày trải nghiệm thuộc loại \"{type}\" — hãy kiểm tra lại nhóm khách.'**
   String bgAgeMismatch(String type);
+
+  /// No description provided for @bgBirthDateInvalid.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ngày sinh không hợp lệ.'**
+  String get bgBirthDateInvalid;
+
+  /// No description provided for @bgAgeMismatchDetail.
+  ///
+  /// In vi, this message translates to:
+  /// **'{label} phải {ageRange} vào ngày đi tour (hiện {age} tuổi).'**
+  String bgAgeMismatchDetail(String label, String ageRange, int age);
 
   /// No description provided for @calHasDates.
   ///
@@ -2667,6 +2691,12 @@ abstract class AppLocalizations {
   /// **'Chưa có đơn nào đã hoàn tiền xong.'**
   String get mbEmptyRefunded;
 
+  /// No description provided for @mbRefundPassengerChange.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoàn chênh lệch đổi hành khách'**
+  String get mbRefundPassengerChange;
+
   /// No description provided for @mbEmptyClosed.
   ///
   /// In vi, this message translates to:
@@ -3020,6 +3050,246 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Mời tham gia'**
   String get bdInvite;
+
+  /// No description provided for @bdChangeTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Yêu cầu đổi hành khách'**
+  String get bdChangeTitle;
+
+  /// No description provided for @bdChangeHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chọn nhiều hành khách để gửi 1 yêu cầu duy nhất. Loại khách được hệ thống tính lại từ ngày sinh. Yêu cầu làm tăng giá sẽ không được gửi.'**
+  String get bdChangeHint;
+
+  /// No description provided for @bdChangeSelectBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chọn để đổi'**
+  String get bdChangeSelectBtn;
+
+  /// No description provided for @bdChangeUnselectBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bỏ chọn'**
+  String get bdChangeUnselectBtn;
+
+  /// No description provided for @bdChangeBatchTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đổi {count} hành khách'**
+  String bdChangeBatchTitle(int count);
+
+  /// No description provided for @bdChangeClearBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bỏ chọn tất cả'**
+  String get bdChangeClearBtn;
+
+  /// No description provided for @bdChangeNewName.
+  ///
+  /// In vi, this message translates to:
+  /// **'Họ tên hành khách mới'**
+  String get bdChangeNewName;
+
+  /// No description provided for @bdChangeNewBirthDate.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ngày sinh hành khách mới'**
+  String get bdChangeNewBirthDate;
+
+  /// No description provided for @bdChangeNewEmail.
+  ///
+  /// In vi, this message translates to:
+  /// **'Email hành khách mới'**
+  String get bdChangeNewEmail;
+
+  /// No description provided for @bdChangeNewGuestType.
+  ///
+  /// In vi, this message translates to:
+  /// **'Loại hành khách mới'**
+  String get bdChangeNewGuestType;
+
+  /// No description provided for @bdChangeTourPricesTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Giá tour này theo loại hành khách'**
+  String get bdChangeTourPricesTitle;
+
+  /// No description provided for @bdChangeAgeMismatch.
+  ///
+  /// In vi, this message translates to:
+  /// **'{label} phải {ageRange} vào ngày đi tour (hiện {age} tuổi).'**
+  String bdChangeAgeMismatch(String label, String ageRange, int age);
+
+  /// No description provided for @bdChangeReason.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lý do thay đổi'**
+  String get bdChangeReason;
+
+  /// No description provided for @bdChangeBankTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tài khoản nhận tiền hoàn (nếu lô làm giảm giá)'**
+  String get bdChangeBankTitle;
+
+  /// No description provided for @bdChangeBankHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bắt buộc nhập số tài khoản và tên chủ tài khoản khi việc đổi hành khách làm giảm giá.'**
+  String get bdChangeBankHint;
+
+  /// No description provided for @bdChangeRefundPolicyTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chính sách hoàn tiền khi đổi hành khách'**
+  String get bdChangeRefundPolicyTitle;
+
+  /// No description provided for @bdChangeRefundPolicyFullLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoàn 100% phần chênh lệch giá'**
+  String get bdChangeRefundPolicyFullLabel;
+
+  /// No description provided for @bdChangeRefundPolicyFullRate.
+  ///
+  /// In vi, this message translates to:
+  /// **'100%'**
+  String get bdChangeRefundPolicyFullRate;
+
+  /// No description provided for @bdChangeRefundPolicyHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn vẫn đi tour như bình thường, chỉ được giảm giá ⇒ phần chênh lệch được hoàn đúng 100%, không áp mức giảm theo thời điểm gửi yêu cầu. Số tiền thực nhận do nhà tour duyệt và chuyển về tài khoản ngân hàng đã khai báo.'**
+  String get bdChangeRefundPolicyHint;
+
+  /// No description provided for @bdChangeBankNumber.
+  ///
+  /// In vi, this message translates to:
+  /// **'Số tài khoản'**
+  String get bdChangeBankNumber;
+
+  /// No description provided for @bdChangeBankOwner.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tên chủ tài khoản'**
+  String get bdChangeBankOwner;
+
+  /// No description provided for @bdChangeBankBranch.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tên ngân hàng'**
+  String get bdChangeBankBranch;
+
+  /// No description provided for @bdChangeSubmitBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Gửi yêu cầu đổi {count} hành khách'**
+  String bdChangeSubmitBtn(int count);
+
+  /// No description provided for @bdChangeSent.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã gửi yêu cầu đổi hành khách. Nhà tour sẽ duyệt hoặc từ chối.'**
+  String get bdChangeSent;
+
+  /// No description provided for @bdChangeCancelled.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã hủy yêu cầu thay đổi hành khách.'**
+  String get bdChangeCancelled;
+
+  /// No description provided for @bdChangeCancelBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hủy yêu cầu'**
+  String get bdChangeCancelBtn;
+
+  /// No description provided for @bdChangeHistoryTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lịch sử yêu cầu thay đổi'**
+  String get bdChangeHistoryTitle;
+
+  /// No description provided for @bdChangeBatchLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lô đổi {count} hành khách'**
+  String bdChangeBatchLabel(int count);
+
+  /// No description provided for @bdChangeStatusPending.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chờ nhà tour duyệt'**
+  String get bdChangeStatusPending;
+
+  /// No description provided for @bdChangeStatusApproved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã được duyệt'**
+  String get bdChangeStatusApproved;
+
+  /// No description provided for @bdChangeStatusRejected.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bị từ chối'**
+  String get bdChangeStatusRejected;
+
+  /// No description provided for @bdChangeStatusCancelled.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã hủy'**
+  String get bdChangeStatusCancelled;
+
+  /// No description provided for @bdChangePriceDelta.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chênh lệch giá: {amount}'**
+  String bdChangePriceDelta(String amount);
+
+  /// No description provided for @bdChangeRefundPendingHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã duyệt phần giảm giá — yêu cầu hoàn tiền đang chờ quản trị viên xét duyệt. Bạn sẽ nhận được thông báo khi tiền được hoàn về tài khoản.'**
+  String get bdChangeRefundPendingHint;
+
+  /// No description provided for @bdChangeNoSelection.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng chọn ít nhất một hành khách để đổi.'**
+  String get bdChangeNoSelection;
+
+  /// No description provided for @bdChangeMissingName.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng nhập họ tên hành khách mới.'**
+  String get bdChangeMissingName;
+
+  /// No description provided for @bdChangeMissingBirthDate.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng nhập ngày sinh hành khách mới.'**
+  String get bdChangeMissingBirthDate;
+
+  /// No description provided for @bdChangeBirthDateInvalid.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ngày sinh không hợp lệ.'**
+  String get bdChangeBirthDateInvalid;
+
+  /// No description provided for @bdChangeMissingGuestType.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng chọn loại hành khách mới.'**
+  String get bdChangeMissingGuestType;
+
+  /// No description provided for @bdChangeMissingEmail.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hành khách người lớn cần email để nhận vé.'**
+  String get bdChangeMissingEmail;
 
   /// No description provided for @bdAge.
   ///

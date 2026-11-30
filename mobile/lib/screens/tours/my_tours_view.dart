@@ -256,7 +256,10 @@ class _MyToursViewState extends State<MyToursView> {
       // ⚠️ "Chuyến đi" chỉ hiển thị tour ĐÃ THANH TOÁN và CÒN TRẢI NGHIỆM ĐƯỢC.
       // Đơn đang hoàn tiền hoặc đã hoàn xong ⇒ không còn hiệu lực trải nghiệm
       // ⇒ loại khỏi danh sách này (khách xem ở màn "Đơn đặt tour của tôi").
-      if (refundIndex.hasRefund(b.id)) continue;
+      //
+      // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH KHÔNG loại đơn — khách
+      // vẫn đi tour với danh sách hành khách mới.
+      if (refundIndex.revokesTourAccess(b.id)) continue;
 
       final mine = journeys.where((j) => j.bookingId == b.id).toList()
         ..sort((a, c) => c.id.compareTo(a.id));

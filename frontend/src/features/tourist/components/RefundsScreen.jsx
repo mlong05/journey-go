@@ -10,7 +10,7 @@ import { ROUTES } from "@/constants/routes";
 import { BANKS, findBankName } from "@/constants/banks";
 import { touristService } from "../services/touristService";
 import {
-  REFUND_REASON, REFUND_STATUS, REFUND_OPEN_STATUSES, dateTime, vnd,
+  REFUND_REASON, REFUND_STATUS, REFUND_OPEN_STATUSES, dateTime, isPassengerChangeRefund, vnd,
 } from "../utils";
 import { useT, useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
 import { getPersonalRefundTiers } from "../refundPolicy";
@@ -69,8 +69,17 @@ function parseExperienceDate(value) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function RefundBadge({ status }) {
+function RefundBadge({ status, refund }) {
   const t = useT();
+  // ⚠️ (BUG-REF-01) Yêu cầu hoàn do đổi hành khách ⇒ hiện nhãn riêng để khách
+  // hiểu đây là hoàn PHẦN CHÊNH LỆCH GIÁ, không phải hủy tour.
+  if (isPassengerChangeRefund(refund)) {
+    return (
+      <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700">
+        {t("trips.refundPassengerChange")}
+      </span>
+    );
+  }
   const st = REFUND_STATUS[status] || REFUND_STATUS.CANCELLED;
   const key = REFUND_STATUS[status] ? `refundStatus.${status}` : "refundStatus.CANCELLED";
   return <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${st.cls}`}>{t(key)}</span>;
@@ -115,7 +124,10 @@ export function extractImageUrls(text) {
  * Dòng thông tin dạng nhãn — giá trị (nhãn ở trên, giá trị ở dưới).
  *
  * <p>Dùng chung cho mọi trường trong khối tóm tắt đơn hoàn tiền ⇒ nhất quán
- * giữa "Lý do của người dùng" và "Lý do nền tảng đưa ra".
+ * giữa "Lý do của người dùng" và "Lý do quản trị viên đưa ra".
+ *
+ * <p>⚠️ `whitespace-pre-line` — giữ xuống dòng cho lý do nhiều dòng (VD: lý do
+ * của yêu cầu hoàn do đổi hành khách) ⇒ không bị gộp thành 1 khối chữ.
  */
 function FieldRow({ label, value, tone = "default" }) {
   if (!value) return null;
@@ -128,7 +140,7 @@ function FieldRow({ label, value, tone = "default" }) {
   return (
     <div>
       <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
-      <p className={`mt-0.5 text-sm leading-relaxed ${valueCls}`}>{value}</p>
+      <p className={`mt-0.5 whitespace-pre-line text-sm leading-relaxed ${valueCls}`}>{value}</p>
     </div>
   );
 }
@@ -369,26 +381,32 @@ function RefundTimeline({ r }) {
  *  1. Trạng thái + mã yêu cầu.
  *  2. "Lý do của người dùng"      — `reasonSummary` (ngắn gọn lúc gửi).
  *  3. "Mô tả chi tiết của người dùng" — `reasonDetail` (lúc gửi).
- *  4. "Lỗi từ nền tảng"          — `approvedReasonName` (nhóm Admin chọn).
- *  5. "Lý do nền tảng đưa ra"    — `approvedReasonCodeName` (mã lý do Admin chọn).
- *  6. "Ghi chú của nền tảng"      — `adminNote` (Admin nhập, nếu có).
+ *  4. "Lỗi từ quản trị viên đưa ra" — `approvedReasonName` (nhóm Admin chọn).
+ *  5. "Lý do quản trị viên đưa ra"   — `approvedReasonCodeName` (mã lý do Admin chọn).
+ *  6. "Ghi chú của quản trị viên"    — `adminNote` (Admin nhập, nếu có).
  *  7. Số tiền + mốc thời gian gửi.
  */
 function RefundSummary({ r }) {
   const t = useT();
   const approved = r.approvedAmount != null ? Number(r.approvedAmount) : null;
   const refunded = r.refundedAmount != null ? Number(r.refundedAmount) : null;
+  // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ KHÔNG có "nhóm lý do" mà khách
+  // phải hiểu (không phải lỗi của ai cả) ⇒ hiện chính sách áp dụng thay vì
+  // "Lỗi đối tác" (nhóm hệ thống tự xác định) — tránh gây hiểu nhầm.
+  const isPassengerChange = isPassengerChangeRefund(r);
   // Nhóm lý do Admin xác định — ưu tiên tên backend gửi sẵn,
   // fallback về khoá dịch khi backend chưa có cấu hình nhóm lý do.
-  const platformGroup = r.approvedReasonName
-    || (REFUND_REASON[r.approvedReason] ? t(`refundReason.${r.approvedReason}`) : null)
-    || r.approvedReason
-    || null;
-  const platformReason = r.approvedReasonCodeName || null;
+  const platformGroup = isPassengerChange
+    ? t("trips.refundPassengerChange")
+    : r.approvedReasonName
+      || (REFUND_REASON[r.approvedReason] ? t(`refundReason.${r.approvedReason}`) : null)
+      || r.approvedReason
+      || null;
+  const platformReason = isPassengerChange ? null : r.approvedReasonCodeName || null;
   return (
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <RefundBadge status={r.status} />
+        <RefundBadge status={r.status} refund={r} />
         <span className="text-xs text-slate-400">{t("refunds.summary.code", { code: r.refundCode })}</span>
       </div>
 
@@ -626,7 +644,9 @@ export function RefundPanel({ booking }) {
   if (error) return <p className="mt-5 text-sm text-rose-600">{error}</p>;
   if (!payment) return null;
 
-  const active = refunds.find((r) => REFUND_OPEN_STATUSES.includes(r.status));
+  // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH chỉ hoàn phần chênh lệch giá
+  // (khách vẫn đi tour) ⇒ KHÔNG coi là yêu cầu đang mở để chặn khách hủy tour.
+  const active = refunds.find((r) => !isPassengerChangeRefund(r) && REFUND_OPEN_STATUSES.includes(r.status));
   const experienceDate = parseExperienceDate(booking.experienceDate);
   // Backend chỉ nhận yêu cầu TRƯỚC ngày trải nghiệm.
   // ⚠️ `now` lấy từ state (cập nhật khi load) thay vì gọi `Date.now()` trong render —

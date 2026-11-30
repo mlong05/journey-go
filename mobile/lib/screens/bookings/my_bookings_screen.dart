@@ -137,12 +137,15 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
 
   // ── Phân loại đơn theo trạng thái ──────────────────────────────────────────
   //
-  // ⚠️ Thứ tự ưu tiên RẤT quan trọng — mỗi đơn chỉ thuộc MỘT nhóm:
+  // ⚠️ (BUG-REF-01) Thứ tự ưu tiên RẤT quan trọng — mỗi đơn chỉ thuộc MỘT nhóm:
   //   1. Đang hoàn tiền (tiền đang bay) — ưu tiên cao nhất.
   //   2. Đã hoàn tiền (đã có kết quả).
   //   3. Đã mua (đã thanh toán, không dính hoàn tiền).
   //   4. Chờ thanh toán (còn trong hạn 10 phút).
   //   5. Còn lại ⇒ đã hủy / hết hạn.
+  //
+  // ⚠️ Yêu cầu hoàn do ĐỔI HÀNH KHÁCH KHÔNG đưa đơn sang nhóm "đang hoàn tiền"
+  // / "đã hoàn tiền" — khách vẫn đi tour với danh sách hành khách mới.
 
   /// Đơn đang trong quá trình hoàn tiền (chờ duyệt / chờ VNPay / chờ chuyển khoản).
   bool _isRefunding(BookingModel b) =>
@@ -152,6 +155,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   bool _isRefunded(BookingModel b) =>
       _refundIndex.stateFor(b.id) == RefundSummaryState.resolved;
 
+  /// (BUG-REF-01) Đơn này có yêu cầu hoàn làm MẤT quyền truy cập tour không?
+  ///
+  /// ⚠️ Yêu cầu hoàn do đổi hành khách KHÔNG làm mất quyền truy cập tour.
+  bool _revokesTourAccess(BookingModel b) =>
+      _refundIndex.revokesTourAccess(b.id);
+
   /// Hôm nay (giờ Việt Nam, giống backend) có phải đúng ngày đi tour không.
   bool _isExperienceDay(BookingModel b) {
     final date = b.experienceDate;
@@ -160,16 +169,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     return date.year == now.year && date.month == now.month && date.day == now.day;
   }
 
-  /// Đơn đang trải nghiệm: đã thanh toán, không dính hoàn tiền, chưa xong, và
-  /// đã bắt đầu hành trình (IN_PROGRESS) hoặc hôm nay là ngày đi tour.
+  /// Đơn đang trải nghiệm: đã thanh toán, không mất quyền truy cập tour, chưa xong,
+  /// và đã bắt đầu hành trình (IN_PROGRESS) hoặc hôm nay là ngày đi tour.
   bool _isExperiencing(BookingModel b) =>
       b.isConfirmed &&
-      !_refundIndex.hasRefund(b.id) &&
+      !_revokesTourAccess(b) &&
       (_activeJourneyBookingIds.contains(b.id) || _isExperienceDay(b));
 
-  /// Đơn đã thanh toán và KHÔNG dính hoàn tiền, CHƯA đi, chưa đang trải nghiệm.
+  /// Đơn đã thanh toán và KHÔNG mất quyền truy cập tour, CHƯA đi, chưa đang trải nghiệm.
   bool _isPurchased(BookingModel b) =>
-      b.isPaid && !b.isCompleted && !_refundIndex.hasRefund(b.id) && !_isExperiencing(b);
+      b.isPaid && !b.isCompleted && !_revokesTourAccess(b) && !_isExperiencing(b);
 
   /// Đơn đã đi xong (trải nghiệm đã hoàn thành).
   bool _isCompleted(BookingModel b) => b.isCompleted;
@@ -347,7 +356,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     // ⚠️ Đơn đã hủy / hết hạn KHÔNG có chỗ để trải nghiệm ⇒ không mở hành
     // trình (backend trả lỗi "Booking đã bị hủy hoặc hết hạn"), chỉ xem chi tiết.
     final closed = _isClosed(b);
-    final canStartExperience = !closed && !refunding && !resolved;
+    // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH không chặn trải nghiệm —
+    // khách vẫn đi tour với danh sách hành khách mới.
+    final canStartExperience = !closed && !_revokesTourAccess(b);
 
     void openDetail() => _openDetail(b);
     void startExperience() => _startExperience(b);

@@ -41,6 +41,9 @@ public record RefundResponse(
         String approvedReasonCodeName,
         @Schema(description = "Lý do NGẮN GỌN do Tourist nhập (VD: Bị ốm đột xuất)")
         String reasonSummary,
+        @Schema(description = "Khoá máy nguồn phát sinh yêu cầu hoàn (VD: PASSENGER_CHANGE) — "
+                + "dùng để phân loại; null ⇒ yêu cầu hoàn thông thường")
+        String refundSource,
         @Schema(description = "Chi tiết lý do") String reasonDetail,
         @Schema(description = "Ngày trải nghiệm của booking — dùng để Admin đối chiếu "
                 + "thời điểm gửi yêu cầu với lịch khởi hành (cửa sổ no-show 48h)")
@@ -117,6 +120,7 @@ public record RefundResponse(
                 .declaredReasonCode(r.getDeclaredReasonCode())
                 .approvedReasonCode(r.getApprovedReasonCode())
                 .reasonSummary(r.getReasonSummary())
+                .refundSource(r.getRefundSource())
                 .reasonDetail(r.getReasonDetail())
                 .experienceDate(r.getPayment() != null && r.getPayment().getBooking() != null
                         ? r.getPayment().getBooking().getExperienceDate()

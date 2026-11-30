@@ -762,6 +762,12 @@ class AppLocalizationsVi extends AppLocalizations {
   String get tdTotalPayment => 'Tổng thanh toán';
 
   @override
+  String get bdPassengerChangeRefund => 'Hoàn tiền do đổi hành khách';
+
+  @override
+  String get bdNetAmountPaid => 'Số tiền thực trả';
+
+  @override
   String get tdPerGuest => ' /khách';
 
   @override
@@ -1102,6 +1108,14 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String bgAgeMismatch(String type) {
     return 'Tuổi tại ngày trải nghiệm thuộc loại \"$type\" — hãy kiểm tra lại nhóm khách.';
+  }
+
+  @override
+  String get bgBirthDateInvalid => 'Ngày sinh không hợp lệ.';
+
+  @override
+  String bgAgeMismatchDetail(String label, String ageRange, int age) {
+    return '$label phải $ageRange vào ngày đi tour (hiện $age tuổi).';
   }
 
   @override
@@ -1524,6 +1538,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get mbEmptyRefunded => 'Chưa có đơn nào đã hoàn tiền xong.';
 
   @override
+  String get mbRefundPassengerChange => 'Hoàn chênh lệch đổi hành khách';
+
+  @override
   String get mbEmptyClosed => 'Không có đơn nào đã hủy hoặc hết hạn.';
 
   @override
@@ -1720,6 +1737,146 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get bdInvite => 'Mời tham gia';
+
+  @override
+  String get bdChangeTitle => 'Yêu cầu đổi hành khách';
+
+  @override
+  String get bdChangeHint =>
+      'Chọn nhiều hành khách để gửi 1 yêu cầu duy nhất. Loại khách được hệ thống tính lại từ ngày sinh. Yêu cầu làm tăng giá sẽ không được gửi.';
+
+  @override
+  String get bdChangeSelectBtn => 'Chọn để đổi';
+
+  @override
+  String get bdChangeUnselectBtn => 'Bỏ chọn';
+
+  @override
+  String bdChangeBatchTitle(int count) {
+    return 'Đổi $count hành khách';
+  }
+
+  @override
+  String get bdChangeClearBtn => 'Bỏ chọn tất cả';
+
+  @override
+  String get bdChangeNewName => 'Họ tên hành khách mới';
+
+  @override
+  String get bdChangeNewBirthDate => 'Ngày sinh hành khách mới';
+
+  @override
+  String get bdChangeNewEmail => 'Email hành khách mới';
+
+  @override
+  String get bdChangeNewGuestType => 'Loại hành khách mới';
+
+  @override
+  String get bdChangeTourPricesTitle => 'Giá tour này theo loại hành khách';
+
+  @override
+  String bdChangeAgeMismatch(String label, String ageRange, int age) {
+    return '$label phải $ageRange vào ngày đi tour (hiện $age tuổi).';
+  }
+
+  @override
+  String get bdChangeReason => 'Lý do thay đổi';
+
+  @override
+  String get bdChangeBankTitle =>
+      'Tài khoản nhận tiền hoàn (nếu lô làm giảm giá)';
+
+  @override
+  String get bdChangeBankHint =>
+      'Bắt buộc nhập số tài khoản và tên chủ tài khoản khi việc đổi hành khách làm giảm giá.';
+
+  @override
+  String get bdChangeRefundPolicyTitle =>
+      'Chính sách hoàn tiền khi đổi hành khách';
+
+  @override
+  String get bdChangeRefundPolicyFullLabel => 'Hoàn 100% phần chênh lệch giá';
+
+  @override
+  String get bdChangeRefundPolicyFullRate => '100%';
+
+  @override
+  String get bdChangeRefundPolicyHint =>
+      'Bạn vẫn đi tour như bình thường, chỉ được giảm giá ⇒ phần chênh lệch được hoàn đúng 100%, không áp mức giảm theo thời điểm gửi yêu cầu. Số tiền thực nhận do nhà tour duyệt và chuyển về tài khoản ngân hàng đã khai báo.';
+
+  @override
+  String get bdChangeBankNumber => 'Số tài khoản';
+
+  @override
+  String get bdChangeBankOwner => 'Tên chủ tài khoản';
+
+  @override
+  String get bdChangeBankBranch => 'Tên ngân hàng';
+
+  @override
+  String bdChangeSubmitBtn(int count) {
+    return 'Gửi yêu cầu đổi $count hành khách';
+  }
+
+  @override
+  String get bdChangeSent =>
+      'Đã gửi yêu cầu đổi hành khách. Nhà tour sẽ duyệt hoặc từ chối.';
+
+  @override
+  String get bdChangeCancelled => 'Đã hủy yêu cầu thay đổi hành khách.';
+
+  @override
+  String get bdChangeCancelBtn => 'Hủy yêu cầu';
+
+  @override
+  String get bdChangeHistoryTitle => 'Lịch sử yêu cầu thay đổi';
+
+  @override
+  String bdChangeBatchLabel(int count) {
+    return 'Lô đổi $count hành khách';
+  }
+
+  @override
+  String get bdChangeStatusPending => 'Chờ nhà tour duyệt';
+
+  @override
+  String get bdChangeStatusApproved => 'Đã được duyệt';
+
+  @override
+  String get bdChangeStatusRejected => 'Bị từ chối';
+
+  @override
+  String get bdChangeStatusCancelled => 'Đã hủy';
+
+  @override
+  String bdChangePriceDelta(String amount) {
+    return 'Chênh lệch giá: $amount';
+  }
+
+  @override
+  String get bdChangeRefundPendingHint =>
+      'Đã duyệt phần giảm giá — yêu cầu hoàn tiền đang chờ quản trị viên xét duyệt. Bạn sẽ nhận được thông báo khi tiền được hoàn về tài khoản.';
+
+  @override
+  String get bdChangeNoSelection =>
+      'Vui lòng chọn ít nhất một hành khách để đổi.';
+
+  @override
+  String get bdChangeMissingName => 'Vui lòng nhập họ tên hành khách mới.';
+
+  @override
+  String get bdChangeMissingBirthDate =>
+      'Vui lòng nhập ngày sinh hành khách mới.';
+
+  @override
+  String get bdChangeBirthDateInvalid => 'Ngày sinh không hợp lệ.';
+
+  @override
+  String get bdChangeMissingGuestType => 'Vui lòng chọn loại hành khách mới.';
+
+  @override
+  String get bdChangeMissingEmail =>
+      'Hành khách người lớn cần email để nhận vé.';
 
   @override
   String bdAge(int age) {

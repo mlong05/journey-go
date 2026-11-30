@@ -44,6 +44,19 @@ public record ChangePassengerRequest(
 
         @Schema(description = "Lý do thay đổi")
         @Size(max = 1000, message = "Lý do không được vượt quá 1000 ký tự")
-        String reason
+        String reason,
+
+        @Schema(description = "Số tài khoản nhận tiền hoàn (bắt buộc nếu việc đổi làm giảm giá)",
+                example = "0123456789")
+        @Size(max = 50, message = "Số tài khoản không được vượt quá 50 ký tự")
+        String bankAccountNumber,
+
+        @Schema(description = "Tên chủ tài khoản nhận tiền hoàn", example = "NGUYEN VAN A")
+        @Size(max = 150, message = "Tên chủ tài khoản không được vượt quá 150 ký tự")
+        String bankAccountName,
+
+        @Schema(description = "Tên ngân hàng", example = "Ngân hàng TMCP Ngoại thương Việt Nam")
+        @Size(max = 150, message = "Tên ngân hàng không được vượt quá 150 ký tự")
+        String bankName
 ) {
 }

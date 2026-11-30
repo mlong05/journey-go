@@ -113,7 +113,13 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
   ///
   /// ⚠️ Khách KHÔNG chọn nhóm lý do nữa ⇒ `declaredReason` có thể null khi
   /// Admin chưa duyệt ⇒ fallback sang lý do ngắn gọn khách nhập.
+  ///
+  /// ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ nhóm lý do là do HỆ THỐNG
+  /// xác định (không phải lỗi của ai) ⇒ hiện nhãn riêng thay vì "Lỗi đối tác".
   String _groupName(RefundModel refund) {
+    if (refund.isPassengerChange) {
+      return context.l10n.mbRefundPassengerChange;
+    }
     final backendName = refund.approvedReasonName ?? refund.declaredReasonName;
     if (backendName != null && backendName.isNotEmpty) return backendName;
     final group = _groupFor(refund);
@@ -456,7 +462,9 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
               ),
               child: Text(
                 refund.reasonDetail,
-                maxLines: 3,
+                // ⚠️ Lý do yêu cầu hoàn do ĐỔI HÀNH KHÁCH có nhiều dòng ⇒ cần
+                // nhiều dòng hơn để khách đọc được, không cắt cụt.
+                maxLines: 8,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 11.5,

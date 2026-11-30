@@ -741,6 +741,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tdTotalPayment => 'お支払い合計';
 
   @override
+  String get bdPassengerChangeRefund => '参加者変更による返金';
+
+  @override
+  String get bdNetAmountPaid => '実質支払額';
+
+  @override
   String get tdPerGuest => '／人';
 
   @override
@@ -1073,6 +1079,14 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String bgAgeMismatch(String type) {
     return '体験日時点の年齢では「$type」に該当します。参加者区分をご確認ください。';
+  }
+
+  @override
+  String get bgBirthDateInvalid => '生年月日が不正です。';
+
+  @override
+  String bgAgeMismatchDetail(String label, String ageRange, int age) {
+    return '$labelは旅行当日に$ageRangeである必要があります（現在$age歳）。';
   }
 
   @override
@@ -1475,6 +1489,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mbEmptyRefunded => '返金済みの予約はまだありません。';
 
   @override
+  String get mbRefundPassengerChange => '参加者変更返金';
+
+  @override
   String get mbEmptyClosed => 'キャンセル・期限切れの予約はありません。';
 
   @override
@@ -1667,6 +1684,139 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get bdInvite => '招待する';
+
+  @override
+  String get bdChangeTitle => '参加者変更のリクエスト';
+
+  @override
+  String get bdChangeHint =>
+      '複数の参加者を選択して、1回のリクエストとして送信できます。年齢区分は生年月日からシステムが再計算します。价格上涨となるリクエストは送信できません。';
+
+  @override
+  String get bdChangeSelectBtn => '変更対象として選択';
+
+  @override
+  String get bdChangeUnselectBtn => '選択解除';
+
+  @override
+  String bdChangeBatchTitle(int count) {
+    return '$count名を変更';
+  }
+
+  @override
+  String get bdChangeClearBtn => '選択をすべて解除';
+
+  @override
+  String get bdChangeNewName => '新しい参加者名';
+
+  @override
+  String get bdChangeNewBirthDate => '新しい参加者の生年月日';
+
+  @override
+  String get bdChangeNewEmail => '新しい参加者のメールアドレス';
+
+  @override
+  String get bdChangeNewGuestType => '新しい参加者区分';
+
+  @override
+  String get bdChangeTourPricesTitle => 'このツアーの参加者区分別料金';
+
+  @override
+  String bdChangeAgeMismatch(String label, String ageRange, int age) {
+    return '$labelは旅行当日に$ageRangeである必要があります（現在$age歳）。';
+  }
+
+  @override
+  String get bdChangeReason => '変更理由';
+
+  @override
+  String get bdChangeBankTitle => '返金先口座（価格が下がる場合）';
+
+  @override
+  String get bdChangeBankHint => '参加者変更により価格が下がる場合、口座番号と口座名義は必須です。';
+
+  @override
+  String get bdChangeRefundPolicyTitle => '参加者変更時の返金ポリシー';
+
+  @override
+  String get bdChangeRefundPolicyFullLabel => '価格差額の100%を返金';
+
+  @override
+  String get bdChangeRefundPolicyFullRate => '100%';
+
+  @override
+  String get bdChangeRefundPolicyHint =>
+      '通常どおりツアーに参加でき、 가격이安くなるだけです。価格差額は、リクエスト送信時点の基準による割引なしで全額返金されます。実際の返金額は運営会社が承認し、指定した口座へ振り込まれます。';
+
+  @override
+  String get bdChangeBankNumber => '口座番号';
+
+  @override
+  String get bdChangeBankOwner => '口座名義';
+
+  @override
+  String get bdChangeBankBranch => '銀行名';
+
+  @override
+  String bdChangeSubmitBtn(int count) {
+    return '$count名分の変更をリクエスト';
+  }
+
+  @override
+  String get bdChangeSent => '参加者変更のリクエストを送信しました。ツアー会社が承認または却下します。';
+
+  @override
+  String get bdChangeCancelled => '参加者変更のリクエストを取り消しました。';
+
+  @override
+  String get bdChangeCancelBtn => 'リクエストを取り消す';
+
+  @override
+  String get bdChangeHistoryTitle => '参加者変更の履歴';
+
+  @override
+  String bdChangeBatchLabel(int count) {
+    return '$count名の一括変更';
+  }
+
+  @override
+  String get bdChangeStatusPending => 'ツアー会社の承認待ち';
+
+  @override
+  String get bdChangeStatusApproved => '承認済み';
+
+  @override
+  String get bdChangeStatusRejected => '却下';
+
+  @override
+  String get bdChangeStatusCancelled => 'キャンセル済み';
+
+  @override
+  String bdChangePriceDelta(String amount) {
+    return '差額：$amount';
+  }
+
+  @override
+  String get bdChangeRefundPendingHint =>
+      '割引が承認されました — 返金リクエストは管理者の審査待ちです。返金口座に振り込まれる際にお知らせします。';
+
+  @override
+  String get bdChangeNoSelection => '変更する参加者を1名以上選択してください。';
+
+  @override
+  String get bdChangeMissingName => '新しい参加者の氏名を入力してください。';
+
+  @override
+  String get bdChangeMissingBirthDate => '新しい参加者の生年月日を入力してください。';
+
+  @override
+  String get bdChangeBirthDateInvalid => '生年月日が不正です。';
+
+  @override
+  String get bdChangeMissingGuestType => '新しい参加者区分を選択してください。';
+
+  @override
+  String get bdChangeMissingEmail => '大人の参加者にはチケット受取のためメールアドレスが必要です。';
 
   @override
   String bdAge(int age) {

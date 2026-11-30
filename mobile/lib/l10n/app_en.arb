@@ -221,6 +221,8 @@
   "tdContinueJourney": "Continue journey",
   "tdPriceFromAdult": "From (adult)",
   "tdTotalPayment": "Total",
+  "bdPassengerChangeRefund": "Refund from passenger change",
+  "bdNetAmountPaid": "Net amount paid",
   "tdPerGuest": " /guest",
   "tdHolding": "Holding your spot...",
   "tdContinuePayment": "Continue payment",
@@ -320,6 +322,21 @@
   "bgGender": "Gender *",
   "bgEmailHint": "Adults need an email to receive tickets, link their account and get tour invitations.",
   "bgAgeMismatch": "On the experience date this person counts as \"{type}\" — please check the guest type.",
+  "bgBirthDateInvalid": "Invalid date of birth.",
+  "bgAgeMismatchDetail": "{label} must be {ageRange} on the tour date (currently {age} years old).",
+  "@bgAgeMismatchDetail": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "calHasDates": "Dates available",
   "calNoDates": "No dates",
   "calAvailable": "Available",
@@ -434,6 +451,7 @@
   "mbEmptyCompleted": "No completed bookings yet.",
   "mbEmptyRefunding": "No bookings being refunded.",
   "mbEmptyRefunded": "No refunded bookings yet.",
+  "mbRefundPassengerChange": "Passenger change refund",
   "mbEmptyClosed": "No cancelled or expired bookings.",
   "mbDetails": "Details",
   "mbRebook": "Book this tour again",
@@ -493,6 +511,59 @@
   "bdBookerTag": "Booker",
   "bdResendInvite": "Resend invitation",
   "bdInvite": "Invite",
+  "bdChangeTitle": "Passenger change request",
+  "bdChangeHint": "Select multiple passengers to send one single request. Guest type is recalculated by the system from the birth date. Requests that increase the price cannot be sent.",
+  "bdChangeSelectBtn": "Select to change",
+  "bdChangeUnselectBtn": "Deselect",
+  "bdChangeBatchTitle": "Change {count} passengers",
+  "bdChangeClearBtn": "Clear selection",
+  "bdChangeNewName": "New passenger name",
+  "bdChangeNewBirthDate": "New passenger birth date",
+  "bdChangeNewEmail": "New passenger email",
+  "bdChangeNewGuestType": "New passenger type",
+  "bdChangeTourPricesTitle": "Tour prices by passenger type",
+  "bdChangeAgeMismatch": "{label} must be {ageRange} on the tour date (currently {age} years old).",
+  "@bdChangeAgeMismatch": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "ageRange": {
+        "type": "String"
+      },
+      "age": {
+        "type": "int"
+      }
+    }
+  },
+  "bdChangeReason": "Reason for the change",
+  "bdChangeBankTitle": "Refund bank account (if the batch reduces the price)",
+  "bdChangeBankHint": "Account number and account holder name are required when the passenger change reduces the price.",
+  "bdChangeRefundPolicyTitle": "Refund policy for passenger changes",
+  "bdChangeRefundPolicyFullLabel": "Refund 100% of the price difference",
+  "bdChangeRefundPolicyFullRate": "100%",
+  "bdChangeRefundPolicyHint": "You still join the tour as usual, only at a lower price ⇒ the price difference is refunded in full, with no reduction based on when you submitted the request. The actual amount is approved by the tour operator and transferred to the bank account you provided.",
+  "bdChangeBankNumber": "Account number",
+  "bdChangeBankOwner": "Account holder name",
+  "bdChangeBankBranch": "Bank name",
+  "bdChangeSubmitBtn": "Request change for {count} passengers",
+  "bdChangeSent": "Passenger change request sent. The tour operator will approve or reject it.",
+  "bdChangeCancelled": "Passenger change request cancelled.",
+  "bdChangeCancelBtn": "Cancel request",
+  "bdChangeHistoryTitle": "Passenger change history",
+  "bdChangeBatchLabel": "Batch of {count} passengers",
+  "bdChangeStatusPending": "Awaiting tour operator approval",
+  "bdChangeStatusApproved": "Approved",
+  "bdChangeStatusRejected": "Rejected",
+  "bdChangeStatusCancelled": "Cancelled",
+  "bdChangePriceDelta": "Price difference: {amount}",
+  "bdChangeRefundPendingHint": "Price reduction approved — the refund request is waiting for admin review. You'll be notified once the money is refunded to your account.",
+  "bdChangeNoSelection": "Please select at least one passenger to change.",
+  "bdChangeMissingName": "Please enter the new passenger name.",
+  "bdChangeMissingBirthDate": "Please enter the new passenger birth date.",
+  "bdChangeBirthDateInvalid": "Invalid birth date.",
+  "bdChangeMissingGuestType": "Please select the new passenger type.",
+  "bdChangeMissingEmail": "Adult passengers need an email to receive their ticket.",
   "bdAge": "{age, plural, =1{1 year old} other{{age} years old}}",
   "bdInfoHidden": "Personal information hidden",
   "bdNoEmail": "No email yet",

@@ -4,14 +4,21 @@ import com.journeygo.common.dto.PageResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
+import com.journeygo.modules.booking.dto.response.PassengerChangeItemResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
+import com.journeygo.modules.booking.dto.response.ProviderPassengerChangeResponse;
 import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.BookingPassenger;
+import com.journeygo.modules.booking.entity.BookingPassengerChange;
+import com.journeygo.modules.booking.entity.BookingPassengerChangeItem;
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
+import com.journeygo.modules.booking.repository.BookingPassengerChangeRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
 import com.journeygo.modules.booking.repository.BookingRepository;
 import com.journeygo.modules.refund.entity.enums.RefundStatus;
 import com.journeygo.modules.refund.repository.RefundRequestRepository;
+import com.journeygo.modules.refund.service.PersonalRefundPolicy;
 import com.journeygo.modules.tour.entity.GuestType;
 import com.journeygo.modules.tour.entity.Tour;
 import com.journeygo.modules.tour.entity.TourSlot;
@@ -39,6 +46,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -59,6 +67,7 @@ public class ProviderBookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingPassengerRepository passengerRepository;
+    private final BookingPassengerChangeRepository changeRepository;
     private final TourRepository tourRepository;
     private final TourSlotRepository tourSlotRepository;
     private final RefundRequestRepository refundRequestRepository;
@@ -126,7 +135,69 @@ public class ProviderBookingService {
             return cb.and(where.toArray(Predicate[]::new));
         };
         Page<Booking> page = bookingRepository.findAll(spec, pageable);
-        return PageResponse.from(page, BookingResponse::fromEntity);
+        // ⚠️ (SPAM-01) Số yêu cầu đổi hành khách theo từng booking — gom 1 câu
+        // query cho cả trang (không N+1) ⇒ đối tác thấy ngay đơn nào khách gửi
+        // yêu cầu nhiều lần (dấu hiệu spam / trục lợi) để cân nhắc từ chối.
+        Map<Long, ChangeRequestStats> statsByBooking = loadBookingChangeStats(page.getContent());
+        return PageResponse.from(page,
+                b -> toProviderBookingResponse(b, statsByBooking));
+    }
+
+    /**
+     * (SPAM-01) Thống kê số yêu cầu đổi hành khách theo booking (cho danh sách đơn).
+     *
+     * @param bookings các booking của trang hiện tại
+     * @return map {@code bookingId → thống kê}
+     */
+    private Map<Long, ChangeRequestStats> loadBookingChangeStats(List<Booking> bookings) {
+        Map<Long, ChangeRequestStats> result = new HashMap<>();
+        if (bookings == null || bookings.isEmpty()) {
+            return result;
+        }
+        List<Long> bookingIds = bookings.stream()
+                .map(Booking::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (bookingIds.isEmpty()) {
+            return result;
+        }
+        for (Object[] row : changeRepository.countChangesByBookingIds(bookingIds)) {
+            Long bookingId = (Long) row[0];
+            result.put(bookingId, new ChangeRequestStats(((Number) row[1]).intValue(), 0, 0));
+        }
+        for (Long bookingId : bookingIds) {
+            for (Object[] row : changeRepository.countByBooking_IdGroupByStatus(bookingId)) {
+                PassengerChangeStatus st = (PassengerChangeStatus) row[0];
+                int count = ((Number) row[1]).intValue();
+                ChangeRequestStats current = result.get(bookingId);
+                if (current == null) {
+                    current = new ChangeRequestStats(0, 0, 0);
+                    result.put(bookingId, current);
+                }
+                if (st == PassengerChangeStatus.PENDING) {
+                    current.pending = count;
+                } else if (st == PassengerChangeStatus.REJECTED) {
+                    current.rejected = count;
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * (SPAM-01) Dựng {@link BookingResponse} cho đối tác kèm số yêu cầu đổi hành khách.
+     */
+    private BookingResponse toProviderBookingResponse(Booking booking,
+                                                      Map<Long, ChangeRequestStats> statsByBooking) {
+        ChangeRequestStats stats = statsByBooking.get(booking.getId());
+        BookingResponse response = BookingResponse.fromEntity(booking);
+        if (response == null) {
+            return null;
+        }
+        return response.toBuilder()
+                .changeRequestCount(stats != null ? stats.total() : 0)
+                .build();
     }
 
     /** ID các đơn của đối tác đã được Admin duyệt hoàn tiền. */
@@ -323,7 +394,12 @@ public class ProviderBookingService {
         Booking booking = bookingRepository.findByIdWithRelations(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
         requireOwnTour(booking, providerId);
-        return BookingResponse.fromEntity(booking);
+        // ⚠️ (SPAM-01) Kèm số yêu cầu đổi hành khách — đối tác cần thấy ngay
+        // "khách đã gửi N yêu cầu" để đánh giá spam / trục lợi trước khi duyệt.
+        ChangeRequestStats stats = getChangeRequestStats(bookingId);
+        return BookingResponse.fromEntity(booking).toBuilder()
+                .changeRequestCount(stats.total())
+                .build();
     }
 
     /**
@@ -336,6 +412,242 @@ public class ProviderBookingService {
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
         requireOwnTour(booking, providerId);
         return passengerRepository.findByBooking_IdOrderByCreatedAtAsc(bookingId);
+    }
+
+    // ── Yêu cầu đổi hành khách (góc nhìn đối tác) ────────────────────────────
+
+    /**
+     * Danh sách yêu cầu đổi hành khách của các tour do đối tác tạo.
+     *
+     * <p>Đây là màn "xét duyệt" riêng cho đối tác: trước đây đối tác phải mở từng đơn
+     * ở tab "Theo đơn" mới thấy yêu cầu đổi hành khách ⇒ dễ bỏ sót.
+     *
+     * @param status lọc theo trạng thái (null = tất cả)
+     * @param tourId lọc theo tour (null = tất cả)
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ProviderPassengerChangeResponse> listPassengerChanges(Long providerId,
+                                                                               PassengerChangeStatus status,
+                                                                               Long tourId,
+                                                                               Pageable pageable) {
+        Page<BookingPassengerChange> page = changeRepository.findForProvider(providerId, status, tourId, pageable);
+        // ⚠️ (SPAM-01) Thống kê số yêu cầu đổi hành khách theo từng booking — gom 1
+        // câu query cho cả trang (không N+1) ⇒ đối tác thấy ngay "khách đã gửi N
+        // yêu cầu" để đánh giá spam / trục lợi trước khi duyệt.
+        Map<Long, ChangeRequestStats> statsByBooking = loadChangeRequestStats(page.getContent());
+        return PageResponse.from(page, c -> toProviderChangeResponse(c, statsByBooking));
+    }
+
+    /**
+     * (SPAM-01) Thống kê số yêu cầu đổi hành khách của các booking trong trang.
+     *
+     * @param changes các yêu cầu của trang hiện tại
+     * @return map {@code bookingId → thống kê số yêu cầu}
+     */
+    private Map<Long, ChangeRequestStats> loadChangeRequestStats(List<BookingPassengerChange> changes) {
+        Map<Long, ChangeRequestStats> result = new HashMap<>();
+        if (changes == null || changes.isEmpty()) {
+            return result;
+        }
+        List<Long> bookingIds = changes.stream()
+                .map(BookingPassengerChange::getBooking)
+                .filter(b -> b != null && b.getId() != null)
+                .map(Booking::getId)
+                .distinct()
+                .toList();
+        if (bookingIds.isEmpty()) {
+            return result;
+        }
+        for (Object[] row : changeRepository.countChangesByBookingIds(bookingIds)) {
+            Long bookingId = (Long) row[0];
+            int total = ((Number) row[1]).intValue();
+            result.put(bookingId, new ChangeRequestStats(total, 0, 0));
+        }
+        // Số lần theo trạng thái — gom thêm 1 câu query cho toàn bộ booking trong trang.
+        for (Long bookingId : bookingIds) {
+            for (Object[] row : changeRepository.countByBooking_IdGroupByStatus(bookingId)) {
+                PassengerChangeStatus st = (PassengerChangeStatus) row[0];
+                int count = ((Number) row[1]).intValue();
+                ChangeRequestStats current = result.get(bookingId);
+                if (current == null) {
+                    current = new ChangeRequestStats(0, 0, 0);
+                    result.put(bookingId, current);
+                }
+                if (st == PassengerChangeStatus.PENDING) {
+                    current.pending = count;
+                } else if (st == PassengerChangeStatus.REJECTED) {
+                    current.rejected = count;
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * (SPAM-01) Thống kê số yêu cầu đổi hành khách của một booking.
+     *
+     * @param bookingId id booking
+     * @return thống kê (tổng / đang chờ / đã từ chối)
+     */
+    @Transactional(readOnly = true)
+    public ChangeRequestStats getChangeRequestStats(Long bookingId) {
+        if (bookingId == null) {
+            return new ChangeRequestStats(0, 0, 0);
+        }
+        long total = changeRepository.countByBooking_Id(bookingId);
+        int pending = 0;
+        int rejected = 0;
+        for (Object[] row : changeRepository.countByBooking_IdGroupByStatus(bookingId)) {
+            PassengerChangeStatus st = (PassengerChangeStatus) row[0];
+            int count = ((Number) row[1]).intValue();
+            if (st == PassengerChangeStatus.PENDING) {
+                pending = count;
+            } else if (st == PassengerChangeStatus.REJECTED) {
+                rejected = count;
+            }
+        }
+        return new ChangeRequestStats((int) total, pending, rejected);
+    }
+
+    /**
+     * (SPAM-01) Thống kê số yêu cầu đổi hành khách.
+     *
+     * <p>⚠️ Dùng class có field gán được (không phải {@code record}) vì cần
+     * cập nhật dần theo từng trạng thái trong vòng lặp.
+     *
+     * @param total    tổng số yêu cầu (mọi trạng thái)
+     * @param pending  số yêu cầu đang chờ xử lý
+     * @param rejected số yêu cầu đã bị từ chối
+     */
+    public static final class ChangeRequestStats {
+        int total;
+        int pending;
+        int rejected;
+
+        ChangeRequestStats(int total, int pending, int rejected) {
+            this.total = total;
+            this.pending = pending;
+            this.rejected = rejected;
+        }
+
+        public int total() {
+            return total;
+        }
+
+        public int pending() {
+            return pending;
+        }
+
+        public int rejected() {
+            return rejected;
+        }
+    }
+
+    /** Chuyển entity yêu cầu đổi hành khách sang DTO góc nhìn đối tác. */
+    private ProviderPassengerChangeResponse toProviderChangeResponse(BookingPassengerChange c) {
+        return toProviderChangeResponse(c, Map.of());
+    }
+
+    /**
+     * Chuyển entity yêu cầu đổi hành khách sang DTO góc nhìn đối tác.
+     *
+     * @param statsByBooking thống kê số yêu cầu theo booking (SPAM-01)
+     */
+    private ProviderPassengerChangeResponse toProviderChangeResponse(BookingPassengerChange c,
+                                                                     Map<Long, ChangeRequestStats> statsByBooking) {
+        if (c == null) {
+            return null;
+        }
+        Booking booking = c.getBooking();
+        List<BookingPassengerChangeItem> entityItems = c.getItems();
+        List<PassengerChangeItemResponse> items = entityItems == null ? List.of() : entityItems.stream()
+                .map(i -> PassengerChangeItemResponse.fromEntity(i,
+                        i.getPassenger() != null ? i.getPassenger().getFullName() : null))
+                .toList();
+
+        // ⚠️ (BUG-REF-01) Chính sách hoàn cho đổi hành khách: HOÀN 100% PHẦN CHÊNH LỆCH.
+        //
+        // Khách KHÔNG hủy tour — họ vẫn đi tour với danh sách hành khách mới, chỉ
+        // được giảm giá ⇒ KHÔNG áp bậc thời gian 80%/50%/0% của nhóm "Lỗi khách
+        // hàng" (bậc đó dành cho khách HỦY tour). Khớp với
+        // `RefundService.calculatePassengerChangeRefundAmount`.
+        //
+        // ⇒ `refundTier` = "FULL" và `refundRate` = 1.0 ⇒ số tiền hoàn dự kiến
+        //   = đúng phần chênh lệch giá (VD: 500.000đ), khớp với số tiền Admin duyệt.
+        PersonalRefundPolicy.Tier refundTier = PersonalRefundPolicy.Tier.FULL;
+
+        // ⚠️ (SPAM-01) Số yêu cầu đổi hành khách của đơn này — đối tác dùng để
+        // đánh giá yêu cầu là spam / trục lợi hay hợp lệ trước khi duyệt.
+        ChangeRequestStats stats = booking != null && booking.getId() != null
+                ? statsByBooking.get(booking.getId())
+                : null;
+        int totalCount = stats != null ? stats.total() : 1;
+        int pendingCount = stats != null ? stats.pending() : 0;
+        int rejectedCount = stats != null ? stats.rejected() : 0;
+
+        return ProviderPassengerChangeResponse.builder()
+                .id(c.getId())
+                .bookingId(booking != null ? booking.getId() : null)
+                .bookingCode(booking != null ? booking.getBookingCode() : null)
+                .touristName(booking != null && booking.getTourist() != null
+                        ? booking.getTourist().getFullName() : null)
+                .touristEmail(booking != null && booking.getTourist() != null
+                        ? booking.getTourist().getEmail() : null)
+                .tourId(booking != null && booking.getTour() != null ? booking.getTour().getTourId() : null)
+                .tourTitle(booking != null && booking.getTour() != null ? booking.getTour().getTitle() : null)
+                .experienceDate(booking != null ? booking.getExperienceDate() : null)
+                .bookingTotalAmount(booking != null ? booking.getTotalAmount() : null)
+                .passengerName(c.getPassenger() != null ? c.getPassenger().getFullName() : null)
+                .passengerCount(items.isEmpty() ? 1 : items.size())
+                .priceDelta(c.getPriceDelta())
+                .reason(c.getReason())
+                .status(c.getStatus() != null ? c.getStatus().name() : null)
+                .bankAccountNumber(c.getBankAccountNumber())
+                .bankAccountName(c.getBankAccountName())
+                .bankName(c.getBankName())
+                .tourRefundPolicy(booking != null && booking.getTour() != null
+                        ? booking.getTour().getRefundPolicy() : null)
+                .refundTier(refundTier.name())
+                .refundRate(refundTier.getRate())
+                .estimatedRefundAmount(estimatedRefund(c))
+                .totalChangeRequestCount(totalCount)
+                .pendingChangeRequestCount(pendingCount)
+                .rejectedChangeRequestCount(rejectedCount)
+                .items(items)
+                .createdAt(c.getCreatedAt())
+                .processedAt(c.getProcessedAt())
+                .build();
+    }
+
+    /**
+     * Bậc chính sách hoàn áp dụng cho yêu cầu đổi hành khách.
+     *
+     * @deprecated (BUG-REF-01) Yêu cầu đổi hành khách luôn hoàn <b>100%</b> phần chênh
+     * lệch giá ⇒ không còn bậc thời gian 80%/50%/0%. Giữ hàm để các chỗ gọi cũ
+     * không vỡ, nhưng kết quả KHÔNG dùng để tính tiền nữa.
+     */
+    @Deprecated
+    private PersonalRefundPolicy.Tier refundTierOf(BookingPassengerChange c) {
+        LocalDate experienceDate = c.getBooking() != null ? c.getBooking().getExperienceDate() : null;
+        return PersonalRefundPolicy.tierOf(experienceDate, c.getCreatedAt());
+    }
+
+    /**
+     * Số tiền hoàn DỰ KIẾN = 100% phần chênh lệch giá.
+     *
+     * <p>⚠️ (BUG-REF-01) KHÔNG nhân với bậc thời gian 80%/50%/0% — yêu cầu đổi hành
+     * khách luôn hoàn 100% phần chênh lệch. Khớp với
+     * {@code RefundService.calculatePassengerChangeRefundAmount} ⇒ số tiền đối tác
+     * thấy ở đây = đúng số tiền Admin sẽ duyệt.
+     *
+     * <p>⚠️ Chỉ là ước tính — số tiền thực nhận do nhà tour duyệt trong luồng hoàn tiền.
+     */
+    private BigDecimal estimatedRefund(BookingPassengerChange c) {
+        BigDecimal delta = c.getPriceDelta();
+        if (delta == null || delta.compareTo(BigDecimal.ZERO) >= 0) {
+            return null;
+        }
+        return delta.abs().setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /**

@@ -11,20 +11,27 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/bank_list.dart';
 import '../../l10n/locale_controller.dart';
 import '../common/bright.dart';
+import '../common/bank_picker.dart';
 import '../../core/models/booking_model.dart';
+import '../../core/models/passenger_change_model.dart';
 import '../../core/models/refund_model.dart';
+import '../../core/models/tour_detail_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/booking_service.dart';
 import '../../core/services/payment_service.dart';
 import '../../core/services/payment_sync_service.dart';
 import '../../core/services/refund_service.dart';
 import '../../core/services/token_storage.dart';
+import '../../core/services/tour_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/navigation.dart';
+import '../tours/booking_group_sheet.dart' show parseBirthDateInput;
 import '../tours/departure_info.dart';
 import '../tours/tour_detail_opener.dart';
 import '../tours/tour_reviews_widgets.dart';
@@ -62,6 +69,32 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   BookingModel? _booking;
   List<PaymentModel> _payments = [];
   List<RefundModel> _refunds = [];
+
+  /// Các yêu cầu đổi hành khách của đơn (lô 1..N hành khách).
+  List<PassengerChangeModel> _changes = [];
+
+  /// Bảng giá CỦA CHÍNH TOUR này theo loại khách — hiện trong dropdown chọn
+  /// loại hành khách mới (khách cần biết giá trước khi gửi yêu cầu).
+  List<TourGuestPrice> _tourPrices = [];
+
+  /// Hành khách đang được chọn để đổi (lô) — id hành khách.
+  final Set<int> _selectedForChange = <int>{};
+
+  /// Dữ liệu hành khách mới, theo id hành khách cũ.
+  final Map<int, _ChangeItemDraft> _changeDrafts = <int, _ChangeItemDraft>{};
+
+  /// Lý do thay đổi (áp dụng cho cả lô).
+  final TextEditingController _changeReasonCtrl = TextEditingController();
+
+  /// Tài khoản ngân hàng nhận tiền hoàn (áp dụng cho cả lô).
+  final TextEditingController _bankNumberCtrl = TextEditingController();
+  final TextEditingController _bankOwnerCtrl = TextEditingController();
+
+  /// Tên ngân hàng — chọn từ dropdown danh sách ngân hàng Việt Nam.
+  String _bankName = '';
+
+  /// Tên ngân hàng tự nhập — dùng khi chọn "Khác" trong dropdown.
+  final TextEditingController _bankOtherCtrl = TextEditingController();
 
   /// Id người đang đăng nhập — dùng để biết mình có phải người đặt tour không.
   int? _myUserId;
@@ -117,11 +150,30 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         // Bỏ qua lỗi — không chặn việc hiển thị đơn.
       }
 
+      // ⚠️ Yêu cầu đổi hành khách — lỗi ở đây KHÔNG được chặn việc xem đơn.
+      List<PassengerChangeModel> changes = const [];
+      try {
+        changes = await _bookingService.getPassengerChanges(widget.bookingId);
+      } on ApiException {
+        // Bỏ qua lỗi.
+      }
+
+      // Bảng giá của tour (theo loại khách) — lỗi ở đây KHÔNG chặn việc xem đơn.
+      List<TourGuestPrice> tourPrices = const [];
+      try {
+        final detail = await TourService().getPublicDetail(booking.tourId);
+        tourPrices = detail.prices;
+      } on ApiException {
+        // Bỏ qua lỗi.
+      }
+
       if (!mounted) return;
       setState(() {
         _booking = booking;
         _payments = payments;
         _refunds = refunds.where((r) => r.bookingId == widget.bookingId).toList();
+        _changes = changes;
+        _tourPrices = tourPrices;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -164,12 +216,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     return start.isAfter(today);
   }
 
-  /// Đã có yêu cầu hoàn tiền nào cho đơn này chưa.
+  /// Đã có yêu cầu hoàn tiền nào (chặn tạo yêu cầu mới) cho đơn này chưa.
   ///
   /// ⚠️ Mỗi giao dịch chỉ có tối đa MỘT yêu cầu hoàn tiền đang xử lý hoặc đã hoàn
   /// tất (backend cũng chặn) ⇒ sau khi gửi, KHÔNG hiển thị lại nút "Yêu cầu hoàn
   /// tiền" cho đơn đó.
-  bool get _hasOpenRefund => _refunds.isNotEmpty;
+  ///
+  /// ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH chỉ hoàn phần chênh lệch giá,
+  /// khách VẪN đi tour ⇒ KHÔNG chặn khách gửi yêu cầu hủy tour (hoàn toàn bộ).
+  bool get _hasOpenRefund => _refunds.any((r) => r.revokesTourAccess);
 
   bool get _canRequestRefund {
     final booking = _booking;
@@ -571,6 +626,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         ],
         const SizedBox(height: 14),
         _buildPassengersCard(booking),
+        const SizedBox(height: 14),
+        _buildPassengerChangeCard(booking),
         const SizedBox(height: 14),
         _buildExperiencesCard(booking),
         const SizedBox(height: 14),
@@ -1071,9 +1128,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   // ── Thông tin đơn ───────────────────────────────────────────────────────
   /// Thông tin khởi hành chỉ hữu ích khi đơn còn hiệu lực (đang giữ chỗ / đã xác nhận, chưa hoàn tiền).
+  ///
+  /// ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH không làm mất hiệu lực đơn
+  /// ⇒ đơn vẫn phải hiện thông tin giờ khởi hành / điểm tập trung / giờ đón.
   bool _showDepartureInfo(BookingModel booking) =>
       (booking.status == BookingStatus.confirmed || booking.status == BookingStatus.pendingPayment) &&
-      _refunds.isEmpty &&
+      !_refunds.any((r) => r.revokesTourAccess) &&
       DepartureInfoList.hasAny(booking.departureTime, booking.meetingPoint, booking.pickupInfo);
 
   Widget _buildDepartureCard(BookingModel booking) {
@@ -1133,7 +1193,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             _buildInfoRow(l10n.bdRowCancelReason, booking.cancellationReason!),
           const SizedBox(height: 4),
           const Divider(height: 16, color: AppCultureColors.borderLight),
-          _buildInfoRow(l10n.tdTotalPayment, booking.formattedTotal, bold: true),
+          // ⚠️ (BUG-REF-01) Khách đổi hành khách (giảm giá) vẫn ĐI TOUR ⇒
+          // `totalAmount` là số tiền đã chốt khi thanh toán, KHÔNG đổi. Số tiền
+          // THỰC TRẢ = totalAmount − phần đã hoàn do đổi hành khách.
+          if (booking.hasPassengerChangeRefund)
+            _buildInfoRow(
+              l10n.bdPassengerChangeRefund,
+              '-${formatVndAmount(booking.passengerChangeRefundAmount)}',
+              valueColor: AppCultureColors.price,
+            ),
+          _buildInfoRow(
+            booking.hasPassengerChangeRefund
+                ? l10n.bdNetAmountPaid
+                : l10n.tdTotalPayment,
+            formatVndAmount(booking.effectiveAmount),
+            bold: true,
+          ),
         ],
       ),
     );
@@ -1421,6 +1496,809 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
   }
 
+  // ── Yêu cầu đổi hành khách (lô 1..N) ──────────────────────────────────
+
+  /// Card "Yêu cầu đổi hành khách" — chọn nhiều hành khách, gửi 1 yêu cầu.
+  Widget _buildPassengerChangeCard(BookingModel booking) {
+    final passengers = booking.passengers
+        .where((p) => p.isActive && !p.bookingCustomer)
+        .toList();
+
+    // Không phải người đặt ⇒ không được gửi yêu cầu thay đổi.
+    if (!_isBookingCustomer) return const SizedBox.shrink();
+
+    final l10n = context.l10n;
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _CardTitle(
+              icon: Icons.swap_horiz_rounded, text: l10n.bdChangeTitle),
+          const SizedBox(height: 4),
+          Text(
+            l10n.bdChangeHint,
+            style: const TextStyle(
+                fontSize: 11.5, height: 1.4, color: AppCultureColors.textMuted),
+          ),
+          const SizedBox(height: 12),
+          if (passengers.isEmpty)
+            Text(
+              l10n.bdPassengersHint,
+              style: const TextStyle(
+                  fontSize: 12.5, color: AppCultureColors.textMuted),
+            )
+          else
+            ...passengers.map((p) => _buildChangeSelectRow(p)),
+          if (_selectedForChange.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildChangeBatchForm(),
+          ],
+          if (_changes.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Divider(color: AppCultureColors.borderLight),
+            const SizedBox(height: 10),
+            Text(
+              l10n.bdChangeHistoryTitle,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppCultureColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ..._changes.map(_buildChangeHistoryRow),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Hàng chọn/bỏ chọn một hành khách cho lô đổi.
+  Widget _buildChangeSelectRow(BookingPassengerModel p) {
+    final selected = _selectedForChange.contains(p.id);
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              p.fullName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppCultureColors.textDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _toggleChangeSelection(p.id),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: selected
+                  ? AppCultureColors.heritageJade
+                  : AppCultureColors.textMuted,
+              side: BorderSide(
+                color: selected
+                    ? AppCultureColors.heritageJade
+                    : AppCultureColors.border,
+              ),
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              textStyle:
+                  const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: Text(
+              selected ? l10n.bdChangeUnselectBtn : l10n.bdChangeSelectBtn,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Form nhập thông tin hành khách mới + tài khoản ngân hàng cho CẢ LÔ.
+  Widget _buildChangeBatchForm() {
+    final l10n = context.l10n;
+    final ids = _selectedForChange.toList();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppCultureColors.jadeLight.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.bdChangeBatchTitle(ids.length),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppCultureColors.textDark,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _busy ? null : _clearChangeSelection,
+                child: Text(
+                  l10n.bdChangeClearBtn,
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // ── Bảng giá CỦA TOUR này theo loại khách (khách biết giá trước khi gửi) ──
+          if (_tourPrices.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppCultureColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppCultureColors.borderLight),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.bdChangeTourPricesTitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: AppCultureColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final p in _tourPrices)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              p.localizedLabel(l10n).isEmpty
+                                  ? p.guestType
+                                  : p.localizedLabel(l10n),
+                              style: const TextStyle(
+                                  fontSize: 11.5, color: AppCultureColors.textMuted),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            p.formattedPrice,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppCultureColors.textDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          for (final id in ids) ...[
+            _buildChangeDraftFields(id),
+            const SizedBox(height: 10),
+          ],
+          _field(_changeReasonCtrl, l10n.bdChangeReason, maxLines: 2),
+          const SizedBox(height: 10),
+          // ── Chính sách hoàn tiền khi đổi hành khách ──
+          // Đổi sang loại rẻ hơn ⇒ phần chênh lệch được hoàn theo đúng luồng
+          // hoàn tiền hiện tại (gốc = chênh lệch, mốc = lúc khách gửi yêu cầu).
+          _buildChangeRefundPolicyCard(),
+          const SizedBox(height: 10),
+          Text(
+            l10n.bdChangeBankTitle,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppCultureColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            l10n.bdChangeBankHint,
+            style: const TextStyle(
+                fontSize: 11, height: 1.35, color: AppCultureColors.textMuted),
+          ),
+          const SizedBox(height: 8),
+          // ⚠️ Thứ tự: Tên ngân hàng (dropdown có tìm kiếm) → Số tài khoản → Tên chủ tài khoản.
+          BankPicker(
+            value: _bankName,
+            onChanged: (v) => setState(() => _bankName = v),
+            otherLabel: l10n.rfOtherBank,
+            hintText: l10n.bdChangeBankBranch,
+            ariaLabel: l10n.bdChangeBankBranch,
+          ),
+          const SizedBox(height: 8),
+          // Ô nhập tự do chỉ hiện khi khách chọn "Khác" trong dropdown.
+          if (_bankName == kOtherBankOption.value) ...[
+            _field(_bankOtherCtrl, l10n.bdChangeBankBranch),
+            const SizedBox(height: 8),
+          ],
+          _field(_bankNumberCtrl, l10n.bdChangeBankNumber),
+          const SizedBox(height: 8),
+          _field(_bankOwnerCtrl, l10n.bdChangeBankOwner),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : () => _submitPassengerChangeBatch(booking: _booking),
+              icon: const Icon(Icons.send_rounded, size: 16),
+              label: Text(l10n.bdChangeSubmitBtn(ids.length)),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppCultureColors.heritageJade,
+                minimumSize: const Size(0, 42),
+                textStyle:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Bảng CHÍNH SÁCH HOÀN TIỀN áp dụng khi đổi hành khách.
+  ///
+  /// ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách luôn hoàn **100% phần chênh lệch** —
+  /// KHÔNG áp bậc thời gian 80%/50%/0% (bậc đó dành cho khách HỦY tour; khách đổi
+  /// hành khách vẫn đi tour, chỉ được giảm giá).
+  ///
+  /// ⚠️ Phải KHỚP với backend `RefundService.calculatePassengerChangeRefundAmount`
+  /// (Java) và với `frontend/src/features/booking/components/PassengerChangeRefundPolicy.jsx` (web).
+  Widget _buildChangeRefundPolicyCard() {
+    final l10n = context.l10n;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppCultureColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.bdChangeRefundPolicyTitle,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppCultureColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.bdChangeRefundPolicyFullLabel,
+                  style: const TextStyle(
+                      fontSize: 11.5, color: AppCultureColors.textMuted),
+                ),
+              ),
+              Text(
+                l10n.bdChangeRefundPolicyFullRate,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppCultureColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            l10n.bdChangeRefundPolicyHint,
+            style: const TextStyle(
+                fontSize: 11, height: 1.35, color: AppCultureColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Các trường nhập thông tin hành khách mới cho một hành khách cũ.
+  Widget _buildChangeDraftFields(int passengerId) {
+    final l10n = context.l10n;
+    final draft = _changeDrafts[passengerId] ??= _ChangeItemDraft();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ── Bước 1: CHỌN LOẠI HÀNH KHÁCH (quyết định có ô email hay không) ──
+        Text(
+          l10n.bdChangeNewGuestType,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppCultureColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        DropdownButtonFormField<String>(
+          initialValue: draft.guestType.isEmpty ? null : draft.guestType,
+          isExpanded: true,
+          style: const TextStyle(fontSize: 13, color: AppCultureColors.textDark),
+          decoration: InputDecoration(
+            labelText: l10n.bdChangeNewGuestType,
+            labelStyle: const TextStyle(fontSize: 12),
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          icon: const Icon(Icons.expand_more_rounded, size: 20),
+          borderRadius: BorderRadius.circular(10),
+          items: [
+            for (final type in GuestType.order)
+              DropdownMenuItem(
+                value: type,
+                child: Text(
+                  '${GuestType.label(type)} · ${GuestType.ageRange(type)}${_priceSuffixOf(type)}',
+                  style: const TextStyle(fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (v) => setState(() {
+            draft.guestType = v ?? '';
+            _recalcDraftAge(draft);
+          }),
+        ),
+        const SizedBox(height: 10),
+        // ── Bước 2: form nhập tương ứng với loại khách đã chọn ──
+        if (draft.guestType.isNotEmpty) ...[
+          Text(
+            l10n.bdChangeNewName,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: AppCultureColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _field(draft.nameCtrl, l10n.bdChangeNewName),
+          const SizedBox(height: 8),
+          _birthDateField(draft, l10n.bdChangeNewBirthDate),
+          if (draft.birthDateInvalid)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                l10n.bdChangeBirthDateInvalid,
+                style: const TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w700, color: AppCultureColors.error),
+              ),
+            ),
+          if (!draft.ageMatches)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                l10n.bdChangeAgeMismatch(draft.typeLabel, draft.ageRange,
+                    draft.ageAtExperience ?? 0),
+                style: const TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w700, color: AppCultureColors.error),
+              ),
+            ),
+          // ⚠️ CHỈ người lớn mới có ô email.
+          if (draft.needsEmail) ...[
+            const SizedBox(height: 8),
+            _field(draft.emailCtrl, l10n.bdChangeNewEmail),
+          ],
+        ],
+      ],
+    );
+  }
+
+  /// Tính lại tuổi (tại ngày trải nghiệm) từ ngày sinh trong bản nháp.
+  ///
+  /// ⚠️ Ô nhập lưu theo định dạng hiển thị `dd/MM/yyyy` ⇒ phải chuyển sang ISO
+  /// trước khi tính tuổi.
+  void _recalcDraftAge(_ChangeItemDraft draft) {
+    final raw = draft.birthDateCtrl.text.trim();
+    final iso = parseBirthDateInput(raw);
+    final on = _booking?.experienceDate;
+    if (raw.isEmpty) {
+      draft.ageAtExperience = null;
+      draft.birthDateInvalid = false;
+      return;
+    }
+    if (iso.isEmpty || on == null) {
+      draft.ageAtExperience = null;
+      draft.birthDateInvalid = true;
+      return;
+    }
+    final birth = DateTime.tryParse(iso);
+    if (birth == null) {
+      draft.ageAtExperience = null;
+      draft.birthDateInvalid = true;
+      return;
+    }
+    var age = on.year - birth.year;
+    if (on.month < birth.month ||
+        (on.month == birth.month && on.day < birth.day)) {
+      age -= 1;
+    }
+    if (age < 0) {
+      draft.ageAtExperience = null;
+      draft.birthDateInvalid = true;
+      return;
+    }
+    draft.ageAtExperience = age;
+    draft.birthDateInvalid = false;
+  }
+
+  /// Hậu tố giá của một loại khách theo bảng giá CỦA TOUR (vd: " · 500.000đ").
+  ///
+  /// Trả về chuỗi rỗng nếu tour không bán loại khách đó.
+  String _priceSuffixOf(String guestType) {
+    final price = _tourPrices.where((p) => p.guestType == guestType).firstOrNull;
+    if (price == null) return '';
+    return ' · ${price.formattedPrice}';
+  }
+
+  /// Ô nhập NGÀY SINH — có bộ định dạng `dd/MM/yyyy` và tự tính lại tuổi khi đổi.
+  Widget _birthDateField(_ChangeItemDraft draft, String label) {
+    if (!draft.ageListenerAttached) {
+      draft.ageListenerAttached = true;
+      draft.birthDateCtrl.addListener(() {
+        _recalcDraftAge(draft);
+        if (mounted) setState(() {});
+      });
+    }
+    return TextField(
+      controller: draft.birthDateCtrl,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        _ChangeDateMaskFormatter(),
+      ],
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12),
+        isDense: true,
+        hintText: 'dd/MM/yyyy',
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
+  /// Một ô nhập có nhãn.
+  Widget _field(TextEditingController controller, String label, {int maxLines = 1}) {
+    return TextField(
+      controller: controller,
+      maxLines: maxLines,
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12),
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
+  /// Một dòng trong lịch sử yêu cầu thay đổi.
+  Widget _buildChangeHistoryRow(PassengerChangeModel c) {
+    final l10n = context.l10n;
+    final (label, color, bg) = switch (c.status) {
+      'APPROVED' => (
+          l10n.bdChangeStatusApproved,
+          AppCultureColors.jadeDark,
+          AppCultureColors.jadeLight
+        ),
+      'REJECTED' => (
+          l10n.bdChangeStatusRejected,
+          AppCultureColors.error,
+          AppCultureColors.errorLight
+        ),
+      'CANCELLED' => (
+          l10n.bdChangeStatusCancelled,
+          AppCultureColors.textMuted,
+          AppCultureColors.surfaceSubtle
+        ),
+      _ => (
+          l10n.bdChangeStatusPending,
+          AppCultureColors.amberDark,
+          AppCultureColors.rewardBg
+        ),
+    };
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppCultureColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  c.isBatch
+                      ? l10n.bdChangeBatchLabel(c.items.length)
+                      : (c.passengerName ?? l10n.bdPassengersTitle),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.textDark,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                      fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
+                ),
+              ),
+            ],
+          ),
+          if (c.isBatch) ...[
+            const SizedBox(height: 6),
+            ...c.items.map(
+              (it) => Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        it.passengerName ?? '',
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppCultureColors.textMuted),
+                      ),
+                    ),
+                    if (it.priceDelta != 0)
+                      Text(
+                        '${it.priceDelta < 0 ? '-' : '+'}${formatVndAmount(it.priceDelta.abs())}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: it.priceDelta < 0
+                              ? AppCultureColors.jadeDark
+                              : AppCultureColors.amberDark,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (c.priceDelta != 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.bdChangePriceDelta(formatVndAmount(c.priceDelta)),
+                style: const TextStyle(
+                    fontSize: 11.5, color: AppCultureColors.textMuted),
+              ),
+            ),
+          // ⚠️ (WORKFLOW-01) Đã duyệt đổi hành khách ≠ đã hoàn tiền.
+          // Phần giảm giá tạo yêu cầu hoàn (PENDING_REVIEW) và CHỜ quản trị viên
+          // duyệt ở /admin/refunds ⇒ chỉ khi Admin duyệt + xác minh mới "đã hoàn tiền".
+          if (c.status == 'APPROVED' && c.priceDelta < 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.bdChangeRefundPendingHint,
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppCultureColors.amberDark),
+              ),
+            ),
+          if (c.isPending && _isBookingCustomer)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busy ? null : () => _cancelPassengerChange(c),
+                icon: const Icon(Icons.block_rounded, size: 14),
+                label: Text(l10n.bdChangeCancelBtn),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppCultureColors.error,
+                  textStyle:
+                      const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ── Hành động yêu cầu đổi hành khách ────────────────────────────────────
+
+  void _toggleChangeSelection(int passengerId) {
+    setState(() {
+      if (_selectedForChange.contains(passengerId)) {
+        _selectedForChange.remove(passengerId);
+        _changeDrafts.remove(passengerId);
+      } else {
+        _selectedForChange.add(passengerId);
+        _changeDrafts[passengerId] = _ChangeItemDraft();
+      }
+    });
+  }
+
+  void _clearChangeSelection() {
+    setState(() {
+      _selectedForChange.clear();
+      _changeDrafts.clear();
+      _changeReasonCtrl.clear();
+      _bankNumberCtrl.clear();
+      _bankOwnerCtrl.clear();
+      _bankOtherCtrl.clear();
+      _bankName = '';
+    });
+  }
+
+  /// Gửi yêu cầu đổi cả LÔ hành khách.
+  ///
+  /// ⚠️ Server luôn tính lại loại khách từ `birthDate` (không tin giá trị client).
+  /// ⚠️ Server TỪ CHỐI nếu tổng chênh lệch giá > 0 (tăng giá).
+  /// ⚠️ Nếu tổng chênh lệch giá < 0 ⇒ bắt buộc có số tài khoản + tên chủ tài khoản.
+  Future<void> _submitPassengerChangeBatch({BookingModel? booking}) async {
+    final b = booking ?? _booking;
+    if (b == null) return;
+    final l10n = context.l10n;
+
+    if (_selectedForChange.isEmpty) {
+      _toast(l10n.bdChangeNoSelection);
+      return;
+    }
+
+    final items = <PassengerChangeInput>[];
+    for (final id in _selectedForChange) {
+      final draft = _changeDrafts[id];
+      if (draft == null || draft.guestType.isEmpty) {
+        _toast(l10n.bdChangeMissingGuestType);
+        return;
+      }
+      final name = draft.nameCtrl.text.trim();
+      // ⚠️ Ô nhập dùng định dạng hiển thị `dd/MM/yyyy` ⇒ chuyển sang ISO trước khi gửi.
+      final birth = parseBirthDateInput(draft.birthDateCtrl.text.trim());
+      if (name.isEmpty) {
+        _toast(l10n.bdChangeMissingName);
+        return;
+      }
+      if (draft.birthDateCtrl.text.trim().isEmpty) {
+        _toast(l10n.bdChangeMissingBirthDate);
+        return;
+      }
+      if (draft.birthDateInvalid) {
+        _toast(l10n.bdChangeBirthDateInvalid);
+        return;
+      }
+      // ⚠️ Ngày sinh phải khớp khoảng tuổi của loại khách đã chọn.
+      if (!draft.ageMatches) {
+        _toast(l10n.bdChangeAgeMismatch(draft.typeLabel, draft.ageRange,
+            draft.ageAtExperience ?? 0));
+        return;
+      }
+      // ⚠️ Chỉ người lớn mới cần email.
+      if (draft.needsEmail && draft.emailCtrl.text.trim().isEmpty) {
+        _toast(l10n.bdChangeMissingEmail);
+        return;
+      }
+      items.add(PassengerChangeInput(
+        passengerId: id,
+        fullName: name,
+        birthDate: birth,
+        gender: 'MALE',
+        email: draft.needsEmail ? draft.emailCtrl.text.trim() : null,
+        guestType: draft.guestType,
+      ));
+    }
+
+    setState(() => _busy = true);
+    try {
+      // ⚠️ "Khác" ⇒ gửi tên ngân hàng khách tự nhập (nếu có), ngược lại gửi "Khác".
+      final bankName = _bankName == kOtherBankOption.value
+          ? (_bankOtherCtrl.text.trim().isEmpty
+              ? kOtherBankOption.value
+              : _bankOtherCtrl.text.trim())
+          : _bankName.trim();
+      await _bookingService.requestPassengerChangeBatch(
+        b.id,
+        items: items,
+        reason: _changeReasonCtrl.text.trim(),
+        bankAccountNumber: _bankNumberCtrl.text.trim(),
+        bankAccountName: _bankOwnerCtrl.text.trim(),
+        bankName: bankName.isEmpty ? null : bankName,
+      );
+      if (!mounted) return;
+      _clearChangeSelection();
+      _load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.bdChangeSent),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppCultureColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Khách tự hủy yêu cầu thay đổi (chỉ khi còn PENDING).
+  Future<void> _cancelPassengerChange(PassengerChangeModel c) async {
+    final id = c.id;
+    if (id == null) return;
+    final l10n = context.l10n;
+    setState(() => _busy = true);
+    try {
+      await _bookingService.cancelPassengerChange(widget.bookingId, id);
+      if (!mounted) return;
+      _load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.bdChangeCancelled),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppCultureColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
   String _passengerSubtitle(BookingPassengerModel p, bool masked) {
     final l10n = context.l10n;
     final parts = <String>[
@@ -1649,7 +2527,53 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   ///  • đã xử lý hoàn tiền xong
   Widget _buildRefundStatusBanner() {
     final state = summarizeRefundState(_refunds);
-    if (state == RefundSummaryState.none) return const SizedBox.shrink();
+    if (state == RefundSummaryState.none) {
+      // ⚠️ (BUG-REF-01) Đơn KHÔNG mất quyền đi tour (chỉ có yêu cầu hoàn chênh
+      // lệch do đổi hành khách) ⇒ hiện banner riêng cho khách biết đang được
+      // hoàn phần chênh lệch giá, vẫn tham gia tour bình thường.
+      final passengerChange = _refunds.where((r) => r.isPassengerChange).toList();
+      if (passengerChange.isEmpty) return const SizedBox.shrink();
+      final pc = passengerChange.first;
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppCultureColors.jadeLight,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppCultureColors.jadeDark.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.swap_horiz_rounded, size: 18, color: AppCultureColors.jadeDark),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.mbRefundPassengerChange,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: AppCultureColors.jadeDark,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    pc.statusLabel,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: AppCultureColors.jadeDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     final processing = state == RefundSummaryState.processing;
     final latest = _refunds.first;
@@ -2052,7 +2976,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
   }
 
-  Widget _buildInfoRow(String label, String value, {bool bold = false}) {
+  Widget _buildInfoRow(String label, String value,
+      {bool bold = false, Color? valueColor}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -2071,7 +2996,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               style: TextStyle(
                 fontSize: bold ? 14 : 12.5,
                 fontWeight: bold ? FontWeight.w900 : FontWeight.w700,
-                color: bold ? AppCultureColors.jadeDark : AppCultureColors.textDark,
+                color: valueColor ??
+                    (bold ? AppCultureColors.jadeDark : AppCultureColors.textDark),
               ),
             ),
           ),
@@ -2261,11 +3187,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 Text(
                   // ⚠️ Khách KHÔNG chọn nhóm lý do nữa ⇒ `declaredReason` có thể
                   // null khi Admin chưa duyệt ⇒ fallback sang lý do ngắn gọn.
-                  refund.approvedReasonName != null
-                      ? '${refund.statusLabel} • ${refund.approvedReasonName}'
-                      : refund.reasonSummary.isNotEmpty
-                          ? '${refund.statusLabel} • ${refund.reasonSummary}'
-                          : context.l10n.bdRefundAwaitingTriage(refund.statusLabel),
+                  //
+                  // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ nhóm lý do là
+                  // do HỆ THỐNG xác định (không phải lỗi của ai) ⇒ hiện nhãn
+                  // riêng thay vì "Lỗi đối tác".
+                  refund.isPassengerChange
+                      ? '${refund.statusLabel} • ${context.l10n.mbRefundPassengerChange}'
+                      : refund.approvedReasonName != null
+                          ? '${refund.statusLabel} • ${refund.approvedReasonName}'
+                          : refund.reasonSummary.isNotEmpty
+                              ? '${refund.statusLabel} • ${refund.reasonSummary}'
+                              : context.l10n.bdRefundAwaitingTriage(refund.statusLabel),
                   style: const TextStyle(
                       fontSize: 11, color: AppCultureColors.textMuted),
                   maxLines: 2,
@@ -2295,6 +3227,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   /// Màu/nhãn/icon của trạng thái một yêu cầu hoàn tiền.
   _AuditTone _refundTone(RefundModel refund) {
+    // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH ⇒ nhãn riêng, tránh gộp
+    // nhầm với yêu cầu hủy tour (khách vẫn đi tour, chỉ được hoàn chênh lệch).
+    if (refund.isPassengerChange) {
+      return _AuditTone(
+        context.l10n.mbRefundPassengerChange,
+        Icons.swap_horiz_rounded,
+        AppCultureColors.heritageJade,
+        AppCultureColors.jadeLight,
+      );
+    }
     if (refund.isRefunded) {
       return _AuditTone(
         context.l10n.refundToneRefunded,
@@ -2390,6 +3332,95 @@ class _CardTitle extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Bản nháp thông tin hành khách MỚI (một hành khách cũ trong lô đổi).
+class _ChangeItemDraft {
+  final TextEditingController nameCtrl = TextEditingController();
+  final TextEditingController birthDateCtrl = TextEditingController();
+  final TextEditingController emailCtrl = TextEditingController();
+
+  /// Loại khách mới (ADULT | CHILD | TODDLER | INFANT) — rỗng nghĩa là chưa chọn.
+  ///
+  /// ⚠️ Chỉ người lớn mới có ô email; các loại khác không hiện ô email.
+  String guestType = '';
+
+  /// Tuổi tính tại ngày trải nghiệm (dùng để kiểm tra khớp với `guestType`).
+  int? ageAtExperience;
+
+  /// Ngày sinh không hợp lệ (chưa nhập đủ / ngày không tồn tại / sau ngày đi tour).
+  bool birthDateInvalid = false;
+
+  /// Ngày sinh có khớp khoảng tuổi của loại khách đã chọn không?
+  ///
+  /// Khớp với backend `GuestAgeResolver` + `GuestType.forAge`.
+  bool get ageMatches {
+    final type = guestType;
+    if (type.isEmpty || ageAtExperience == null) return true;
+    final age = ageAtExperience!;
+    switch (type) {
+      case 'ADULT':
+        return age >= 12;
+      case 'CHILD':
+        return age >= 5 && age <= 11;
+      case 'TODDLER':
+        return age >= 2 && age <= 4;
+      case 'INFANT':
+        return age >= 0 && age <= 1;
+      default:
+        return true;
+    }
+  }
+
+  /// Khoảng tuổi của loại khách (hiển thị kèm lỗi).
+  String get ageRange => switch (guestType) {
+        'ADULT' => appL10n.ageAdult,
+        'CHILD' => appL10n.ageChild,
+        'TODDLER' => appL10n.ageToddler,
+        'INFANT' => appL10n.ageInfant,
+        _ => '',
+      };
+
+  /// Nhãn loại khách.
+  String get typeLabel => switch (guestType) {
+        'ADULT' => appL10n.guestAdult,
+        'CHILD' => appL10n.guestChild,
+        'TODDLER' => appL10n.guestToddler,
+        'INFANT' => appL10n.guestInfant,
+        _ => '',
+      };
+
+  /// Cần email không (chỉ người lớn).
+  bool get needsEmail => guestType == 'ADULT';
+
+  /// Đã gắn listener tính lại tuổi cho ô ngày sinh hay chưa.
+  bool ageListenerAttached = false;
+}
+
+/// Bộ định dạng ô nhập ngày sinh trong lô đổi — tự chèn dấu `/` theo mẫu `dd/MM/yyyy`.
+///
+/// ⚠️ Không mở lịch (date picker): người dùng gõ trực tiếp theo mẫu.
+class _ChangeDateMaskFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final limited = digits.length > 8 ? digits.substring(0, 8) : digits;
+
+    final buffer = StringBuffer();
+    for (var i = 0; i < limited.length; i++) {
+      if (i == 2 || i == 4) buffer.write('/');
+      buffer.write(limited[i]);
+    }
+    final text = buffer.toString();
+
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }

@@ -176,11 +176,16 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
      * Các ID đơn (booking) của một đối tác đã có yêu cầu hoàn tiền được Admin duyệt
      * (đang xử lý hoặc đã hoàn thành) — dùng để loại các đơn này khỏi danh sách
      * "khách tham gia" của đối tác.
+     *
+     * <p>⚠️ (BUG-REF-01) CHỈ loại đơn bị hoàn vì KHÁCH TỪ HỦY. Yêu cầu hoàn do
+     * ĐỔI HÀNH KHÁCH chỉ hoàn phần chênh lệch giá ⇒ khách VẪN đi tour ⇒ đơn đó
+     * phải được giữ trong danh sách khách tham gia.
      */
     @Query("""
             SELECT DISTINCT r.payment.booking.id
             FROM RefundRequest r
             WHERE r.status IN :statuses
+              AND (r.refundSource IS NULL OR r.refundSource <> 'PASSENGER_CHANGE')
               AND r.payment.booking.tour.createdBy.id = :providerId
             """)
     List<Long> findRefundedBookingIds(@Param("providerId") Long providerId,
@@ -239,6 +244,29 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
             ORDER BY r.createdAt DESC
             """)
     List<RefundRequest> findByBooking_IdOrderByCreatedAtDesc(@Param("bookingId") Long bookingId);
+
+    /**
+     * Tổng số tiền ĐÃ HOÀN THÀNH do yêu cầu đổi hành khách của một Booking.
+     *
+     * <p>⚠️ (BUG-REF-01) Yêu cầu hoàn do đổi hành khách KHÁC với yêu cầu hoàn do
+     * khách tự hủy tour: khách VẪN ĐI TOUR, chỉ được giảm giá ⇒ số tiền này là
+     * khoản CHÊNH LỆCH đã trả lại, dùng để tính SỐ TIỀN RÒNG của đơn
+     * ({@code totalAmount − passengerChangeRefundAmount}).
+     *
+     * <p>Chỉ tính trạng thái {@code REFUNDED} (tiền ĐÃ về tài khoản khách) — các
+     * trạng thái đang chờ duyệt / đang xử lý KHÔNG được trừ vào số tiền ròng.
+     *
+     * @param bookingId id booking cần tính
+     * @return tổng tiền đã hoàn do đổi hành khách (0 nếu không có)
+     */
+    @Query("""
+            SELECT COALESCE(SUM(r.refundedAmount), 0)
+            FROM RefundRequest r
+            WHERE r.payment.booking.id = :bookingId
+              AND r.refundSource = 'PASSENGER_CHANGE'
+              AND r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUNDED
+            """)
+    java.math.BigDecimal sumPassengerChangeRefundedByBooking(@Param("bookingId") Long bookingId);
 
     /**
      * Lấy Refund kèm khóa pessimistic write — dùng khi duyệt/từ chối/xác minh kết quả

@@ -83,6 +83,9 @@ class GuestType {
   static const toddler = 'TODDLER';
   static const infant = 'INFANT';
 
+  /// Thứ tự hiển thị (giống bảng giá: Người lớn → Em bé).
+  static const order = <String>[adult, child, toddler, infant];
+
   static String label(String type) => switch (type) {
         adult => appL10n.guestAdult,
         child => appL10n.guestChild,
@@ -99,6 +102,48 @@ class GuestType {
         infant => appL10n.ageInfant,
         _ => '',
       };
+
+  /// Tuổi NHỎ NHẤT của loại khách (tính tại ngày trải nghiệm).
+  ///
+  /// ⚠️ Khớp với `GuestType.getMinAge()` ở backend (mặc định khi Admin chưa cấu
+  /// hình). `maxAge` của loại trước = `minAge` của loại sau − 1.
+  static int minAge(String type) => switch (type) {
+        adult => 12,
+        child => 5,
+        toddler => 2,
+        infant => 0,
+        _ => 0,
+      };
+
+  /// Tuổi LỚN NHẤT của loại khách (null = không giới hạn).
+  static int? maxAge(String type) => switch (type) {
+        adult => null,
+        child => 11,
+        toddler => 4,
+        infant => 1,
+        _ => null,
+      };
+
+  /// Tuổi (tại ngày trải nghiệm) có thuộc khoảng của loại khách này không?
+  ///
+  /// ⚠️ Khớp với `GuestType.forAge()` ở backend — nếu lệch, mobile báo lỗi nhưng
+  /// server vẫn nhận ⇒ khách thấy thông báo sai.
+  static bool ageMatches(String type, int age) {
+    final min = minAge(type);
+    final max = maxAge(type);
+    if (age < min) return false;
+    if (max != null && age > max) return false;
+    return true;
+  }
+
+  /// Loại khách ứng với tuổi tại ngày trải nghiệm.
+  static String? forAge(int age) {
+    if (age < 0) return null;
+    for (final type in order.reversed) {
+      if (ageMatches(type, age)) return type;
+    }
+    return infant;
+  }
 }
 
 /// Một hành khách trong nhóm đặt tour.
@@ -283,6 +328,17 @@ class BookingModel {
   final String currency;
   final String status;
 
+  /// (BUG-REF-01) Số tiền ĐÃ HOÀN do yêu cầu đổi hành khách.
+  ///
+  /// Khách đổi hành khách (giảm giá) vẫn ĐI TOUR ⇒ [totalAmount] (số tiền đã
+  /// chốt khi thanh toán) KHÔNG được sửa. Số tiền THỰC TRẢ = totalAmount −
+  /// passengerChangeRefundAmount.
+  final num passengerChangeRefundAmount;
+
+  /// (BUG-REF-01) Số tiền THỰC TRẢ của đơn = [totalAmount] −
+  /// [passengerChangeRefundAmount]. Null ⇒ backend chưa trả ⇒ tự tính.
+  final num? netAmount;
+
   /// Mã voucher đã áp dụng (nếu có).
   final String? appliedVoucherCode;
 
@@ -325,6 +381,8 @@ class BookingModel {
     this.experienceEndDate,
     required this.totalAmount,
     this.currency = 'VND',
+    this.passengerChangeRefundAmount = 0,
+    this.netAmount,
     required this.status,
     this.appliedVoucherCode,
     this.discountAmount = 0,
@@ -355,6 +413,9 @@ class BookingModel {
         experienceDate: _asLocalDate(json['experienceDate']),
         experienceEndDate: _asLocalDate(json['experienceEndDate']),
         totalAmount: _asNum(json['totalAmount']),
+        passengerChangeRefundAmount:
+            _asNum(json['passengerChangeRefundAmount']),
+        netAmount: json['netAmount'] == null ? null : _asNum(json['netAmount']),
         currency: json['currency']?.toString() ?? 'VND',
         status: json['status']?.toString() ?? '',
         appliedVoucherCode: json['appliedVoucherCode']?.toString(),
@@ -406,6 +467,21 @@ class BookingModel {
 
   /// Tổng tiền gốc (trước giảm giá) = totalAmount + discountAmount.
   num get originalAmount => totalAmount + discountAmount;
+
+  /// (BUG-REF-01) Số tiền THỰC TRẢ của đơn.
+  ///
+  /// = totalAmount (đã chốt khi thanh toán) − phần đã hoàn do đổi hành khách.
+  /// Backend trả sẵn `netAmount`; nếu chưa có (backend cũ) thì tự tính.
+  num get effectiveAmount {
+    final net = netAmount;
+    if (net != null) return net;
+    final refunded = passengerChangeRefundAmount;
+    final value = totalAmount - refunded;
+    return value < 0 ? 0 : value;
+  }
+
+  /// (BUG-REF-01) Đơn này đã hoàn tiền do đổi hành khách chưa?
+  bool get hasPassengerChangeRefund => passengerChangeRefundAmount > 0;
 
   /// Còn có thể thanh toán: đang chờ và chưa quá hạn.
   bool get canPay {

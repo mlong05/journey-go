@@ -3,6 +3,8 @@ package com.journeygo.modules.booking.controller;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
+import com.journeygo.modules.booking.dto.response.ProviderPassengerChangeResponse;
+import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.service.ProviderBookingService;
 import com.journeygo.support.AbstractRbacWebMvcTest;
 import com.journeygo.support.RbacTestConfig;
@@ -126,5 +128,48 @@ class ProviderBookingControllerRbacTest extends AbstractRbacWebMvcTest {
     void requiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/v1/provider/bookings"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ── Yêu cầu đổi hành khách (màn xét duyệt của đối tác) ──────────────────
+
+    @Test
+    @DisplayName("Yeu cau doi hanh khach - du khach KHONG duoc xem")
+    void touristCannotListProviderPassengerChanges() throws Exception {
+        mockMvc.perform(get("/api/v1/provider/bookings/change-requests")
+                        .with(user(SecurityTestSupport.tourist(1L))))
+                .andExpect(status().isForbidden());
+
+        verify(providerBookingService, never()).listPassengerChanges(
+                anyLong(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("Yeu cau doi hanh khach - doi tac duoc xem, lay theo userId cua principal")
+    void providerCanListPassengerChanges() throws Exception {
+        when(providerBookingService.listPassengerChanges(
+                eq(5L), any(), any(), any(Pageable.class)))
+                .thenReturn(PageResponse.<ProviderPassengerChangeResponse>builder().content(List.of()).build());
+
+        mockMvc.perform(get("/api/v1/provider/bookings/change-requests")
+                        .with(user(SecurityTestSupport.provider(5L))))
+                .andExpect(status().isOk());
+
+        verify(providerBookingService).listPassengerChanges(
+                eq(5L), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("Yeu cau doi hanh khach - loc trang thai PENDING duoc truyen xuong service")
+    void listPassengerChangesPassesStatus() throws Exception {
+        when(providerBookingService.listPassengerChanges(
+                eq(5L), eq(PassengerChangeStatus.PENDING), any(), any(Pageable.class)))
+                .thenReturn(PageResponse.<ProviderPassengerChangeResponse>builder().content(List.of()).build());
+
+        mockMvc.perform(get("/api/v1/provider/bookings/change-requests?status=PENDING")
+                        .with(user(SecurityTestSupport.provider(5L))))
+                .andExpect(status().isOk());
+
+        verify(providerBookingService).listPassengerChanges(
+                eq(5L), eq(PassengerChangeStatus.PENDING), any(), any(Pageable.class));
     }
 }

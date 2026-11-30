@@ -83,6 +83,20 @@ public class RefundRequest {
     @Column(name = "reason_summary", length = 200)
     private String reasonSummary;
 
+    /**
+     * Khoa MAY nguon phat sinh yeu cau hoan — vi du {@code PASSENGER_CHANGE}.
+     *
+     * <p>Tach khoi {@link #reasonSummary} (chuoi HIEN THI cho nguoi dung) de:
+     * <ul>
+     *   <li>Idempotency: tim yeu cau hoan trung bang khoa on dinh.</li>
+     *   <li>Phan loai trong giao dien Admin ma van hien thi dep.</li>
+     * </ul>
+     *
+     * <p>Null ⇒ yeu cau hoan thong thuong (khach tu gui).
+     */
+    @Column(name = "refund_source", length = 40)
+    private String refundSource;
+
     /** Mã lý do chi tiết do Admin xác định khi phê duyệt. */
     @Column(name = "approved_reason_code", length = 60)
     private String approvedReasonCode;
