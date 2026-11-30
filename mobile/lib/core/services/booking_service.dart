@@ -23,6 +23,7 @@
 library;
 
 import '../models/booking_model.dart';
+import '../models/passenger_change_model.dart';
 import 'api_client.dart';
 
 /// Một hành khách gửi lên khi đặt tour nhóm.
@@ -281,4 +282,88 @@ class BookingService {
     );
     return (data as Map<String, dynamic>);
   }
+
+  // ── Yêu cầu đổi hành khách (lô) ─────────────────────────────────────────
+
+  /// Gửi yêu cầu đổi NHIỀU hành khách trong MỘT lô.
+  ///
+  /// ⚠️ Server luôn tính lại loại khách từ `birthDate` (không tin giá trị client
+  /// gửi lên) ⇒ chống gian lận giảm giá.
+  /// ⚠️ Server TỪ CHỐI nếu tổng chênh lệch giá > 0 (tăng giá).
+  /// ⚠️ Nếu tổng chênh lệch giá < 0 ⇒ bắt buộc có [bankAccountNumber] và
+  /// [bankAccountName] (tài khoản nhận tiền hoàn).
+  Future<PassengerChangeModel> requestPassengerChangeBatch(
+    int bookingId, {
+    required List<PassengerChangeInput> items,
+    String? reason,
+    String? bankAccountNumber,
+    String? bankAccountName,
+    String? bankName,
+  }) async {
+    final body = <String, dynamic>{
+      'items': items.map((i) => i.toJson()).toList(),
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+      if (bankAccountNumber != null && bankAccountNumber.isNotEmpty)
+        'bankAccountNumber': bankAccountNumber,
+      if (bankAccountName != null && bankAccountName.isNotEmpty)
+        'bankAccountName': bankAccountName,
+      if (bankName != null && bankName.isNotEmpty) 'bankName': bankName,
+    };
+    final data = await ApiClient.request(
+      'POST',
+      '$_endpoint/$bookingId/change-requests',
+      body: body,
+    );
+    return PassengerChangeModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Lịch sử yêu cầu thay đổi hành khách của một booking.
+  Future<List<PassengerChangeModel>> getPassengerChanges(int bookingId) async {
+    final data = await ApiClient.request('GET', '$_endpoint/$bookingId/change-requests');
+    return ApiClient.asList(data)
+        .map((e) => PassengerChangeModel.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  /// Khách tự hủy yêu cầu thay đổi (chỉ khi còn PENDING).
+  Future<PassengerChangeModel> cancelPassengerChange(
+      int bookingId, int changeId) async {
+    final data = await ApiClient.request(
+      'DELETE',
+      '$_endpoint/$bookingId/change-requests/$changeId',
+    );
+    return PassengerChangeModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+}
+
+/// Một hành khách được đề xuất thay thế trong lô yêu cầu đổi hành khách.
+class PassengerChangeInput {
+  final int passengerId;
+  final String fullName;
+  final String birthDate;
+  final String gender;
+  final String? email;
+
+  /// Loại khách mới (ADULT | CHILD | TODDLER | INFANT).
+  ///
+  /// ⚠️ Server kiểm tra ngày sinh có khớp khoảng tuổi của loại này không.
+  final String? guestType;
+
+  const PassengerChangeInput({
+    required this.passengerId,
+    required this.fullName,
+    required this.birthDate,
+    required this.gender,
+    this.email,
+    this.guestType,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'passengerId': passengerId,
+        'fullName': fullName,
+        'birthDate': birthDate,
+        'gender': gender,
+        if (email != null && email!.isNotEmpty) 'email': email,
+        if (guestType != null && guestType!.isNotEmpty) 'guestType': guestType,
+      };
 }
