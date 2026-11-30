@@ -17,7 +17,7 @@ import { PaymentCountdown } from "./PendingBooking";
 import { touristService, getTourPreview } from "../services/touristService";
 import { onBookingsChanged } from "../services/bookingEvents";
 import {
-  BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, longDate, todayIso, vnd,
+  BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, isPassengerChangeRefund, longDate, todayIso, vnd,
 } from "../utils";
 import { useT, useI18n, INTL_LOCALE, translate, getLocale } from "@/i18n";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -119,6 +119,13 @@ function Thumb({ booking, muted }) {
 /**
  * Trạng thái yêu cầu hoàn tiền rút gọn cho một đơn.
  *
+ * ⚠️ (BUG-REF-01) Phải PHÂN BIỆT 2 loại hoàn tiền:
+ *   • Hoàn do KHÁCH TỰ HỦY (không có `refundSource`) ⇒ sau khi hoàn xong khách
+ *     KHÔNG còn truy cập tour ⇒ đơn bị đưa sang nhóm "đang hoàn tiền"/"đã hoàn tiền".
+ *   • Hoàn do YÊU CẦU THAY ĐỔI HÀNH KHÁCH (`refundSource = "PASSENGER_CHANGE"`)
+ *     ⇒ khách VẪN ĐI TOUR với danh sách hành khách mới ⇒ đơn phải giữ nhóm
+ *     "đã mua"/"đang trải nghiệm" và khách vẫn truy cập được tour.
+ *
  * @param {"processing"|"resolved"|"none"} kind
  *   • "processing" — đã gửi, chưa có kết quả cuối (chưa nên đặt lại tour).
  *   • "resolved"   — đã có kết quả (đã hoàn / bị từ chối / lỗi / huỷ) ⇒ có thể đặt lại.
@@ -126,6 +133,8 @@ function Thumb({ booking, muted }) {
  */
 export function refundStateOf(latest) {
   if (!latest) return "none";
+  // ⚠️ Yêu cầu hoàn do đổi hành khách ⇒ KHÔNG ảnh hưởng quyền truy cập tour.
+  if (isPassengerChangeRefund(latest)) return "none";
   if (REFUND_PENDING_STATUSES.includes(latest.status)) return "processing";
   if (["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(latest.status)) return "resolved";
   return "none";
@@ -139,12 +148,24 @@ export function latestRefundOf(bookingId, refundByBooking) {
     String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
 }
 
-/** Nhãn trạng thái hoàn tiền gắn với đơn (yêu cầu MỚI NHẤT). */
+/**
+ * Nhãn trạng thái hoàn tiền gắn với đơn (yêu cầu MỚI NHẤT).
+ *
+ * ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH hiển thị nhãn riêng — tránh
+ * gộp nhầm với yêu cầu hủy tour (khách vẫn đi tour, chỉ được hoàn chênh lệch).
+ */
 function refundBadgeFor(bookingId, refundByBooking, t) {
   const latest = latestRefundOf(bookingId, refundByBooking);
   if (!latest) return null;
   const st = REFUND_STATUS[latest.status];
   if (!st) return null;
+  if (isPassengerChangeRefund(latest)) {
+    return {
+      label: t("trips.refundPassengerChange"),
+      cls: "bg-teal-50 text-teal-700 border-teal-200",
+      status: latest.status,
+    };
+  }
   return { label: t(`refundStatus.${latest.status}`), cls: st.cls, status: latest.status };
 }
 
