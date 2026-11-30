@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import '../constants/api_constants.dart';
 import '../../l10n/locale_controller.dart';
@@ -52,7 +53,20 @@ class GoogleAuthService {
   static Future<String> signInAndGetIdToken() async {
     // Thử khởi tạo lại: nếu vẫn thiếu cấu hình, init() ném lỗi nêu đúng biến còn thiếu.
     await init();
-    final GoogleSignInAccount? account = await _instance!.signIn();
+    final GoogleSignInAccount? account;
+    try {
+      account = await _instance!.signIn();
+    } on PlatformException catch (e) {
+      // ⚠️ `DEVELOPER_ERROR` (status 10) là lỗi CẤU HÌNH, không phải lỗi người dùng:
+      //   • Web client ID (serverClientId) và Android client ID khác Google Cloud project.
+      //   • Android client ID thiếu package name `com.journeygo.mobile` hoặc SHA-1 của keystore.
+      // Thông báo gốc của Google rất khó hiểu ⇒ dịch sang tiếng Việt rõ ràng.
+      if (e.code == 'sign_in_failed' &&
+          (e.message?.contains('DEVELOPER_ERROR') ?? false)) {
+        throw Exception(_developerErrorMessage());
+      }
+      rethrow;
+    }
     if (account == null) {
       throw Exception(appL10n.googleCancelled);
     }
@@ -62,5 +76,28 @@ class GoogleAuthService {
       throw Exception(appL10n.googleNoToken);
     }
     return idToken;
+  }
+
+  /// Thông báo tiếng Việt cho lỗi `DEVELOPER_ERROR` của Google Sign-In.
+  static String _developerErrorMessage() {
+    final web = ApiConstants.googleWebClientId;
+    final android = ApiConstants.googleAndroidClientId;
+    final buffer = StringBuffer()
+      ..writeln('Không thể đăng nhập Google: cấu hình OAuth chưa đúng (DEVELOPER_ERROR).')
+      ..writeln()
+      ..writeln('Nguyên nhân thường gặp:')
+      ..writeln(
+        '1. Android client ID và Web client ID đang thuộc 2 Google Cloud project KHÁC NHAU.',
+      )
+      ..writeln('   Web     : $web')
+      ..writeln('   Android : $android')
+      ..writeln(
+        '2. Android client ID chưa khai báo package name "com.journeygo.mobile",'
+        ' hoặc thiếu SHA-1 của keystore đã ký.',
+      )
+      ..writeln(
+        '3. Bản cài đặt đang chạy được ký bằng keystore KHÁC keystore đã đăng ký với Google.',
+      );
+    return buffer.toString();
   }
 }

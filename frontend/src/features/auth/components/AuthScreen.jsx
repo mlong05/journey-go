@@ -1,15 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
-import Script from "next/script";
 import { ROUTES } from "@/constants/routes";
 import { STORAGE_KEYS } from "@/constants";
 import { authService } from "../services/authService";
-import { useAuth } from "../hooks/useAuth";
+import { redirectToGoogleOAuth2 } from "../services/googleOAuth2";
 
 import AuthHeroCarousel from "./AuthHeroCarousel";
 import AuthFeedbackModal from "./AuthFeedbackModal";
@@ -28,7 +27,6 @@ import LanguageSwitcher from "@/components/common/LanguageSwitcher";
 
 export default function AuthScreen({ initialTab = "login" }) {
   const router = useRouter();
-  const { loginWithGoogle } = useAuth();
   const t = useT();
 
   // Tab chuyển đổi: "login" (Đăng nhập) | "register" (Đăng ký tài khoản)
@@ -328,154 +326,42 @@ export default function AuthScreen({ initialTab = "login" }) {
   };
 
   // ============================================================================
-  // XỬ LÝ ĐĂNG NHẬP GOOGLE OAUTH2 (ID TOKEN POPUP FLOW)
+  // XỬ LÝ ĐĂNG NHẬP GOOGLE OAUTH2 (REDIRECT FLOW)
   // ============================================================================
-  const googleInitializedRef = useRef(false);
+  // ⚠️ Luồng đăng nhập Google hiện dùng REDIRECT chuẩn OAuth2 của backend
+  // (xem `handleGoogleClick`) ⇒ KHÔNG còn render nút ẩn của Google Identity
+  // Services, cũng không còn callback idToken phía client.
+  // Lý do: nút GSI render ra `<iframe>` cross-origin mà JS không mở được popup
+  // ⇒ rơi về One Tap (bị FedCM chặn) ⇒ bấm nút không có động thái gì.
 
-  const handleGoogleCredentialResponse = async (response) => {
-    // response.credential chính là chuỗi Google ID Token từ Google SDK
-    if (!response?.credential) {
-      showToast("error", t("misc.auth.errNoGoogleToken"));
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await loginWithGoogle(response.credential, "TOURIST", {
-        redirect: false,
-      });
-
-      if (res?.success) {
-        const user = res.user;
-
-        // ==========================================================================
-        // KIỂM TRA TRẠNG THÁI HOẠT ĐỘNG CỦA TÀI KHOẢN (Google OAuth)
-        // Tài khoản bị vô hiệu hóa phải bị chặn ngay từ bước đăng nhập.
-        // ==========================================================================
-        if (user?.active === false) {
-          setLoading(false);
-          showToast("error", t("misc.auth.errAccountDisabled"));
-          return;
-        }
-
-        const roleTitle = res.roleTitle || t("misc.role.user");
-        // Quay lại đúng trang đang xem trước khi đăng nhập (callbackUrl), nếu thuộc khu vực của vai trò.
-        const targetPath = resolvePostLoginPath(user?.role);
-
-        setFeedbackModal({
-          isOpen: true,
-          type: "login",
-          title: t("misc.auth.googleSuccessTitle"),
-          subtitle: t("misc.auth.googleSuccessSubtitle", {
-            name: user?.fullName || user?.email || t("misc.auth.defaultUserName"),
-          }),
-          roleBadge: roleTitle,
-          targetLabel: targetPath === "/" ? t("misc.auth.homeLabel") : targetPath,
-          redirectPath: targetPath,
-        });
-
-        setTimeout(() => {
-          setFeedbackModal((prev) => ({ ...prev, isOpen: false }));
-          router.push(targetPath);
-        }, 1250);
-      } else {
-        showToast("error", res?.error || t("misc.auth.googleFailedDot"));
-      }
-    } catch (err) {
-      console.error("[Google Login Error]", err);
-      showToast("error", translateAuthError(err, t("misc.auth.googleFailedDot")));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Khởi tạo Google Identity Services MỘT LẦN và render nút đăng nhập chính thức của Google
-  // vào một vùng ẩn. Nút tùy chỉnh của giao diện sẽ kích hoạt nút ẩn này (popup chuẩn).
-  // Không dùng One Tap (prompt) làm luồng chính vì bị FedCM hủy / Google tạm khóa sau khi
-  // người dùng đóng, và gọi initialize() nhiều lần sẽ hủy yêu cầu đang chạy.
-  const googleButtonRef = useRef(null);
-  const googleCallbackRef = useRef(handleGoogleCredentialResponse);
-  useEffect(() => {
-    // Luôn gọi bản handler mới nhất (handler đọc state của component).
-    googleCallbackRef.current = handleGoogleCredentialResponse;
-  });
-
-  useEffect(() => {
-    let attempts = 0;
-    let timer;
-    const tryInit = () => {
-      if (typeof window === "undefined" || !window.google?.accounts?.id) {
-        return false;
-      }
-      const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-      if (!clientId || clientId.includes("your-google-client-id")) {
-        return true; // không có clientId thì khỏi retry
-      }
-      try {
-        if (!googleInitializedRef.current) {
-          window.google.accounts.id.initialize({
-            client_id: clientId,
-            callback: (response) => googleCallbackRef.current(response),
-            auto_select: false,
-          });
-          googleInitializedRef.current = true;
-        }
-        if (googleButtonRef.current) {
-          googleButtonRef.current.innerHTML = "";
-          window.google.accounts.id.renderButton(googleButtonRef.current, {
-            type: "standard",
-            theme: "outline",
-            size: "large",
-            width: 240,
-          });
-        }
-        return true;
-      } catch (e) {
-        console.warn("[Google GIS Init Error]", e);
-        return false;
-      }
-    };
-
-    if (!tryInit()) {
-      timer = setInterval(() => {
-        attempts++;
-        if (tryInit() || attempts > 25) {
-          clearInterval(timer);
-        }
-      }, 200);
-    }
-
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, []);
-
+  /**
+   * Bấm nút "Đăng nhập với Google".
+   *
+   * ⚠️ Vì sao KHÔNG dùng popup của Google Identity Services (GIS)?
+   * `renderButton()` tạo ra một `<iframe>` cross-origin tới `accounts.google.com`.
+   * Gọi `iframe.click()` bằng JS KHÔNG mở được popup (browser bỏ qua synthetic
+   * click lên iframe ngoài origin) ⇒ rơi xuống fallback `prompt()` (One Tap),
+   * mà One Tap bị FedCM chặn / đòi "user engagement" trước ⇒ bấm lần đầu
+   * KHÔNG hiện gì, không lỗi, không toast.
+   *
+   * ⇒ Dùng luồng REDIRECT chuẩn OAuth2 của backend: trình duyệt đi thẳng tới
+   * `/oauth2/authorization/google` (backend đàm phán với Google), Google trả về
+   * `/login/oauth2/code/google`, backend cấp mã một-lần rồi về `/oauth2/redirect`
+   * (frontend đổi mã lấy token).
+   */
   const handleGoogleClick = () => {
-    if (typeof window === "undefined" || !window.google?.accounts?.id) {
-      showToast("error", t("misc.auth.googleSdkNotReady"));
-      return;
-    }
-
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId || clientId.includes("your-google-client-id")) {
       showToast("info", t("misc.auth.googleClientIdMissing"));
       return;
     }
 
-    // Kích hoạt nút chính thức của Google đã render ẩn (popup đăng nhập chuẩn).
-    const nativeButton =
-      googleButtonRef.current?.querySelector('div[role="button"]') ||
-      googleButtonRef.current?.querySelector("iframe");
-    if (nativeButton && typeof nativeButton.click === "function") {
-      nativeButton.click();
-      return;
-    }
-
-    // Dự phòng: One Tap, KHÔNG gọi lại initialize().
     try {
-      window.google.accounts.id.prompt();
+      // `redirect_uri` phải là URL TUYỆT ĐỐI (scheme + host) vì backend so khớp
+      // chặt scheme/host/port/path và từ chối URI tương đối (chặn open redirect).
+      redirectToGoogleOAuth2(window.location.origin, "/oauth2/redirect");
     } catch (err) {
-      console.error("[Google OAuth Prompt Error]", err);
+      console.error("[Google OAuth Redirect Error]", err);
       showToast("error", t("misc.auth.googlePopupFailed"));
     }
   };
@@ -678,18 +564,8 @@ export default function AuthScreen({ initialTab = "login" }) {
         </footer>
       </div>
 
-      {/* Nút Google chính thức (ẩn): nút tùy chỉnh bên trên sẽ kích hoạt nó */}
-      <div
-        ref={googleButtonRef}
-        aria-hidden="true"
-        style={{ position: "fixed", left: -9999, top: 0, width: 240, height: 44, opacity: 0 }}
-      />
-
-      {/* Tải thư viện Google Identity Services (GSI) */}
-      <Script
-        src="https://accounts.google.com/gsi/client"
-        strategy="afterInteractive"
-      />
+      {/* Luồng đăng nhập Google dùng redirect OAuth2 của backend ⇒ không cần
+          script Google Identity Services (GSI) ở đây nữa. */}
     </div>
   );
 }
