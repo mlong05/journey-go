@@ -10,6 +10,14 @@ library;
 import '../utils/formatters.dart';
 import '../../l10n/locale_controller.dart';
 
+/// (BUG-REF-01) Mã nguồn phát sinh yêu cầu hoàn do ĐỔI HÀNH KHÁCH.
+///
+/// ⚠️ Yêu cầu hoàn do đổi hành khách KHÁC HOÀN TOÀN với yêu cầu hoàn do khách
+/// tự gửi (khách hủy tour): khách VẪN ĐI TOUR với danh sách hành khách mới ⇒
+/// đơn vẫn hiệu lực, vẫn truy cập tour được, đối tác vẫn thấy khách trong
+/// danh sách tham gia. Số tiền hoàn chỉ là phần CHÊNH LỆCH GIÁ.
+const String refundSourcePassengerChange = 'PASSENGER_CHANGE';
+
 class RefundModel {
   final int id;
   final String refundCode;
@@ -78,6 +86,13 @@ class RefundModel {
   /// Ghi chú của nền tảng khi quản trị viên xử lý yêu cầu (duyệt / từ chối).
   final String? adminNote;
 
+  /// (BUG-REF-01) Mã nguồn phát sinh yêu cầu hoàn (VD: `PASSENGER_CHANGE`).
+  ///
+  /// ⚠️ Yêu cầu hoàn do ĐỔI HÀNH KHÁCH khác hoàn toàn với hoàn do khách hủy
+  /// tour: khách VẪN ĐI TOUR với danh sách hành khách mới ⇒ không được coi là
+  /// mất quyền truy cập tour. `null` ⇒ yêu cầu hoàn thông thường (khách hủy).
+  final String? refundSource;
+
   final DateTime? transferredAt;
   final DateTime? createdAt;
   final List<RefundAuditLogModel> auditLogs;
@@ -126,6 +141,7 @@ class RefundModel {
     this.transferEvidence,
     this.transferNote,
     this.adminNote,
+    this.refundSource,
     this.transferredAt,
     this.createdAt,
     this.auditLogs = const [],
@@ -181,6 +197,7 @@ class RefundModel {
       transferEvidence: json['transferEvidence']?.toString(),
       transferNote: json['transferNote']?.toString(),
       adminNote: json['adminNote']?.toString(),
+      refundSource: json['refundSource']?.toString(),
       transferredAt: _toDate(json['transferredAt']),
       createdAt: _toDate(json['createdAt']),
       auditLogs: (json['auditLogs'] is List)
@@ -205,6 +222,18 @@ class RefundModel {
 
   /// Đã gửi yêu cầu tới VNPay — đang chờ VNPay xác nhận kết quả hoàn tiền.
   bool get isVnPayProcessing => status == 'VNPAY_PROCESSING';
+
+  /// (BUG-REF-01) Yêu cầu hoàn này phát sinh từ ĐỔI HÀNH KHÁCH không?
+  ///
+  /// ⚠️ Quan trọng: khách đổi hành khách VẪN ĐI TOUR (với danh sách hành khách
+  /// mới) ⇒ yêu cầu hoàn này KHÔNG được coi là mất quyền truy cập tour.
+  bool get isPassengerChange => refundSource == refundSourcePassengerChange;
+
+  /// Yêu cầu hoàn này có làm mất quyền truy cập tour của khách không?
+  ///
+  /// ⚠️ (BUG-REF-01) Chỉ yêu cầu hoàn do KHÁCH TỰ HỦY mới làm mất quyền
+  /// truy cập tour. Yêu cầu do đổi hành khách thì KHÔNG.
+  bool get revokesTourAccess => !isPassengerChange;
 
   /// Đang chờ quản trị viên chuyển khoản thủ công.
   bool get isAwaitingManualTransfer => status == 'MANUAL_TRANSFER_PENDING';
@@ -327,14 +356,26 @@ enum RefundSummaryState { none, processing, resolved }
 
 /// Gộp nhiều yêu cầu hoàn tiền của một đơn thành MỘT trạng thái hiển thị.
 ///
+/// ⚠️ (BUG-REF-01) CHỈ tính các yêu cầu hoàn làm MẤT quyền truy cập tour
+/// (khách tự hủy tour). Yêu cầu hoàn do ĐỔI HÀNH KHÁCH bị BỎ QUA — khách vẫn
+/// đi tour với danh sách hành khách mới ⇒ đơn phải ở nhóm "đã mua"/"đang trải
+/// nghiệm" và khách vẫn mở được màn trải nghiệm.
+///
 /// ⚠️ Ưu tiên "đang xử lý" hơn "đã xử lý" — nếu còn yêu cầu nào đang bay thì đơn
 /// vẫn đang trong quá trình hoàn tiền.
 RefundSummaryState summarizeRefundState(List<RefundModel> refunds) {
-  if (refunds.isEmpty) return RefundSummaryState.none;
-  if (refunds.any((r) => r.isInProgress)) return RefundSummaryState.processing;
-  if (refunds.any((r) => r.isResolved)) return RefundSummaryState.resolved;
+  final revoking = refunds.where((r) => r.revokesTourAccess).toList();
+  if (revoking.isEmpty) return RefundSummaryState.none;
+  if (revoking.any((r) => r.isInProgress)) return RefundSummaryState.processing;
+  if (revoking.any((r) => r.isResolved)) return RefundSummaryState.resolved;
   return RefundSummaryState.none;
 }
+
+/// (BUG-REF-01) Đơn có yêu cầu hoàn làm MẤT quyền truy cập tour không?
+///
+/// ⚠️ Yêu cầu hoàn do đổi hành khách KHÔNG làm mất quyền truy cập tour.
+bool hasAccessRevokingRefund(List<RefundModel> refunds) =>
+    refunds.any((r) => r.revokesTourAccess);
 
 /// Chỉ mục tra cứu trạng thái hoàn tiền theo `bookingId`.
 ///
@@ -365,6 +406,8 @@ class RefundStateIndex {
   }
 
   /// Trạng thái hiển thị của một đơn.
+  ///
+  /// ⚠️ (BUG-REF-01) Chỉ tính yêu cầu hoàn làm MẤT quyền truy cập tour.
   RefundSummaryState stateFor(int? bookingId) =>
       summarizeRefundState(forBooking(bookingId));
 
@@ -381,8 +424,25 @@ class RefundStateIndex {
   /// ⚠️ Dùng cho các màn chỉ hiển thị tour "còn hiệu lực" (đã thanh toán và có
   /// thể trải nghiệm) — đơn đang hoàn tiền hoặc đã hoàn xong thì không được
   /// coi là còn trải nghiệm được.
+  ///
+  /// ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH không làm mất quyền truy
+  /// cập tour ⇒ đơn đó vẫn còn hiệu lực đi tour.
   bool hasRefund(int? bookingId) =>
       stateFor(bookingId) != RefundSummaryState.none;
+
+  /// (BUG-REF-01) Đơn có yêu cầu hoàn nào làm MẤT quyền truy cập tour không?
+  ///
+  /// ⚠️ Khác với {@link hasRefund}: yêu cầu hoàn do đổi hành khách KHÔNG bị
+  /// tính — khách vẫn đi tour với danh sách hành khách mới.
+  bool revokesTourAccess(int? bookingId) =>
+      hasAccessRevokingRefund(forBooking(bookingId));
+
+  /// (BUG-REF-01) Đơn có yêu cầu hoàn do ĐỔI HÀNH KHÁCH không?
+  ///
+  /// Dùng để hiển thị nhãn riêng ("Hoàn chênh lệch đổi hành khách") thay vì
+  /// gộp chung với yêu cầu hủy tour.
+  bool hasPassengerChangeRefund(int? bookingId) =>
+      forBooking(bookingId).any((r) => r.isPassengerChange);
 }
 /// Nhật ký kiểm toán của yêu cầu hoàn tiền.
 class RefundAuditLogModel {
