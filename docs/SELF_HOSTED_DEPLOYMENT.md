@@ -35,8 +35,11 @@ cp .env.example .env          # Windows: copy .env.example .env
 #     - CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET
 #     - VNPAY_TMN_CODE / VNPAY_HASH_SECRET
 #     - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+#     - GOOGLE_ALLOWED_CLIENT_IDS   : Android Client ID (dấu phẩy để tách thêm)
 #     - NEXT_PUBLIC_API_URL        : https://<domain>/api/v1
 #     - NEXT_PUBLIC_GOOGLE_CLIENT_ID
+#     - REDIS_PASSWORD             : BẮT BUỘC (docker-compose dùng ${REDIS_PASSWORD:?...};
+#                                    để trống => `docker compose` báo lỗi interpolation)
 
 # 2.3. Build + khởi động
 docker compose up -d --build
