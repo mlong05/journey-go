@@ -71,7 +71,7 @@ void main() {
       // Không thể mock static getter, nên test gián tiếp qua
       // googleProjectNumber: hai client cùng project cho cùng kết quả.
       const web = '345590364138-k3rltbqvcv9l7lo2o2i7imud68sh3m04.apps.googleusercontent.com';
-      const android = '345590364138-8dv7431hih3r0t9hi8971mar0oj8estv.apps.googleusercontent.com';
+      const android = '345590364138-v7h0bg5a62pa7kcuc6a9acbeig9a4kb3.apps.googleusercontent.com';
 
       expect(ApiConstants.googleProjectNumber(web), ApiConstants.googleProjectNumber(android));
       expect(ApiConstants.googleProjectNumber(web), isNotNull);

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
-import Script from "next/script";
 import LocaleSync from "@/components/common/LocaleSync";
 import SessionHeartbeat from "@/components/common/SessionHeartbeat";
 import "./globals.css";
@@ -63,10 +62,10 @@ export default function RootLayout({ children }) {
           <SessionHeartbeat />
         </Suspense>
         {children}
-        <Script
-          src="https://accounts.google.com/gsi/client"
-          strategy="afterInteractive"
-        />
+        {/* ⚠️ KHÔNG nạp Google Identity Services (GSI) ở đây nữa.
+            Đăng nhập Google dùng luồng REDIRECT OAuth2 chuẩn của backend
+            (`/oauth2/authorization/google`) ⇒ không cần script bên thứ ba,
+            tránh One Tap/FedCM và giảm rủi ro bên thứ ba. */}
       </body>
     </html>
   );
