@@ -93,6 +93,8 @@ export const ROUTES = {
   PROVIDER_PARTNER_INFO: "/provider/partner-info",
   /** Đối tác — danh sách khách hàng đã đặt tour + duyệt thay đổi hành khách. */
   PROVIDER_BOOKINGS: "/provider/bookings",
+  /** Đối tác — màn xét duyệt yêu cầu đổi hành khách (duyệt / từ chối). */
+  PROVIDER_PASSENGER_CHANGES: "/provider/passenger-changes",
   /** Đối tác — tab "Hỗ trợ khách hàng": xem & phản hồi tin nhắn khách gửi trước khi đặt tour. */
   PROVIDER_SUPPORT: "/provider/support",
 

@@ -22,6 +22,7 @@
  *  • Nhắn tin qua khung chat hỗ trợ của booking.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
@@ -32,6 +33,7 @@ import {
   Loader2,
   RefreshCw,
   Ticket,
+  UserCog,
   Users,
   XCircle,
 } from "lucide-react";
@@ -52,6 +54,7 @@ import { providerTourService } from "@/features/tourwizard/services/providerTour
 import PaginationBar from "@/components/ui/PaginationBar";
 import ChatBubble from "@/components/ui/ChatBubble";
 import SearchSelect from "@/components/ui/SearchSelect";
+import PassengerChangeRefundPolicy from "@/features/booking/components/PassengerChangeRefundPolicy";
 import { PAGE_SIZE } from "@/lib/pagination";
 const GUEST_LABELS = {
   ADULT: "Người lớn",
@@ -214,6 +217,13 @@ export default function ProviderBookingsPage() {
             label: t.title || `Tour #${t.tourId}`,
           }))}
         />
+        {/* Đối tác duyệt đổi hành khách ở màn riêng — link từ đây để không bỏ sót. */}
+        <Link
+          href="/provider/passenger-changes"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100"
+        >
+          <UserCog size={13} /> Xét duyệt đổi hành khách
+        </Link>
       </div>
 
       {/* key = tourId ⇒ đổi tour thì về trang đầu. */}
@@ -613,6 +623,20 @@ function BookingRow({ booking: b, showTour, onChanged }) {
           >
             {BOOKING_STATUS_LABELS[b.status] ?? b.status}
           </span>
+          {/* (SPAM-01) Số lần khách đã gửi yêu cầu đổi hành khách cho đơn này. */}
+          {Number(b.changeRequestCount ?? 0) > 0 && (
+            <span
+              className={`inline-flex w-[104px] shrink-0 items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                Number(b.changeRequestCount) >= 2
+                  ? "border-rose-200 bg-rose-100 text-rose-700"
+                  : "border-slate-200 bg-slate-100 text-slate-600"
+              }`}
+              title={`Khách đã gửi ${b.changeRequestCount} yêu cầu đổi hành khách cho đơn này`}
+            >
+              {Number(b.changeRequestCount) >= 2 && <AlertTriangle size={10} />} Lần{" "}
+              {b.changeRequestCount}
+            </span>
+          )}
           {showTour && (
             <span className="flex w-[92px] shrink-0 items-center gap-1">
               <CalendarDays size={13} /> {formatLocalDate(b.experienceDate)}
@@ -840,6 +864,22 @@ function ProviderBookingDetail({ booking, onChanged }) {
               {pendingChanges.length} chờ xử lý
             </span>
           )}
+          {/*
+            ⚠️ (SPAM-01) Số lần khách đã gửi yêu cầu đổi hành khách cho đơn này
+            — căn cứ để đánh giá spam / trục lợi trước khi duyệt.
+          */}
+          {Number(booking?.changeRequestCount ?? 0) > 0 && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                Number(booking.changeRequestCount) >= 2
+                  ? "bg-rose-100 text-rose-700"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+              title={`Khách đã gửi ${booking.changeRequestCount} yêu cầu đổi hành khách cho đơn này`}
+            >
+              {booking.changeRequestCount} lần đã gửi
+            </span>
+          )}
         </h3>
 
         {changes.length === 0 ? (
@@ -856,24 +896,72 @@ function ProviderBookingDetail({ booking, onChanged }) {
                         ? "bg-emerald-100 text-emerald-700"
                         : c.status === "REJECTED"
                           ? "bg-red-100 text-red-700"
-                          : "bg-amber-100 text-amber-700"
+                          : c.status === "CANCELLED"
+                            ? "bg-slate-100 text-slate-600"
+                            : "bg-amber-100 text-amber-700"
                     }`}
                   >
                     {c.status === "PENDING"
                       ? "Chờ duyệt"
                       : c.status === "APPROVED"
                         ? "Đã duyệt"
-                        : "Đã từ chối"}
+                        : c.status === "CANCELLED"
+                          ? "Đã hủy"
+                          : "Đã từ chối"}
                   </span>
                 </div>
                 {c.reason && (
                   <p className="mt-1 text-[11px] text-slate-600">Lý do: {c.reason}</p>
                 )}
+                {Array.isArray(c.items) && c.items.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    <p className="text-[11px] font-bold text-slate-700">
+                      {c.items.length} hành khách trong lô:
+                    </p>
+                    <ul className="space-y-1">
+                      {c.items.map((it) => (
+                        <li
+                          key={it.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white px-2 py-1.5 text-[11px] text-slate-600"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {it.passengerName || "Hành khách"}
+                          </span>
+                          {it.priceDelta != null && Number(it.priceDelta) !== 0 && (
+                            <span
+                              className={`tabular-nums font-bold ${
+                                Number(it.priceDelta) < 0 ? "text-emerald-600" : "text-amber-600"
+                              }`}
+                            >
+                              {Number(it.priceDelta) < 0 ? "-" : "+"}
+                              {formatVND(Math.abs(Number(it.priceDelta)))}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {c.priceDelta != null && Number(c.priceDelta) !== 0 && (
                   <p className="mt-1 text-[11px] font-semibold text-amber-600">
                     Chênh lệch giá: {formatVND(c.priceDelta)}
-                    {Number(c.priceDelta) !== 0 && " — cần xử lý chênh lệch trước khi duyệt"}
+                    {Number(c.priceDelta) < 0
+                      ? " — phần giảm giá sẽ được tạo yêu cầu hoàn tiền"
+                      : " — cần xử lý chênh lệch trước khi duyệt"}
                   </p>
+                )}
+                {Number(c.priceDelta) < 0 && c.bankAccountNumber && (
+                  <p className="mt-1 rounded-md bg-white px-2 py-1.5 text-[11px] text-slate-600">
+                    <span className="font-bold text-slate-700">Tài khoản nhận tiền hoàn:</span>{" "}
+                    {c.bankAccountNumber}
+                    {c.bankAccountName ? ` — ${c.bankAccountName}` : ""}
+                    {c.bankName ? ` (${c.bankName})` : ""}
+                  </p>
+                )}
+                {Number(c.priceDelta) < 0 && (
+                  <div className="mt-2">
+                    <PassengerChangeRefundPolicy />
+                  </div>
                 )}
 
                 {c.status === "PENDING" && (
@@ -886,16 +974,6 @@ function ProviderBookingDetail({ booking, onChanged }) {
                     >
                       <CheckCircle2 size={12} /> Duyệt
                     </button>
-                    {Number(c.priceDelta) !== 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleApprove(c, true)}
-                        disabled={busyId === c.id}
-                        className="flex items-center gap-1.5 rounded-lg border border-amber-300 px-3 py-1.5 text-[11px] font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-                      >
-                        Duyệt &amp; đã xử lý chênh lệch
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => handleReject(c)}

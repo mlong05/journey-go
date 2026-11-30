@@ -58,6 +58,14 @@ const PROVIDER_NAV_ITEMS = [
     badge: null,
   },
   {
+    id: "passenger-changes",
+    label: "Xét duyệt đổi hành khách",
+    href: "/provider/passenger-changes",
+    icon: UserCog,
+    group: "Vận hành",
+    badge: null,
+  },
+  {
     id: "tour-merges",
     label: "Ghép tour B2B",
     href: "/provider/tour-merges",
@@ -148,6 +156,7 @@ function ProviderLayoutInner({ children }) {
     pathname === "/provider/" ||
     pathname?.startsWith("/provider/tours") ||
     pathname?.startsWith("/provider/bookings") ||
+    pathname?.startsWith("/provider/passenger-changes") ||
     pathname?.startsWith("/provider/tour-merges") ||
     pathname?.startsWith("/provider/support") ||
     pathname?.startsWith("/provider/reviews") ||
