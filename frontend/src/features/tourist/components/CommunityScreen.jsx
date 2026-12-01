@@ -14,6 +14,7 @@ import { useT, useI18n, translate, getLocale } from "@/i18n";
 import { LimitedField } from "@/components/ui/LimitedField";
 import TouristShell from "./TouristShell";
 import CommunityReportDialog from "./CommunityReportDialog";
+import LoginRequiredModal from "./LoginRequiredModal";
 import { Avatar, JoinedBadge, ExpandableText, MediaGrid, Lightbox, TourChip, timeAgo, fullDateTime } from "./CommunityUI";
 import { ShareCard, CommunityNavCard, TopToursCard, GuidelinesCard } from "./CommunitySidebar";
 import { useTouristSession } from "../hooks/useTouristSession";
@@ -342,7 +343,7 @@ export default function CommunityScreen() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const { user, isTourist } = useTouristSession();
-  const toLogin = () => router.push(`${ROUTES.LOGIN}?callbackUrl=${encodeURIComponent(ROUTES.COMMUNITY)}`);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [feed, setFeed] = useState({ loading: true, items: [], last: true, total: 0, error: "", page: 0, more: false });
   const [sort, setSort] = useState(SORTS[0][0]);
   const [tourFilter, setTourFilter] = useState("");
@@ -371,13 +372,18 @@ export default function CommunityScreen() {
     .catch((err) => setFeed((f) => ({ ...f, loading: false, more: false, error: err?.message || translate(locale, "community.errorLoadPosts") }))), [sort, tourFilter, locale]);
   useEffect(() => { fetchPage(0); }, [fetchPage]);
 
-  const changeSort = (k) => { if (k === sort) return; setFeed((f) => ({ ...f, loading: true })); setSort(k); };
+  const changeSort = (k) => {
+    if (k === "likesCount,desc" && !isTourist) { setLoginModalOpen(true); return; }
+    if (k === sort) return;
+    setFeed((f) => ({ ...f, loading: true }));
+    setSort(k);
+  };
   const changeFilter = (id) => { if (id === tourFilter) return; setFeed((f) => ({ ...f, loading: true })); setTourFilter(id); };
   const loadMore = () => { setFeed((f) => ({ ...f, more: true })); fetchPage(feed.page + 1); };
 
   /** Thả tim / bỏ thả tim — cập nhật ngay. */
   const react = async (post) => {
-    if (!isTourist) { toLogin(); return; }
+    if (!isTourist) { setLoginModalOpen(true); return; }
     try {
       const likes = await touristService.reactCommunityPost(post.id);
       setFeed((f) => ({
@@ -390,7 +396,7 @@ export default function CommunityScreen() {
   };
 
   const openComposer = () => {
-    if (!isTourist) { toLogin(); return; }
+    if (!isTourist) { setLoginModalOpen(true); return; }
     setComposing(true);
   };
 
@@ -540,6 +546,13 @@ export default function CommunityScreen() {
         subject={reportTarget?.subject}
         onClose={() => setReportTarget(null)}
         onSubmit={submitReport}
+      />
+
+      <LoginRequiredModal
+        open={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
+        callbackUrl={ROUTES.COMMUNITY}
+        message={t("community.loginRequiredMessage")}
       />
     </TouristShell>
   );

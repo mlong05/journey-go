@@ -1,9 +1,11 @@
 package com.journeygo.modules.booking.controller;
 
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.booking.dto.response.BookingPassengerResponse;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
 import com.journeygo.modules.booking.dto.response.ProviderPassengerChangeResponse;
+import com.journeygo.modules.booking.entity.enums.PassengerAttendanceStatus;
 import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.service.ProviderBookingService;
 import com.journeygo.support.AbstractRbacWebMvcTest;
@@ -15,8 +17,10 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -171,5 +176,60 @@ class ProviderBookingControllerRbacTest extends AbstractRbacWebMvcTest {
 
         verify(providerBookingService).listPassengerChanges(
                 eq(5L), eq(PassengerChangeStatus.PENDING), any(), any(Pageable.class));
+    }
+
+    // ── Điểm danh hành khách ─────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Diem danh - du khach KHONG duoc cap nhat diem danh")
+    void touristCannotMarkAttendance() throws Exception {
+        mockMvc.perform(patch("/api/v1/provider/bookings/10/passengers/20/attendance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"attendanceStatus\":\"PRESENT\"}")
+                        .with(user(SecurityTestSupport.tourist(1L))))
+                .andExpect(status().isForbidden());
+
+        verify(providerBookingService, never()).updatePassengerAttendance(anyLong(), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("Diem danh - doi tac duoc cap nhat diem danh hanh khach")
+    void providerCanMarkAttendance() throws Exception {
+        when(providerBookingService.updatePassengerAttendance(5L, 10L, 20L, PassengerAttendanceStatus.PRESENT))
+                .thenReturn(BookingPassengerResponse.builder()
+                        .id(20L)
+                        .attendanceStatus(PassengerAttendanceStatus.PRESENT)
+                        .build());
+
+        mockMvc.perform(patch("/api/v1/provider/bookings/10/passengers/20/attendance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"attendanceStatus\":\"PRESENT\"}")
+                        .with(user(SecurityTestSupport.provider(5L))))
+                .andExpect(status().isOk());
+
+        verify(providerBookingService).updatePassengerAttendance(5L, 10L, 20L, PassengerAttendanceStatus.PRESENT);
+    }
+
+    @Test
+    @DisplayName("Diem danh hang loat - du khach bi chan, doi tac duoc phep")
+    void bulkAttendanceRbac() throws Exception {
+        mockMvc.perform(patch("/api/v1/provider/bookings/departures/attendance/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tourId\":3,\"date\":\"2026-12-01\",\"attendanceStatus\":\"PRESENT\"}")
+                        .with(user(SecurityTestSupport.tourist(1L))))
+                .andExpect(status().isForbidden());
+
+        when(providerBookingService.bulkUpdateDepartureAttendance(
+                5L, 3L, LocalDate.of(2026, 12, 1), PassengerAttendanceStatus.PRESENT))
+                .thenReturn(4);
+
+        mockMvc.perform(patch("/api/v1/provider/bookings/departures/attendance/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tourId\":3,\"date\":\"2026-12-01\",\"attendanceStatus\":\"PRESENT\"}")
+                        .with(user(SecurityTestSupport.provider(5L))))
+                .andExpect(status().isOk());
+
+        verify(providerBookingService).bulkUpdateDepartureAttendance(
+                5L, 3L, LocalDate.of(2026, 12, 1), PassengerAttendanceStatus.PRESENT);
     }
 }

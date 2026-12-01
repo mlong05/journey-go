@@ -2,6 +2,9 @@ package com.journeygo.modules.booking.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.booking.dto.request.BulkAttendanceRequest;
+import com.journeygo.modules.booking.dto.request.UpdatePassengerAttendanceRequest;
+import com.journeygo.modules.booking.dto.response.BookingPassengerResponse;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
 import com.journeygo.modules.booking.dto.response.ProviderPassengerChangeResponse;
@@ -12,6 +15,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
@@ -58,8 +62,8 @@ public class ProviderBookingController {
     }
 
     @GetMapping("/departures")
-    @Operation(summary = "Lịch khởi hành (tour × ngày) kèm số khách đã đăng ký",
-            description = "scope = UPCOMING (mặc định) | PAST | ALL; from/to ghi đè khoảng ngày. "
+    @Operation(summary = "Lịch khởi hành (tour × ngày) kèm số khách đã đăng ký và tiến độ điểm danh",
+            description = "scope = ONGOING (mặc định) | UPCOMING | ENDED (hoặc PAST) | ALL; from/to ghi đè khoảng ngày. "
                     + "Mặc định chỉ trả ngày đã có đơn; includeEmpty=true trả cả slot chưa có ai đặt. "
                     + "Khách đã đăng ký = đơn CONFIRMED/COMPLETED KHÔNG bị hoàn tiền; "
                     + "đơn PENDING_PAYMENT tính riêng là đang giữ chỗ.")
@@ -74,6 +78,33 @@ public class ProviderBookingController {
         return ResponseEntity.ok(ApiResponse.success("Lấy lịch khởi hành thành công",
                 providerBookingService.listDepartures(userPrincipal.getId(), tourId, scope, from, to,
                         includeEmpty, pageable)));
+    }
+
+    @PatchMapping("/{bookingId}/passengers/{passengerId}/attendance")
+    @Operation(summary = "Điểm danh hành khách (Có mặt / Vắng mặt)",
+            description = "Chỉ cho phép khi chuyến đi đang tiến hành (date <= today <= endDate), "
+                    + "thuộc tour của đối tác và hành khách đang hoạt động.")
+    public ResponseEntity<ApiResponse<BookingPassengerResponse>> updatePassengerAttendance(
+            @PathVariable Long bookingId,
+            @PathVariable Long passengerId,
+            @Valid @RequestBody UpdatePassengerAttendanceRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật điểm danh thành công",
+                providerBookingService.updatePassengerAttendance(
+                        userPrincipal.getId(), bookingId, passengerId, request.attendanceStatus())));
+    }
+
+    @PatchMapping("/departures/attendance/bulk")
+    @Operation(summary = "Điểm danh hàng loạt hành khách của một lịch khởi hành",
+            description = "Cập nhật trạng thái điểm danh cho toàn bộ hành khách hợp lệ của (tourId × date) "
+                    + "khi chuyến đi đang tiến hành.")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Integer>>> bulkUpdateAttendance(
+            @Valid @RequestBody BulkAttendanceRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        int updatedCount = providerBookingService.bulkUpdateDepartureAttendance(
+                userPrincipal.getId(), request.tourId(), request.date(), request.attendanceStatus());
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật điểm danh hàng loạt thành công",
+                java.util.Map.of("updatedCount", updatedCount)));
     }
 
     @GetMapping("/{bookingId}")

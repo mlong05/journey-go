@@ -1,4 +1,4 @@
-﻿/// Model Booking (đặt tour) + các model Payment dùng chung.
+/// Model Booking (đặt tour) + các model Payment dùng chung.
 ///
 /// ── Quy ước ──
 ///  • Tiền VND là số nguyên — backend trả `BigDecimal` dạng JSON number.
@@ -454,11 +454,11 @@ class BookingModel {
   /// (Xem `BookingService.validateTourNotAlreadyPurchased` ở backend.)
   bool get blocksRebook {
     if (status != BookingStatus.confirmed) return false;
-    final date = experienceDate;
-    if (date == null) return true;
+    final end = lastStartDate;
+    if (end == null) return true;
     final now = DateTime.now().toUtc().add(const Duration(hours: 7));
     final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(date.year, date.month, date.day);
+    final target = DateTime(end.year, end.month, end.day);
     return !target.isBefore(today);
   }
 

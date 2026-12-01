@@ -504,7 +504,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-bold text-slate-900">Những thông tin cần lưu ý</h3>
                 <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                  Không bắt buộc · Đã điền {filledNoticesCount}/{NOTICE_SECTIONS.length}
+                  Đã điền {filledNoticesCount}/{NOTICE_SECTIONS.length}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">

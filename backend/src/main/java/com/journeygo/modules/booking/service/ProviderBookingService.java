@@ -3,6 +3,7 @@ package com.journeygo.modules.booking.service;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.modules.booking.dto.response.BookingPassengerResponse;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.booking.dto.response.PassengerChangeItemResponse;
 import com.journeygo.modules.booking.dto.response.ProviderDepartureResponse;
@@ -12,6 +13,7 @@ import com.journeygo.modules.booking.entity.BookingPassenger;
 import com.journeygo.modules.booking.entity.BookingPassengerChange;
 import com.journeygo.modules.booking.entity.BookingPassengerChangeItem;
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerAttendanceStatus;
 import com.journeygo.modules.booking.entity.enums.PassengerChangeStatus;
 import com.journeygo.modules.booking.repository.BookingPassengerChangeRepository;
 import com.journeygo.modules.booking.repository.BookingPassengerRepository;
@@ -36,6 +38,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -206,11 +209,23 @@ public class ProviderBookingService {
                 .findRefundedBookingIds(providerId, REFUNDED_OUT_STATUSES));
     }
 
-    /** Phạm vi thời gian của màn "Theo lịch khởi hành". */
-    public enum DepartureScope { UPCOMING, PAST, ALL }
+    /**
+     * Phạm vi thời gian của màn "Theo lịch khởi hành".
+     *
+     * <ul>
+     *   <li>{@code ONGOING}: đang tiến hành ({@code date <= today <= endDate}).</li>
+     *   <li>{@code UPCOMING}: sắp tới ({@code today < date}).</li>
+     *   <li>{@code ENDED} / {@code PAST}: đã kết thúc ({@code today > endDate}).</li>
+     *   <li>{@code ALL}: tất cả lịch khởi hành.</li>
+     * </ul>
+     */
+    public enum DepartureScope { ONGOING, UPCOMING, ENDED, PAST, ALL }
+
+    /** Giai đoạn vận hành của một lịch khởi hành so với ngày hiện tại. */
+    public enum DeparturePhase { ONGOING, UPCOMING, ENDED }
 
     /**
-     * Danh sách lịch khởi hành (tour × ngày) của đối tác kèm số khách đã đăng ký.
+     * Danh sách lịch khởi hành (tour × ngày) của đối tác kèm số khách đã đăng ký và tiến độ điểm danh.
      *
      * <p>Nguồn dữ liệu: slot của tour ({@code tour_slots}) hợp với các ngày có booking
      * (tour cũ có thể có booking mà không có slot). Mặc định chỉ trả các ngày có ít nhất
@@ -221,11 +236,18 @@ public class ProviderBookingService {
                                                                    DepartureScope scope, LocalDate from, LocalDate to,
                                                                    boolean includeEmpty, Pageable pageable) {
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
-        DepartureScope effectiveScope = scope == null ? DepartureScope.UPCOMING : scope;
-        LocalDate lower = from != null ? from
-                : effectiveScope == DepartureScope.UPCOMING ? today : MIN_DATE;
-        LocalDate upper = to != null ? to
-                : effectiveScope == DepartureScope.PAST ? today.minusDays(1) : MAX_DATE;
+        DepartureScope rawScope = scope == null ? DepartureScope.ONGOING : scope;
+        DepartureScope effectiveScope = rawScope == DepartureScope.PAST ? DepartureScope.ENDED : rawScope;
+
+        LocalDate lower = from != null ? from : switch (effectiveScope) {
+            case UPCOMING -> today.plusDays(1);
+            case ONGOING, ENDED, ALL, PAST -> MIN_DATE;
+        };
+        LocalDate upper = to != null ? to : switch (effectiveScope) {
+            case ONGOING -> today;
+            case ENDED, PAST -> today.minusDays(1);
+            case UPCOMING, ALL -> MAX_DATE;
+        };
 
         Map<DepartureKey, DepartureAccumulator> rows = new LinkedHashMap<>();
         if (!lower.isAfter(upper)) {
@@ -235,6 +257,7 @@ public class ProviderBookingService {
                 DepartureAccumulator acc = rows.computeIfAbsent(
                         new DepartureKey(tour.getTourId(), slot.getSlotDate()), k -> new DepartureAccumulator());
                 acc.tourTitle = tour.getTitle();
+                acc.durationDays = Math.max(1, tour.getDurationDays());
                 acc.capacity = slot.getCapacity();
                 acc.reservedSeats = slot.getBookedCount();
                 acc.slotStatus = slot.getStatus();
@@ -292,20 +315,45 @@ public class ProviderBookingService {
                     acc.pendingSeats += seats;
                 }
             }
+            for (Object[] r : passengerRepository.aggregateProviderAttendance(
+                    providerId, lower, upper, ATTENDING_STATUSES, REFUNDED_OUT_STATUSES)) {
+                Long rowTourId = (Long) r[0];
+                if (tourId != null && !tourId.equals(rowTourId)) continue;
+                DepartureAccumulator acc = rows.get(new DepartureKey(rowTourId, (LocalDate) r[1]));
+                if (acc == null) continue;
+                PassengerAttendanceStatus attendance = (PassengerAttendanceStatus) r[2];
+                int count = ((Number) r[3]).intValue();
+                if (attendance == PassengerAttendanceStatus.PRESENT) {
+                    acc.presentCount += count;
+                } else if (attendance == PassengerAttendanceStatus.ABSENT) {
+                    acc.absentCount += count;
+                } else {
+                    acc.unmarkedCount += count;
+                }
+            }
         }
 
-        // Tour không có slot trong khoảng ngày ⇒ chưa có tên, nạp bổ sung.
-        Set<Long> missingTitles = new HashSet<>();
-        rows.forEach((k, acc) -> { if (acc.tourTitle == null) missingTitles.add(k.tourId()); });
-        Map<Long, String> titles = new HashMap<>();
-        tourRepository.findAllById(missingTitles).forEach(t -> titles.put(t.getTourId(), t.getTitle()));
+        // Tour không có slot trong khoảng ngày ⇒ chưa có tên & durationDays, nạp bổ sung.
+        Set<Long> missingMeta = new HashSet<>();
+        rows.forEach((k, acc) -> {
+            if (acc.tourTitle == null || acc.durationDays == null) {
+                missingMeta.add(k.tourId());
+            }
+        });
+        Map<Long, Tour> extraTours = new HashMap<>();
+        if (!missingMeta.isEmpty()) {
+            tourRepository.findAllById(missingMeta).forEach(t -> extraTours.put(t.getTourId(), t));
+        }
 
-        Comparator<Map.Entry<DepartureKey, DepartureAccumulator>> byDate = buildDateComparator(effectiveScope, today);
+        Comparator<ProviderDepartureResponse> comparator = buildResponseComparator(effectiveScope);
         List<ProviderDepartureResponse> all = rows.entrySet().stream()
                 .filter(e -> includeEmpty || e.getValue().anyBooking)
-                .sorted(byDate.thenComparing(e -> e.getKey().tourId()))
-                .map(e -> e.getValue().toResponse(e.getKey(),
-                        titles.getOrDefault(e.getKey().tourId(), null), today))
+                .map(e -> {
+                    Tour fallbackTour = extraTours.get(e.getKey().tourId());
+                    return e.getValue().toResponse(e.getKey(), fallbackTour, today);
+                })
+                .filter(resp -> matchesScope(resp, effectiveScope, from, to))
+                .sorted(comparator.thenComparing(ProviderDepartureResponse::tourId))
                 .toList();
 
         int start = (int) Math.min(pageable.getOffset(), all.size());
@@ -313,34 +361,60 @@ public class ProviderBookingService {
         return PageResponse.from(new PageImpl<>(all.subList(start, end), pageable, all.size()));
     }
 
+    private static boolean matchesScope(ProviderDepartureResponse resp, DepartureScope scope,
+                                        LocalDate from, LocalDate to) {
+        if (from != null || to != null || scope == DepartureScope.ALL) {
+            return true;
+        }
+        return switch (scope) {
+            case ONGOING -> DeparturePhase.ONGOING.name().equals(resp.phase());
+            case UPCOMING -> DeparturePhase.UPCOMING.name().equals(resp.phase());
+            case ENDED, PAST -> DeparturePhase.ENDED.name().equals(resp.phase());
+            case ALL -> true;
+        };
+    }
+
     /**
-     * Sắp xếp departure theo ngày đi:
+     * Sắp xếp lịch khởi hành:
      * <ul>
-     *   <li>{@code UPCOMING}: ngày tăng dần (gần nhất lên đầu).</li>
-     *   <li>{@code PAST}: ngày giảm dần (gần nhất vừa qua lên đầu).</li>
-     *   <li>{@code ALL}: các chuyến sắp diễn ra (ngày &gt;= hôm nay) tăng dần đứng trước,
-     *       sau đó tới các chuyến đã qua giảm dần.</li>
+     *   <li>{@code ONGOING} / {@code UPCOMING}: ngày tăng dần (gần nhất lên đầu).</li>
+     *   <li>{@code ENDED}: ngày giảm dần (vừa kết thúc lên đầu).</li>
+     *   <li>{@code ALL}: {@code ONGOING} (tăng dần) → {@code UPCOMING} (tăng dần) → {@code ENDED} (giảm dần).</li>
      * </ul>
      */
-    private static Comparator<Map.Entry<DepartureKey, DepartureAccumulator>> buildDateComparator(
-            DepartureScope scope, LocalDate today) {
-        Comparator<Map.Entry<DepartureKey, DepartureAccumulator>> asc =
-                Comparator.comparing(e -> e.getKey().date());
-        Comparator<Map.Entry<DepartureKey, DepartureAccumulator>> desc = asc.reversed();
-        if (scope == DepartureScope.PAST) return desc;
+    private static Comparator<ProviderDepartureResponse> buildResponseComparator(DepartureScope scope) {
+        Comparator<ProviderDepartureResponse> asc = Comparator.comparing(ProviderDepartureResponse::date);
+        Comparator<ProviderDepartureResponse> desc = asc.reversed();
+        if (scope == DepartureScope.ENDED || scope == DepartureScope.PAST) return desc;
         if (scope == DepartureScope.ALL) {
-            // Chuyến sắp diễn ra (>= hôm nay) đứng trước & tăng dần;
-            // sau đó là các chuyến đã qua, giảm dần.
             return (a, b) -> {
-                boolean pastA = a.getKey().date().isBefore(today);
-                boolean pastB = b.getKey().date().isBefore(today);
-                if (pastA != pastB) return pastA ? 1 : -1;
-                return pastA
-                        ? b.getKey().date().compareTo(a.getKey().date())
-                        : a.getKey().date().compareTo(b.getKey().date());
+                int rankA = phaseRank(a.phase());
+                int rankB = phaseRank(b.phase());
+                if (rankA != rankB) return Integer.compare(rankA, rankB);
+                return DeparturePhase.ENDED.name().equals(a.phase())
+                        ? b.date().compareTo(a.date())
+                        : a.date().compareTo(b.date());
             };
         }
         return asc;
+    }
+
+    private static int phaseRank(String phase) {
+        if (DeparturePhase.ONGOING.name().equals(phase)) return 0;
+        if (DeparturePhase.UPCOMING.name().equals(phase)) return 1;
+        return 2;
+    }
+
+    static DeparturePhase resolvePhase(LocalDate startDate, int durationDays, LocalDate today) {
+        LocalDate endDate = computeEndDate(startDate, durationDays);
+        if (today.isBefore(startDate)) return DeparturePhase.UPCOMING;
+        if (today.isAfter(endDate)) return DeparturePhase.ENDED;
+        return DeparturePhase.ONGOING;
+    }
+
+    static LocalDate computeEndDate(LocalDate startDate, int durationDays) {
+        int safeDays = Math.max(1, durationDays);
+        return startDate.plusDays(safeDays - 1L);
     }
 
     /** Booking được tính là "khách đã đăng ký". */
@@ -359,6 +433,7 @@ public class ProviderBookingService {
 
     private static final class DepartureAccumulator {
         String tourTitle;
+        Integer durationDays;
         Integer capacity;
         Integer reservedSeats;
         TourSlotStatus slotStatus;
@@ -371,18 +446,128 @@ public class ProviderBookingService {
         int pendingSeats;
         /** Số chỗ còn bị giữ bởi đơn đã được Admin duyệt hoàn tiền. */
         int refundedSeats;
+        int presentCount;
+        int absentCount;
+        int unmarkedCount;
         BigDecimal revenue = BigDecimal.ZERO;
         final Map<GuestType, Integer> guestBreakdown = new EnumMap<>(GuestType.class);
 
-        ProviderDepartureResponse toResponse(DepartureKey key, String fallbackTitle, LocalDate today) {
+        ProviderDepartureResponse toResponse(DepartureKey key, Tour fallbackTour, LocalDate today) {
+            String resolvedTitle = tourTitle != null
+                    ? tourTitle
+                    : (fallbackTour != null ? fallbackTour.getTitle() : null);
+            int resolvedDays = durationDays != null
+                    ? Math.max(1, durationDays)
+                    : (fallbackTour != null ? Math.max(1, fallbackTour.getDurationDays()) : 1);
+            LocalDate endDate = computeEndDate(key.date(), resolvedDays);
+            DeparturePhase phase = resolvePhase(key.date(), resolvedDays, today);
             // Số chỗ đang chiếm thực tế = chỗ đã giữ trên slot − chỗ của đơn đã hoàn tiền.
             Integer seatsHeld = reservedSeats == null ? null : Math.max(0, reservedSeats - refundedSeats);
-            return new ProviderDepartureResponse(key.tourId(),
-                    tourTitle != null ? tourTitle : fallbackTitle,
-                    key.date(), capacity, seatsHeld, slotStatus,
-                    confirmedBookings, confirmedGuests, confirmedSeats,
-                    pendingBookings, pendingGuests, pendingSeats,
-                    guestBreakdown, revenue, key.date().isBefore(today));
+            return new ProviderDepartureResponse(
+                    key.tourId(),
+                    resolvedTitle,
+                    key.date(),
+                    endDate,
+                    resolvedDays,
+                    phase.name(),
+                    capacity,
+                    seatsHeld,
+                    slotStatus,
+                    confirmedBookings,
+                    confirmedGuests,
+                    confirmedSeats,
+                    pendingBookings,
+                    pendingGuests,
+                    pendingSeats,
+                    guestBreakdown,
+                    revenue,
+                    phase == DeparturePhase.ENDED,
+                    presentCount,
+                    absentCount,
+                    unmarkedCount);
+        }
+    }
+
+    /**
+     * Đối tác đánh dấu điểm danh (PRESENT / ABSENT / UNMARKED) cho một hành khách.
+     *
+     * <p>Chỉ cho phép khi chuyến đi đang tiến hành ({@code date <= today <= endDate}),
+     * đơn đã thanh toán chưa hoàn tiền hủy và hành khách còn hoạt động ({@code ACTIVE}).
+     */
+    @Transactional
+    public BookingPassengerResponse updatePassengerAttendance(Long providerId,
+                                                              Long bookingId,
+                                                              Long passengerId,
+                                                              PassengerAttendanceStatus attendanceStatus) {
+        Booking booking = bookingRepository.findByIdWithRelations(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        requireOwnTour(booking, providerId);
+
+        if (!isRegistered(booking.getStatus()) || findRefundedBookingIds(providerId).contains(booking.getId())) {
+            throw new AppException(ErrorCode.BOOKING_ATTENDANCE_NOT_ALLOWED,
+                    "Chỉ được điểm danh cho đơn đã thanh toán và đang tham gia chuyến đi");
+        }
+
+        int durationDays = booking.getTour() != null ? Math.max(1, booking.getTour().getDurationDays()) : 1;
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        if (resolvePhase(booking.getExperienceDate(), durationDays, today) != DeparturePhase.ONGOING) {
+            throw new AppException(ErrorCode.BOOKING_ATTENDANCE_NOT_ALLOWED);
+        }
+
+        BookingPassenger passenger = passengerRepository.findByIdAndBooking_Id(passengerId, bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
+        if (!passenger.isActive()) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_NOT_ACTIVE);
+        }
+
+        applyAttendance(passenger, attendanceStatus, providerId);
+        BookingPassenger saved = passengerRepository.save(passenger);
+        return BookingPassengerResponse.fromEntity(saved, booking.getExperienceDate());
+    }
+
+    /**
+     * Đối tác điểm danh hàng loạt tất cả hành khách hợp lệ của một lịch khởi hành (tour × ngày).
+     *
+     * @return số hành khách đã cập nhật
+     */
+    @Transactional
+    public int bulkUpdateDepartureAttendance(Long providerId,
+                                             Long tourId,
+                                             LocalDate date,
+                                             PassengerAttendanceStatus attendanceStatus) {
+        Tour tour = tourRepository.findByTourId(tourId)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_NOT_FOUND));
+        Long ownerId = tour.getCreatedBy() != null ? tour.getCreatedBy().getId() : null;
+        if (ownerId == null || !ownerId.equals(providerId)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED,
+                    "Bạn chỉ có thể điểm danh tour do mình tạo");
+        }
+
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        if (resolvePhase(date, Math.max(1, tour.getDurationDays()), today) != DeparturePhase.ONGOING) {
+            throw new AppException(ErrorCode.BOOKING_ATTENDANCE_NOT_ALLOWED);
+        }
+
+        List<BookingPassenger> passengers = passengerRepository.findActiveAttendingPassengersForDeparture(
+                providerId, tourId, date, ATTENDING_STATUSES, REFUNDED_OUT_STATUSES);
+        for (BookingPassenger p : passengers) {
+            applyAttendance(p, attendanceStatus, providerId);
+        }
+        passengerRepository.saveAll(passengers);
+        return passengers.size();
+    }
+
+    private static void applyAttendance(BookingPassenger passenger,
+                                        PassengerAttendanceStatus status,
+                                        Long providerId) {
+        PassengerAttendanceStatus effective = status == null ? PassengerAttendanceStatus.UNMARKED : status;
+        passenger.setAttendanceStatus(effective);
+        if (effective == PassengerAttendanceStatus.UNMARKED) {
+            passenger.setAttendanceMarkedAt(null);
+            passenger.setAttendanceMarkedBy(null);
+        } else {
+            passenger.setAttendanceMarkedAt(Instant.now());
+            passenger.setAttendanceMarkedBy(providerId);
         }
     }
 

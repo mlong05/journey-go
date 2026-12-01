@@ -1,6 +1,7 @@
 package com.journeygo.modules.booking.entity;
 
 import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerAttendanceStatus;
 import com.journeygo.modules.tour.entity.GuestType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -92,6 +93,20 @@ public class BookingPassenger {
     @Builder.Default
     private BookingPassengerStatus status = BookingPassengerStatus.ACTIVE;
 
+    /** Trạng thái điểm danh trong ngày trải nghiệm: UNMARKED | PRESENT | ABSENT. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "attendance_status", nullable = false, length = 20)
+    @Builder.Default
+    private PassengerAttendanceStatus attendanceStatus = PassengerAttendanceStatus.UNMARKED;
+
+    /** Thời điểm đối tác cập nhật điểm danh gần nhất. */
+    @Column(name = "attendance_marked_at")
+    private Instant attendanceMarkedAt;
+
+    /** ID tài khoản đối tác / admin đã cập nhật điểm danh gần nhất. */
+    @Column(name = "attendance_marked_by")
+    private Long attendanceMarkedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -104,6 +119,9 @@ public class BookingPassenger {
         this.updatedAt = Instant.now();
         if (this.status == null) {
             this.status = BookingPassengerStatus.ACTIVE;
+        }
+        if (this.attendanceStatus == null) {
+            this.attendanceStatus = PassengerAttendanceStatus.UNMARKED;
         }
         if (this.guestType == null) {
             this.guestType = GuestType.ADULT;

@@ -124,5 +124,6 @@
   "community.myPostsEmptyTitle": "まだ投稿がありません",
   "community.myPostsEmptyDesc": "ツアーの体験をコミュニティでシェアしましょう。",
   "community.writePostNow": "今すぐ投稿する",
-  "community.editPostSuccess": "変更を保存しました。公開済みの投稿は再度審査されます。"
+  "community.editPostSuccess": "変更を保存しました。公開済みの投稿は再度審査されます。",
+  "community.loginRequiredMessage": "この機能を利用するにはログインが必要です。"
 }

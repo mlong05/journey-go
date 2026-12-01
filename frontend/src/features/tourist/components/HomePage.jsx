@@ -73,7 +73,7 @@ function DepartureCalendar({ counts, value, onChange, today }) {
         <button type="button" onClick={() => shift(1)} aria-label={t("home.cal.nextMonth")}
           className="grid h-7 w-7 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><ChevronRight size={16} /></button>
       </div>
-      <div className="grid grid-cols-7 gap-y-1 text-center">
+      <div className="grid grid-cols-7 gap-x-0.5 gap-y-1 text-center">
         {DOW_INDEXES.map((d) => <span key={d} className={`text-[11px] font-bold ${d === 0 ? "text-orange-600" : "text-slate-400"}`}>{t(`weekday.short.${d}`)}</span>)}
         {Array.from({ length: lead }, (_, i) => <span key={`e${i}`} />)}
         {Array.from({ length: days }, (_, i) => {
@@ -81,15 +81,17 @@ function DepartureCalendar({ counts, value, onChange, today }) {
           const n = counts.get(iso) || 0;
           const past = iso < today;
           const on = iso === value;
+          const countLabel = n && !past ? (n > 99 ? "99+" : t("home.cal.dayCount", { count: n })) : "";
           return (
             <button key={iso} type="button" disabled={past || !n} onClick={() => onChange(on ? "" : iso)}
               aria-pressed={on} aria-label={t("home.cal.dayAria", { date: dm(iso), count: n })}
-              className={`jg-press mx-auto flex h-9 w-8 flex-col items-center justify-center rounded-lg text-[13px] leading-none ${
+              title={n && !past ? t("home.cal.dayAria", { date: dm(iso), count: n }) : undefined}
+              className={`jg-press flex h-10 w-full flex-col items-center justify-center rounded-lg px-0.5 text-[13px] leading-none tabular-nums ${
                 on ? "bg-teal-700 font-bold text-white"
                   : n && !past ? "font-bold text-slate-800 hover:bg-teal-50"
                     : "text-slate-300"}`}>
-              {i + 1}
-              <span className={`mt-0.5 h-3 text-[9.5px] font-semibold ${on ? "text-teal-100" : "text-teal-700"}`}>{n && !past ? t("home.cal.dayCount", { count: n }) : ""}</span>
+              <span>{i + 1}</span>
+              <span className={`mt-1 h-2.5 max-w-full whitespace-nowrap text-[9px] font-semibold leading-none tracking-tight ${on ? "text-teal-100" : "text-teal-700"}`}>{countLabel}</span>
             </button>
           );
         })}

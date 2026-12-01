@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowUpDown,
   ArrowUpRight,
   CheckCircle2,
   ChevronRight,
@@ -125,8 +126,11 @@ function slaOf(iso) {
   return { label: "Mới", cls: "bg-emerald-50 text-emerald-700" };
 }
 
-function byOldest(field) {
-  return (a, b) => new Date(a?.[field] ?? 0).getTime() - new Date(b?.[field] ?? 0).getTime();
+function byTime(field, order = "oldest") {
+  return (a, b) => {
+    const diff = new Date(a?.[field] ?? 0).getTime() - new Date(b?.[field] ?? 0).getTime();
+    return order === "newest" ? -diff : diff;
+  };
 }
 
 function formatAvgReview(hours) {
@@ -149,6 +153,8 @@ export default function ModeratorDashboardPage() {
   const [commentReports, setCommentReports] = useState({ items: [], total: 0 });
   const [updatedAt, setUpdatedAt] = useState(null);
   const [tab, setTab] = useState("tours");
+  // Thứ tự sắp xếp hàng chờ: "oldest" (xa ngày nhất) | "newest" (gần nhất)
+  const [sortOrder, setSortOrder] = useState("oldest");
 
   // Khoảng thời gian đang xem — mặc định "Tất cả".
   const [range, setRange] = useState("all");
@@ -199,7 +205,14 @@ export default function ModeratorDashboardPage() {
   }, [reloadKey, range, customRange]);
 
   /* ── Số liệu tổng hợp ─────────────────────────────────────────────── */
-  const sortedTours = useMemo(() => [...tours].sort(byOldest("submittedAt")), [tours]);
+  const sortedTours = useMemo(
+    () => [...tours].sort(byTime("submittedAt", sortOrder)),
+    [tours, sortOrder],
+  );
+  const sortedPosts = useMemo(
+    () => [...posts.items].sort(byTime("createdAt", sortOrder)),
+    [posts.items, sortOrder],
+  );
 
   const tourCount = stats?.pending?.tours ?? tours.length;
   const postCount = stats?.pendingPosts ?? posts.total;
@@ -232,9 +245,9 @@ export default function ModeratorDashboardPage() {
         ...postReports.items.map((r) => ({ ...r, kind: "post" })),
         ...commentReports.items.map((r) => ({ ...r, kind: "comment" })),
       ]
-        .sort(byOldest("createdAt"))
+        .sort(byTime("createdAt", sortOrder))
         .slice(0, ROWS_PER_TAB),
-    [postReports.items, commentReports.items],
+    [postReports.items, commentReports.items, sortOrder],
   );
 
   const kpis = [
@@ -431,32 +444,45 @@ export default function ModeratorDashboardPage() {
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-bold text-slate-900">Hàng chờ cần xử lý</h2>
                 <p className="truncate text-xs text-slate-600">
-                  Hồ sơ cũ nhất lên đầu — ưu tiên mục quá hạn
+                  {sortOrder === "oldest"
+                    ? "Hồ sơ cũ nhất lên đầu — ưu tiên mục quá hạn"
+                    : "Hồ sơ gần nhất lên đầu — mới gửi duyệt"}
                 </p>
               </div>
             </div>
-            <div className="flex w-fit shrink-0 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                    tab === t.id
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {t.label}
-                  <span
-                    className={`rounded-full px-1.5 text-[10px] tabular-nums ${
-                      t.count > 0 ? "bg-amber-100 text-amber-700" : "bg-slate-200 text-slate-500"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSortOrder((s) => (s === "oldest" ? "newest" : "oldest"))}
+                title="Đổi thứ tự sắp xếp theo thời gian"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <ArrowUpDown size={13} className="text-slate-500" />
+                {sortOrder === "oldest" ? "Xa ngày nhất" : "Gần nhất"}
+              </button>
+              <div className="flex w-fit shrink-0 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                {tabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                      tab === t.id
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
-                    {loading ? "…" : t.count}
-                  </span>
-                </button>
-              ))}
+                    {t.label}
+                    <span
+                      className={`rounded-full px-1.5 text-[10px] tabular-nums ${
+                        t.count > 0 ? "bg-amber-100 text-amber-700" : "bg-slate-200 text-slate-500"
+                      }`}
+                    >
+                      {loading ? "…" : t.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -491,7 +517,7 @@ export default function ModeratorDashboardPage() {
               />
             ) : tab === "posts" ? (
               <QueueList
-                rows={posts.items}
+                rows={sortedPosts}
                 empty="Không có bài cộng đồng nào chờ duyệt."
                 render={(p) => (
                   <QueueRow

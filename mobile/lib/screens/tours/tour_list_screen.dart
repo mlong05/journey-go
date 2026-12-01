@@ -2,10 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../l10n/locale_controller.dart';
+import '../../core/models/booking_model.dart';
+import '../../core/models/refund_model.dart';
+import '../../core/models/tour_journey_model.dart';
 import '../../core/models/tour_model.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/booking_service.dart';
 import '../../core/services/catalog_service.dart';
+import '../../core/services/progress_service.dart';
+import '../../core/services/refund_service.dart';
 import '../../core/services/tour_service.dart';
 import '../rewards/rewards_widgets.dart' show RewardsMessageView, RewardsSkeletonList;
 import 'tour_cards.dart';
@@ -110,22 +115,43 @@ class _TourListScreenState extends State<TourListScreen> {
   /// ⚠️ Lời mời CHƯA xác nhận cũng ẩn tour ⇒ gộp thêm `getMyPendingInvitations()`
   /// (`getAccessibleBookings()` chỉ có đơn khi hành khách ĐÃ liên kết tài khoản).
   Future<void> _loadOwned() async {
-    try {
-      final bookings = await BookingService().getAccessibleBookings();
-      final ids = {for (final b in bookings) if (b.blocksRebook) b.tourId};
-      // Lời mời đang chờ xác nhận ⇒ tour đó cũng không hiện ở danh sách.
+    Future<T> safe<T>(Future<T> Function() fn, T fallback) async {
       try {
-        final invitations = await BookingService().getMyPendingInvitations();
-        for (final inv in invitations) {
-          final tourId = inv['tourId'];
-          final status = inv['status'];
-          final usable = inv['usable'];
-          if (tourId == null) continue;
-          if (status != 'PENDING' || usable == false) continue;
-          final parsed = tourId is int ? tourId : int.tryParse('$tourId');
-          if (parsed != null) ids.add(parsed);
-        }
-      } catch (_) {}
+        return await fn();
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    try {
+      final results = await Future.wait<Object>([
+        BookingService().getAccessibleBookings(),
+        safe<List<RefundModel>>(() => RefundService().getMyRefunds(page: 0, size: 100), const []),
+        safe<List<TourJourney>>(ProgressService().getJourneys, const []),
+        safe<List<Map<String, dynamic>>>(BookingService().getMyPendingInvitations, const []),
+      ]);
+      final bookings = results[0] as List<BookingModel>;
+      final refundIndex = RefundStateIndex.fromRefunds(results[1] as List<RefundModel>);
+      final journeys = results[2] as List<TourJourney>;
+      final invitations = results[3] as List<Map<String, dynamic>>;
+
+      final ids = <int>{
+        for (final b in bookings)
+          if (b.blocksRebook && !refundIndex.revokesTourAccess(b.id)) b.tourId,
+        for (final j in journeys)
+          if (j.status == ProgressStatus.inProgress &&
+              (j.bookingId == null || !refundIndex.revokesTourAccess(j.bookingId!)))
+            j.tourId,
+      };
+      for (final inv in invitations) {
+        final tourId = inv['tourId'];
+        final status = inv['status'];
+        final usable = inv['usable'];
+        if (tourId == null) continue;
+        if (status != 'PENDING' || usable == false) continue;
+        final parsed = tourId is int ? tourId : int.tryParse('$tourId');
+        if (parsed != null) ids.add(parsed);
+      }
       if (mounted) setState(() => _owned = ids);
     } catch (_) {}
   }

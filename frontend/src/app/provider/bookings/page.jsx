@@ -28,8 +28,6 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
-  Clock,
   Loader2,
   RefreshCw,
   Ticket,
@@ -46,7 +44,6 @@ import {
   getBookingMessagesPage,
   getPassengerChanges,
   getProviderBookings,
-  getProviderDepartures,
   rejectPassengerChange,
   sendBookingMessage,
 } from "@/features/booking/services/passengerService";
@@ -55,6 +52,7 @@ import PaginationBar from "@/components/ui/PaginationBar";
 import ChatBubble from "@/components/ui/ChatBubble";
 import SearchSelect from "@/components/ui/SearchSelect";
 import PassengerChangeRefundPolicy from "@/features/booking/components/PassengerChangeRefundPolicy";
+import ProviderDeparturesView from "@/features/booking/components/ProviderDeparturesView";
 import { PAGE_SIZE } from "@/lib/pagination";
 const GUEST_LABELS = {
   ADULT: "Người lớn",
@@ -62,12 +60,6 @@ const GUEST_LABELS = {
   TODDLER: "Trẻ nhỏ",
   INFANT: "Em bé",
 };
-
-const SCOPE_OPTIONS = [
-  { value: "UPCOMING", label: "Sắp tới" },
-  { value: "PAST", label: "Đã qua" },
-  { value: "ALL", label: "Tất cả" },
-];
 
 /**
  * Bộ lọc trạng thái — danh sách này CHỈ gồm đơn đã thanh toán (khách thực sự tham gia).
@@ -83,9 +75,6 @@ const STATUS_BADGE = {
   CONFIRMED: "bg-emerald-100 text-emerald-700",
   COMPLETED: "bg-blue-100 text-blue-700",
 };
-
-const GUEST_ORDER = ["ADULT", "CHILD", "TODDLER", "INFANT"];
-const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const pageContent = (data) => (Array.isArray(data) ? data : (data?.content ?? []));
 
@@ -121,26 +110,6 @@ const toPage = (res) => {
   const items = pageContent(res);
   return { items, totalPages: res?.totalPages ?? 0, totalElements: res?.totalElements ?? items.length };
 };
-
-/** "T7, 14/11/2026" từ chuỗi LocalDate "2026-11-14". */
-function formatDepartureDate(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
-  if (!match) return formatLocalDate(value);
-  const [, y, m, d] = match;
-  const weekday = WEEKDAYS[new Date(Number(y), Number(m) - 1, Number(d)).getDay()];
-  return `${weekday}, ${d}/${m}/${y}`;
-}
-
-/** Trạng thái hiển thị của một lịch khởi hành. */
-function departureState(d) {
-  if (d.past) return { label: "Đã diễn ra", cls: "bg-slate-100 text-slate-600" };
-  if (d.slotStatus === "CLOSED") return { label: "Đã đóng bán", cls: "bg-slate-200 text-slate-700" };
-  if (!d.capacity) return { label: "Không có slot", cls: "bg-slate-100 text-slate-500" };
-  const used = d.reservedSeats ?? d.confirmedSeats + d.pendingSeats;
-  if (used >= d.capacity) return { label: "Đã đầy", cls: "bg-red-100 text-red-700" };
-  if (used / d.capacity >= 0.8) return { label: "Sắp đầy", cls: "bg-amber-100 text-amber-700" };
-  return { label: "Còn chỗ", cls: "bg-emerald-100 text-emerald-700" };
-}
 
 export default function ProviderBookingsPage() {
   const [view, setView] = useState("departures");
@@ -228,293 +197,9 @@ export default function ProviderBookingsPage() {
 
       {/* key = tourId ⇒ đổi tour thì về trang đầu. */}
       {view === "departures" ? (
-        <DeparturesView key={tourId} tourId={tourId} reloadKey={reloadKey} onChanged={refresh} />
+        <ProviderDeparturesView key={tourId} tourId={tourId} reloadKey={reloadKey} />
       ) : (
         <BookingsView key={tourId} tourId={tourId} reloadKey={reloadKey} onChanged={refresh} />
-      )}
-    </div>
-  );
-}
-
-/**
- * Tab "Theo lịch khởi hành": mỗi dòng là một tour × một ngày, kèm số khách / sức chứa.
- */
-function DeparturesView({ tourId, reloadKey, onChanged }) {
-  const [scope, setScope] = useState("UPCOMING");
-  const [includeEmpty, setIncludeEmpty] = useState(false);
-  const [page, setPage] = useState(0);
-  const [expandedKey, setExpandedKey] = useState(null);
-
-  const { loading, data: raw, error } = useRemote(
-    JSON.stringify(["departures", tourId, scope, includeEmpty, page, reloadKey]),
-    () => getProviderDepartures({ tourId, scope, includeEmpty, page, size: PAGE_SIZE }).then(toPage),
-    "Không thể tải lịch khởi hành.",
-  );
-  const data = raw ?? { items: [], totalPages: 0, totalElements: 0 };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
-          {SCOPE_OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => {
-                setScope(o.value);
-                setPage(0);
-              }}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                scope === o.value ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-emerald-600"
-            checked={includeEmpty}
-            onChange={(e) => {
-              setIncludeEmpty(e.target.checked);
-              setPage(0);
-            }}
-          />
-          Hiện cả ngày chưa có khách
-        </label>
-        <span className="ml-auto text-xs text-slate-500">{data.totalElements} lịch khởi hành</span>
-      </div>
-
-      {error && <ErrorBox message={error} />}
-
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white [scrollbar-width:thin]">
-        {loading ? (
-          <LoadingRow text="Đang tải lịch khởi hành..." />
-        ) : data.items.length === 0 ? (
-          <p className="py-16 text-center text-sm text-slate-500">
-            {scope === "PAST" ? "Chưa có lịch khởi hành nào đã qua." : "Chưa có lịch khởi hành nào có khách đặt."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {data.items.map((d) => {
-              const key = `${d.tourId}_${d.date}`;
-              const open = expandedKey === key;
-              return (
-                <li key={key}>
-                  <DepartureRow departure={d} open={open} onToggle={() => setExpandedKey(open ? null : key)} />
-                  {open && <DepartureBookings departure={d} reloadKey={reloadKey} />}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {data.totalElements > 0 && (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <PaginationBar
-            page={page}
-            totalPages={data.totalPages}
-            totalElements={data.totalElements}
-            unit="lịch khởi hành"
-            onChange={setPage}
-          />
-        </div>
-      )}
-    </>
-  );
-}
-
-function DepartureRow({ departure: d, open, onToggle }) {
-  const state = departureState(d);
-  const capacity = d.capacity || 0;
-  const confirmedPct = capacity ? Math.min(100, (d.confirmedSeats / capacity) * 100) : 0;
-  const pendingPct = capacity ? Math.min(100 - confirmedPct, (d.pendingSeats / capacity) * 100) : 0;
-  const breakdown = GUEST_ORDER.filter((g) => d.guestBreakdown?.[g] > 0)
-    .map((g) => `${d.guestBreakdown[g]} ${(GUEST_LABELS[g] ?? g).toLowerCase()}`)
-    .join(" · ");
-
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="grid w-full grid-cols-1 items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-50 md:grid-cols-[minmax(0,1fr)_220px_120px]"
-    >
-      <div className="flex min-w-0 items-start gap-2">
-        {open ? (
-          <ChevronDown size={16} className="mt-0.5 shrink-0 text-slate-400" />
-        ) : (
-          <ChevronRight size={16} className="mt-0.5 shrink-0 text-slate-400" />
-        )}
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-slate-900">{d.tourTitle ?? `Tour #${d.tourId}`}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-            <span className="flex items-center gap-1 font-semibold text-slate-700">
-              <CalendarDays size={13} /> {formatDepartureDate(d.date)}
-            </span>
-            <span>{d.confirmedBookings} đơn</span>
-            {breakdown && <span>{breakdown}</span>}
-          </p>
-        </div>
-      </div>
-
-      {/* Cột sức chứa — cố định 220px để thanh tiến trình luôn dài bằng nhau. */}
-      <div className="w-full pl-6 md:w-[220px] md:pl-0">
-        <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="flex items-center gap-1 text-slate-500">
-            <Users size={13} />
-            <span className="text-sm font-bold text-slate-900">{d.confirmedGuests}</span> khách
-          </span>
-          <span className="whitespace-nowrap text-slate-500">
-            {capacity ? (
-              <>
-                <b className="text-slate-800">{d.reservedSeats ?? d.confirmedSeats}</b>/{capacity} chỗ
-              </>
-            ) : (
-              "—"
-            )}
-          </span>
-        </div>
-        <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full bg-emerald-500" style={{ width: `${confirmedPct}%` }} />
-          <div className="h-full bg-amber-300" style={{ width: `${pendingPct}%` }} />
-        </div>
-        {d.pendingBookings > 0 && (
-          <p className="mt-1 flex items-center gap-1 text-[11px] text-amber-700">
-            <Clock size={11} /> {d.pendingGuests} khách đang giữ chỗ ({d.pendingBookings} đơn chờ thanh toán)
-          </p>
-        )}
-      </div>
-
-      {/*
-        ⚠️ Cột trạng thái + doanh thu: badge dùng W CỐ ĐỊNH (không min-w) ⇒
-        badge "Đã diễn ra" / "Sắp đầy" / "Còn chỗ" (độ dài khác nhau) vẫn chiếm
-        đúng một ô ⇒ số tiền luôn nằm thẳng hàng giữa các dòng.
-      */}
-      <div className="flex items-center justify-between gap-3 pl-6 md:flex-col md:items-end md:pl-0">
-        <span
-          className={`inline-flex w-[96px] shrink-0 justify-center rounded-full px-2 py-0.5 text-[10px] font-bold ${state.cls}`}
-        >
-          {state.label}
-        </span>
-        <span className="w-[120px] shrink-0 whitespace-nowrap text-right font-mono text-xs font-bold text-slate-900">
-          {formatVND(d.revenue)}
-        </span>
-      </div>
-    </button>
-  );
-}
-
-/**
- * Các đơn + danh sách hành khách thực tế của một lịch khởi hành
- * (mở rộng từ dòng tour × ngày).
- *
- * Yêu cầu nghiệp vụ: đối tác cần danh sách NGƯỜI THỰC TẾ đã đăng ký (những người được
- * điền khi đặt tour), không phải tên tài khoản đặt tour. Vì vậy mỗi đơn hiển thị kèm
- * danh sách hành khách ngay bên dưới, không cần bấm thêm vào đơn.
- */
-function DepartureBookings({ departure, reloadKey }) {
-  const { loading, data, error } = useRemote(
-    JSON.stringify(["departure-bookings", departure.tourId, departure.date, reloadKey]),
-    () =>
-      getProviderBookings({ tourId: departure.tourId, date: departure.date, page: 0, size: 100 }).then(
-        pageContent,
-      ),
-    "Không thể tải danh sách đơn.",
-  );
-  const bookings = data ?? [];
-
-  const totalPassengers = bookings.reduce(
-    (sum, b) => sum + (b.passengers?.length ?? b.passengerCount ?? 0),
-    0,
-  );
-
-  return (
-    <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-4">
-      {error && <ErrorBox message={error} />}
-      {loading ? (
-        <LoadingRow text="Đang tải danh sách khách..." />
-      ) : bookings.length === 0 ? (
-        <p className="py-4 text-center text-xs text-slate-500">Ngày này chưa có đơn nào.</p>
-      ) : (
-        <>
-          <p className="mb-3 flex items-center gap-1.5 text-xs font-bold text-slate-700">
-            <Users size={13} />
-            Danh sách khách đã đăng ký ({totalPassengers} người · {bookings.length} đơn)
-          </p>
-          <div className="space-y-3">
-            {bookings.map((b) => (
-              <div
-                key={b.id}
-                className="overflow-hidden rounded-xl border border-slate-200 bg-white"
-              >
-                {/* Header của nhóm: tài khoản đặt tour + trạng thái đơn */}
-                <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-2">
-                  <span className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900">
-                    Đơn của tài khoản: {b.touristName}
-                  </span>
-                  {/*
-                    ⚠️ Badge dùng `w-[104px]` (KHÔNG `min-w`) ⇒ độ rộng CỐ ĐỊNH ⇒
-                    các nhóm có badge dài/ngắn vẫn cùng vị trí. Cùng logic với
-                    `BookingRow` ở tab "Theo đơn".
-                  */}
-                  <span
-                    className={`inline-flex w-[104px] shrink-0 justify-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      STATUS_BADGE[b.status] ?? "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {BOOKING_STATUS_LABELS[b.status] ?? b.status}
-                  </span>
-                  <span className="w-[120px] shrink-0 whitespace-nowrap text-right font-mono text-xs font-bold text-slate-900">
-                    {formatVND(b.totalAmount)}
-                  </span>
-                </div>
-
-                {/* Danh sách người thực tế đăng ký tour */}
-                <ul className="divide-y divide-slate-100">
-                  {(b.passengers ?? []).map((p) => (
-                    <li
-                      key={p.id}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-900">
-                          {p.fullName}
-                          {p.bookingCustomer && (
-                            <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                              Người đặt
-                            </span>
-                          )}
-                          {p.status === "REPLACED" && (
-                            <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                              Đã thay thế
-                            </span>
-                          )}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          {p.guestTypeLabel ?? GUEST_LABELS[p.guestType] ?? p.guestType}
-                          {p.ageAtExperience != null ? ` · ${p.ageAtExperience} tuổi` : ""}
-                          {p.email ? ` · ${p.email}` : ""}
-                          {` · ${p.hasAccount ? "Đã có tài khoản" : "Chưa có tài khoản"}`}
-                        </p>
-                      </div>
-                      <span className="w-[120px] shrink-0 whitespace-nowrap text-right font-mono text-xs font-bold text-slate-900">
-                        {formatVND(p.price)}
-                      </span>
-                    </li>
-                  ))}
-                  {(b.passengers ?? []).length === 0 && (
-                    <li className="px-4 py-3 text-center text-xs text-slate-500">
-                      Đơn này chưa có thông tin hành khách.
-                    </li>
-                  )}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </>
       )}
     </div>
   );

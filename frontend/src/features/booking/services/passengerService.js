@@ -163,12 +163,12 @@ export async function getProviderBookings({ tourId, date, statuses, page = 0, si
 }
 
 /**
- * Lịch khởi hành (tour × ngày) của đối tác kèm số khách đã đăng ký.
- * scope: "UPCOMING" | "PAST" | "ALL"; includeEmpty = hiện cả ngày chưa có đơn.
+ * Lịch khởi hành (tour × ngày) của đối tác kèm số khách đã đăng ký và tiến độ điểm danh.
+ * scope: "ONGOING" | "UPCOMING" | "ENDED" | "ALL"; includeEmpty = hiện cả ngày chưa có đơn.
  */
 export async function getProviderDepartures({
   tourId,
-  scope = "UPCOMING",
+  scope = "ONGOING",
   includeEmpty = false,
   page = 0,
   size = 20,
@@ -181,6 +181,30 @@ export async function getProviderDepartures({
   });
   if (tourId) query.set("tourId", String(tourId));
   const res = await apiClient.get(`/provider/bookings/departures?${query.toString()}`);
+  return res?.data ?? res;
+}
+
+/**
+ * Đối tác điểm danh một hành khách (PRESENT | ABSENT | UNMARKED).
+ * Chỉ hoạt động khi chuyến đi đang tiến hành (date <= today <= endDate).
+ */
+export async function updatePassengerAttendance(bookingId, passengerId, attendanceStatus) {
+  const res = await apiClient.patch(
+    `/provider/bookings/${bookingId}/passengers/${passengerId}/attendance`,
+    { attendanceStatus },
+  );
+  return res?.data ?? res;
+}
+
+/**
+ * Đối tác điểm danh hàng loạt tất cả hành khách hợp lệ của một lịch khởi hành.
+ */
+export async function bulkUpdateDepartureAttendance({ tourId, date, attendanceStatus }) {
+  const res = await apiClient.patch(`/provider/bookings/departures/attendance/bulk`, {
+    tourId,
+    date,
+    attendanceStatus,
+  });
   return res?.data ?? res;
 }
 

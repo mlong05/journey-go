@@ -3,6 +3,7 @@ package com.journeygo.modules.booking.dto.response;
 import com.journeygo.modules.booking.entity.BookingPassenger;
 import com.journeygo.modules.booking.entity.enums.BookingPassengerStatus;
 import com.journeygo.modules.booking.entity.enums.InvitationStatus;
+import com.journeygo.modules.booking.entity.enums.PassengerAttendanceStatus;
 import com.journeygo.modules.tour.entity.GuestType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
@@ -42,7 +43,10 @@ public record BookingPassengerResponse(
         @Schema(description = "Thông tin cá nhân có hiển thị hay không") boolean personalInfoVisible,
         @Schema(description = "Trạng thái lời mời: PENDING | ACCEPTED | EXPIRED | REVOKED")
         InvitationStatus invitationStatus,
-        @Schema(description = "Thời điểm hết hạn của lời mời (24h)") Instant invitationExpiresAt
+        @Schema(description = "Thời điểm hết hạn của lời mời (24h)") Instant invitationExpiresAt,
+        @Schema(description = "Trạng thái điểm danh: UNMARKED | PRESENT | ABSENT")
+        PassengerAttendanceStatus attendanceStatus,
+        @Schema(description = "Thời điểm cập nhật điểm danh gần nhất") Instant attendanceMarkedAt
 ) {
 
     public static BookingPassengerResponse fromEntity(BookingPassenger p, LocalDate experienceDate) {
@@ -88,6 +92,10 @@ public record BookingPassengerResponse(
                 .personalInfoVisible(visible)
                 .invitationStatus(invitationStatus)
                 .invitationExpiresAt(invitationExpiresAt)
+                .attendanceStatus(p.getAttendanceStatus() != null
+                        ? p.getAttendanceStatus()
+                        : PassengerAttendanceStatus.UNMARKED)
+                .attendanceMarkedAt(p.getAttendanceMarkedAt())
                 .build();
     }
 }

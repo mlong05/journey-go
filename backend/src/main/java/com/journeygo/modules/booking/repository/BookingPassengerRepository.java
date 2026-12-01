@@ -76,6 +76,60 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                                                @Param("refundStatuses") List<RefundStatus> refundStatuses);
 
     /**
+     * Thống kê tiến độ điểm danh hành khách ĐANG HOẠT ĐỘNG theo (tour, ngày, trạng thái điểm danh)
+     * cho các đơn đã thanh toán (CONFIRMED / COMPLETED) và chưa bị hoàn tiền hủy đơn.
+     *
+     * <p>Mỗi dòng: {@code [tourId, experienceDate, attendanceStatus, guestCount]}.
+     */
+    @Query("""
+            SELECT b.tour.tourId, b.experienceDate, p.attendanceStatus, COUNT(p)
+            FROM BookingPassenger p JOIN p.booking b
+            WHERE b.tour.createdBy.id = :providerId
+              AND b.experienceDate BETWEEN :from AND :to
+              AND b.status IN :attendingStatuses
+              AND p.status = com.journeygo.modules.booking.entity.enums.BookingPassengerStatus.ACTIVE
+              AND NOT EXISTS (
+                  SELECT rr.id FROM RefundRequest rr
+                  WHERE rr.payment.booking.id = b.id
+                    AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+              )
+            GROUP BY b.tour.tourId, b.experienceDate, p.attendanceStatus
+            """)
+    List<Object[]> aggregateProviderAttendance(
+            @Param("providerId") Long providerId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("attendingStatuses") List<com.journeygo.modules.booking.entity.enums.BookingStatus> attendingStatuses,
+            @Param("refundStatuses") List<RefundStatus> refundStatuses);
+
+    /**
+     * Lấy tất cả hành khách ACTIVE thuộc các đơn hợp lệ (đã thanh toán, chưa hoàn tiền hủy đơn)
+     * của một lịch khởi hành (tour × ngày) để đối tác điểm danh hàng loạt.
+     */
+    @Query("""
+            SELECT p FROM BookingPassenger p JOIN FETCH p.booking b
+            WHERE b.tour.createdBy.id = :providerId
+              AND b.tour.tourId = :tourId
+              AND b.experienceDate = :experienceDate
+              AND b.status IN :attendingStatuses
+              AND p.status = com.journeygo.modules.booking.entity.enums.BookingPassengerStatus.ACTIVE
+              AND NOT EXISTS (
+                  SELECT rr.id FROM RefundRequest rr
+                  WHERE rr.payment.booking.id = b.id
+                    AND rr.status IN :refundStatuses
+                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+              )
+            ORDER BY b.id ASC, p.createdAt ASC
+            """)
+    List<BookingPassenger> findActiveAttendingPassengersForDeparture(
+            @Param("providerId") Long providerId,
+            @Param("tourId") Long tourId,
+            @Param("experienceDate") LocalDate experienceDate,
+            @Param("attendingStatuses") List<com.journeygo.modules.booking.entity.enums.BookingStatus> attendingStatuses,
+            @Param("refundStatuses") List<RefundStatus> refundStatuses);
+
+    /**
      * Danh sách hành khách đang tham gia (đã thanh toán, chưa hoàn tiền) thuộc các TourSlot chỉ định —
      * dùng cho bảng tổng hợp hành khách đoàn ghép (Passenger Manifest) của 2 tour ghép.
      *

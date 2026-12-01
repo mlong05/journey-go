@@ -124,5 +124,6 @@
   "community.myPostsEmptyTitle": "You haven't written any posts yet",
   "community.myPostsEmptyDesc": "Share your tour experiences with the community.",
   "community.writePostNow": "Write a post now",
-  "community.editPostSuccess": "Changes saved. Published posts will be reviewed again."
+  "community.editPostSuccess": "Changes saved. Published posts will be reviewed again.",
+  "community.loginRequiredMessage": "You must sign in to use this feature."
 }
