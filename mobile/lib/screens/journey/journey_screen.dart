@@ -1398,7 +1398,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
           SizedBox(
             width: 72,
             height: 72,
-            child: Photo(url: _imageOf(dest), width: 72, borderRadius: BorderRadius.circular(14)),
+            child: Photo(url: dest.checkedIn ? _imageOf(dest) : null, width: 72, borderRadius: BorderRadius.circular(14)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1496,9 +1496,9 @@ class _JourneyScreenState extends State<JourneyScreen> {
     );
   }
 
-  /// Ảnh trạm kèm lời giới thiệu ngắn (phần công khai); chạm để xem trước điểm dừng.
+  /// Ảnh trạm kèm lời giới thiệu ngắn; ảnh thuộc điểm đến chỉ hiện sau khi check-in.
   Widget _stopPhoto(JourneyDestination dest) {
-    final image = _imageOf(dest);
+    final image = dest.checkedIn ? _imageOf(dest) : null;
     final stop = _stopOf(dest);
     final text = stop?.shortDescription;
     if (image == null && text == null) return const SizedBox.shrink();
@@ -1556,10 +1556,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
     final unlocked = dest.checkedIn;
 
     // Nội dung văn hoá: giới thiệu trước số lượng (nội dung thật chỉ tải sau check-in)
+    final totalCulturePhotos = (stop?.culturalImageTotal ?? 0) + (stop?.imageUrl != null ? 1 : 0);
     final cultureParts = <String>[
       if (stop?.hasCulturalStory ?? !_isWizard) appL10n.jsStory,
       if (stop?.videoUrl != null) 'Video',
-      if ((stop?.culturalImageTotal ?? 0) > 0) appL10n.tdArchivePhotos(stop!.culturalImageTotal),
+      if (totalCulturePhotos > 0) appL10n.tdArchivePhotos(totalCulturePhotos),
       if ((stop?.artifactTotal ?? 0) > 0) appL10n.tdArtifactCount(stop!.artifactTotal),
     ];
     final read = _cultureRead.contains(dest.destinationId);
@@ -1973,7 +1974,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 progress: _navActive ? _progress : null,
                 destinationName: _navDestination!.name,
                 destinationOrder: _navDestination!.orderIndex,
-                destinationImage: _imageOf(_navDestination!),
+                destinationImage: _navDestination!.checkedIn ? _imageOf(_navDestination!) : null,
                 teaser: _stopOf(_navDestination!)?.shortDescription,
                 vehicle: _vehicle,
                 loading: _routeLoading,
@@ -2078,7 +2079,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
               SizedBox(
                 width: 64,
                 height: 64,
-                child: Photo(url: _imageOf(dest), width: 64, borderRadius: BorderRadius.circular(14)),
+                child: Photo(url: dest.checkedIn ? _imageOf(dest) : null, width: 64, borderRadius: BorderRadius.circular(14)),
               ),
               const SizedBox(width: 12),
               Expanded(

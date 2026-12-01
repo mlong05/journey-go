@@ -68,6 +68,15 @@ class ServerFinder {
   /// Thử song song mọi địa chỉ nhưng chọn theo THỨ TỰ ƯU TIÊN (không phải địa chỉ trả lời
   /// nhanh nhất): khi cả backend 8088 lẫn Docker 8080 cùng chạy, app luôn dùng cùng một backend.
   static Future<String> _probeAll() async {
+    // Khi .env đã chỉ định rõ API_BASE_URL (domain production/deploy), dùng thẳng luôn —
+    // không dò thử với timeout ngắn 2.5s vì mạng di động / Cloudflare cold-start dễ vượt
+    // quá 2.5s rồi đánh dấu lastProbeFailed = true khiến màn Đăng nhập bị chặn oan.
+    final env = envBaseUrl;
+    if (env != null) {
+      lastProbeFailed = false;
+      return env;
+    }
+
     final list = candidates;
     final results = await Future.wait(
       list.map((url) => isReachable(url, timeout: const Duration(milliseconds: 2500))),

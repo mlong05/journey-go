@@ -1133,16 +1133,11 @@ class _StopCard extends StatelessWidget {
                     child: SizedBox(
                       width: 84,
                       height: 84,
-                      child: stop.imageUrl == null
-                          ? Container(
-                              color: AppCultureColors.jadeLight,
-                              child: const Icon(Icons.place_rounded, color: AppCultureColors.heritageJade, size: 32),
-                            )
-                          : Image.network(
-                              stop.imageUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(color: AppCultureColors.surfaceSubtle),
-                            ),
+                      // Ảnh thuộc điểm đến chỉ mở khóa sau khi check-in trong Nội dung văn hóa
+                      child: Container(
+                        color: AppCultureColors.jadeLight,
+                        child: const Icon(Icons.place_rounded, color: AppCultureColors.heritageJade, size: 32),
+                      ),
                     ),
                   ),
                   Positioned(
@@ -1192,9 +1187,13 @@ class _StopCard extends StatelessWidget {
   }
 }
 
-/// Bảng xem trước điểm dừng: ảnh, mô tả, lưu ý, câu chuyện văn hoá, hiện vật, hoạt động.
+/// Bảng xem trước điểm dừng: mô tả ngắn, lưu ý và danh mục nội dung sẽ mở khóa khi check-in.
+/// Ảnh thuộc điểm đến và Video giới thiệu nằm trong phần Nội dung văn hóa nên chỉ hiển thị sau khi check-in.
 Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
   final l10n = context.l10n;
+  final isCultureLocked =
+      stop.culturalContent == null && stop.culturalImages.isEmpty && stop.artifacts.isEmpty;
+  final lockedPhotoCount = stop.culturalImageTotal + (stop.imageUrl != null ? 1 : 0);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1214,7 +1213,7 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
           ),
           const SizedBox(height: 2),
           Text(stop.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppCultureColors.textDark)),
-          if (stop.imageUrl != null) ...[
+          if (!isCultureLocked && stop.imageUrl != null) ...[
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
@@ -1251,7 +1250,7 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
               ),
             ),
           ],
-          if (stop.videoUrl != null) ...[
+          if (!isCultureLocked && stop.videoUrl != null) ...[
             const SizedBox(height: 16),
             Text(l10n.tdIntroVideo, style: _bodyStrong),
             const SizedBox(height: 8),
@@ -1275,10 +1274,11 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
             ],
           ],
           // API công khai không trả nội dung văn hoá: chỉ giới thiệu những gì sẽ mở khi check-in
-          if (stop.culturalContent == null &&
-              stop.culturalImages.isEmpty &&
-              stop.artifacts.isEmpty &&
-              (stop.hasCulturalStory || stop.culturalImageTotal > 0 || stop.artifactTotal > 0)) ...[
+          if (isCultureLocked &&
+              (stop.hasCulturalStory ||
+                  stop.videoUrl != null ||
+                  lockedPhotoCount > 0 ||
+                  stop.artifactTotal > 0)) ...[
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(14),
@@ -1301,7 +1301,8 @@ Future<void> showStopPreview(BuildContext context, TourStopModel stop) {
                         Text(
                           [
                             if (stop.hasCulturalStory) l10n.tdStoryLabel,
-                            if (stop.culturalImageTotal > 0) l10n.tdArchivePhotos(stop.culturalImageTotal),
+                            if (stop.videoUrl != null) l10n.tdIntroVideo,
+                            if (lockedPhotoCount > 0) l10n.tdArchivePhotos(lockedPhotoCount),
                             if (stop.artifactTotal > 0) l10n.tdArtifactCount(stop.artifactTotal),
                           ].join(' · '),
                           style: const TextStyle(fontSize: 12.5, color: AppCultureColors.textMuted),
