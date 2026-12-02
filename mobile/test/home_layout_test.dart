@@ -102,10 +102,10 @@ void main() {
           tester,
           HomeCategoryRow(
             items: [
-              (icon: Icons.wb_sunny_rounded, label: 'Trong ngày', colors: HomeCategoryColors.teal, onTap: () {}),
-              (icon: Icons.nights_stay_rounded, label: 'Nhiều ngày', colors: HomeCategoryColors.blue, onTap: () {}),
-              (icon: Icons.event_rounded, label: 'Theo ngày', colors: HomeCategoryColors.orange, onTap: () {}),
-              (icon: Icons.local_offer_rounded, label: 'Ưu đãi', colors: HomeCategoryColors.violet, onTap: () {}),
+              (glyph: HomeCategoryIcon.dayTrip, label: 'Trong ngày', onTap: () {}),
+              (glyph: HomeCategoryIcon.multiDay, label: 'Nhiều ngày', onTap: () {}),
+              (glyph: HomeCategoryIcon.byDate, label: 'Theo ngày', onTap: () {}),
+              (glyph: HomeCategoryIcon.deals, label: 'Ưu đãi', onTap: () {}),
             ],
           ),
           textScale: scale,
@@ -121,10 +121,10 @@ void main() {
             tester,
             HomeCategoryRow(
               items: [
-                (icon: Icons.wb_sunny_rounded, label: l10n.homeCatDayTrip, colors: HomeCategoryColors.teal, onTap: () {}),
-                (icon: Icons.nights_stay_rounded, label: l10n.homeCatMultiDay, colors: HomeCategoryColors.blue, onTap: () {}),
-                (icon: Icons.event_rounded, label: l10n.homeCatByDate, colors: HomeCategoryColors.orange, onTap: () {}),
-                (icon: Icons.local_offer_rounded, label: l10n.homeCatDeals, colors: HomeCategoryColors.violet, onTap: () {}),
+                (glyph: HomeCategoryIcon.dayTrip, label: l10n.homeCatDayTrip, onTap: () {}),
+                (glyph: HomeCategoryIcon.multiDay, label: l10n.homeCatMultiDay, onTap: () {}),
+                (glyph: HomeCategoryIcon.byDate, label: l10n.homeCatByDate, onTap: () {}),
+                (glyph: HomeCategoryIcon.deals, label: l10n.homeCatDeals, onTap: () {}),
               ],
             ),
             textScale: scale,

@@ -9,8 +9,10 @@ import '../../core/models/gamification_model.dart'
         PointTransactionModel,
         UserPointModel,
         formatDate,
+        formatDateTime,
         formatThousands;
 import '../../core/models/journey_model.dart';
+import '../../core/models/tour_journey_model.dart' show TourJourney, ProgressStatus;
 import '../../core/models/booking_model.dart' show BookingModel;
 import '../../core/services/auth_service.dart';
 import '../../core/services/experience_feedback.dart';
@@ -87,6 +89,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
   List<PointTransactionModel> _recentPoints = [];
   List<BadgeItem> _badges = [];
   List<JourneyTimelineItem> _timeline = [];
+  List<TourJourney> _journeys = [];
   List<BookingModel> _tickets = [];
   List<RefundModel> _refunds = [];
 
@@ -124,6 +127,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
         _progress.getAchievementSummary,
         _achievementSummary,
       ),
+      keep<List<TourJourney>>(_progress.getJourneys, _journeys),
     ]);
 
     if (mounted) {
@@ -135,6 +139,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
         _recentPoints = results[4] as List<PointTransactionModel>;
         _refunds = results[5] as List<RefundModel>;
         _achievementSummary = results[6] as AchievementSummaryModel;
+        _journeys = results[7] as List<TourJourney>;
         _firstLoad = false;
       });
     }
@@ -921,20 +926,30 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
 
   void _showJourneySheet() {
     final l10n = context.l10n;
+    // Gom nhật ký hành trình theo từng tour có ít nhất 1 điểm đã check-in (mới nhất trước).
+    final visitedJourneys = _journeys
+        .where((j) => j.destinations.any((d) => d.checkedIn))
+        .toList()
+      ..sort((a, b) {
+        final ta = a.completedAt ?? a.startedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final tb = b.completedAt ?? b.startedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return tb.compareTo(ta);
+      });
+
     _showDetailSheet(
       title: l10n.journeyLogTitle,
       subtitle: l10n.journeyLogSubtitle(_timeline.length),
       icon: Icons.auto_stories_rounded,
       color: AppCultureColors.heritageJade,
-      children: (_) => _timeline.isEmpty
+      children: (_) => visitedJourneys.isEmpty
           ? [_sheetEmpty(Icons.explore_outlined, l10n.journeyEmpty)]
           : [
-              for (final (i, item) in _timeline.indexed)
+              for (final (i, journey) in visitedJourneys.indexed)
                 Reveal(
                   order: i < 6 ? i : 0,
-                  child: _buildTimelineItem(
-                    item,
-                    isLast: i == _timeline.length - 1,
+                  child: _JourneyTourGroupCard(
+                    journey: journey,
+                    initiallyExpanded: false,
                   ),
                 ),
             ],
@@ -1055,112 +1070,6 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
       ],
     ),
   );
-
-  Widget _buildTimelineItem(JourneyTimelineItem item, {required bool isLast}) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Đường nối các điểm đã đến
-          Column(
-            children: [
-              const SizedBox(height: 18),
-              Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppCultureColors.heritageJade,
-                    width: 3,
-                  ),
-                ),
-              ),
-              if (!isLast)
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    color: AppCultureColors.heritageJade.withValues(
-                      alpha: 0.35,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppCultureColors.border),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppCultureColors.jadeLight,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.temple_buddhist_rounded,
-                      color: AppCultureColors.heritageJade,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.siteName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppCultureColors.textDark,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            item.location,
-                            item.checkinDate,
-                          ].where((s) => s.isNotEmpty).join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppCultureColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    item.rewardPoints,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppCultureColors.amberDark,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ─────────────────────── Vé & hỗ trợ ───────────────────────
 
@@ -1667,6 +1576,243 @@ class _HeritageTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Thẻ một tour trong Nhật ký hành trình — bấm vào để mở rộng danh sách các địa điểm đã check-in.
+class _JourneyTourGroupCard extends StatefulWidget {
+  final TourJourney journey;
+  final bool initiallyExpanded;
+
+  const _JourneyTourGroupCard({
+    required this.journey,
+    this.initiallyExpanded = false,
+  });
+
+  @override
+  State<_JourneyTourGroupCard> createState() => _JourneyTourGroupCardState();
+}
+
+class _JourneyTourGroupCardState extends State<_JourneyTourGroupCard> {
+  late bool _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.initiallyExpanded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final j = widget.journey;
+    final l10n = context.l10n;
+    final visited = j.destinations.where((d) => d.checkedIn).toList()
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+    final totalStops = j.totalDestinations > 0 ? j.totalDestinations : j.destinations.length;
+    final stopPointsSum = visited.fold<int>(
+      0,
+      (sum, d) => sum + d.tasks.fold<int>(0, (s, t) => s + t.pointsEarned),
+    );
+    final totalPoints = stopPointsSum + j.completionBonusPoints;
+    final isCompleted = j.status == ProgressStatus.completed;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _expanded
+              ? AppCultureColors.heritageJade.withValues(alpha: 0.45)
+              : AppCultureColors.border,
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppCultureColors.jadeLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isCompleted ? Icons.verified_rounded : Icons.route_rounded,
+                      color: AppCultureColors.heritageJade,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          j.tourName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${visited.length}/$totalStops ${l10n.profileStatPlaces.toLowerCase()}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppCultureColors.heritageJade,
+                              ),
+                            ),
+                            if (totalPoints > 0)
+                              Text(
+                                l10n.rewardPlusPoints(formatThousands(totalPoints)),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppCultureColors.amberDark,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: AppCultureColors.textMuted,
+                    size: 24,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded && visited.isNotEmpty) ...[
+            const Divider(height: 1, color: AppCultureColors.borderLight),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: Column(
+                children: [
+                  for (final (i, d) in visited.indexed)
+                    _buildVisitedStopRow(
+                      context,
+                      name: d.name,
+                      checkinDate: d.checkedInAt == null ? '' : formatDateTime(d.checkedInAt),
+                      points: d.tasks.fold<int>(0, (s, t) => s + t.pointsEarned),
+                      isLast: i == visited.length - 1,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVisitedStopRow(
+    BuildContext context, {
+    required String name,
+    required String checkinDate,
+    required int points,
+    required bool isLast,
+  }) {
+    final l10n = context.l10n;
+    final badgeText = points > 0
+        ? l10n.rewardPlusPoints(formatThousands(points))
+        : l10n.progCheckedIn;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            children: [
+              const SizedBox(height: 6),
+              Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: AppCultureColors.heritageJade,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppCultureColors.jadeLight, width: 2),
+                ),
+              ),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: AppCultureColors.heritageJade.withValues(alpha: 0.3),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                        if (checkinDate.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            checkinDate,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppCultureColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    badgeText,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppCultureColors.amberDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -17,7 +17,6 @@ import {
   Loader2,
   MapPin,
   RefreshCw,
-  Route,
   Sparkles,
   Trophy,
 } from "lucide-react";
@@ -27,11 +26,6 @@ import AccountLayout from "./AccountLayout";
 import { touristService, getTourPreview } from "../services/touristService";
 import { dateTime, shortDate } from "../utils";
 import { useI18n, INTL_LOCALE } from "@/i18n";
-
-const VIEW_TABS = [
-  { key: "journeys", labelKey: "account.journeys.tabByTrip", Icon: Route },
-  { key: "timeline", labelKey: "account.journeys.tabTimeline", Icon: Clock },
-];
 
 const STATUS_FILTERS = [
   { key: "all", labelKey: "account.journeys.filterAll" },
@@ -94,7 +88,11 @@ function JourneyCard({ journey, defaultExpanded }) {
     () => [...(journey.destinations || [])].sort((a, b) => Number(a.orderIndex || 0) - Number(b.orderIndex || 0)),
     [journey.destinations],
   );
-  const checkedIn = checkedInCountOf(journey);
+  const visitedDestinations = useMemo(
+    () => destinations.filter((d) => d.checkedIn),
+    [destinations],
+  );
+  const checkedIn = visitedDestinations.length;
   const totalStops = Number(journey.totalDestinations || destinations.length || 0);
   const pct = totalStops > 0 ? Math.min(100, Math.round((checkedIn / totalStops) * 100)) : 0;
   const points = journeyPoints(journey);
@@ -106,9 +104,18 @@ function JourneyCard({ journey, defaultExpanded }) {
   const primaryDate = journey.completedAt || journey.startedAt || journey.createdAt;
   const nf = useMemo(() => new Intl.NumberFormat(INTL_LOCALE[locale] || locale), [locale]);
 
+  const toggleExpand = () => setExpanded((v) => !v);
+
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_6px_22px_-16px_rgba(15,23,42,0.2)] transition hover:border-teal-300/80">
-      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        onClick={toggleExpand}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleExpand(); } }}
+        className="flex cursor-pointer flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5"
+      >
         {/* Ảnh bìa tour */}
         <div className="relative h-36 w-full shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-emerald-100/70 sm:h-28 sm:w-36">
           {cover ? (
@@ -130,13 +137,7 @@ function JourneyCard({ journey, defaultExpanded }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h3 className="text-base font-extrabold leading-snug text-slate-900 sm:text-lg">
-              {journey.tourId ? (
-                <Link href={ROUTES.TOUR_DETAIL(journey.tourId)} className="hover:text-teal-700">
-                  {title}
-                </Link>
-              ) : (
-                title
-              )}
+              {title}
             </h3>
             {points > 0 && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-800">
@@ -176,20 +177,16 @@ function JourneyCard({ journey, defaultExpanded }) {
 
           {/* Hành động nhanh */}
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
-            {destinations.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                aria-expanded={expanded}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100/80"
-              >
-                {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                {expanded ? t("account.journeys.hideStops") : t("account.journeys.showStops", { count: destinations.length })}
-              </button>
-            )}
+            <span
+              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100/80"
+            >
+              {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              {expanded ? t("account.journeys.hideStops") : t("account.journeys.showStops", { count: visitedDestinations.length })}
+            </span>
             {journey.bookingId && (
               <Link
                 href={ROUTES.TRIP_DETAIL(journey.bookingId)}
+                onClick={(e) => e.stopPropagation()}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               >
                 {t("account.journeys.viewBooking")}
@@ -199,6 +196,7 @@ function JourneyCard({ journey, defaultExpanded }) {
             {journey.tourId && (
               <Link
                 href={ROUTES.TOUR_DETAIL(journey.tourId)}
+                onClick={(e) => e.stopPropagation()}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               >
                 {t("account.journeys.viewTour")}
@@ -208,49 +206,45 @@ function JourneyCard({ journey, defaultExpanded }) {
         </div>
       </div>
 
-      {/* Chi tiết từng điểm dừng trong hành trình */}
-      {expanded && destinations.length > 0 && (
+      {/* Chi tiết các địa điểm hành trình đã tới */}
+      {expanded && (
         <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-4 sm:px-6">
           <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
             {t("account.journeys.stopsTimelineTitle")}
           </p>
-          <ol className="relative space-y-3 border-l-2 border-teal-200/80 pl-5">
-            {destinations.map((dest, idx) => {
-              const pts = stopPoints(dest);
-              const doneTasks = Number(dest.tasksCompleted || 0);
-              const totalTasks = Number(dest.totalTasks || (dest.tasks || []).length || 0);
-              return (
-                <li key={dest.id || `${journey.id}-${dest.destinationId}-${idx}`} className="relative">
-                  <span
-                    className={`absolute -left-[27px] top-1 grid h-4 w-4 place-items-center rounded-full border-2 border-white ${
-                      dest.checkedIn ? "bg-teal-600 text-white" : "bg-slate-300 text-white"
-                    }`}
-                  >
-                    {dest.checkedIn && <CheckCircle2 size={10} />}
-                  </span>
-                  <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-slate-900">
-                        <span className="mr-1.5 text-xs font-extrabold text-teal-700">#{dest.orderIndex || idx + 1}</span>
-                        {dest.destinationName}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
-                        {dest.checkedInAt ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock size={12} className="text-slate-400" />
-                            {dateTime(dest.checkedInAt)}
-                          </span>
-                        ) : (
-                          <span>{t("account.journeys.notCheckedIn")}</span>
-                        )}
-                        {totalTasks > 0 && (
-                          <span>
-                            {t("account.journeys.tasksProgress", { done: doneTasks, total: totalTasks })}
-                          </span>
-                        )}
+          {visitedDestinations.length === 0 ? (
+            <p className="text-xs text-slate-500">{t("account.journeys.notCheckedIn")}</p>
+          ) : (
+            <ol className="relative space-y-3 border-l-2 border-teal-200/80 pl-5">
+              {visitedDestinations.map((dest, idx) => {
+                const pts = stopPoints(dest);
+                const doneTasks = Number(dest.tasksCompleted || 0);
+                const totalTasks = Number(dest.totalTasks || (dest.tasks || []).length || 0);
+                return (
+                  <li key={dest.id || `${journey.id}-${dest.destinationId}-${idx}`} className="relative">
+                    <span className="absolute -left-[27px] top-1 grid h-4 w-4 place-items-center rounded-full border-2 border-white bg-teal-600 text-white">
+                      <CheckCircle2 size={10} />
+                    </span>
+                    <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-slate-900">
+                          <span className="mr-1.5 text-xs font-extrabold text-teal-700">#{dest.orderIndex || idx + 1}</span>
+                          {dest.destinationName}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                          {dest.checkedInAt && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock size={12} className="text-slate-400" />
+                              {dateTime(dest.checkedInAt)}
+                            </span>
+                          )}
+                          {totalTasks > 0 && (
+                            <span>
+                              {t("account.journeys.tasksProgress", { done: doneTasks, total: totalTasks })}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    {dest.checkedIn && (
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
                           pts > 0
@@ -262,12 +256,12 @@ function JourneyCard({ journey, defaultExpanded }) {
                           ? `+${nf.format(pts)} ${t("account.journeys.pointsUnit")}`
                           : t("account.journeys.checkedInBadge")}
                       </span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           {Number(journey.completionBonusPoints || 0) > 0 && (
             <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3.5 py-2 text-xs font-bold text-amber-900">
               <Award size={15} className="shrink-0 text-amber-700" />
@@ -284,77 +278,15 @@ function JourneyCard({ journey, defaultExpanded }) {
   );
 }
 
-/** Dòng thời gian check-in (mới nhất trước — đồng bộ Nhật ký hành trình trên Mobile). */
-function CheckInTimeline({ entries }) {
-  const { t, locale } = useI18n();
-  const nf = useMemo(() => new Intl.NumberFormat(INTL_LOCALE[locale] || locale), [locale]);
-
-  if (entries.length === 0) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
-        <MapPin size={28} className="mx-auto text-slate-300" />
-        <p className="mt-3 text-sm font-bold text-slate-700">{t("account.journeys.emptyTimelineTitle")}</p>
-        <p className="mt-1 text-xs text-slate-500">{t("account.journeys.emptyTimelineDesc")}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_6px_20px_-16px_rgba(15,23,42,0.18)] sm:p-6">
-      <ol className="relative space-y-4 border-l-2 border-teal-100 pl-6">
-        {entries.map((item) => (
-          <li key={item.id} className="relative">
-            <span className="absolute -left-[31px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-teal-600 ring-4 ring-teal-50" />
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 transition hover:border-teal-200/80 hover:bg-white">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-900">{item.siteName}</p>
-                <p className="mt-0.5 text-xs font-medium text-teal-700">
-                  {item.tourId ? (
-                    <Link href={ROUTES.TOUR_DETAIL(item.tourId)} className="hover:underline">
-                      {item.tourName}
-                    </Link>
-                  ) : (
-                    item.tourName
-                  )}
-                </p>
-                {item.checkedInAt && (
-                  <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-500">
-                    <Clock size={11} />
-                    {dateTime(item.checkedInAt)}
-                  </p>
-                )}
-              </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
-                  item.points > 0
-                    ? "border border-amber-200 bg-amber-50 text-amber-800"
-                    : "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                }`}
-              >
-                {item.points > 0
-                  ? `+${nf.format(item.points)} ${t("account.journeys.pointsUnit")}`
-                  : t("account.journeys.checkedInBadge")}
-              </span>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /**
- * Trang Nhật ký hành trình (/account/journeys):
- *  • Tổng quan: số hành trình đã đi, điểm đến đã check-in, tổng điểm thưởng hành trình.
- *  • Tab "Theo chuyến đi": thẻ từng chuyến kèm tiến độ, hạng hoàn thành và chi tiết từng trạm.
- *  • Tab "Dòng thời gian check-in": danh sách tất cả điểm đã check-in mới nhất trước (khớp Mobile).
+ * Trang Nhật ký hành trình (/account/journeys) — hiển thị theo từng tour,
+ * bấm vào tour để mở danh sách các địa điểm hành trình đã tới.
  */
 export default function JourneyLogScreen() {
   const { t, locale } = useI18n();
   const [journeys, setJourneys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [viewTab, setViewTab] = useState("journeys");
   const [statusFilter, setStatusFilter] = useState("all");
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -372,7 +304,7 @@ export default function JourneyLogScreen() {
       try {
         const [list] = await Promise.all([
           touristService.myJourneys(),
-          touristService.tours({ size: 100 }).catch(() => null),
+          touristService.publishedTours({ size: 100 }).catch(() => null),
         ]);
         if (!active) return;
         const sorted = [...(list || [])].sort((a, b) => {
@@ -409,25 +341,6 @@ export default function JourneyLogScreen() {
     if (statusFilter === "all") return journeys;
     return journeys.filter((j) => j.status === statusFilter);
   }, [journeys, statusFilter]);
-
-  const timelineEntries = useMemo(() => {
-    const entries = [];
-    for (const j of journeys) {
-      for (const d of j.destinations || []) {
-        if (!d.checkedIn) continue;
-        entries.push({
-          id: `${j.id}-${d.destinationId}-${d.id || d.orderIndex}`,
-          siteName: d.destinationName,
-          tourId: j.tourId,
-          tourName: getTourPreview(j.tourId, locale)?.title || j.tourName,
-          checkedInAt: d.checkedInAt || d.completedAt || j.completedAt || j.startedAt,
-          points: stopPoints(d),
-        });
-      }
-    }
-    entries.sort((a, b) => new Date(b.checkedInAt || 0).getTime() - new Date(a.checkedInAt || 0).getTime());
-    return entries;
-  }, [journeys, locale]);
 
   return (
     <AccountLayout title={t("account.journeyLog")}>
@@ -487,51 +400,28 @@ export default function JourneyLogScreen() {
           </div>
         </section>
 
-        {/* Thanh chuyển chế độ xem & bộ lọc */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1">
-            {VIEW_TABS.map(({ key, labelKey, Icon }) => {
-              const active = viewTab === key;
+        {/* Bộ lọc trạng thái tour */}
+        {journeys.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_FILTERS.map(({ key, labelKey }) => {
+              const active = statusFilter === key;
               return (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setViewTab(key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                  onClick={() => setStatusFilter(key)}
+                  className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? "bg-teal-700 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                   }`}
                 >
-                  <Icon size={15} />
                   {t(labelKey)}
                 </button>
               );
             })}
           </div>
-
-          {viewTab === "journeys" && journeys.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {STATUS_FILTERS.map(({ key, labelKey }) => {
-                const active = statusFilter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setStatusFilter(key)}
-                    className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                      active
-                        ? "border-teal-600 bg-teal-50 text-teal-800"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    {t(labelKey)}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Nội dung chính */}
         {loading ? (
@@ -573,16 +463,14 @@ export default function JourneyLogScreen() {
               {t("account.journeys.exploreCta")}
             </Link>
           </div>
-        ) : viewTab === "timeline" ? (
-          <CheckInTimeline entries={timelineEntries} />
         ) : filteredJourneys.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500">
             {t("account.journeys.emptyFilter")}
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredJourneys.map((journey, index) => (
-              <JourneyCard key={journey.id} journey={journey} defaultExpanded={index === 0} />
+            {filteredJourneys.map((journey) => (
+              <JourneyCard key={journey.id} journey={journey} defaultExpanded={false} />
             ))}
           </div>
         )}
