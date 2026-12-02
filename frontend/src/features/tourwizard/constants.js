@@ -95,6 +95,7 @@ export const LIMITS = {
     DEPARTURE_TIME: 100,
     MEETING_POINT: 300,
     PICKUP_INFO: 500,
+    TRANSPORTATION: 300,
   },
 };
 

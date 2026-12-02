@@ -38,6 +38,7 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
     departureTime: tour.departureTime || "",
     meetingPoint: tour.meetingPoint || "",
     pickupInfo: tour.pickupInfo || "",
+    transportation: tour.transportation || "",
   }));
   const save = (dates, nextInfo) => {
     if (!readOnly) onSave({ departureDates: [...dates].sort(), ...nextInfo });
@@ -156,6 +157,12 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
           <TextArea rows={3} value={info.pickupInfo} limit={LIMITS.TEXT.PICKUP_INFO} disabled={readOnly}
             placeholder={"07:15 – 07:40: đón miễn phí tại khách sạn trong bán kính 3 km quanh phố cổ.\nKhách ngoài bán kính tự đến điểm tập trung."}
             onChange={(e) => updateInfo({ pickupInfo: e.target.value })} />
+        </Field>
+        <Field label="Phương tiện di chuyển" required hint="Ghi rõ phương tiện di chuyển chính trong suốt tour." error={infoErr("transportation")}>
+          <TextInput value={info.transportation} limit={LIMITS.TEXT.TRANSPORTATION} disabled={readOnly}
+            placeholder="Ví dụ: Xe du lịch 29 chỗ máy lạnh / Đi bộ tham quan nội khu"
+            error={infoErr("transportation")} onBlur={() => markTouched("transportation")}
+            onChange={(e) => updateInfo({ transportation: e.target.value }, "transportation")} />
         </Field>
       </section>
 
