@@ -290,6 +290,7 @@ class _TourWizardDetailBodyState extends State<TourWizardDetailBody> {
             departureTime: d.departureTime,
             meetingPoint: d.meetingPoint,
             pickupInfo: d.pickupInfo,
+            transportation: d.transportation,
           )),
         ],
         if (d.hasPolicies) ...[
@@ -372,6 +373,7 @@ class _TourWizardDetailBodyState extends State<TourWizardDetailBody> {
             departureTime: d.departureTime,
             meetingPoint: d.meetingPoint,
             pickupInfo: d.pickupInfo,
+            transportation: d.transportation,
           )),
           if (d.upcomingDepartureDates.isNotEmpty) const SizedBox(height: 12),
         ],

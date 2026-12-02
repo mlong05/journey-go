@@ -2,17 +2,30 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../l10n/locale_controller.dart';
 
-/// Giờ khởi hành, địa điểm tập trung, giờ đón — dùng chung cho mọi ngày khởi hành của tour.
+/// Giờ khởi hành, địa điểm tập trung, phương tiện di chuyển, giờ đón — dùng chung cho mọi ngày khởi hành của tour.
 /// Dùng ở màn chi tiết tour và màn chi tiết đơn. Mục nào trống thì ẩn.
 class DepartureInfoList extends StatelessWidget {
   final String? departureTime;
   final String? meetingPoint;
   final String? pickupInfo;
+  final String? transportation;
 
-  const DepartureInfoList({super.key, this.departureTime, this.meetingPoint, this.pickupInfo});
+  const DepartureInfoList({
+    super.key,
+    this.departureTime,
+    this.meetingPoint,
+    this.pickupInfo,
+    this.transportation,
+  });
 
-  static bool hasAny(String? departureTime, String? meetingPoint, String? pickupInfo) =>
-      [departureTime, meetingPoint, pickupInfo].any((v) => v != null && v.trim().isNotEmpty);
+  static bool hasAny(
+    String? departureTime,
+    String? meetingPoint,
+    String? pickupInfo, [
+    String? transportation,
+  ]) =>
+      [departureTime, meetingPoint, pickupInfo, transportation]
+          .any((v) => v != null && v.trim().isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +33,7 @@ class DepartureInfoList extends StatelessWidget {
     final rows = <(IconData, String, String)>[
       if (_has(departureTime)) (Icons.schedule_rounded, l10n.departureTime, departureTime!.trim()),
       if (_has(meetingPoint)) (Icons.place_rounded, l10n.departureMeetingPoint, meetingPoint!.trim()),
+      if (_has(transportation)) (Icons.directions_bus_rounded, l10n.departureTransportation, transportation!.trim()),
       if (_has(pickupInfo)) (Icons.airport_shuttle_rounded, l10n.departurePickup, pickupInfo!.trim()),
     ];
     return Column(

@@ -949,7 +949,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       (booking.status == BookingStatus.confirmed || booking.status == BookingStatus.pendingPayment) &&
       !booking.isExperienceExpired &&
       !_refunds.any((r) => r.revokesTourAccess) &&
-      DepartureInfoList.hasAny(booking.departureTime, booking.meetingPoint, booking.pickupInfo);
+      DepartureInfoList.hasAny(
+          booking.departureTime, booking.meetingPoint, booking.pickupInfo, booking.transportation);
 
   Widget _buildDepartureCard(BookingModel booking) {
     return _card(
@@ -962,6 +963,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             departureTime: booking.departureTime,
             meetingPoint: booking.meetingPoint,
             pickupInfo: booking.pickupInfo,
+            transportation: booking.transportation,
           ),
         ],
       ),
