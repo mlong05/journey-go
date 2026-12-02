@@ -365,6 +365,7 @@ class TourDetailModel {
   final String? departureTime;
   final String? meetingPoint;
   final String? pickupInfo;
+  final String? transportation;
   final List<TourStopModel> stops;
   final int taskCount;
   final int totalPoints;
@@ -402,6 +403,7 @@ class TourDetailModel {
     this.departureTime,
     this.meetingPoint,
     this.pickupInfo,
+    this.transportation,
     this.stops = const [],
     this.taskCount = 0,
     this.totalPoints = 0,
@@ -449,6 +451,7 @@ class TourDetailModel {
       departureTime: _text(json['departureTime']),
       meetingPoint: _text(json['meetingPoint']),
       pickupInfo: _text(json['pickupInfo']),
+      transportation: _text(json['transportation']),
       stops: stops,
       taskCount: _asInt(json['taskCount']),
       totalPoints: _asInt(json['totalPoints']),
@@ -464,7 +467,8 @@ class TourDetailModel {
 
   String get formattedPrice => formatVndPrice(price);
 
-  bool get hasDepartureInfo => departureTime != null || meetingPoint != null || pickupInfo != null;
+  bool get hasDepartureInfo =>
+      departureTime != null || meetingPoint != null || pickupInfo != null || transportation != null;
 
   bool get hasPolicies =>
       priceIncludes != null ||

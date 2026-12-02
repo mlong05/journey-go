@@ -317,6 +317,7 @@ class BookingModel {
   final String? departureTime;
   final String? meetingPoint;
   final String? pickupInfo;
+  final String? transportation;
 
   /// Ngày trải nghiệm — backend trả `LocalDate` (`YYYY-MM-DD`).
   /// Parse thành `DateTime` (không có phần giờ) để các màn hình hiển thị nhất quán.
@@ -377,6 +378,7 @@ class BookingModel {
     this.departureTime,
     this.meetingPoint,
     this.pickupInfo,
+    this.transportation,
     this.experienceDate,
     this.experienceEndDate,
     required this.totalAmount,
@@ -410,6 +412,7 @@ class BookingModel {
         departureTime: _blankToNull(json['departureTime']),
         meetingPoint: _blankToNull(json['meetingPoint']),
         pickupInfo: _blankToNull(json['pickupInfo']),
+        transportation: _blankToNull(json['transportation']),
         experienceDate: _asLocalDate(json['experienceDate']),
         experienceEndDate: _asLocalDate(json['experienceEndDate']),
         totalAmount: _asNum(json['totalAmount']),
@@ -635,6 +638,7 @@ class BookingModel {
         'departureTime': departureTime,
         'meetingPoint': meetingPoint,
         'pickupInfo': pickupInfo,
+        'transportation': transportation,
         'experienceDate': experienceDate == null
             ? null
             : formatLocalDateString(experienceDate!.toIso8601String()),
