@@ -52,6 +52,7 @@ function recordTourSummary(tour, locale = getLocale()) {
       ...(tour.departureTime ? { departureTime: tour.departureTime } : {}),
       ...(tour.meetingPoint ? { meetingPoint: tour.meetingPoint } : {}),
       ...(tour.pickupInfo ? { pickupInfo: tour.pickupInfo } : {}),
+      ...(tour.transportation ? { transportation: tour.transportation } : {}),
     });
   }
 }
@@ -106,6 +107,7 @@ async function localizeBookingItems(items, locale, { includeSchedule = false } =
         departureTime: loc.departureTime || b.departureTime,
         meetingPoint: loc.meetingPoint || b.meetingPoint,
         pickupInfo: loc.pickupInfo || b.pickupInfo,
+        transportation: loc.transportation || b.transportation,
       } : {}),
     };
   });

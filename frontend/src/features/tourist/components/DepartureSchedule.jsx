@@ -22,7 +22,7 @@ export default function DepartureSchedule({ tour, dates, date, onDateChange, loc
   const [month, setMonth] = useState(null);
   const activeMonth = month && months.includes(month) ? month : current ? monthKey(current.date) : months[0];
   const inMonth = list.filter((d) => monthKey(d.date) === activeMonth);
-  const hasInfo = tour.departureTime || tour.meetingPoint || tour.pickupInfo;
+  const hasInfo = tour.departureTime || tour.meetingPoint || tour.pickupInfo || tour.transportation;
 
   if (!list.length && !hasInfo) return null;
 
@@ -103,7 +103,7 @@ export default function DepartureSchedule({ tour, dates, date, onDateChange, loc
           </div>
         )}
 
-        {(tour.meetingPoint || tour.pickupInfo) && (
+        {(tour.meetingPoint || tour.pickupInfo || tour.transportation) && (
           <div className="grid gap-4 px-4 py-3.5 sm:grid-cols-2">
             {tour.meetingPoint && (
               <div className="flex items-start gap-3">
@@ -111,6 +111,15 @@ export default function DepartureSchedule({ tour, dates, date, onDateChange, loc
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900">{t("schedule.meetingPoint")}</p>
                   <p className="mt-0.5 whitespace-pre-line text-sm text-slate-700">{tour.meetingPoint}</p>
+                </div>
+              </div>
+            )}
+            {tour.transportation && (
+              <div className="flex items-start gap-3">
+                <Bus size={18} className="mt-0.5 shrink-0 text-teal-700" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900">{t("schedule.transportation")}</p>
+                  <p className="mt-0.5 whitespace-pre-line text-sm text-slate-700">{tour.transportation}</p>
                 </div>
               </div>
             )}

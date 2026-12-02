@@ -202,12 +202,12 @@ function TripDetail({ bookingId }) {
       </h1>
       <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><CalendarDays size={15} />{longDate(booking.experienceDate, locale)}</p>
 
-      {/* Giờ khởi hành + nơi tập trung + giờ đón — thứ khách cần nhất trước ngày đi. */}
-      {(pending || (booking.status === "CONFIRMED" && !isExperienceExpired)) && !refunded && (booking.departureTime || booking.meetingPoint || booking.pickupInfo) && (
+      {/* Giờ khởi hành + nơi tập trung + giờ đón + phương tiện — thứ khách cần nhất trước ngày đi. */}
+      {(pending || (booking.status === "CONFIRMED" && !isExperienceExpired)) && !refunded && (booking.departureTime || booking.meetingPoint || booking.pickupInfo || booking.transportation) && (
         <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5">
           <h2 className="mb-3 font-extrabold text-slate-900">{t("trips.departureInfo")}</h2>
-          <dl className="grid gap-4 text-sm sm:grid-cols-3">
-            {[[Clock, t("schedule.departureTime"), booking.departureTime], [MapPin, t("schedule.meetingPoint"), booking.meetingPoint], [Bus, t("schedule.pickup"), booking.pickupInfo]]
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {[[Clock, t("schedule.departureTime"), booking.departureTime], [MapPin, t("schedule.meetingPoint"), booking.meetingPoint], [Bus, t("schedule.transportation"), booking.transportation], [Bus, t("schedule.pickup"), booking.pickupInfo]]
               .filter(([, , v]) => v).map(([Icon, k, v]) => (
                 <div key={k} className="flex min-w-0 items-start gap-2.5">
                   <Icon size={17} className="mt-0.5 shrink-0 text-teal-700" />
