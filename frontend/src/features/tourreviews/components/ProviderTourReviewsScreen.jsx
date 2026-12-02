@@ -108,7 +108,7 @@ export default function ProviderTourReviewsScreen() {
         </PageHeader>
 
         {summary && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
               <span className="text-xs font-medium text-slate-500">Điểm trung bình</span>
               <p className="mt-1 flex items-center gap-1.5 text-2xl font-extrabold tabular-nums text-slate-900">
@@ -123,13 +123,6 @@ export default function ProviderTourReviewsScreen() {
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
               <span className="text-xs font-medium text-slate-500">Chưa phản hồi</span>
               <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-600">{summary.unrepliedCount || 0}</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-              <span className="text-xs font-medium text-slate-500">Hướng dẫn viên / Văn hóa</span>
-              <p className="mt-1 text-lg font-extrabold tabular-nums text-emerald-700">
-                {summary.avgGuideRating != null ? Number(summary.avgGuideRating).toFixed(1) : "—"} /{" "}
-                {summary.avgCultureRating != null ? Number(summary.avgCultureRating).toFixed(1) : "—"}
-              </p>
             </div>
           </div>
         )}

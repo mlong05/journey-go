@@ -103,10 +103,6 @@ class _TourReviewFormSheetState extends State<_TourReviewFormSheet> {
   final _service = TourReviewService();
   final _picker = ImagePicker();
   late int _overall;
-  int? _guide;
-  int? _culture;
-  int? _schedule;
-  int? _value;
   late final TextEditingController _titleCtrl;
   late final TextEditingController _commentCtrl;
   late List<String> _imageUrls;
@@ -122,10 +118,6 @@ class _TourReviewFormSheetState extends State<_TourReviewFormSheet> {
     super.initState();
     final r = widget.existingReview;
     _overall = r?.overallRating ?? 5;
-    _guide = r?.guideRating;
-    _culture = r?.cultureRating;
-    _schedule = r?.scheduleRating;
-    _value = r?.valueRating;
     _titleCtrl = TextEditingController(text: r?.title ?? '');
     _commentCtrl = TextEditingController(text: r?.comment ?? '');
     _imageUrls = List<String>.from(r?.imageUrls ?? const []);
@@ -195,10 +187,10 @@ class _TourReviewFormSheetState extends State<_TourReviewFormSheet> {
           ? await _service.updateReview(
               widget.existingReview!.id,
               overallRating: _overall,
-              guideRating: _guide,
-              cultureRating: _culture,
-              scheduleRating: _schedule,
-              valueRating: _value,
+              guideRating: null,
+              cultureRating: null,
+              scheduleRating: null,
+              valueRating: null,
               title: _titleCtrl.text,
               comment: comment,
               imageUrls: _imageUrls,
@@ -206,10 +198,10 @@ class _TourReviewFormSheetState extends State<_TourReviewFormSheet> {
           : await _service.createReview(
               bookingId: widget.bookingId,
               overallRating: _overall,
-              guideRating: _guide,
-              cultureRating: _culture,
-              scheduleRating: _schedule,
-              valueRating: _value,
+              guideRating: null,
+              cultureRating: null,
+              scheduleRating: null,
+              valueRating: null,
               title: _titleCtrl.text,
               comment: comment,
               imageUrls: _imageUrls,
@@ -295,35 +287,6 @@ class _TourReviewFormSheetState extends State<_TourReviewFormSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            Text(
-              l10n.rvCriteriaOptional,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppCultureColors.textMuted),
-            ),
-            const SizedBox(height: 8),
-            for (final item in [
-              (l10n.rvCriteriaGuide, _guide, (int? v) => setState(() => _guide = v)),
-              (l10n.rvCriteriaCulture, _culture, (int? v) => setState(() => _culture = v)),
-              (l10n.rvCriteriaSchedule, _schedule, (int? v) => setState(() => _schedule = v)),
-              (l10n.rvCriteriaValue, _value, (int? v) => setState(() => _value = v)),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppCultureColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(item.$1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppCultureColors.textDark)),
-                      StarRatingPicker(value: item.$2 ?? 0, onChanged: item.$3, size: 22, allowClear: true),
-                    ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: 10),
             Text(l10n.rvTitleLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppCultureColors.textDark)),
             const SizedBox(height: 6),
             TextField(
@@ -663,22 +626,6 @@ class _TourReviewsSectionState extends State<TourReviewsSection> {
                       ),
                     ],
                   ),
-                  if (sum.avgGuideRating != null ||
-                      sum.avgCultureRating != null ||
-                      sum.avgScheduleRating != null ||
-                      sum.avgValueRating != null) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (sum.avgGuideRating != null) _CriteriaChip(l10n.rvCriteriaGuide, sum.avgGuideRating!),
-                        if (sum.avgCultureRating != null) _CriteriaChip(l10n.rvCriteriaCulture, sum.avgCultureRating!),
-                        if (sum.avgScheduleRating != null) _CriteriaChip(l10n.rvCriteriaSchedule, sum.avgScheduleRating!),
-                        if (sum.avgValueRating != null) _CriteriaChip(l10n.rvCriteriaValue, sum.avgValueRating!),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -852,32 +799,6 @@ class _StarProgressBar extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CriteriaChip extends StatelessWidget {
-  final String label;
-  final double value;
-
-  const _CriteriaChip(this.label, this.value);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: AppCultureColors.textMuted)),
-          const SizedBox(width: 6),
-          Text(value.toStringAsFixed(1), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppCultureColors.textDark)),
-        ],
       ),
     );
   }
