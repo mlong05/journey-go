@@ -113,6 +113,7 @@ public class TourDetailMapper {
                 .departureTime(tour.getDepartureTime())
                 .meetingPoint(tour.getMeetingPoint())
                 .pickupInfo(tour.getPickupInfo())
+                .transportation(tour.getTransportation())
                 .contentRightsConfirmed(tour.isContentRightsConfirmed())
                 .latestReview(reviewRepository.findByTour_TourId(tour.getTourId()).map(this::toLatestReview).orElse(null))
                 .build();

@@ -407,6 +407,9 @@ public class TourSubmissionValidator {
         if (isBlank(tour.getMeetingPoint())) {
             issues.add(TourValidationIssue.of("SCHEDULE", "meetingPoint", "Vui lòng nhập địa điểm tập trung"));
         }
+        if (isBlank(tour.getTransportation())) {
+            issues.add(TourValidationIssue.of("SCHEDULE", "transportation", "Vui lòng nhập phương tiện di chuyển"));
+        }
     }
 
     static boolean isBlank(String value) {

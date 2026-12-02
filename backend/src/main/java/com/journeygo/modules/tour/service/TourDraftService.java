@@ -458,6 +458,7 @@ public class TourDraftService {
         if (request.departureTime() != null) tour.setDepartureTime(trimToNull(request.departureTime()));
         if (request.meetingPoint() != null) tour.setMeetingPoint(trimToNull(request.meetingPoint()));
         if (request.pickupInfo() != null) tour.setPickupInfo(trimToNull(request.pickupInfo()));
+        if (request.transportation() != null) tour.setTransportation(trimToNull(request.transportation()));
         TourDetailResponse response = save(tour);
         if (isLive(tour)) slotService.syncSlots(tour);
         return response;
@@ -534,6 +535,7 @@ public class TourDraftService {
                 .departureTime(source.getDepartureTime())
                 .meetingPoint(source.getMeetingPoint())
                 .pickupInfo(source.getPickupInfo())
+                .transportation(source.getTransportation())
                 .status(TourStatus.DRAFT)
                 .approved(false)
                 .deleted(false)

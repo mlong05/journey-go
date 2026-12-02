@@ -232,14 +232,16 @@ class TourSubmissionValidatorTest {
     }
 
     @Test
-    @DisplayName("Thiếu giờ khởi hành hoặc địa điểm tập trung thì bị báo lỗi; giờ đón không bắt buộc")
+    @DisplayName("Thiếu giờ khởi hành, địa điểm tập trung hoặc phương tiện thì bị báo lỗi; giờ đón không bắt buộc")
     void needsDepartureTimeAndMeetingPoint() {
         Tour tour = validTour();
         tour.setDepartureTime("  ");
         tour.setMeetingPoint(null);
+        tour.setTransportation(" ");
         List<TourValidationIssue> issues = validator.validate(tour);
         assertTrue(hasIssue(issues, "SCHEDULE", "departureTime"));
         assertTrue(hasIssue(issues, "SCHEDULE", "meetingPoint"));
+        assertTrue(hasIssue(issues, "SCHEDULE", "transportation"));
         assertFalse(hasIssue(issues, "SCHEDULE", "pickupInfo"));
     }
 
@@ -282,6 +284,7 @@ class TourSubmissionValidatorTest {
                 .maxGuestsPerSlot(20)
                 .departureTime("08:00 sáng")
                 .meetingPoint("Hội quán Phúc Kiến, 46 Trần Phú, Hội An")
+                .transportation("Xe du lịch 29 chỗ máy lạnh")
                 .contentRightsConfirmed(true)
                 .createdBy(owner)
                 .build();

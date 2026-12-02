@@ -191,6 +191,7 @@ public class TourTranslationService {
                     .departureTime(textOr(node, "departureTime", b.departureTime()))
                     .meetingPoint(textOr(node, "meetingPoint", b.meetingPoint()))
                     .pickupInfo(textOr(node, "pickupInfo", b.pickupInfo()))
+                    .transportation(textOr(node, "transportation", b.transportation()))
                     .build();
         }).toList();
     }
@@ -220,20 +221,24 @@ public class TourTranslationService {
         // Nếu điểm hẹn / giờ đón chưa được dịch từ tour_translations thì dịch qua ContentTranslationService
         boolean hasScheduleText = StringUtils.hasText(booking.departureTime())
                 || StringUtils.hasText(booking.meetingPoint())
-                || StringUtils.hasText(booking.pickupInfo());
+                || StringUtils.hasText(booking.pickupInfo())
+                || StringUtils.hasText(booking.transportation());
         boolean unchanged = Objects.equals(base.meetingPoint(), booking.meetingPoint())
-                && Objects.equals(base.pickupInfo(), booking.pickupInfo());
+                && Objects.equals(base.pickupInfo(), booking.pickupInfo())
+                && Objects.equals(base.transportation(), booking.transportation());
         if (hasScheduleText && unchanged) {
             ObjectNode payload = objectMapper.createObjectNode();
             putIfText(payload, "departureTime", booking.departureTime());
             putIfText(payload, "meetingPoint", booking.meetingPoint());
             putIfText(payload, "pickupInfo", booking.pickupInfo());
+            putIfText(payload, "transportation", booking.transportation());
             JsonNode tr = contentTranslationService.translateObject("BOOKING_TOUR_INFO", booking.tourId(), lang, payload);
             if (tr != null) {
                 base = base.toBuilder()
                         .departureTime(textOr(tr, "departureTime", base.departureTime()))
                         .meetingPoint(textOr(tr, "meetingPoint", base.meetingPoint()))
                         .pickupInfo(textOr(tr, "pickupInfo", base.pickupInfo()))
+                        .transportation(textOr(tr, "transportation", base.transportation()))
                         .build();
             }
         }
@@ -488,6 +493,7 @@ public class TourTranslationService {
         putIfText(root, "departureTime", d.departureTime());
         putIfText(root, "meetingPoint", d.meetingPoint());
         putIfText(root, "pickupInfo", d.pickupInfo());
+        putIfText(root, "transportation", d.transportation());
 
         if (d.highlights() != null && !d.highlights().isEmpty()) {
             ArrayNode arr = root.putArray("highlights");
@@ -631,6 +637,7 @@ public class TourTranslationService {
                 .departureTime(textOr(t, "departureTime", d.departureTime()))
                 .meetingPoint(textOr(t, "meetingPoint", d.meetingPoint()))
                 .pickupInfo(textOr(t, "pickupInfo", d.pickupInfo()))
+                .transportation(textOr(t, "transportation", d.transportation()))
                 .stops(stops)
                 .taskCount(d.taskCount())
                 .totalPoints(d.totalPoints())
@@ -679,6 +686,7 @@ public class TourTranslationService {
                 .departureTime(d.departureTime())
                 .meetingPoint(d.meetingPoint())
                 .pickupInfo(d.pickupInfo())
+                .transportation(d.transportation())
                 .stops(d.stops())
                 .taskCount(d.taskCount())
                 .totalPoints(d.totalPoints())
