@@ -125,6 +125,19 @@ export const tourReviewService = {
   async reportReview(reviewId, reason) {
     return unwrap(await apiClient.post(`/tour-reviews/${reviewId}/reports`, { reason }));
   },
+
+  // ── Trao đổi 2 chiều dưới bài đánh giá (Người đánh giá & Nhà tour) ──────
+  async listReplies(reviewId) {
+    return unwrap(await apiClient.get(`/tour-reviews/${reviewId}/replies`)) || [];
+  },
+
+  async addReply(reviewId, reply) {
+    return unwrap(await apiClient.post(`/tour-reviews/${reviewId}/replies`, { reply }));
+  },
+
+  async deleteReply(reviewId, replyId) {
+    return unwrap(await apiClient.delete(`/tour-reviews/${reviewId}/replies/${replyId}`));
+  },
 };
 
 export default tourReviewService;

@@ -16,6 +16,10 @@ public interface TourCustomerReviewReplyRepository extends JpaRepository<TourCus
     List<TourCustomerReviewReply> findByReview_IdAndStatusOrderByCreatedAtDesc(
             Long reviewId, TourCustomerReviewReply.Status status);
 
+    /** Luồng trao đổi công khai (cũ nhất trước) dưới một đánh giá tour. */
+    List<TourCustomerReviewReply> findByReview_IdAndStatusOrderByCreatedAtAsc(
+            Long reviewId, TourCustomerReviewReply.Status status);
+
     Optional<TourCustomerReviewReply> findFirstByReview_IdAndAuthor_IdOrderByCreatedAtDesc(
             Long reviewId, Long authorId);
 

@@ -9,6 +9,8 @@ import java.time.Instant;
 public record CommentResponse(
         Long id,
         Long postId,
+        Long parentCommentId,
+        String replyToAuthorName,
         Long authorId,
         String authorName,
         String authorAvatarUrl,
@@ -19,6 +21,8 @@ public record CommentResponse(
         return CommentResponse.builder()
                 .id(comment.getId())
                 .postId(comment.getPostId())
+                .parentCommentId(comment.getParentCommentId())
+                .replyToAuthorName(comment.getReplyToAuthorName())
                 .authorId(comment.getAuthorId())
                 .authorName(comment.getAuthorName())
                 .authorAvatarUrl(comment.getAuthorAvatarUrl())

@@ -474,9 +474,12 @@ export const touristService = {
   async submitCommunityPost(id) {
     return data(await apiClient.post(`/community/posts/${id}/submit`, {}));
   },
-  /** Bình luận lên một bài viết — body: { content }. */
-  async addCommunityComment(postId, content) {
-    return data(await apiClient.post(`/community/posts/${postId}/comments`, { content }));
+  /** Bình luận hoặc trả lời bình luận trên bài viết — body: { content, parentCommentId?, replyToAuthorName? }. */
+  async addCommunityComment(postId, content, { parentCommentId = null, replyToAuthorName = null } = {}) {
+    const body = { content };
+    if (parentCommentId != null) body.parentCommentId = parentCommentId;
+    if (replyToAuthorName) body.replyToAuthorName = replyToAuthorName;
+    return data(await apiClient.post(`/community/posts/${postId}/comments`, body));
   },
   /** Thả tim / bỏ thả tim. */
   async reactCommunityPost(postId) {

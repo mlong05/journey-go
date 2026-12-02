@@ -204,6 +204,8 @@ class ForumComment {
   final String authorName;
   final String? authorAvatarUrl;
   final String content;
+  final int? parentCommentId;
+  final String? replyToAuthorName;
   final DateTime? createdAt;
 
   const ForumComment({
@@ -212,6 +214,8 @@ class ForumComment {
     required this.authorName,
     this.authorAvatarUrl,
     required this.content,
+    this.parentCommentId,
+    this.replyToAuthorName,
     this.createdAt,
   });
 
@@ -221,6 +225,8 @@ class ForumComment {
         authorName: json['authorName']?.toString() ?? appL10n.forumAuthorFallback,
         authorAvatarUrl: json['authorAvatarUrl']?.toString(),
         content: json['content']?.toString() ?? '',
+        parentCommentId: _asNullableInt(json['parentCommentId']),
+        replyToAuthorName: json['replyToAuthorName']?.toString(),
         createdAt: _parseDate(json['createdAt']),
       );
 }

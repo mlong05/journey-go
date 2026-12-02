@@ -313,8 +313,27 @@ public class CommunityService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
 
+        Long rootParentId = null;
+        String replyToName = null;
+        Long repliedAuthorId = null;
+        if (request.parentCommentId() != null) {
+            PostComment target = commentRepository.findById(request.parentCommentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("PostComment", request.parentCommentId()));
+            if (!postId.equals(target.getPostId()) || target.isHidden()) {
+                throw new BusinessException("INVALID-PARENT-COMMENT", "Bình luận được trả lời không thuộc bài viết này");
+            }
+            // Giữ tối đa 2 cấp: nếu trả lời 1 reply con thì gắn về bình luận gốc kèm tên người được trả lời.
+            rootParentId = target.getParentCommentId() != null ? target.getParentCommentId() : target.getId();
+            replyToName = (request.replyToAuthorName() != null && !request.replyToAuthorName().isBlank())
+                    ? request.replyToAuthorName().trim()
+                    : target.getAuthorName();
+            repliedAuthorId = target.getAuthorId();
+        }
+
         PostComment comment = PostComment.builder()
                 .postId(postId)
+                .parentCommentId(rootParentId)
+                .replyToAuthorName(replyToName)
                 .authorId(userId)
                 .authorName(author.getFullName())
                 .authorAvatarUrl(author.getAvatarUrl())
@@ -327,16 +346,27 @@ public class CommunityService {
         post.setCommentsCount(post.getCommentsCount() + 1);
         postRepository.save(post);
 
-        log.info("User {} đã bình luận vào bài viết id={}", userId, postId);
+        log.info("User {} đã bình luận vào bài viết id={} (parent={})", userId, postId, rootParentId);
 
-        // Báo tác giả có bình luận mới (tự bình luận bài mình thì không báo)
+        // Báo tác giả bài viết
         notifications.send(NotificationType.POST_COMMENTED)
                 .to(post.getAuthorId())
                 .except(userId)
-                .title(author.getFullName() + " đã bình luận về bài viết của bạn")
+                .title(author.getFullName() + (rootParentId != null ? " đã trả lời bình luận trên bài viết của bạn" : " đã bình luận về bài viết của bạn"))
                 .body("“" + excerpt(saved.getContent(), 120) + "” — trong bài " + NotificationPublisher.quote(post.getTitle()))
                 .ref("POST", postId)
                 .publish();
+
+        // Nếu là trả lời bình luận và chủ bình luận khác tác giả bài viết ⇒ báo thêm cho chủ bình luận
+        if (repliedAuthorId != null && !repliedAuthorId.equals(userId) && !repliedAuthorId.equals(post.getAuthorId())) {
+            notifications.send(NotificationType.POST_COMMENTED)
+                    .to(repliedAuthorId)
+                    .except(userId)
+                    .title(author.getFullName() + " đã trả lời bình luận của bạn")
+                    .body("“" + excerpt(saved.getContent(), 120) + "” — trong bài " + NotificationPublisher.quote(post.getTitle()))
+                    .ref("POST", postId)
+                    .publish();
+        }
         return CommentResponse.fromEntity(saved);
     }
 
@@ -347,8 +377,20 @@ public class CommunityService {
         if (!comment.getAuthorId().equals(userId)) {
             throw new BusinessException("FORBIDDEN-COMMENT", "Bạn không có quyền xóa bình luận của người khác");
         }
-        if (!comment.isHidden()) {
-            adjustCommentsCount(comment.getPostId(), -1);
+        int removedVisible = comment.isHidden() ? 0 : 1;
+        // Nếu là bình luận gốc thì xóa luôn các câu trả lời con để không để lại reply mồ côi.
+        if (comment.getParentCommentId() == null) {
+            List<PostComment> children = commentRepository.findByParentCommentId(commentId);
+            for (PostComment child : children) {
+                if (!child.isHidden()) removedVisible++;
+                commentReportRepository.deleteByCommentId(child.getId());
+            }
+            if (!children.isEmpty()) {
+                commentRepository.deleteAll(children);
+            }
+        }
+        if (removedVisible > 0) {
+            adjustCommentsCount(comment.getPostId(), -removedVisible);
         }
         commentReportRepository.deleteByCommentId(commentId);
         commentRepository.delete(comment);

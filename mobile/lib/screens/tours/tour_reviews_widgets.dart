@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/tour_review_model.dart';
 import '../../core/services/api_client.dart';
+import '../../core/services/token_storage.dart';
 import '../../core/services/tour_review_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../l10n/locale_controller.dart';
@@ -452,11 +453,23 @@ class _TourReviewsSectionState extends State<TourReviewsSection> {
   int? _ratingFilter;
   bool _hasPhotos = false;
   String _sort = 'newest';
+  int? _myUserId;
+  String? _myRole;
 
   @override
   void initState() {
     super.initState();
+    _loadMe();
     _loadAll();
+  }
+
+  Future<void> _loadMe() async {
+    final user = await TokenStorage.getUser();
+    if (!mounted) return;
+    setState(() {
+      _myUserId = user?.id;
+      _myRole = user?.role;
+    });
   }
 
   @override
@@ -724,7 +737,12 @@ class _TourReviewsSectionState extends State<TourReviewsSection> {
             for (final r in _items)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _ReviewItemCard(review: r, onTapPhoto: _openPhoto),
+                child: _ReviewItemCard(
+                  review: r,
+                  onTapPhoto: _openPhoto,
+                  currentUserId: _myUserId,
+                  currentUserRole: _myRole,
+                ),
               ),
             if (_hasMore)
               Center(
@@ -836,8 +854,22 @@ class _FilterPill extends StatelessWidget {
 class _ReviewItemCard extends StatelessWidget {
   final TourReviewModel review;
   final ValueChanged<String> onTapPhoto;
+  final int? currentUserId;
+  final String? currentUserRole;
 
-  const _ReviewItemCard({required this.review, required this.onTapPhoto});
+  const _ReviewItemCard({
+    required this.review,
+    required this.onTapPhoto,
+    this.currentUserId,
+    this.currentUserRole,
+  });
+
+  bool get _canReply {
+    if (currentUserId == null) return false;
+    if (currentUserId == review.reviewerId) return true;
+    final role = (currentUserRole ?? '').toUpperCase();
+    return role == 'PROVIDER' || role == 'TOUR_PROVIDER';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -924,30 +956,423 @@ class _ReviewItemCard extends StatelessWidget {
               ),
             ),
           ],
-          if (review.providerReply != null) ...[
-            const SizedBox(height: 10),
+          ReviewRepliesThread(
+            reviewId: review.id,
+            legacyProviderReply: review.providerReply,
+            legacyProviderRepliedByName: review.providerRepliedByName,
+            currentUserId: currentUserId,
+            canReply: _canReply,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ReviewRepliesThread extends StatefulWidget {
+  final int reviewId;
+  final String? legacyProviderReply;
+  final String? legacyProviderRepliedByName;
+  final int? currentUserId;
+  final bool canReply;
+
+  const ReviewRepliesThread({
+    super.key,
+    required this.reviewId,
+    this.legacyProviderReply,
+    this.legacyProviderRepliedByName,
+    this.currentUserId,
+    this.canReply = false,
+  });
+
+  @override
+  State<ReviewRepliesThread> createState() => _ReviewRepliesThreadState();
+}
+
+class _ReviewRepliesThreadState extends State<ReviewRepliesThread> {
+  final _service = TourReviewService();
+  final _replyCtrl = TextEditingController();
+  List<TourReviewReplyModel> _replies = const [];
+  bool _loading = true;
+  bool _composerOpen = false;
+  bool _submitting = false;
+  int? _deletingId;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReviewRepliesThread oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reviewId != widget.reviewId) {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _replyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await _service.listReplies(widget.reviewId);
+      if (mounted) {
+        setState(() {
+          _replies = list;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _replies = const [];
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    final text = _replyCtrl.text.trim();
+    if (text.isEmpty || _submitting) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final created = await _service.addReply(widget.reviewId, text);
+      if (!mounted) return;
+      setState(() {
+        _replies = [..._replies, created];
+        _replyCtrl.clear();
+        _composerOpen = false;
+        _submitting = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _submitting = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Không thể gửi phản hồi lúc này.';
+        _submitting = false;
+      });
+    }
+  }
+
+  Future<void> _delete(int replyId) async {
+    if (_deletingId != null) return;
+    setState(() {
+      _deletingId = replyId;
+      _error = null;
+    });
+    try {
+      await _service.deleteReply(widget.reviewId, replyId);
+      if (!mounted) return;
+      setState(() {
+        _replies = _replies.where((r) => r.id != replyId).toList();
+        _deletingId = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _deletingId = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Không thể xóa phản hồi lúc này.';
+        _deletingId = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showLegacy =
+        !_loading && _replies.isEmpty && (widget.legacyProviderReply?.isNotEmpty ?? false);
+    final hasContent = _replies.isNotEmpty || showLegacy;
+    if (!_loading && !hasContent && !widget.canReply) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasContent)
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppCultureColors.jadeLight.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(10),
+              decoration: const BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: AppCultureColors.jade200, width: 2),
+                ),
               ),
+              padding: const EdgeInsets.only(left: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    review.providerRepliedByName != null
-                        ? '${l10n.rvProviderReplyTitle} · ${review.providerRepliedByName}'
-                        : l10n.rvProviderReplyTitle,
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppCultureColors.jadeDark),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(review.providerReply!, style: const TextStyle(fontSize: 12, color: AppCultureColors.textDark)),
+                  if (showLegacy)
+                    _buildReplyBubble(
+                      authorName: widget.legacyProviderRepliedByName ?? 'Nhà cung cấp tour',
+                      isProvider: true,
+                      content: widget.legacyProviderReply!,
+                      dateLabel: null,
+                      canDelete: false,
+                      deleting: false,
+                      onDelete: null,
+                    )
+                  else
+                    for (var i = 0; i < _replies.length; i++) ...[
+                      _buildReplyBubble(
+                        authorName: _replies[i].authorName,
+                        isProvider: _replies[i].isProvider,
+                        content: _replies[i].replyContent,
+                        dateLabel: _replies[i].createdAt != null
+                            ? formatDateVn(_replies[i].createdAt)
+                            : null,
+                        canDelete: widget.currentUserId != null &&
+                            _replies[i].authorId == widget.currentUserId,
+                        deleting: _deletingId == _replies[i].id,
+                        onDelete: () => _delete(_replies[i].id),
+                      ),
+                      if (i < _replies.length - 1) const SizedBox(height: 8),
+                    ],
                 ],
               ),
             ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppCultureColors.errorLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppCultureColors.error,
+                ),
+              ),
+            ),
           ],
+          if (widget.canReply) ...[
+            const SizedBox(height: 8),
+            if (!_composerOpen)
+              InkWell(
+                onTap: () => setState(() {
+                  _error = null;
+                  _composerOpen = true;
+                }),
+                borderRadius: BorderRadius.circular(8),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.subdirectory_arrow_right_rounded,
+                        size: 15,
+                        color: AppCultureColors.heritageJade,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Trả lời đánh giá',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppCultureColors.heritageJade,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _replyCtrl,
+                      maxLength: 1000,
+                      minLines: 1,
+                      maxLines: 3,
+                      style: const TextStyle(fontSize: 12.5),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: 'Viết phản hồi trao đổi...',
+                        hintStyle: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppCultureColors.textLight,
+                        ),
+                        filled: true,
+                        fillColor: AppCultureColors.surfaceSubtle,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppCultureColors.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppCultureColors.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppCultureColors.heritageJade),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    onPressed: _submitting ? null : _submit,
+                    tooltip: 'Gửi',
+                    icon: _submitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_rounded, color: AppCultureColors.heritageJade, size: 20),
+                    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                  ),
+                  IconButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => setState(() {
+                              _composerOpen = false;
+                              _replyCtrl.clear();
+                              _error = null;
+                            }),
+                    tooltip: 'Hủy',
+                    icon: const Icon(Icons.close_rounded, color: AppCultureColors.textMuted, size: 18),
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  ),
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReplyBubble({
+    required String authorName,
+    required bool isProvider,
+    required String content,
+    required String? dateLabel,
+    required bool canDelete,
+    required bool deleting,
+    required VoidCallback? onDelete,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: isProvider
+            ? AppCultureColors.jadeLight.withValues(alpha: 0.55)
+            : AppCultureColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isProvider ? AppCultureColors.jade200 : AppCultureColors.borderLight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      authorName,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppCultureColors.textDark,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: isProvider
+                            ? AppCultureColors.heritageJade.withValues(alpha: 0.12)
+                            : AppCultureColors.borderLight,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isProvider ? 'Nhà tour' : 'Người đánh giá',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: isProvider
+                              ? AppCultureColors.jadeDark
+                              : AppCultureColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    if (dateLabel != null && dateLabel.isNotEmpty)
+                      Text(
+                        '· $dateLabel',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppCultureColors.textLight,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (canDelete && onDelete != null)
+                InkWell(
+                  onTap: deleting ? null : onDelete,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: deleting
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 16,
+                            color: AppCultureColors.textLight,
+                          ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            content,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.45,
+              color: AppCultureColors.textDark,
+            ),
+          ),
         ],
       ),
     );
@@ -1088,25 +1513,13 @@ class _BookingReviewCardState extends State<BookingReviewCard> {
                 ],
                 const SizedBox(height: 4),
                 Text(existing.comment, style: const TextStyle(fontSize: 13, color: AppCultureColors.textDark)),
-                if (existing.providerReply != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppCultureColors.jadeLight.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l10n.rvProviderReplyTitle, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppCultureColors.jadeDark)),
-                        const SizedBox(height: 2),
-                        Text(existing.providerReply!, style: const TextStyle(fontSize: 12, color: AppCultureColors.textDark)),
-                      ],
-                    ),
-                  ),
-                ],
+                ReviewRepliesThread(
+                  reviewId: existing.id,
+                  legacyProviderReply: existing.providerReply,
+                  legacyProviderRepliedByName: existing.providerRepliedByName,
+                  currentUserId: existing.reviewerId,
+                  canReply: !existing.hidden,
+                ),
                 const SizedBox(height: 10),
                 Row(
                   children: [

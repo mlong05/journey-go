@@ -31,8 +31,14 @@ public class ReviewReplyResponse {
     @Schema(description = "ID đối tác viết phản hồi")
     private Long authorId;
 
-    @Schema(description = "Tên đối tác")
+    @Schema(description = "Tên người phản hồi")
     private String authorName;
+
+    @Schema(description = "Vai trò người phản hồi: PROVIDER | REVIEWER")
+    private String authorRole;
+
+    @Schema(description = "Ảnh đại diện người phản hồi")
+    private String authorAvatarUrl;
 
     @Schema(description = "Tên kiểm duyệt viên đã xử lý")
     private String moderatorName;
@@ -54,6 +60,8 @@ public class ReviewReplyResponse {
                 .status(r.getStatus() != null ? r.getStatus().name() : null)
                 .authorId(r.getAuthor() != null ? r.getAuthor().getId() : null)
                 .authorName(r.getAuthorName())
+                .authorRole(r.getAuthorRole() != null ? r.getAuthorRole() : "PROVIDER")
+                .authorAvatarUrl(r.getAuthorAvatarUrl())
                 .moderatorName(r.getModeratorName())
                 .decisionReason(r.getDecisionReason())
                 .decidedAt(r.getDecidedAt())

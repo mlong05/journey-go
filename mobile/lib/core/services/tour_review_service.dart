@@ -92,6 +92,27 @@ class TourReviewService {
   Future<void> deleteReview(int reviewId) =>
       ApiClient.request('DELETE', '/tour-reviews/$reviewId');
 
+  Future<List<TourReviewReplyModel>> listReplies(int reviewId) async {
+    final data = await ApiClient.request(
+      'GET',
+      '/tour-reviews/$reviewId/replies',
+      auth: false,
+    );
+    return ApiClient.asList(data).map(TourReviewReplyModel.fromJson).toList();
+  }
+
+  Future<TourReviewReplyModel> addReply(int reviewId, String reply) async {
+    final data = await ApiClient.request(
+      'POST',
+      '/tour-reviews/$reviewId/replies',
+      body: {'reply': reply.trim()},
+    );
+    return TourReviewReplyModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> deleteReply(int reviewId, int replyId) =>
+      ApiClient.request('DELETE', '/tour-reviews/$reviewId/replies/$replyId');
+
   Future<String> uploadReviewImage(String filePath) =>
       ApiClient.uploadImage(filePath, folder: 'journeygo/reviews');
 }

@@ -109,11 +109,21 @@ class ForumService {
   }
 
   /// POST /community/posts/{id}/comments
-  Future<ForumComment> addComment(int postId, String content) async {
+  Future<ForumComment> addComment(
+    int postId,
+    String content, {
+    int? parentCommentId,
+    String? replyToAuthorName,
+  }) async {
     final data = await ApiClient.request(
       'POST',
       '$_base/posts/$postId/comments',
-      body: {'content': content},
+      body: {
+        'content': content,
+        'parentCommentId': ?parentCommentId,
+        if (replyToAuthorName != null && replyToAuthorName.trim().isNotEmpty)
+          'replyToAuthorName': replyToAuthorName.trim(),
+      },
     );
     return ForumComment.fromJson(data as Map<String, dynamic>);
   }

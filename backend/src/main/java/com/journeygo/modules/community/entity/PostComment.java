@@ -25,6 +25,14 @@ public class PostComment {
     @Column(name = "post_id", nullable = false)
     private Long postId;
 
+    /** ID bình luận gốc nếu đây là câu trả lời (null = bình luận gốc). Luôn tối đa 2 cấp. */
+    @Column(name = "parent_comment_id")
+    private Long parentCommentId;
+
+    /** Tên tác giả bình luận được nhắc/trả lời (hiện tag @Tên trong nhánh trả lời). */
+    @Column(name = "reply_to_author_name", length = 150)
+    private String replyToAuthorName;
+
     @Column(name = "author_id", nullable = false)
     private Long authorId;
 

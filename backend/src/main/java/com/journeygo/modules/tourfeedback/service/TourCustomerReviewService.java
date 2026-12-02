@@ -589,6 +589,102 @@ public class TourCustomerReviewService {
         return ReviewReplyResponse.fromEntity(replyRepository.save(reply));
     }
 
+    // ── Trao đổi 2 chiều dưới đánh giá tour (Người đánh giá ↔ Nhà tour) ──────
+
+    /** Lấy danh sách phản hồi công khai (theo thứ tự thời gian) của một đánh giá tour. */
+    @Transactional(readOnly = true)
+    public List<ReviewReplyResponse> listReviewReplies(Long reviewId) {
+        reviewRepository.findByIdWithRelations(reviewId)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_NOT_FOUND));
+        return replyRepository.findByReview_IdAndStatusOrderByCreatedAtAsc(
+                        reviewId, TourCustomerReviewReply.Status.APPROVED)
+                .stream()
+                .map(ReviewReplyResponse::fromEntity)
+                .toList();
+    }
+
+    /**
+     * Gửi trả lời trong luồng đánh giá tour (chỉ 2 bên liên quan: Người viết đánh giá và Nhà tour).
+     * Đăng là hiển thị ngay và thông báo cho phía còn lại.
+     */
+    @Transactional
+    public ReviewReplyResponse addReviewReply(Long reviewId, String content, Long actorId) {
+        TourCustomerReview review = reviewRepository.findByIdWithRelations(reviewId)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_NOT_FOUND));
+
+        if (review.isHidden()) {
+            throw new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_HIDDEN);
+        }
+
+        Long reviewerId = review.getReviewer() != null ? review.getReviewer().getId() : null;
+        Long tourOwnerId = review.getTour() != null && review.getTour().getCreatedBy() != null
+                ? review.getTour().getCreatedBy().getId()
+                : null;
+
+        boolean isReviewer = Objects.equals(actorId, reviewerId);
+        boolean isProvider = Objects.equals(actorId, tourOwnerId);
+        if (!isReviewer && !isProvider) {
+            throw new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_FORBIDDEN,
+                    "Chỉ người viết đánh giá và nhà tour mới được trao đổi dưới đánh giá này");
+        }
+
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        String cleaned = content == null ? "" : content.trim();
+        if (cleaned.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_KEY, "Nội dung phản hồi không được để trống");
+        }
+
+        String role = isProvider ? "PROVIDER" : "REVIEWER";
+        TourCustomerReviewReply saved = replyRepository.save(TourCustomerReviewReply.builder()
+                .review(review)
+                .content(cleaned)
+                .status(TourCustomerReviewReply.Status.APPROVED)
+                .author(actor)
+                .authorName(displayName(actor))
+                .authorRole(role)
+                .authorAvatarUrl(actor.getAvatarUrl())
+                .decidedAt(Instant.now())
+                .build());
+
+        // Đồng bộ trường providerReply cũ để tương thích ngược với client chưa nâng cấp.
+        if (isProvider) {
+            review.setProviderReply(cleaned);
+            review.setProviderRepliedBy(actor);
+            review.setProviderRepliedAt(Instant.now());
+            reviewRepository.save(review);
+        }
+
+        Long notifyTargetId = isProvider ? reviewerId : tourOwnerId;
+        if (notifyTargetId != null && !Objects.equals(notifyTargetId, actorId)) {
+            notifications.send(NotificationType.TOUR_REVIEW_REPLIED)
+                    .to(notifyTargetId)
+                    .title(isProvider ? "Nhà tour đã phản hồi đánh giá của bạn" : displayName(actor) + " đã trả lời đánh giá tour")
+                    .body(cleaned.length() > 140 ? cleaned.substring(0, 140) + "…" : cleaned)
+                    .link(isProvider ? "/tours/" + review.getTour().getTourId() : resolveReviewInboxPath(review.getTour().getCreatedBy()))
+                    .ref("TOUR_REVIEW", review.getId())
+                    .publish();
+        }
+
+        return ReviewReplyResponse.fromEntity(saved);
+    }
+
+    /** Xóa một câu trả lời trong luồng đánh giá (chỉ tác giả câu trả lời hoặc Admin). */
+    @Transactional
+    public void deleteReviewReply(Long reviewId, Long replyId, Long actorId, boolean isAdmin) {
+        TourCustomerReviewReply reply = replyRepository.findById(replyId)
+                .orElseThrow(() -> new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_REPLY_NOT_FOUND));
+        if (reply.getReview() == null || !Objects.equals(reply.getReview().getId(), reviewId)) {
+            throw new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_REPLY_NOT_FOUND);
+        }
+        Long authorId = reply.getAuthor() != null ? reply.getAuthor().getId() : null;
+        if (!isAdmin && !Objects.equals(actorId, authorId)) {
+            throw new AppException(ErrorCode.TOUR_CUSTOMER_REVIEW_FORBIDDEN,
+                    "Bạn không có quyền xóa phản hồi này");
+        }
+        replyRepository.delete(reply);
+    }
+
     // ── Du khách: Báo cáo đánh giá vi phạm (E2e / D1) ───────────────────────
 
     /** Du khách báo cáo một đánh giá vi phạm. */

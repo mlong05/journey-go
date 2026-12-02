@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- ảnh review & avatar từ Cloudinary */
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Camera, MessageSquareReply, Star, Loader2, CalendarCheck2, Flag } from "lucide-react";
+import { ShieldCheck, Camera, Star, Loader2, CalendarCheck2, Flag } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useAuthSession } from "@/hooks";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -10,6 +10,7 @@ import tourReviewService from "../services/tourReviewService";
 import { StarDisplay } from "./StarRating";
 import { shortDate } from "@/features/tourist/utils";
 import ReportReviewModal from "./ReportReviewModal";
+import ReviewRepliesThread from "./ReviewRepliesThread";
 
 function RatingBars({ summary, activeStar, onSelectStar, t }) {
   const total = Number(summary?.totalReviews || 0);
@@ -264,18 +265,19 @@ export default function TourReviewsSection({ tourId }) {
                 </div>
               )}
 
-              {r.providerReply && (
-                <div className="mt-2.5 rounded-xl border border-teal-100 bg-teal-50/70 p-2.5">
-                  <p className="flex items-center gap-1.5 text-xs font-extrabold text-teal-800">
-                    <MessageSquareReply size={12} />
-                    {t("reviews.providerReplyTitle")}
-                    {r.providerRepliedByName && (
-                      <span className="font-semibold text-teal-700">· {r.providerRepliedByName}</span>
-                    )}
-                  </p>
-                  <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700">{r.providerReply}</p>
-                </div>
-              )}
+              <ReviewRepliesThread
+                reviewId={r.id}
+                legacyProviderReply={r.providerReply}
+                legacyProviderRepliedByName={r.providerRepliedByName}
+                currentUserId={auth?.user?.id ?? null}
+                canReply={Boolean(
+                  auth?.user?.id &&
+                    (Number(auth.user.id) === Number(r.reviewerId) ||
+                      ["PROVIDER", "TOUR_PROVIDER"].includes(
+                        String(auth?.user?.role || "").toUpperCase()
+                      ))
+                )}
+              />
 
               {auth?.user?.id && Number(auth.user.id) !== Number(r.reviewerId) && (
                 <div className="mt-2.5 flex justify-end border-t border-slate-100 pt-2">

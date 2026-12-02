@@ -4,11 +4,14 @@ import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.modules.tourfeedback.dto.request.CreateReviewReportRequest;
 import com.journeygo.modules.tourfeedback.dto.request.CreateTourCustomerReviewRequest;
+import com.journeygo.modules.tourfeedback.dto.request.ReplyTourCustomerReviewRequest;
 import com.journeygo.modules.tourfeedback.dto.request.UpdateTourCustomerReviewRequest;
+import com.journeygo.modules.tourfeedback.dto.response.ReviewReplyResponse;
 import com.journeygo.modules.tourfeedback.dto.response.ReviewReportResponse;
 import com.journeygo.modules.tourfeedback.dto.response.TourCustomerReviewResponse;
 import com.journeygo.modules.tourfeedback.dto.response.TourRatingSummaryResponse;
 import com.journeygo.modules.tourfeedback.dto.response.TourReviewEligibilityResponse;
+import java.util.List;
 import com.journeygo.modules.tourfeedback.service.TourCustomerReviewService;
 import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -125,6 +128,44 @@ public class TourCustomerReviewController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Lấy danh sách đánh giá của tôi thành công",
                 reviewService.getMyReviews(principal.getId(), page, size)));
+    }
+
+    @GetMapping("/tour-reviews/{reviewId}/replies")
+    @Operation(summary = "Danh sách trao đổi 2 chiều dưới một đánh giá tour")
+    public ResponseEntity<ApiResponse<List<ReviewReplyResponse>>> listReplies(
+            @PathVariable Long reviewId
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Lấy danh sách phản hồi thành công",
+                reviewService.listReviewReplies(reviewId)));
+    }
+
+    @PostMapping("/tour-reviews/{reviewId}/replies")
+    @PreAuthorize("isAuthenticated()")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Gửi phản hồi dưới đánh giá tour (chỉ người đánh giá và nhà tour)")
+    public ResponseEntity<ApiResponse<ReviewReplyResponse>> addReply(
+            @PathVariable Long reviewId,
+            @Valid @RequestBody ReplyTourCustomerReviewRequest request,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Đã gửi phản hồi",
+                        reviewService.addReviewReply(reviewId, request.reply(), principal.getId())));
+    }
+
+    @DeleteMapping("/tour-reviews/{reviewId}/replies/{replyId}")
+    @PreAuthorize("isAuthenticated()")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Xóa phản hồi dưới đánh giá tour (tác giả hoặc Admin)")
+    public ResponseEntity<ApiResponse<Void>> deleteReply(
+            @PathVariable Long reviewId,
+            @PathVariable Long replyId,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        boolean isAdmin = hasRole(principal, "ROLE_ADMIN");
+        reviewService.deleteReviewReply(reviewId, replyId, principal.getId(), isAdmin);
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa phản hồi", null));
     }
 
     @PostMapping("/tour-reviews/{reviewId}/reports")

@@ -39,6 +39,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   bool _deleted = false;
   String? _commentsError;
   int _page = 0;
+  int? _replyParentId;
+  String? _replyToAuthorName;
+  final Set<int> _expandedThreads = <int>{};
 
   bool get _isMine => _myUserId != null && _myUserId == _post.authorId;
   bool get _canInteract => _post.isPublished;
@@ -141,17 +144,45 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
+  void _startReply(ForumComment target) {
+    final rootId = target.parentCommentId ?? target.id;
+    setState(() {
+      _replyParentId = rootId;
+      _replyToAuthorName = target.authorName;
+    });
+    _commentFocus.requestFocus();
+  }
+
+  void _cancelReply() {
+    setState(() {
+      _replyParentId = null;
+      _replyToAuthorName = null;
+    });
+  }
+
   Future<void> _sendComment() async {
     final text = _commentController.text.trim();
     if (text.isEmpty || _sending) return;
+    final parentId = _replyParentId;
+    final replyToName = _replyToAuthorName;
     setState(() => _sending = true);
     try {
-      final comment = await _service.addComment(_post.id, text);
+      final comment = await _service.addComment(
+        _post.id,
+        text,
+        parentCommentId: parentId,
+        replyToAuthorName: replyToName,
+      );
       if (!mounted) return;
       setState(() {
         _comments.add(comment);
+        if (parentId != null) {
+          _expandedThreads.add(parentId);
+        }
         _post = _post.copyWith(commentsCount: _post.commentsCount + 1);
         _commentController.clear();
+        _replyParentId = null;
+        _replyToAuthorName = null;
         _sending = false;
       });
     } on ApiException catch (e) {
@@ -174,8 +205,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       await _service.deleteComment(comment.id);
       if (!mounted) return;
       setState(() {
-        _comments.removeWhere((c) => c.id == comment.id);
-        _post = _post.copyWith(commentsCount: (_post.commentsCount - 1).clamp(0, 1 << 30));
+        final before = _comments.length;
+        _comments.removeWhere(
+          (c) => c.id == comment.id || c.parentCommentId == comment.id,
+        );
+        final removed = before - _comments.length;
+        if (_replyParentId == comment.id) {
+          _replyParentId = null;
+          _replyToAuthorName = null;
+        }
+        _post = _post.copyWith(
+          commentsCount: (_post.commentsCount - (removed > 0 ? removed : 1)).clamp(0, 1 << 30),
+        );
       });
     } on ApiException catch (e) {
       if (mounted) showForumSnack(context, e.message);
@@ -364,7 +405,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ],
                 ),
               ),
-              if (_isMine) ForumStatusChip(post: _post),
+              if (_isMine && !_post.isPublished) ForumStatusChip(post: _post),
             ],
           ),
           const SizedBox(height: 14),
@@ -529,7 +570,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
           )
         else ...[
-          ..._comments.map(_buildComment),
+          ..._buildThreadedComments(),
           if (_hasMore)
             Center(
               child: TextButton(
@@ -542,111 +583,350 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  Widget _buildComment(ForumComment c) {
-    final mine = _myUserId != null && c.authorId == _myUserId;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ForumAvatar(name: c.authorName, url: c.authorAvatarUrl, size: 34),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GestureDetector(
-              // Bình luận của người khác: nhấn giữ để báo cáo
-              onLongPress: mine || _myUserId == null ? null : () => _commentMenu(c),
-              child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppCultureColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+  List<Widget> _buildThreadedComments() {
+    final roots = <ForumComment>[];
+    final byId = <int, ForumComment>{for (final c in _comments) c.id: c};
+    final repliesByParent = <int, List<ForumComment>>{};
+
+    for (final c in _comments) {
+      final pid = c.parentCommentId;
+      if (pid != null && byId.containsKey(pid)) {
+        repliesByParent.putIfAbsent(pid, () => <ForumComment>[]).add(c);
+      } else {
+        roots.add(c);
+      }
+    }
+
+    return roots.map((root) {
+      final replies = repliesByParent[root.id] ?? const <ForumComment>[];
+      final isExpanded = _expandedThreads.contains(root.id);
+      final visibleReplies =
+          isExpanded || replies.length <= 2 ? replies : replies.take(2).toList();
+      final hiddenCount = replies.length - visibleReplies.length;
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildCommentItem(root, isReply: false),
+            if (replies.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 22, top: 8),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: AppCultureColors.border, width: 1.5),
+                    ),
+                  ),
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          c.authorName,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      LiveTime(
-                        builder: (_) => Text(
-                          timeAgo(c.createdAt),
-                          style: const TextStyle(fontSize: 11, color: AppCultureColors.textLight),
-                        ),
-                      ),
-                      if (mine)
-                        InkWell(
-                          onTap: () => _deleteComment(c),
-                          borderRadius: BorderRadius.circular(12),
-                          child: const Padding(
-                            padding: EdgeInsets.only(left: 8),
-                            child: Icon(Icons.delete_outline_rounded,
-                                size: 18, color: AppCultureColors.textMuted),
+                      for (var i = 0; i < visibleReplies.length; i++) ...[
+                        _buildCommentItem(visibleReplies[i], isReply: true),
+                        if (i < visibleReplies.length - 1) const SizedBox(height: 10),
+                      ],
+                      if (hiddenCount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: InkWell(
+                            onTap: () => setState(() => _expandedThreads.add(root.id)),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.subdirectory_arrow_right_rounded,
+                                    size: 15,
+                                    color: AppCultureColors.heritageJade,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Xem thêm $hiddenCount phản hồi',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppCultureColors.heritageJade,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(c.content, style: const TextStyle(fontSize: 13.5, height: 1.45)),
-                ],
+                ),
               ),
+          ],
+        ),
+      );
+    }).toList();
+  }
+
+  Widget _buildCommentItem(ForumComment c, {required bool isReply}) {
+    final mine = _myUserId != null && c.authorId == _myUserId;
+    final isPostAuthor = c.authorId == _post.authorId;
+    final mention = c.replyToAuthorName?.trim();
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ForumAvatar(
+          name: c.authorName,
+          url: c.authorAvatarUrl,
+          size: isReply ? 26 : 34,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                onLongPress: mine || _myUserId == null ? null : () => _commentMenu(c),
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isReply ? 12 : 14,
+                    vertical: isReply ? 9 : 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isReply ? AppCultureColors.surfaceSubtle : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isReply ? AppCultureColors.borderLight : AppCultureColors.border,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            c.authorName,
+                            style: TextStyle(
+                              fontSize: isReply ? 12.5 : 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppCultureColors.textDark,
+                            ),
+                          ),
+                          if (isPostAuthor)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: AppCultureColors.heritageJade.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'Tác giả',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppCultureColors.heritageJade,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text.rich(
+                        TextSpan(
+                          style: TextStyle(
+                            fontSize: isReply ? 13 : 13.5,
+                            height: 1.45,
+                            color: AppCultureColors.textDark,
+                          ),
+                          children: [
+                            if (mention != null && mention.isNotEmpty)
+                              TextSpan(
+                                text: '@$mention ',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppCultureColors.heritageJade,
+                                ),
+                              ),
+                            TextSpan(text: c.content),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    LiveTime(
+                      builder: (_) => Text(
+                        timeAgo(c.createdAt),
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppCultureColors.textLight,
+                        ),
+                      ),
+                    ),
+                    if (_canInteract)
+                      InkWell(
+                        onTap: () => _startReply(c),
+                        borderRadius: BorderRadius.circular(6),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                          child: Text(
+                            'Trả lời',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppCultureColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (mine)
+                      InkWell(
+                        onTap: () => _deleteComment(c),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                          child: Text(
+                            context.l10n.forumDelete,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppCultureColors.textLight,
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (_myUserId != null)
+                      InkWell(
+                        onTap: () => _commentMenu(c),
+                        borderRadius: BorderRadius.circular(6),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                          child: Text(
+                            'Báo cáo',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppCultureColors.textLight,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildCommentBar() {
     return SafeArea(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
         decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(top: BorderSide(color: AppCultureColors.border)),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _commentController,
-                focusNode: _commentFocus,
-                maxLength: 1000,
-                minLines: 1,
-                maxLines: 3,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: context.l10n.forumCommentHint,
-                  hintStyle: const TextStyle(fontSize: 13.5, color: AppCultureColors.textLight),
-                  filled: true,
-                  fillColor: AppCultureColors.surfaceSubtle,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
+            if (_replyParentId != null && _replyToAuthorName != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+                decoration: BoxDecoration(
+                  color: AppCultureColors.heritageJade.withValues(alpha: 0.06),
+                  border: const Border(
+                    bottom: BorderSide(color: AppCultureColors.borderLight),
                   ),
                 ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.reply_rounded,
+                      size: 16,
+                      color: AppCultureColors.heritageJade,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Đang trả lời $_replyToAuthorName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppCultureColors.heritageJade,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _cancelReply,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      color: AppCultureColors.textMuted,
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              tooltip: context.l10n.forumSendComment,
-              onPressed: _sending ? null : _sendComment,
-              icon: _sending
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.2),
-                    )
-                  : const Icon(Icons.send_rounded, color: AppCultureColors.heritageJade),
-              constraints: const BoxConstraints(minWidth: 46, minHeight: 46),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _commentController,
+                      focusNode: _commentFocus,
+                      maxLength: 1000,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.newline,
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: _replyToAuthorName != null
+                            ? 'Trả lời $_replyToAuthorName...'
+                            : context.l10n.forumCommentHint,
+                        hintStyle: const TextStyle(fontSize: 13.5, color: AppCultureColors.textLight),
+                        filled: true,
+                        fillColor: AppCultureColors.surfaceSubtle,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: context.l10n.forumSendComment,
+                    onPressed: _sending ? null : _sendComment,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.2),
+                          )
+                        : const Icon(Icons.send_rounded, color: AppCultureColors.heritageJade),
+                    constraints: const BoxConstraints(minWidth: 46, minHeight: 46),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

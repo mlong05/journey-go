@@ -5,21 +5,22 @@ import { useEffect, useState } from "react";
 import {
   EyeOff,
   Loader2,
-  MessageSquareReply,
   Pencil,
   ShieldCheck,
-  Sparkles,
   Star,
   Trash2,
 } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { useAuthSession } from "@/hooks";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import tourReviewService from "../services/tourReviewService";
 import { StarDisplay } from "./StarRating";
 import TourReviewModal from "./TourReviewModal";
+import ReviewRepliesThread from "./ReviewRepliesThread";
 
 export default function TripReviewCard({ booking }) {
   const { t } = useI18n();
+  const auth = useAuthSession();
   const { confirm, confirmDialog } = useConfirm();
   const [eligibility, setEligibility] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -160,14 +161,13 @@ export default function TripReviewCard({ booking }) {
             </div>
           )}
 
-          {existing.providerReply && (
-            <div className="mt-3.5 rounded-2xl border border-teal-100 bg-teal-50/70 p-3.5 text-xs text-slate-700">
-              <p className="flex items-center gap-1.5 font-extrabold text-teal-800">
-                <MessageSquareReply size={13} /> {t("reviews.providerReplyTitle")}
-              </p>
-              <p className="mt-1 whitespace-pre-line leading-relaxed">{existing.providerReply}</p>
-            </div>
-          )}
+          <ReviewRepliesThread
+            reviewId={existing.id}
+            legacyProviderReply={existing.providerReply}
+            legacyProviderRepliedByName={existing.providerRepliedByName}
+            currentUserId={auth?.user?.id ?? existing.reviewerId ?? null}
+            canReply={!existing.hidden}
+          />
 
           <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3.5">
             {existing.canEdit && (
@@ -193,7 +193,7 @@ export default function TripReviewCard({ booking }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100/90 text-amber-600 ring-1 ring-amber-200/80">
-              <Sparkles size={20} />
+              <Star size={20} className="fill-amber-500 text-amber-500" />
             </div>
             <div>
               <h2 className="text-base font-extrabold text-slate-900">

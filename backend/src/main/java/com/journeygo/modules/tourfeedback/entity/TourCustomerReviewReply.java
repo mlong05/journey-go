@@ -59,6 +59,14 @@ public class TourCustomerReviewReply {
     @Column(name = "author_name", length = 150)
     private String authorName;
 
+    /** Vai trò người phản hồi trong hội thoại đánh giá: PROVIDER | REVIEWER. */
+    @Column(name = "author_role", nullable = false, length = 20)
+    @Builder.Default
+    private String authorRole = "PROVIDER";
+
+    @Column(name = "author_avatar_url", length = 500)
+    private String authorAvatarUrl;
+
     /** Kiểm duyệt viên xử lý. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "moderator_id")

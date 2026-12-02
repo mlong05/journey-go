@@ -207,6 +207,44 @@ class TourReviewEligibilityModel {
   }
 }
 
+class TourReviewReplyModel {
+  final int id;
+  final int reviewId;
+  final int? authorId;
+  final String authorName;
+  final String? authorAvatarUrl;
+  final String authorRole;
+  final String replyContent;
+  final String status;
+  final DateTime? createdAt;
+
+  const TourReviewReplyModel({
+    required this.id,
+    required this.reviewId,
+    this.authorId,
+    required this.authorName,
+    this.authorAvatarUrl,
+    required this.authorRole,
+    required this.replyContent,
+    required this.status,
+    this.createdAt,
+  });
+
+  bool get isProvider => authorRole.toUpperCase() == 'PROVIDER';
+
+  factory TourReviewReplyModel.fromJson(Map<String, dynamic> j) => TourReviewReplyModel(
+        id: _int(j['id']),
+        reviewId: _int(j['reviewId']),
+        authorId: _intOrNull(j['authorId']),
+        authorName: _textOrNull(j['authorName']) ?? 'Người dùng',
+        authorAvatarUrl: _textOrNull(j['authorAvatarUrl']),
+        authorRole: _textOrNull(j['authorRole']) ?? 'PROVIDER',
+        replyContent: j['replyContent']?.toString() ?? '',
+        status: _textOrNull(j['status']) ?? 'APPROVED',
+        createdAt: _dateOrNull(j['createdAt']),
+      );
+}
+
 class TourReviewPage {
   final List<TourReviewModel> items;
   final bool hasMore;
