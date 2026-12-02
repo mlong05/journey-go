@@ -68,6 +68,15 @@ class ApiConstants {
   static const String refundsEndpoint = '/refunds';
   static const String aiGuideEndpoint = '/ai-guide';
 
+  /// Cấu hình Google OAuth2 của máy chủ (danh sách client id được chấp nhận).
+  ///
+  /// ⚠️ Vì sao cần? `serverClientId` của `google_sign_in` chính là `aud` của
+  /// idToken. Nếu client ID này thuộc Google Cloud project KHÁC với project mà
+  /// backend cấu hình, backend sẽ từ chối idToken (401) ⇒ đăng nhập Google
+  /// không bao giờ thành công, dù mọi biến môi trường đều "có giá trị".
+  /// Gọi endpoint này để kiểm tra TRƯỚC khi mở Google SDK ⇒ báo đúng nguyên nhân.
+  static const String googleConfigEndpoint = '/auth/google/config';
+
   // Chu kỳ poll trạng thái thanh toán VNPay (milliseconds).
   static const int paymentPollIntervalMs = 2500;
 

@@ -407,6 +407,14 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
         _isLoading = false;
       });
       final rawError = e.toString().replaceAll('Exception: ', '').trim();
+      // ⚠️ Với luồng Google, backend trả về message cụ thể (VD: "Google Token không
+      // được cấp cho ứng dụng này", "Máy chủ chưa cấu hình Google Client ID...").
+      // Trước đây mọi message bị ép về chuỗi chung "Tài khoản hoặc mật khẩu không hợp
+      // lệ!" ⇒ người dùng không bao giờ biết lỗi do CẤU HÌNH (sai client ID /
+      // sai Google Cloud project) chứ không phải do sai tài khoản.
+      //
+      // ⇒ Chỉ ép về thông báo chung khi lộ thông tin vai trò hệ thống; còn lại
+      // hiển thị nguyên nhân thật (kể cả lỗi 401 do audience sai).
       final isRoleError = rawError.contains('vai trò') ||
           rawError.contains('role') ||
           rawError.contains('Role');
