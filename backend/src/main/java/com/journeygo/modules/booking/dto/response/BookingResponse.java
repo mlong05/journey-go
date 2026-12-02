@@ -24,6 +24,7 @@ public record BookingResponse(
         @Schema(description = "Giờ khởi hành của tour (chữ tự do)") String departureTime,
         @Schema(description = "Địa điểm tập trung") String meetingPoint,
         @Schema(description = "Giờ đón và điểm đón") String pickupInfo,
+        @Schema(description = "Phương tiện di chuyển") String transportation,
         @Schema(description = "Ngày trải nghiệm") LocalDate experienceDate,
         @Schema(description = "Ngày cuối còn được bắt đầu hành trình (ngày khởi hành + số ngày tour − 1)")
         LocalDate experienceEndDate,
@@ -163,6 +164,7 @@ public record BookingResponse(
                 .departureTime(b.getTour() != null ? b.getTour().getDepartureTime() : null)
                 .meetingPoint(b.getTour() != null ? b.getTour().getMeetingPoint() : null)
                 .pickupInfo(b.getTour() != null ? b.getTour().getPickupInfo() : null)
+                .transportation(b.getTour() != null ? b.getTour().getTransportation() : null)
                 .experienceDate(b.getExperienceDate())
                 .experienceEndDate(b.experienceEndDate())
                 .totalAmount(total)

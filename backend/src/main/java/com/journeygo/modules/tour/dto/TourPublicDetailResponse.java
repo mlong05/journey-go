@@ -55,6 +55,7 @@ public record TourPublicDetailResponse(
         @Schema(description = "Giờ khởi hành (chữ tự do) — dùng chung cho mọi ngày") String departureTime,
         @Schema(description = "Địa điểm tập trung") String meetingPoint,
         @Schema(description = "Giờ đón và điểm đón") String pickupInfo,
+        @Schema(description = "Phương tiện di chuyển") String transportation,
         List<Stop> stops,
         @Schema(description = "Tổng số nhiệm vụ (câu quiz + hoạt động thực địa)") int taskCount,
         @Schema(description = "Tổng điểm thưởng tối đa") int totalPoints
@@ -135,6 +136,7 @@ public record TourPublicDetailResponse(
                 .departureTime(d.departureTime())
                 .meetingPoint(d.meetingPoint())
                 .pickupInfo(d.pickupInfo())
+                .transportation(d.transportation())
                 .stops(stops)
                 .taskCount(taskCount)
                 .totalPoints(stops.stream().mapToInt(Stop::maxPoints).sum())

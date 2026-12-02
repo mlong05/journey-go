@@ -275,11 +275,18 @@ public final class TourWizardRequests {
             @Schema(description = "Địa điểm tập trung. null = giữ nguyên")
             @Size(max = 500, message = "Địa điểm tập trung tối đa 500 ký tự") String meetingPoint,
             @Schema(description = "Giờ đón và điểm đón (không bắt buộc). null = giữ nguyên")
-            @Size(max = 1000, message = "Giờ đón tối đa 1000 ký tự") String pickupInfo
+            @Size(max = 1000, message = "Giờ đón tối đa 1000 ký tự") String pickupInfo,
+            @Schema(description = "Phương tiện di chuyển (bắt buộc khi gửi duyệt). null = giữ nguyên")
+            @Size(max = 300, message = "Phương tiện di chuyển tối đa 300 ký tự") String transportation
     ) {
-        /** Chỉ có danh sách ngày (import Excel) — giữ nguyên thông tin khởi hành. */
+        /** Chỉ có danh sách ngày — giữ nguyên thông tin khởi hành. */
         public Schedule(List<LocalDate> departureDates) {
-            this(departureDates, null, null, null);
+            this(departureDates, null, null, null, null);
+        }
+
+        /** Constructor tương thích ngược (4 tham số cũ). */
+        public Schedule(List<LocalDate> departureDates, String departureTime, String meetingPoint, String pickupInfo) {
+            this(departureDates, departureTime, meetingPoint, pickupInfo, null);
         }
     }
 

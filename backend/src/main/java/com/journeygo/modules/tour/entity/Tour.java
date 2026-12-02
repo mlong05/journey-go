@@ -213,6 +213,10 @@ public class Tour {
     @Column(name = "pickup_info", length = 1000)
     private String pickupInfo;
 
+    /** Phương tiện di chuyển (bắt buộc khi gửi duyệt). */
+    @Column(name = "transportation", length = 300)
+    private String transportation;
+
     /** Bước 5 — đối tác cam kết quyền sử dụng hình ảnh, nội dung. */
     @Column(name = "content_rights_confirmed", nullable = false)
     @Builder.Default

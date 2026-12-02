@@ -70,6 +70,7 @@ public record TourDetailResponse(
         @Schema(description = "Giờ khởi hành (chữ tự do)") String departureTime,
         @Schema(description = "Địa điểm tập trung") String meetingPoint,
         @Schema(description = "Giờ đón và điểm đón") String pickupInfo,
+        @Schema(description = "Phương tiện di chuyển") String transportation,
 
         // Bước 5
         boolean contentRightsConfirmed,
