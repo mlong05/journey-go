@@ -364,7 +364,7 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
                   <option value="">-- Chọn đối tác --</option>
                   {partners.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.providerName || `Đối tác #${p.id}`} (ID: {p.id})
+                      {p.providerName || "Đối tác"}
                     </option>
                   ))}
                 </select>
@@ -483,8 +483,8 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
             <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
               Số lượng & Điểm thưởng
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <label className="block">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <label className="flex flex-col justify-between h-full">
                 <span className={labelCls}>
                   Tổng số lượng <span className="text-rose-500">*</span>
                 </span>
@@ -497,9 +497,9 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
                   className={inputCls}
                 />
               </label>
-              <label className="block">
+              <label className="flex flex-col justify-between h-full">
                 <span className={labelCls}>
-                  Điểm thưởng cần để đổi (0 = miễn phí)
+                  Điểm thưởng cần đổi (0 = miễn phí)
                 </span>
                 <input
                   type="number"
@@ -510,8 +510,8 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
                   className={inputCls}
                 />
               </label>
-              <label className="block">
-                <span className={labelCls}>Thời hạn sử dụng sau đổi (ngày)</span>
+              <label className="flex flex-col justify-between h-full">
+                <span className={labelCls}>Thời hạn sau đổi (ngày)</span>
                 <input
                   type="number"
                   value={form.validDays}
@@ -873,16 +873,13 @@ export default function AdminVouchersPage() {
               </p>
             </div>
           ) : (
-            <table className="w-full min-w-[1100px] text-sm">
+            <table className="w-full min-w-[900px] text-sm">
               <thead className="sticky top-0 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold">
-                    Mã & Tiêu đề
+                    Mã voucher
                   </th>
                   <th className="px-4 py-3 text-left font-semibold">Loại</th>
-                  <th className="px-4 py-3 text-left font-semibold">
-                    Đối tác
-                  </th>
                   <th className="px-4 py-3 text-left font-semibold">
                     Giảm giá
                   </th>
@@ -910,27 +907,12 @@ export default function AdminVouchersPage() {
                     className="hover:bg-slate-50/70 transition-colors"
                   >
                     <td className="px-4 py-3">
-                      <p className="font-mono text-xs font-bold text-sky-700 bg-sky-50 inline-block rounded px-1.5 py-0.5 mb-1">
+                      <span className="font-mono text-xs font-bold text-sky-700 bg-sky-50 inline-block rounded px-1.5 py-0.5">
                         {v.code}
-                      </p>
-                      <p className="font-semibold text-slate-900 text-sm leading-tight max-w-[220px] truncate" title={v.title}>
-                        {v.title}
-                      </p>
-                      {v.description && (
-                        <p className="text-xs text-slate-400 mt-0.5 line-clamp-1 max-w-[220px]">
-                          {v.description}
-                        </p>
-                      )}
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <ScopeBadge scope={v.voucherScope} />
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {v.partnerName ? (
-                        <span className="font-medium">{v.partnerName}</span>
-                      ) : (
-                        <span className="text-slate-300">—</span>
-                      )}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900">
