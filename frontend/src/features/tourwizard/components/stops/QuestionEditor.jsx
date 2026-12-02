@@ -2,10 +2,10 @@
 
 import React from "react";
 import {
-  CheckCircle2, Circle, Trash2, ListChecks, PenLine, Image as ImageIcon, ArrowDownUp,
+  CheckCircle2, Circle, Trash2, ListChecks, PenLine, ArrowDownUp,
   ChevronUp, ChevronDown, Plus, Link2,
 } from "lucide-react";
-import { TextInput, TextArea, PointsBadge, SingleImage, CompactImageButton } from "../FormKit";
+import { TextInput, TextArea, PointsBadge, CompactImageButton } from "../FormKit";
 import { LimitedField } from "@/components/ui/LimitedField";
 import { LIMITS } from "../../constants";
 
@@ -18,7 +18,6 @@ export const QUESTION_TYPES = [
 /** Dạng câu đố văn hóa của điểm đến (không có nhập chữ). */
 export const QUIZ_TYPES = [
   { key: "MULTIPLE_CHOICE", label: "Chọn đáp án", Icon: ListChecks, hint: "4 đáp án chữ, 1 đáp án đúng." },
-  { key: "IMAGE_CHOICE", label: "Chọn ảnh", Icon: ImageIcon, hint: "4 ảnh đáp án, 1 ảnh đúng. Hợp với câu \"đâu là…?\"." },
   { key: "ORDERING", label: "Xếp thứ tự", Icon: ArrowDownUp, hint: "3–5 mục, nhập theo thứ tự ĐÚNG — app tự xáo trộn cho khách sắp xếp lại." },
   { key: "MATCHING", label: "Nối cột", Icon: Link2, hint: "3–5 cặp đúng (cột A dùng ảnh, chữ hoặc cả hai; cột B là chữ) — app tự xáo cột B, đúng toàn bộ mới có điểm." },
 ];
@@ -38,7 +37,7 @@ export const emptyQuestion = () => ({
   explanation: "",
 });
 
-const KNOWN_TYPES = ["MULTIPLE_CHOICE", "TEXT", "IMAGE_CHOICE", "ORDERING", "MATCHING"];
+const KNOWN_TYPES = ["MULTIPLE_CHOICE", "TEXT", "ORDERING", "MATCHING"];
 
 /** Chuẩn hóa câu hỏi từ server: tối thiểu 4 dòng đáp án (giữ lại để đổi qua lại giữa các dạng). */
 export const normalizeQuestion = (q) => {
@@ -83,11 +82,6 @@ export const questionBody = (q) => {
             correct: false,
           })),
       };
-    case "IMAGE_CHOICE":
-      return {
-        ...base, referenceAnswer: null,
-        answers: q.answers.slice(0, 4).map((a) => ({ content: a.content, correct: !!a.correct, imageUrl: a.imageUrl || null })),
-      };
     default:
       return {
         ...base, type: "MULTIPLE_CHOICE", referenceAnswer: null,
@@ -120,10 +114,6 @@ export function quizError(q) {
       if (new Set(rights).size < rights.length) return "Các mục ở cột B không được trùng nhau.";
       return null;
     }
-    case "IMAGE_CHOICE":
-      if (four.some((a) => !a.imageUrl)) return "Câu chọn ảnh cần đủ 4 ảnh đáp án.";
-      if (four.filter((a) => a.correct).length !== 1) return "Chọn đúng 1 ảnh đúng.";
-      return null;
     default:
       if (four.some((a) => !a.content?.trim())) return "Câu hỏi cần đủ 4 đáp án.";
       if (four.filter((a) => a.correct).length !== 1) return "Chọn đúng 1 đáp án đúng.";
@@ -141,10 +131,6 @@ export function quizSummary(q) {
     case "MATCHING": {
       const pairs = q.answers.filter((a) => (a.content?.trim() || a.imageUrl) && a.matchText?.trim());
       return `Nối cột (${pairs.length} cặp): ${pairs.map((a) => `${a.content?.trim() || "[Ảnh]"} ↔ ${a.matchText.trim()}`).join(" · ") || "—"}`;
-    }
-    case "IMAGE_CHOICE": {
-      const k = q.answers.slice(0, 4).findIndex((a) => a.correct);
-      return `Chọn ảnh · Ảnh đúng: ${k >= 0 ? LETTERS[k] : "chưa chọn"}`;
     }
     default: {
       const k = q.answers.slice(0, 4).findIndex((a) => a.correct);
@@ -317,27 +303,6 @@ export default function QuestionEditor({
             </button>
           )}
         </div>
-      ) : type === "IMAGE_CHOICE" ? (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            {q.answers.slice(0, 4).map((a, i) => (
-              <div key={i} className={`p-1.5 rounded-lg border space-y-1 ${a.correct ? "border-emerald-300 bg-emerald-50/60" : "border-slate-200"}`}>
-                <SingleImage value={a.imageUrl} disabled={readOnly} aspect="aspect-[4/3]" label={`Ảnh ${LETTERS[i]}`}
-                  onChange={(imageUrl) => setAnswer(i, { imageUrl })} />
-                <div className="flex items-center gap-1.5">
-                  <button type="button" disabled={readOnly} onClick={() => markCorrect(i)} title="Đánh dấu là ảnh đúng"
-                    className={`shrink-0 cursor-pointer ${a.correct ? "text-emerald-600" : "text-slate-300 hover:text-slate-500"}`}>
-                    {a.correct ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                  </button>
-                  <LimitedField as="input" limit={LIMITS.TEXT.ANSWER} wrapperClassName="flex-1" value={a.content} disabled={readOnly}
-                    placeholder="Chú thích (không bắt buộc)" onChange={(e) => setAnswer(i, { content: e.target.value })}
-                    className="w-full bg-transparent text-xs text-slate-800 placeholder-slate-400 focus:outline-none" />
-                </div>
-              </div>
-            ))}
-          </div>
-          {correctCount !== 1 && <p className="text-[11px] font-bold text-rose-600">Chọn đúng 1 ảnh đúng.</p>}
-        </>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
