@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_icons.dart';
 import '../../core/models/auth_models.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/models/destination_model.dart';
@@ -743,28 +742,24 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     return HomeCategoryRow(
       items: [
         (
-          icon: AppIcons.sunHorizon,
+          glyph: HomeCategoryIcon.dayTrip,
           label: l10n.homeCatDayTrip,
-          colors: HomeCategoryColors.teal,
           onTap: () => _openList(filter: const TourFilter(format: 'DAY_TRIP'), title: l10n.homeDayTours),
         ),
         (
-          icon: AppIcons.suitcaseRolling,
+          glyph: HomeCategoryIcon.multiDay,
           label: l10n.homeCatMultiDay,
-          colors: HomeCategoryColors.blue,
           onTap: () => _openList(filter: const TourFilter(format: 'MULTI_DAY'), title: l10n.homeMultiDayTours),
         ),
         (
           // Mở lịch: chọn ngày → xem các tour khởi hành ngày đó
-          icon: AppIcons.calendarDots,
+          glyph: HomeCategoryIcon.byDate,
           label: l10n.homeCatByDate,
-          colors: HomeCategoryColors.orange,
           onTap: () => openTourCalendar(context),
         ),
         (
-          icon: Icons.local_offer_rounded,
+          glyph: HomeCategoryIcon.deals,
           label: l10n.homeCatDeals,
-          colors: HomeCategoryColors.violet,
           onTap: _openVoucherShop,
         ),
       ],

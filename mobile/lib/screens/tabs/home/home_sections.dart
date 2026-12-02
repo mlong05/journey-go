@@ -75,18 +75,14 @@ class HomeSectionTitle extends StatelessWidget {
   }
 }
 
-/// Một nút danh mục của hàng lọc nhanh: [colors] là gradient tô ô icon (icon trắng trên nền màu).
-typedef HomeCategory = ({IconData icon, String label, List<Color> colors, VoidCallback onTap});
+/// 4 biểu tượng nét mảnh đồng bộ cho hàng lọc nhanh trên Trang chủ.
+enum HomeCategoryIcon { dayTrip, multiDay, byDate, deals }
 
-/// Màu ô danh mục — tươi, mỗi ô một màu (chỉ tô nền, chữ nhãn luôn màu xanh than).
-abstract final class HomeCategoryColors {
-  static const teal = [Color(0xFF2DD4BF), Color(0xFF0EA5A4)];
-  static const blue = [Color(0xFF60A5FA), Color(0xFF2563EB)];
-  static const orange = [Color(0xFFFDBA74), Color(0xFFF97316)];
-  static const violet = [Color(0xFFC4B5FD), Color(0xFF8B5CF6)];
-}
+/// Một nút danh mục của hàng lọc nhanh: icon nét mảnh xanh ngọc trên nền tròn ngọc nhạt.
+typedef HomeCategory = ({HomeCategoryIcon glyph, String label, VoidCallback onTap});
 
-/// Hàng danh mục trong một thẻ trắng nổi: 4 ô màu đặc chia đều bề ngang, icon trắng + nhãn ngắn.
+/// Hàng danh mục trong một thẻ trắng nổi: 4 nút tròn nền ngọc nhạt chia đều bề ngang,
+/// icon nét mảnh màu ngọc đậm + nhãn ngắn.
 /// Nhãn luôn 1 dòng: nếu cỡ chữ hệ thống quá lớn thì chữ tự thu nhỏ vừa ô thay vì xuống dòng.
 class HomeCategoryRow extends StatelessWidget {
   final List<HomeCategory> items;
@@ -96,7 +92,7 @@ class HomeCategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(6, 14, 6, 10),
+      padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
       decoration: BoxDecoration(
         color: AppInk.surface,
         borderRadius: BorderRadius.circular(22),
@@ -118,16 +114,20 @@ class HomeCategoryRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: LinearGradient(colors: c.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                boxShadow: [BoxShadow(color: c.colors.last.withValues(alpha: 0.30), blurRadius: 10, offset: const Offset(0, 4))],
+              width: 56,
+              height: 56,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFE6F4F2),
               ),
-              child: Icon(c.icon, size: 26, color: Colors.white),
+              child: Center(
+                child: CustomPaint(
+                  size: const Size(28, 28),
+                  painter: _HomeCategoryGlyphPainter(c.glyph),
+                ),
+              ),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -142,6 +142,167 @@ class HomeCategoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Vẽ 4 biểu tượng nét mảnh cho Trang chủ (mặt trời + đồng hồ, ba lô, lịch + ghim, vé %).
+class _HomeCategoryGlyphPainter extends CustomPainter {
+  final HomeCategoryIcon glyph;
+  const _HomeCategoryGlyphPainter(this.glyph);
+
+  static const _strokeColor = Color(0xFF0E6B63);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = _strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()
+      ..color = _strokeColor
+      ..style = PaintingStyle.fill;
+    final clear = Paint()
+      ..color = const Color(0xFFE6F4F2)
+      ..style = PaintingStyle.fill;
+
+    final sx = size.width / 28.0;
+    final sy = size.height / 28.0;
+    canvas.scale(sx, sy);
+
+    switch (glyph) {
+      case HomeCategoryIcon.dayTrip:
+        // Mặt trời (trên-trái) + tia sáng
+        canvas.drawCircle(const Offset(11.5, 11.5), 4.6, p);
+        const rays = [
+          [Offset(11.5, 3.0), Offset(11.5, 4.9)],
+          [Offset(11.5, 18.1), Offset(11.5, 19.6)],
+          [Offset(3.0, 11.5), Offset(4.9, 11.5)],
+          [Offset(5.5, 5.5), Offset(6.9, 6.9)],
+          [Offset(17.5, 5.5), Offset(16.1, 6.9)],
+          [Offset(5.5, 17.5), Offset(6.9, 16.1)],
+        ];
+        for (final r in rays) {
+          canvas.drawLine(r[0], r[1], p);
+        }
+        // Đồng hồ nhỏ ở góc dưới-phải
+        canvas.drawCircle(const Offset(18.5, 18.5), 5.6, clear);
+        canvas.drawCircle(const Offset(18.5, 18.5), 5.0, p);
+        canvas.drawLine(const Offset(18.5, 16.0), const Offset(18.5, 18.5), p);
+        canvas.drawLine(const Offset(18.5, 18.5), const Offset(20.6, 19.7), p);
+
+      case HomeCategoryIcon.multiDay:
+        // Quai xách trên cùng
+        canvas.drawArc(
+          Rect.fromCenter(center: const Offset(14, 6.2), width: 6.4, height: 4.8),
+          3.14159,
+          3.14159,
+          false,
+          p,
+        );
+        // Thân ba lô
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            const Rect.fromLTWH(6.5, 6.5, 15.0, 17.5),
+            topLeft: const Radius.circular(6.5),
+            topRight: const Radius.circular(6.5),
+            bottomLeft: const Radius.circular(3.5),
+            bottomRight: const Radius.circular(3.5),
+          ),
+          p,
+        );
+        // 2 túi hông nhỏ
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(4.3, 14.5, 2.2, 6.5), const Radius.circular(1.1)),
+          p,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(21.5, 14.5, 2.2, 6.5), const Radius.circular(1.1)),
+          p,
+        );
+        // Nắp trên + khóa
+        canvas.drawLine(const Offset(6.8, 12.2), const Offset(21.2, 12.2), p);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(9.5, 10.6, 2.4, 3.2), const Radius.circular(0.8)),
+          clear,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(9.5, 10.6, 2.4, 3.2), const Radius.circular(0.8)),
+          p,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(16.1, 10.6, 2.4, 3.2), const Radius.circular(0.8)),
+          clear,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(16.1, 10.6, 2.4, 3.2), const Radius.circular(0.8)),
+          p,
+        );
+        // Ngăn phụ dưới
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(9.2, 16.5, 9.6, 5.2), const Radius.circular(1.8)),
+          p,
+        );
+        canvas.drawLine(const Offset(11.0, 18.8), const Offset(17.0, 18.8), p);
+
+      case HomeCategoryIcon.byDate:
+        // Khung lịch
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(3.8, 5.8, 17.4, 15.8), const Radius.circular(2.8)),
+          p,
+        );
+        canvas.drawLine(const Offset(3.8, 10.4), const Offset(21.2, 10.4), p);
+        // 3 móc lịch phía trên
+        canvas.drawLine(const Offset(7.8, 3.6), const Offset(7.8, 7.2), p);
+        canvas.drawLine(const Offset(12.5, 3.6), const Offset(12.5, 7.2), p);
+        canvas.drawLine(const Offset(17.2, 3.6), const Offset(17.2, 7.2), p);
+        // Các ô ngày nhỏ
+        for (final pos in const [
+          Offset(7.2, 13.6),
+          Offset(11.2, 13.6),
+          Offset(15.2, 13.6),
+          Offset(7.2, 17.4),
+          Offset(11.2, 17.4),
+        ]) {
+          canvas.drawCircle(pos, 1.0, fill);
+        }
+        // Ghim vị trí ở góc dưới-phải
+        final pinPath = Path()
+          ..moveTo(20.6, 24.4)
+          ..quadraticBezierTo(16.2, 19.8, 16.2, 17.2)
+          ..arcToPoint(const Offset(25.0, 17.2), radius: const Radius.circular(4.4))
+          ..quadraticBezierTo(25.0, 19.8, 20.6, 24.4)
+          ..close();
+        canvas.drawPath(pinPath, clear);
+        canvas.drawPath(pinPath, p);
+        canvas.drawCircle(const Offset(20.6, 17.1), 1.4, p);
+
+      case HomeCategoryIcon.deals:
+        // Vé ưu đãi khoét 2 bên
+        final ticket = Path()
+          ..moveTo(4.0, 7.5)
+          ..lineTo(24.0, 7.5)
+          ..lineTo(24.0, 11.4)
+          ..arcToPoint(const Offset(24.0, 16.6), radius: const Radius.circular(2.6), clockwise: false)
+          ..lineTo(24.0, 20.5)
+          ..lineTo(4.0, 20.5)
+          ..lineTo(4.0, 16.6)
+          ..arcToPoint(const Offset(4.0, 11.4), radius: const Radius.circular(2.6), clockwise: false)
+          ..close();
+        canvas.drawPath(ticket, p);
+        // Đường răng cưa dọc bên trái
+        for (final y in const [9.8, 12.6, 15.4, 18.2]) {
+          canvas.drawLine(Offset(9.2, y), Offset(9.2, y + 1.0), p);
+        }
+        // Dấu % ở phần bên phải
+        canvas.drawLine(const Offset(13.8, 17.0), const Offset(19.6, 11.0), p);
+        canvas.drawCircle(const Offset(14.3, 11.7), 1.3, p);
+        canvas.drawCircle(const Offset(19.1, 16.3), 1.3, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HomeCategoryGlyphPainter oldDelegate) => oldDelegate.glyph != glyph;
 }
 
 /// Một ảnh banner đầu trang chủ: ảnh đóng gói sẵn trong app + tên địa danh.
