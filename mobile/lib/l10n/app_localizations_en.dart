@@ -660,6 +660,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get departurePickup => 'Pickup time & location';
 
   @override
+  String get departureTransportation => 'Transportation';
+
+  @override
   String progressInProgress(int done, int total) {
     return 'In progress · $done/$total stops';
   }

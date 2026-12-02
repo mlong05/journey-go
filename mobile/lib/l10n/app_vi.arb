@@ -441,6 +441,7 @@
   "departureTime": "Giờ khởi hành",
   "departureMeetingPoint": "Địa điểm tập trung",
   "departurePickup": "Giờ đón và điểm đón",
+  "departureTransportation": "Phương tiện di chuyển",
   "progressInProgress": "Đang trải nghiệm · {done}/{total} điểm",
   "@progressInProgress": {
     "placeholders": {

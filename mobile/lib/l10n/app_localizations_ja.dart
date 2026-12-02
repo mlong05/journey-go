@@ -575,6 +575,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get departurePickup => '送迎時間・場所';
 
   @override
+  String get departureTransportation => '移動手段';
+
+  @override
   String progressInProgress(int done, int total) {
     return '体験中・$done/$totalか所';
   }

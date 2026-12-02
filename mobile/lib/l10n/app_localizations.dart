@@ -1084,6 +1084,12 @@ abstract class AppLocalizations {
   /// **'Giờ đón và điểm đón'**
   String get departurePickup;
 
+  /// No description provided for @departureTransportation.
+  ///
+  /// In vi, this message translates to:
+  /// **'Phương tiện di chuyển'**
+  String get departureTransportation;
+
   /// No description provided for @progressInProgress.
   ///
   /// In vi, this message translates to:

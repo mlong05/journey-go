@@ -164,6 +164,7 @@
   "departureTime": "Departure time",
   "departureMeetingPoint": "Meeting point",
   "departurePickup": "Pickup time & location",
+  "departureTransportation": "Transportation",
   "progressInProgress": "In progress · {done}/{total} stops",
   "progressCompleted": "Completed",
   "progressCompletedOn": "Completed · {date}",

@@ -588,6 +588,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get departurePickup => 'Giờ đón và điểm đón';
 
   @override
+  String get departureTransportation => 'Phương tiện di chuyển';
+
+  @override
   String progressInProgress(int done, int total) {
     return 'Đang trải nghiệm · $done/$total điểm';
   }

@@ -164,6 +164,7 @@
   "departureTime": "出発時刻",
   "departureMeetingPoint": "集合場所",
   "departurePickup": "送迎時間・場所",
+  "departureTransportation": "移動手段",
   "progressInProgress": "体験中・{done}/{total}か所",
   "progressCompleted": "完了",
   "progressCompletedOn": "{date}に完了",
