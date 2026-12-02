@@ -450,11 +450,11 @@ export default function CustomerPreview({ tour }) {
               </>
             )}
 
-            {(tour.departureTime || tour.meetingPoint || tour.pickupInfo) && (
+            {(tour.departureTime || tour.meetingPoint || tour.pickupInfo || tour.transportation) && (
               <>
                 <SectionTitle>Khởi hành và tập trung</SectionTitle>
                 <div className="mx-3.5 rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5 text-[11.5px]">
-                  {[[Clock, "Giờ khởi hành", tour.departureTime], [MapPin, "Địa điểm tập trung", tour.meetingPoint], [Route, "Giờ đón và điểm đón", tour.pickupInfo]]
+                  {[[Clock, "Giờ khởi hành", tour.departureTime], [MapPin, "Địa điểm tập trung", tour.meetingPoint], [Route, "Giờ đón và điểm đón", tour.pickupInfo], [Route, "Phương tiện di chuyển", tour.transportation]]
                     .filter(([, , v]) => v).map(([Icon, k, v]) => (
                       <div key={k} className="flex gap-2">
                         <Icon size={13} className="mt-0.5 shrink-0 text-emerald-600" />

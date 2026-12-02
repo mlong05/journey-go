@@ -786,7 +786,7 @@ export default function TourContentView({
         <Section id="sec-SCHEDULE" index={5} title="Lịch khởi hành & Điểm đón" step="SCHEDULE" onEdit={onEdit} accent={moderationMode}>
           <Block anchor={{ step: "SCHEDULE", field: "departureInfo" }} label="Thông tin khởi hành">
             <dl className="grid gap-2 text-sm sm:grid-cols-[150px_minmax(0,1fr)]">
-              {[["Giờ khởi hành", tour.departureTime], ["Địa điểm tập trung", tour.meetingPoint], ["Giờ đón và điểm đón", tour.pickupInfo]].map(([k, v]) => (
+              {[["Giờ khởi hành", tour.departureTime], ["Địa điểm tập trung", tour.meetingPoint], ["Giờ đón và điểm đón", tour.pickupInfo], ["Phương tiện di chuyển", tour.transportation]].map(([k, v]) => (
                 <React.Fragment key={k}>
                   <dt className="text-xs font-bold text-slate-500">{k}</dt>
                   <dd className="text-slate-800 whitespace-pre-line">{v || <i className="text-slate-400">Chưa nhập</i>}</dd>
