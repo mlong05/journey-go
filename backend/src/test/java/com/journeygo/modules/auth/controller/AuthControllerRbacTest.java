@@ -62,6 +62,14 @@ class AuthControllerRbacTest extends AbstractRbacWebMvcTest {
     @MockBean
     private CloudinaryService cloudinaryService;
 
+    /**
+     * ⚠️ `AuthController` dùng `GoogleTokenVerifierService` cho endpoint
+     * `GET /auth/google/config` (danh sách client id hợp lệ).
+     * `@WebMvcTest` KHÔNG quét được bean `@Service` ngoài tầng controller ⇒ phải mock.
+     */
+    @MockBean
+    private com.journeygo.security.oauth2.GoogleTokenVerifierService googleTokenVerifierService;
+
     @Test
     @DisplayName("3.2 - dang nhap la PUBLIC — khong can JWT")
     void loginIsPublic() throws Exception {
@@ -123,6 +131,17 @@ class AuthControllerRbacTest extends AbstractRbacWebMvcTest {
                 .andExpect(status().isOk());
 
         verify(authService).exchangeOAuth2Code(any(OAuth2CodeExchangeRequest.class));
+    }
+
+    @Test
+    @DisplayName("3.2 - lay cau hinh Google la PUBLIC (client id hop le)")
+    void googleConfigIsPublic() throws Exception {
+        when(googleTokenVerifierService.getAllowedClientIds())
+                .thenReturn(java.util.Set.of("web-client-id.apps.googleusercontent.com"));
+
+        mockMvc.perform(get("/api/v1/auth/google/config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0]").value("web-client-id.apps.googleusercontent.com"));
     }
 
     @Test
