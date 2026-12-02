@@ -407,14 +407,14 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
         _isLoading = false;
       });
       final rawError = e.toString().replaceAll('Exception: ', '').trim();
-      final displayMessage = (rawError.contains('vai trò') ||
-              rawError.contains('role') ||
-              rawError.contains('Role') ||
-              rawError.contains('không hợp lệ') ||
-              rawError.contains('401') ||
-              rawError.contains('403'))
+      final isRoleError = rawError.contains('vai trò') ||
+          rawError.contains('role') ||
+          rawError.contains('Role');
+      final displayMessage = isRoleError
           ? appL10n.authInvalid
-          : (rawError.isNotEmpty && rawError != kInvalidAuthErrorMessage ? rawError : appL10n.authInvalid);
+          : (rawError.isNotEmpty && rawError != kInvalidAuthErrorMessage
+              ? rawError
+              : appL10n.authInvalid);
 
       _showErrorFeedback(
         title: appL10n.authLoginFailed,

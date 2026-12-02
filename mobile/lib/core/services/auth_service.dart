@@ -173,7 +173,7 @@ class AuthService {
 
       if (!isTouristRole(authResponse.user.role)) {
         await TokenStorage.clear();
-        throw Exception(kInvalidAuthErrorMessage);
+        throw AuthRoleException();
       }
 
       await TokenStorage.saveAuthSession(authResponse);
@@ -182,7 +182,18 @@ class AuthService {
       return authResponse;
     } else {
       await TokenStorage.clear();
-      throw Exception(kInvalidAuthErrorMessage);
+      String serverMsg = '';
+      try {
+        final dynamic decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map && decoded['message'] != null) {
+          serverMsg = decoded['message'].toString().trim();
+        }
+      } catch (_) {}
+      throw Exception(
+        serverMsg.isNotEmpty
+            ? serverMsg
+            : 'Đăng nhập Google thất bại (HTTP ${response.statusCode}).',
+      );
     }
   }
 
