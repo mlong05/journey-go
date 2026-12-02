@@ -29,6 +29,8 @@ export const ROUTES = {
   ACCOUNT_MESSAGES: "/account/messages",
   ACCOUNT_REWARDS: "/account/rewards",
   ACCOUNT_ACHIEVEMENTS: "/account/achievements",
+  /** Nhật ký hành trình (các điểm đã check-in & chuyến đi đã lưu): /account/journeys */
+  ACCOUNT_JOURNEYS: "/account/journeys",
   /** Hướng dẫn viên du lịch ảo AI (RAG): /account/ai-guide */
   ACCOUNT_AI_GUIDE: "/account/ai-guide",
   /** Trung tâm thông báo (đầy đủ): /account/notifications */

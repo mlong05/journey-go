@@ -15,6 +15,7 @@ import {
   PenSquare,
   Star,
   Bell,
+  BookMarked,
   ChevronDown,
   Check,
   ArrowLeft,
@@ -36,6 +37,7 @@ export const ACCOUNT_GROUPS = [
     titleKey: "account.groupAccount",
     items: [
       { href: ROUTES.ACCOUNT, labelKey: "account.profile", Icon: UserRound, match: (p) => p === "/account" },
+      { href: ROUTES.ACCOUNT_JOURNEYS, labelKey: "account.journeyLog", Icon: BookMarked, match: (p) => p.startsWith("/account/journeys") },
       { href: ROUTES.ACCOUNT_ACHIEVEMENTS, labelKey: "account.achievements", Icon: Trophy, match: (p) => p.startsWith("/account/achievements"), badge: "achievements" },
       { href: ROUTES.ACCOUNT_REWARDS, labelKey: "nav.rewards", Icon: Gift, match: (p) => p.startsWith("/account/rewards") },
       { href: ROUTES.ACCOUNT_POSTS, labelKey: "account.myPosts", Icon: PenSquare, match: (p) => p.startsWith("/account/posts") },
