@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+
 import '../constants/api_constants.dart';
+import 'token_storage.dart';
 import '../../l10n/locale_controller.dart';
 
 /// Dịch vụ Google Sign-In dùng cho Android (Mobile Tourist App).
@@ -53,6 +58,15 @@ class GoogleAuthService {
   static Future<String> signInAndGetIdToken() async {
     // Thử khởi tạo lại: nếu vẫn thiếu cấu hình, init() ném lỗi nêu đúng biến còn thiếu.
     await init();
+
+    // ⚠️ Kiểm tra cấu hình với MÁY CHỦ trước khi mở Google SDK.
+    //
+    // `serverClientId` = `aud` của idToken. Nếu client ID này thuộc Google Cloud
+    // project KHÁC với project backend cấu hình ⇒ backend từ chối idToken (401)
+    // ⇒ đăng nhập Google luôn thất bại với thông báo chung chung. Kiểm tra ở đây
+    // giúp báo ĐÚNG nguyên nhân ngay lần đầu bấm nút (thay vì sau nhiều lần thử).
+    await verifyClientIdAcceptedByServer();
+
     final GoogleSignInAccount? account;
     try {
       account = await _instance!.signIn();
@@ -97,6 +111,70 @@ class GoogleAuthService {
       )
       ..writeln(
         '3. Bản cài đặt đang chạy được ký bằng keystore KHÁC keystore đã đăng ký với Google.',
+      );
+    return buffer.toString();
+  }
+
+  /// Kiểm tra `serverClientId` (audience của idToken) có được MÁY CHỦ chấp nhận không.
+  ///
+  /// ⚠️ Vì sao cần bước này?
+  /// Backend kiểm tra `aud`/`azp` của idToken phải khớp một client id của
+  /// JourneyGo (chống đăng nhập giả danh bằng idToken của ứng dụng Google khác).
+  /// Nếu app được build với client ID của Google Cloud project KHÁC (rất dễ xảy ra
+  /// khi còn `.env` cũ trong lịch sử git), thì mọi lần đăng nhập đều bị từ chối (401)
+  /// với thông báo chung chung ⇒ không ai đoán được là do SAI CẤU HÌNH.
+  ///
+  /// ⇒ Gọi `GET /auth/google/config` để lấy danh sách client id hợp lệ và so sánh.
+  /// Nếu KHÔNG kết nối được máy chủ ⇒ BỎ QUA kiểm tra (không chặn người dùng),
+  /// vì lỗi mạng không phải lỗi cấu hình.
+  static Future<void> verifyClientIdAcceptedByServer() async {
+    final webClientId = ApiConstants.googleWebClientId;
+    if (webClientId.isEmpty) return; // init() đã báo lỗi thiếu cấu hình.
+
+    List<String>? allowed;
+    try {
+      allowed = await _fetchAllowedClientIds();
+    } catch (_) {
+      // Không gọi được máy chủ ⇒ không kết luận được ⇒ bỏ qua (không chặn app).
+      return;
+    }
+
+    if (allowed == null || allowed.isEmpty) return;
+    if (allowed.contains(webClientId.trim())) return; // Khớp ⇒ cấu hình đúng.
+
+    throw Exception(_clientIdMismatchMessage(webClientId, allowed));
+  }
+
+  /// Lấy danh sách client id mà máy chủ chấp nhận (null nếu không lấy được).
+  static Future<List<String>?> _fetchAllowedClientIds() async {
+    final baseUrl = await TokenStorage.getBaseUrl();
+    final uri = Uri.parse('$baseUrl${ApiConstants.googleConfigEndpoint}');
+    final response = await http
+        .get(uri, headers: {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) return null;
+
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final dynamic data =
+        (decoded is Map && decoded.containsKey('data')) ? decoded['data'] : decoded;
+    if (data is! List) return null;
+    return data.map((e) => e.toString()).toList();
+  }
+
+  /// Thông báo tiếng Việt khi client ID của app không khớp máy chủ.
+  static String _clientIdMismatchMessage(String webClientId, List<String> allowed) {
+    final buffer = StringBuffer()
+      ..writeln('Không thể đăng nhập Google: app này đang dùng sai Google Client ID.')
+      ..writeln()
+      ..writeln('Máy chủ chỉ chấp nhận các client ID sau:')
+      ..writeln('  • ${allowed.join('\n  • ')}')
+      ..writeln()
+      ..writeln('App đang dùng (GOOGLE_WEB_CLIENT_ID):')
+      ..writeln('  • $webClientId')
+      ..writeln()
+      ..writeln(
+        'Nguyên nhân: bản build này được tạo từ cấu hình .env cũ (Google Cloud '
+        'project khác). Hãy cập nhật mobile/.env cho đúng rồi build lại app.',
       );
     return buffer.toString();
   }
