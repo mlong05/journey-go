@@ -8,24 +8,28 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
+  Coins,
   Compass,
   Crown,
+  Flag,
   Flame,
   Gift,
   Loader2,
   Lock,
   MapPin,
   RefreshCw,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import BronzeDrumMotif from "@/components/ui/BronzeDrumMotif";
 import AccountLayout, { refreshAccountSummary } from "./AccountLayout";
 import ClaimRewardModal from "./ClaimRewardModal";
 import { touristService } from "../services/touristService";
-import { shortDate } from "../utils";
+import { dateTime, shortDate } from "../utils";
 import { useT, useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
+
+const BADGE_PAGE_SIZE = 9;
 
 const CATEGORIES = [
   {
@@ -58,7 +62,7 @@ const CATEGORIES = [
     shortLabelKey: "account.ach.cat.EXPERIENCE.short",
     descriptionKey: "account.ach.cat.EXPERIENCE.desc",
     unitKey: "account.ach.cat.EXPERIENCE.unit",
-    Icon: Sparkles,
+    Icon: Flag,
   },
   {
     key: "STREAK_LOYALTY",
@@ -251,7 +255,7 @@ function AchievementCard({ item, categoryMeta, claiming, onClaim }) {
       <div className="flex shrink-0 flex-row items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:w-48 sm:flex-col sm:items-end sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
         <div className="min-w-0 text-left sm:text-right">
           <p className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-sm font-black tabular-nums text-amber-700">
-            <Sparkles size={13} className="shrink-0 text-amber-500" />
+            <Coins size={13} className="shrink-0 text-amber-600" />
             +{(item.pointsReward ?? 0).toLocaleString(numLocale)} JP
           </p>
           {item.badgeName && (
@@ -322,25 +326,34 @@ export default function AchievementsScreen() {
   const prefersReduced = useReducedMotion();
   const [achievements, setAchievements] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [badges, setBadges] = useState([]);
+  const [myBadges, setMyBadges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [claimError, setClaimError] = useState("");
+  const [mainTab, setMainTab] = useState("achievements"); // "achievements" | "badges"
   const [selectedCategory, setSelectedCategory] = useState(CATEGORIES[0].key);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [badgeFilter, setBadgeFilter] = useState("ALL"); // ALL | EARNED | UNEARNED
+  const [badgePage, setBadgePage] = useState(1);
   const [claimingId, setClaimingId] = useState(null);
   const [rewardModal, setRewardModal] = useState({ open: false, reward: null, achievement: null });
 
   const fetchAchievements = useCallback(async () => {
-    const [items, sum] = await Promise.all([
+    const [items, sum, allB, myB] = await Promise.all([
       touristService.achievements({ page: 0, size: 100 }),
       touristService.achievementSummary().catch(() => null),
+      touristService.allBadges().catch(() => []),
+      touristService.myBadges().catch(() => []),
     ]);
-    return { items, sum };
+    return { items, sum, allB, myB };
   }, []);
 
-  const applyLoadedData = useCallback(({ items, sum }) => {
+  const applyLoadedData = useCallback(({ items, sum, allB, myB }) => {
     setAchievements(items);
     setSummary(sum);
+    setBadges(Array.isArray(allB) ? allB : []);
+    setMyBadges(Array.isArray(myB) ? myB : []);
     setError("");
     const hasClaimableInDefault = items.some(
       (a) => a.category === CATEGORIES[0].key && a.status === "CLAIMABLE"
@@ -476,6 +489,7 @@ export default function AchievementsScreen() {
       });
 
       refreshAccountSummary().catch(() => {});
+      touristService.myBadges().then((b) => setMyBadges(Array.isArray(b) ? b : [])).catch(() => {});
       setRewardModal({ open: true, reward: res, achievement });
     } catch (err) {
       setClaimError(err?.message || translate(getLocale(), "account.ach.claimError"));
@@ -484,10 +498,59 @@ export default function AchievementsScreen() {
     }
   }
 
+  // Gộp danh mục huy hiệu & huy hiệu đã sở hữu (ưu tiên đã nhận lên trước)
+  const mergedBadges = useMemo(() => {
+    const earnedByCode = new Map(myBadges.map((b) => [b.badgeCode, b]));
+    const list = badges.map((b) => {
+      const earned = earnedByCode.get(b.code);
+      return {
+        id: b.id,
+        code: b.code,
+        name: earned?.badgeName || b.name,
+        description: earned?.badgeDescription || b.description,
+        iconUrl: earned?.badgeIconUrl || b.iconUrl,
+        bonusPoints: b.bonusPoints || 0,
+        earned: Boolean(earned),
+        earnedAt: earned?.earnedAt || null,
+      };
+    });
+    const knownCodes = new Set(badges.map((b) => b.code));
+    for (const mb of myBadges) {
+      if (!knownCodes.has(mb.badgeCode)) {
+        list.push({
+          id: `mine-${mb.id}`,
+          code: mb.badgeCode,
+          name: mb.badgeName,
+          description: mb.badgeDescription,
+          iconUrl: mb.badgeIconUrl,
+          bonusPoints: 0,
+          earned: true,
+          earnedAt: mb.earnedAt,
+        });
+      }
+    }
+    return list.sort((a, b) => Number(b.earned) - Number(a.earned));
+  }, [badges, myBadges]);
+
+  const filteredBadges = useMemo(() => {
+    if (badgeFilter === "EARNED") return mergedBadges.filter((b) => b.earned);
+    if (badgeFilter === "UNEARNED") return mergedBadges.filter((b) => !b.earned);
+    return mergedBadges;
+  }, [mergedBadges, badgeFilter]);
+  const badgeTotalPages = Math.max(1, Math.ceil(filteredBadges.length / BADGE_PAGE_SIZE));
+  const safeBadgePage = Math.min(badgePage, badgeTotalPages);
+  const visibleBadges = filteredBadges.slice((safeBadgePage - 1) * BADGE_PAGE_SIZE, safeBadgePage * BADGE_PAGE_SIZE);
+
   const filterPills = [
     { key: "ALL", label: t("common.all"), count: stats.totalCount },
     { key: "UNLOCKED", label: t("account.ach.filterUnlocked"), count: stats.totalAchieved },
     { key: "CLAIMABLE", label: t("account.ach.filterClaimable"), count: stats.unclaimedCount, dot: stats.unclaimedCount > 0 },
+  ];
+
+  const badgeFilterPills = [
+    { key: "ALL", label: t("common.all"), count: mergedBadges.length },
+    { key: "EARNED", label: t("account.rewards.filterEarned"), count: myBadges.length },
+    { key: "UNEARNED", label: t("account.rewards.filterUnearned"), count: Math.max(0, mergedBadges.length - myBadges.length) },
   ];
 
   return (
@@ -563,7 +626,7 @@ export default function AchievementsScreen() {
                 {/* Tổng Journey Points đã nhận */}
                 <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-teal-100/85">
-                    <Sparkles size={14} className="text-amber-300" />
+                    <Coins size={14} className="text-amber-300" />
                     {t("account.ach.pointsFromAch")}
                   </p>
                   <p className="mt-1.5 text-2xl font-black tabular-nums text-amber-300 sm:text-3xl">
@@ -571,7 +634,7 @@ export default function AchievementsScreen() {
                     <span className="ml-1 text-sm font-bold text-amber-200/90">JP</span>
                   </p>
                   <p className="mt-2 text-xs text-teal-100/75">
-                    {t("account.ach.claimedBadgesCount", { count: stats.totalClaimed })}
+                    {t("account.ach.claimedBadgesCount", { count: myBadges.length || stats.totalClaimed })}
                   </p>
                 </div>
 
@@ -598,16 +661,23 @@ export default function AchievementsScreen() {
                 </div>
               </div>
 
-              {/* Bộ lọc nhanh theo trạng thái */}
+              {/* Bộ lọc nhanh theo tab đang xem */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3.5">
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("account.ach.filterByStatusAria")}>
-                  {filterPills.map((pill) => {
-                    const active = statusFilter === pill.key;
+                  {(mainTab === "achievements" ? filterPills : badgeFilterPills).map((pill) => {
+                    const active = mainTab === "achievements" ? statusFilter === pill.key : badgeFilter === pill.key;
                     return (
                       <button
                         key={pill.key}
                         type="button"
-                        onClick={() => setStatusFilter(pill.key)}
+                        onClick={() => {
+                          if (mainTab === "achievements") {
+                            setStatusFilter(pill.key);
+                          } else {
+                            setBadgeFilter(pill.key);
+                            setBadgePage(1);
+                          }
+                        }}
                         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                           active
                             ? "bg-amber-400 text-slate-950 shadow-sm"
@@ -629,12 +699,61 @@ export default function AchievementsScreen() {
                     );
                   })}
                 </div>
-                <p className="text-xs text-teal-100/80">
-                  {t("account.ach.selectCategoryHint")}
-                </p>
+                {mainTab === "achievements" && (
+                  <p className="text-xs text-teal-100/80">
+                    {t("account.ach.selectCategoryHint")}
+                  </p>
+                )}
               </div>
             </div>
           </section>
+
+          {/* Thanh chuyển đổi: Thành tựu | Bộ sưu tập Huy hiệu */}
+          <div role="tablist" className="flex gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1.5">
+            {[
+              {
+                key: "achievements",
+                label: t("account.ach.achievedTitle"),
+                count: `${stats.totalAchieved}/${stats.totalCount}`,
+                Icon: Trophy,
+                dot: stats.unclaimedCount > 0,
+              },
+              {
+                key: "badges",
+                label: t("account.rewards.tabBadges"),
+                count: `${myBadges.length}/${mergedBadges.length}`,
+                Icon: Award,
+                dot: false,
+              },
+            ].map(({ key, label, count, Icon, dot }) => {
+              const active = mainTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setMainTab(key)}
+                  className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-white text-teal-800 shadow-xs ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon size={16} />
+                  <span>{label}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                      active ? "bg-teal-50 text-teal-700" : "bg-slate-200/70 text-slate-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                  {dot && <span className="h-2 w-2 rounded-full bg-rose-500" />}
+                </button>
+              );
+            })}
+          </div>
 
           {claimError && (
             <div
@@ -655,7 +774,114 @@ export default function AchievementsScreen() {
             </div>
           )}
 
-          {/* 2. Bố cục 2 cột Master - Detail */}
+          {/* Tab 2: Bộ sưu tập Huy hiệu */}
+          {mainTab === "badges" && (
+            <section className="rounded-3xl border border-slate-200 bg-white p-5" aria-labelledby="all-badges">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="all-badges" className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                  <Award size={18} className="text-teal-700" />
+                  {t("account.rewards.allBadgesHeading", { count: mergedBadges.length })}
+                </h2>
+                <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-bold tabular-nums text-teal-800">
+                  {myBadges.length}/{mergedBadges.length}
+                </span>
+              </div>
+
+              {visibleBadges.length > 0 ? (
+                <>
+                  <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {visibleBadges.map((b) => (
+                      <li
+                        key={b.id}
+                        className={`min-w-0 rounded-2xl border p-4 transition ${
+                          b.earned
+                            ? "border-teal-200/90 bg-white shadow-[0_4px_14px_-10px_rgba(15,118,110,0.35)]"
+                            : "border-slate-200 bg-slate-50/70"
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="relative shrink-0">
+                            {b.iconUrl ? (
+                              <img
+                                src={b.iconUrl}
+                                alt={b.name}
+                                className={`h-12 w-12 rounded-xl border object-cover ${
+                                  b.earned ? "border-teal-200" : "border-slate-200 grayscale opacity-60"
+                                }`}
+                              />
+                            ) : (
+                              <span
+                                className={`grid h-12 w-12 place-items-center rounded-xl border ${
+                                  b.earned
+                                    ? "border-teal-200 bg-teal-50 text-teal-700"
+                                    : "border-slate-200 bg-slate-100 text-slate-400"
+                                }`}
+                              >
+                                <Award size={20} />
+                              </span>
+                            )}
+                            {!b.earned && (
+                              <span className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-slate-700 text-white">
+                                <Lock size={10} />
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-slate-900">{b.name}</p>
+                            {b.bonusPoints > 0 && (
+                              <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-amber-700">
+                                <Coins size={12} />
+                                {t("account.rewards.bonusPoints", { count: b.bonusPoints })}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {b.description && (
+                          <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{b.description}</p>
+                        )}
+                        {b.earned && (
+                          <p className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                            <CheckCircle2 size={12} />
+                            {b.earnedAt ? t("account.rewards.earnedAt", { time: dateTime(b.earnedAt) }) : t("account.rewards.earned")}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {badgeTotalPages > 1 && (
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        disabled={safeBadgePage <= 1}
+                        onClick={() => setBadgePage(safeBadgePage - 1)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                      >
+                        <ChevronLeft size={14} />{t("account.rewards.prevPage")}
+                      </button>
+                      <span className="text-xs font-semibold tabular-nums text-slate-500">
+                        {t("account.rewards.pageInfo", { page: safeBadgePage, total: badgeTotalPages })}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeBadgePage >= badgeTotalPages}
+                        onClick={() => setBadgePage(safeBadgePage + 1)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                      >
+                        {t("account.rewards.nextPage")}<ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500">
+                  {mergedBadges.length ? t("account.rewards.badgesEmptyFilter") : t("account.rewards.myBadgesEmpty")}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Tab 1: Thành tựu (bố cục 2 cột Master - Detail) */}
+          {mainTab === "achievements" && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[270px_minmax(0,1fr)] lg:items-start">
             {/* Cột trái (Master): Danh sách 5 danh mục */}
             <aside aria-label={t("account.ach.categoriesAria")}>
@@ -844,6 +1070,7 @@ export default function AchievementsScreen() {
               </AnimatePresence>
             </section>
           </div>
+          )}
         </div>
       )}
     </AccountLayout>
