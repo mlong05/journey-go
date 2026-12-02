@@ -68,7 +68,8 @@ final class TourImportLayout {
         CONTACT("Liên hệ", "Số điện thoại / email hỗ trợ khách."),
         DEPARTURE_TIME("Giờ khởi hành", "Ghi tự do, ví dụ \"07:00 sáng\". Áp dụng cho mọi ngày khởi hành."),
         MEETING_POINT("Địa điểm tập trung", "Địa chỉ cụ thể, nên ghi có mặt trước bao nhiêu phút."),
-        PICKUP_INFO("Giờ đón và điểm đón", "Không bắt buộc. Để trống nếu không đón tận nơi.");
+        PICKUP_INFO("Giờ đón và điểm đón", "Không bắt buộc. Để trống nếu không đón tận nơi."),
+        TRANSPORTATION("Phương tiện di chuyển", "Bắt buộc. Ví dụ: Xe du lịch 29 chỗ máy lạnh / Đi bộ tham quan.");
 
         final String label;
         final String note;

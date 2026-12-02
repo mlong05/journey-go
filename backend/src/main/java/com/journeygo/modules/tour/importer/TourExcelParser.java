@@ -223,7 +223,8 @@ final class TourExcelParser {
                 readDates(workbook.getSheet(SHEET_DATES)),
                 readText(general, fieldRows, Field.DEPARTURE_TIME, "schedule.departureTime"),
                 readText(general, fieldRows, Field.MEETING_POINT, "schedule.meetingPoint"),
-                readText(general, fieldRows, Field.PICKUP_INFO, "schedule.pickupInfo"));
+                readText(general, fieldRows, Field.PICKUP_INFO, "schedule.pickupInfo"),
+                readText(general, fieldRows, Field.TRANSPORTATION, "schedule.transportation"));
         return result;
     }
 
