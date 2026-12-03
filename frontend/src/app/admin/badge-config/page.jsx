@@ -10,7 +10,6 @@ import {
   Loader2,
   Medal,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   ToggleLeft,
@@ -23,7 +22,6 @@ import {
   ACHIEVEMENT_TIERS,
   AchievementFormModal,
   BADGE_TYPE_LABEL,
-  BadgeEditModal,
   BadgeThumbnail,
   deactivateAdminAchievement,
   getAdminBadges,
@@ -107,7 +105,6 @@ export default function AdminBadgeConfigPage() {
   const [page, setPage] = useState(0);
 
   const [achievementModal, setAchievementModal] = useState(null);
-  const [badgeModal, setBadgeModal] = useState(null);
   const [toast, setToast] = useState({ msg: "", type: "success" });
   const toastTimer = useRef(null);
 
@@ -312,11 +309,10 @@ export default function AdminBadgeConfigPage() {
                   role="tab"
                   aria-selected={tab === id}
                   onClick={() => handleTabChange(id)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    tab === id
-                      ? "bg-slate-900 text-white shadow-2xs"
-                      : "text-slate-600 hover:bg-white"
-                  }`}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id
+                    ? "bg-slate-900 text-white shadow-2xs"
+                    : "text-slate-600 hover:bg-white"
+                    }`}
                 >
                   <Icon size={13} />
                   {label}
@@ -332,17 +328,6 @@ export default function AdminBadgeConfigPage() {
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
               Làm mới
             </button>
-
-            {tab === "achievements" && (
-              <button
-                type="button"
-                onClick={() => setAchievementModal({ mode: "create" })}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700"
-              >
-                <Plus size={14} />
-                Tạo thành tựu
-              </button>
-            )}
           </div>
         </div>
 
@@ -459,11 +444,10 @@ export default function AdminBadgeConfigPage() {
                 setActiveFilter(opt.value);
                 setPage(0);
               }}
-              className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-all ${
-                activeFilter === opt.value
-                  ? "border-emerald-400 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-              }`}
+              className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-all ${activeFilter === opt.value
+                ? "border-emerald-400 bg-emerald-50 text-emerald-700"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                }`}
             >
               {opt.label}
             </button>
@@ -495,7 +479,7 @@ export default function AdminBadgeConfigPage() {
                   : "Không có huy hiệu nào phù hợp"}
               </p>
               <p className="text-xs text-slate-400">
-                Thử đổi bộ lọc hoặc bấm &ldquo;Tạo thành tựu&rdquo; để thêm mới.
+                Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.
               </p>
             </div>
           ) : tab === "achievements" ? (
@@ -571,11 +555,10 @@ export default function AdminBadgeConfigPage() {
                             disabled={busy}
                             onClick={() => handleToggleAchievement(a)}
                             title={a.active ? "Tắt thành tựu" : "Kích hoạt thành tựu"}
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all disabled:opacity-50 ${
-                              a.active
-                                ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                            }`}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all disabled:opacity-50 ${a.active
+                              ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                              }`}
                           >
                             {busy ? (
                               <Loader2 size={13} className="animate-spin" />
@@ -589,7 +572,7 @@ export default function AdminBadgeConfigPage() {
 
                           <button
                             type="button"
-                            onClick={() => setAchievementModal({ mode: "edit", data: a })}
+                            onClick={() => setAchievementModal(a)}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
                           >
                             <Pencil size={13} />
@@ -664,11 +647,10 @@ export default function AdminBadgeConfigPage() {
                             disabled={busy}
                             onClick={() => handleToggleBadge(b)}
                             title={b.active ? "Tắt huy hiệu" : "Kích hoạt huy hiệu"}
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all disabled:opacity-50 ${
-                              b.active
-                                ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                            }`}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all disabled:opacity-50 ${b.active
+                              ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                              }`}
                           >
                             {busy ? (
                               <Loader2 size={13} className="animate-spin" />
@@ -678,15 +660,6 @@ export default function AdminBadgeConfigPage() {
                               <ToggleLeft size={15} />
                             )}
                             <span>{b.active ? "Tắt" : "Bật"}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setBadgeModal(b)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
-                          >
-                            <Pencil size={13} />
-                            <span>Sửa</span>
                           </button>
                         </div>
                       </td>
@@ -714,9 +687,8 @@ export default function AdminBadgeConfigPage() {
       {/* ── Toast notification ── */}
       {toast.msg && (
         <div
-          className={`fixed bottom-6 right-6 z-[400] max-w-sm rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl ${
-            toast.type === "error" ? "bg-rose-600" : "bg-emerald-600"
-          }`}
+          className={`fixed bottom-6 right-6 z-[400] max-w-sm rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl ${toast.type === "error" ? "bg-rose-600" : "bg-emerald-600"
+            }`}
         >
           {toast.msg}
         </div>
@@ -725,30 +697,11 @@ export default function AdminBadgeConfigPage() {
       {/* ── Modals ── */}
       {achievementModal && (
         <AchievementFormModal
-          key={
-            achievementModal.mode === "edit"
-              ? `edit-${achievementModal.data?.id}`
-              : "create"
-          }
-          mode={achievementModal.mode}
-          initialData={achievementModal.data}
-          badges={badges}
+          key={`edit-${achievementModal.id}`}
+          initialData={achievementModal}
           onClose={() => setAchievementModal(null)}
           onSaved={async () => {
             setAchievementModal(null);
-            await loadData();
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {badgeModal && (
-        <BadgeEditModal
-          key={`badge-${badgeModal.id}`}
-          badge={badgeModal}
-          onClose={() => setBadgeModal(null)}
-          onSaved={async () => {
-            setBadgeModal(null);
             await loadData();
           }}
           showToast={showToast}
