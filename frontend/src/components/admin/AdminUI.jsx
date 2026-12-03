@@ -25,6 +25,7 @@ export function Metric({ label, value, tone = "slate", hint }) {
     emerald: "text-emerald-600",
     amber: "text-amber-600",
     rose: "text-rose-600",
+    indigo: "text-indigo-600",
   };
   return (
     <div className="bg-white rounded-xl px-4 py-2.5 border border-slate-200/85 shadow-2xs">
@@ -33,8 +34,12 @@ export function Metric({ label, value, tone = "slate", hint }) {
         {value}
       </div>
       {hint && (
+        // ⚠️ "line-clamp-2" thay vì "truncate": một số chú thích cần 2 dòng
+        // (VD ô "Tổng tiền đã hoàn" kèm số tiền giảm giá voucher) ⇒ "truncate"
+        // sẽ CẮT mất phần quan trọng. Chú thích ngắn vẫn hiển thị đúng 1 dòng.
+        // `title` giữ nguyên bản đầy đủ để hover xem.
         <p
-          className="mt-0.5 text-[11px] text-slate-400 leading-snug truncate"
+          className="mt-0.5 text-[11px] text-slate-400 leading-snug line-clamp-2"
           title={hint}
         >
           {hint}
