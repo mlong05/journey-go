@@ -170,7 +170,7 @@ public final class TourWizardRequests {
             @Schema(description = "Nguồn / bản quyền ảnh tư liệu (bắt buộc khi gửi duyệt)") @Size(max = 300) String credit
     ) {}
 
-    @Schema(description = "Cổ vật")
+    @Schema(description = "Hiện vật")
     public record ArtifactItem(
             @Size(max = 200) String name,
             @Size(max = 1000) String imageUrl,

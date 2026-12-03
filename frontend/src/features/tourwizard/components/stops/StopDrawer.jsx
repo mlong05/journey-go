@@ -313,21 +313,21 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-800">Cổ vật ({stop.artifacts.length})</h4>
+                <h4 className="text-xs font-bold text-slate-800">Hiện vật ({stop.artifacts.length})</h4>
                 {!readOnly && (
                   <button type="button" onClick={() => set({ artifacts: [...stop.artifacts, emptyArtifact()] })}
                     className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline cursor-pointer">
-                    <Plus size={14} /> Thêm cổ vật
+                    <Plus size={14} /> Thêm hiện vật
                   </button>
                 )}
               </div>
-              {stop.artifacts.length === 0 && <p className="text-[11px] text-slate-400">Chưa có cổ vật nào (không bắt buộc).</p>}
+              {stop.artifacts.length === 0 && <p className="text-[11px] text-slate-400">Chưa có hiện vật nào (không bắt buộc).</p>}
               {stop.artifacts.map((a, i) => (
                 <div key={a._key} className="p-3 rounded-xl border border-slate-200 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-600">Cổ vật {i + 1}</span>
+                    <span className="text-xs font-bold text-slate-600">Hiện vật {i + 1}</span>
                     {!readOnly && (
-                      <button type="button" title="Xóa cổ vật" onClick={() => set({ artifacts: stop.artifacts.filter((_, j) => j !== i) })}
+                      <button type="button" title="Xóa hiện vật" onClick={() => set({ artifacts: stop.artifacts.filter((_, j) => j !== i) })}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer">
                         <Trash2 size={14} />
                       </button>
@@ -335,12 +335,12 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                     <div className="sm:col-span-2">
-                      <SingleImage value={a.imageUrl} disabled={readOnly} label="Ảnh cổ vật (JPG, PNG)" aspect="aspect-square"
+                      <SingleImage value={a.imageUrl} disabled={readOnly} label="Ảnh hiện vật (JPG, PNG)" aspect="aspect-square"
                         onChange={(imageUrl) => setArtifact(i, { imageUrl })} />
                       {stopErr(`artifacts[${i}].imageUrl`) && <p className="text-[11px] font-bold text-rose-600">{stopErr(`artifacts[${i}].imageUrl`)}</p>}
                     </div>
                     <div className="sm:col-span-3 space-y-2">
-                      <TextInput value={a.name} limit={LIMITS.TEXT.ARTIFACT_NAME} disabled={readOnly} placeholder="Tên cổ vật" error={stopErr(`artifacts[${i}].name`)}
+                      <TextInput value={a.name} limit={LIMITS.TEXT.ARTIFACT_NAME} disabled={readOnly} placeholder="Tên hiện vật" error={stopErr(`artifacts[${i}].name`)}
                         onChange={(e) => setArtifact(i, { name: e.target.value })} />
                       <TextArea rows={3} value={a.shortDescription} limit={LIMITS.TEXT.ARTIFACT_DESC} disabled={readOnly} placeholder="Mô tả ngắn"
                         onChange={(e) => setArtifact(i, { shortDescription: e.target.value })} />

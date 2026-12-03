@@ -13,7 +13,7 @@ const SUMMARY_ITEMS = [
   ["stops", "điểm đến"],
   ["quizQuestions", "câu đố văn hóa"],
   ["experiences", "trải nghiệm"],
-  ["artifacts", "cổ vật"],
+  ["artifacts", "hiện vật"],
   ["images", "ảnh"],
   ["prices", "loại giá"],
   ["itineraryDays", "ngày lịch trình"],

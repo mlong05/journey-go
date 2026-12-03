@@ -265,7 +265,7 @@ final class TourImportTemplateBuilder {
             rowOf(sheet, 1, "D1", "Chùa Cầu được xây dựng bởi cộng đồng nào?", "Người Nhật", "Người Pháp",
                     "Người Hà Lan", "Người Bồ Đào Nha", "A", QUIZ_TYPE_MC);
             rowOf(sheet, 2, "D2", "Sắp xếp các không gian Nhà cổ Tấn Ký từ mặt phố Nguyễn Thái Học ra sông Hoài:",
-                    "Mặt tiền gian buôn bán xưa", "Phòng khách trưng bày cổ vật",
+                    "Mặt tiền gian buôn bán xưa", "Phòng khách trưng bày hiện vật",
                     "Sân giếng trời thiên tỉnh", "Hậu viên thông ra đường Bạch Đằng", null, QUIZ_TYPE_ORDERING);
             rowOf(sheet, 3, "D2", "Nối chi tiết kiến trúc tại Nhà cổ Tấn Ký với ý nghĩa tương ứng:",
                     "Mái ngói âm dương | Kiến trúc truyền thống Việt Nam",

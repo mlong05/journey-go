@@ -248,10 +248,10 @@ public class TourSubmissionValidator {
             for (int a = 0; a < stop.getArtifacts().size(); a++) {
                 TourStopArtifact artifact = stop.getArtifacts().get(a);
                 if (isBlank(artifact.getName())) {
-                    issues.add(TourValidationIssue.stop(i, "artifacts[" + a + "].name", "Vui lòng nhập tên cổ vật"));
+                    issues.add(TourValidationIssue.stop(i, "artifacts[" + a + "].name", "Vui lòng nhập tên hiện vật"));
                 }
                 if (isBlank(artifact.getImageUrl())) {
-                    issues.add(TourValidationIssue.stop(i, "artifacts[" + a + "].imageUrl", "Cổ vật cần có ảnh"));
+                    issues.add(TourValidationIssue.stop(i, "artifacts[" + a + "].imageUrl", "Hiện vật cần có ảnh"));
                 }
                 if (!isBlank(artifact.getVideoUrl()) && artifact.getVideoSource() == null) {
                     issues.add(TourValidationIssue.stop(i, "artifacts[" + a + "].videoSource", "Vui lòng chọn nguồn video"));

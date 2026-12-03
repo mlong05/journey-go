@@ -21,7 +21,9 @@ final class TourImportLayout {
     static final String SHEET_STOPS = "Điểm đến";
     static final String SHEET_QUIZ = "Quiz";
     static final String SHEET_EXPERIENCES = "Trải nghiệm";
-    static final String SHEET_ARTIFACTS = "Cổ vật";
+    static final String SHEET_ARTIFACTS = "Hiện vật";
+    /** Tên sheet cũ để vẫn nhập được các file Excel đã xuất trước đó. */
+    static final String SHEET_ARTIFACTS_LEGACY = "Cổ vật";
     static final String SHEET_DATES = "Ngày khởi hành";
     static final String SHEET_LISTS = "Danh mục";
 
@@ -108,7 +110,9 @@ final class TourImportLayout {
     static final String[] EXPERIENCE_COLUMNS = {"Mã điểm đến", "Tên hoạt động", "Vĩ độ", "Kinh độ",
             "Bán kính (mét)", "Thời gian trải nghiệm (phút)", "Câu hỏi sau trải nghiệm",
             "Đáp án đúng (nhiều đáp án cách nhau bằng ;)"};
-    static final String[] ARTIFACT_COLUMNS = {"Mã điểm đến", "Tên cổ vật", "Ảnh (https)", "Mô tả ngắn",
+    static final String[] ARTIFACT_COLUMNS = {"Mã điểm đến", "Tên hiện vật", "Ảnh (https)", "Mô tả ngắn",
+            "Video (YouTube / MP4)"};
+    static final String[] ARTIFACT_COLUMNS_LEGACY = {"Mã điểm đến", "Tên cổ vật", "Ảnh (https)", "Mô tả ngắn",
             "Video (YouTube / MP4)"};
     static final String[] DATE_COLUMNS = {"Ngày khởi hành (dd/mm/yyyy)"};
 

@@ -252,7 +252,7 @@ function StoryCard({ stop: s, panel = true }) {
         )}
         {s.artifacts?.length > 0 && (
           <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Cổ vật ({s.artifacts.length})</p>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Hiện vật ({s.artifacts.length})</p>
             {s.artifacts.map((a) => (
               <div key={a.id} className="flex items-center gap-2 text-xs text-slate-700">
                 {a.imageUrl && (
@@ -626,7 +626,7 @@ export default function TourContentView({
                             {(s.timeline?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.timeline.length} mốc LS</span>}
                             {(s.glossary?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.glossary.length} thuật ngữ</span>}
                             {(s.culturalImages?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.culturalImages.length} ảnh</span>}
-                            {(s.artifacts?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.artifacts.length} cổ vật</span>}
+                            {(s.artifacts?.length > 0) && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">{s.artifacts.length} hiện vật</span>}
                             {s.videoUrl && <span className="rounded-md bg-white/90 border border-amber-200/70 px-2 py-0.5">Có video</span>}
                           </div>
                         </div>

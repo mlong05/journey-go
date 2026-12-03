@@ -586,16 +586,26 @@ final class TourExcelParser {
                             : new TourWizardRequests.QuestionItem(null, question, null, answer)));
         });
 
-        eachDataRow(workbook.getSheet(SHEET_ARTIFACTS), SHEET_ARTIFACTS, ARTIFACT_COLUMNS, (row, r) -> {
-            StopDraft stop = stopOf(byCode, row, r, SHEET_ARTIFACTS);
+        Sheet artifactSheet = workbook.getSheet(SHEET_ARTIFACTS);
+        String artifactSheetName = SHEET_ARTIFACTS;
+        String[] artifactCols = ARTIFACT_COLUMNS;
+        if (artifactSheet == null) {
+            artifactSheet = workbook.getSheet(SHEET_ARTIFACTS_LEGACY);
+            artifactSheetName = SHEET_ARTIFACTS_LEGACY;
+            artifactCols = ARTIFACT_COLUMNS_LEGACY;
+        }
+        final String resolvedArtifactSheet = artifactSheetName;
+        final String[] resolvedArtifactCols = artifactCols;
+        eachDataRow(artifactSheet, resolvedArtifactSheet, resolvedArtifactCols, (row, r) -> {
+            StopDraft stop = stopOf(byCode, row, r, resolvedArtifactSheet);
             if (stop == null) return;
             String path = "stops.stops[" + stop.index + "].artifacts[" + stop.artifacts.size() + "]";
-            result.locator.put(path, SHEET_ARTIFACTS, r, null);
+            result.locator.put(path, resolvedArtifactSheet, r, null);
             String[] fields = {null, "name", "imageUrl", "shortDescription", "videoUrl"};
             for (int c = 1; c < fields.length; c++) {
-                result.locator.put(path + "." + fields[c], SHEET_ARTIFACTS, r, ARTIFACT_COLUMNS[c]);
+                result.locator.put(path + "." + fields[c], resolvedArtifactSheet, r, resolvedArtifactCols[c]);
             }
-            result.locator.put(path + ".videoSource", SHEET_ARTIFACTS, r, ARTIFACT_COLUMNS[4]);
+            result.locator.put(path + ".videoSource", resolvedArtifactSheet, r, resolvedArtifactCols[4]);
             String videoUrl = cellText(row.getCell(4));
             stop.artifacts.add(new TourWizardRequests.ArtifactItem(cellText(row.getCell(1)),
                     cellText(row.getCell(2)), cellText(row.getCell(3)), videoUrl, videoSourceOf(videoUrl)));

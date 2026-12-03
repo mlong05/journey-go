@@ -77,7 +77,7 @@ const stopsBody = (stops) => ({
     funFact: s.funFact || null,
     timeline: (s.timeline || []).map(({ _key, ...t }) => t),
     glossary: (s.glossary || []).map(({ _key, ...g }) => g),
-    // Video đã chuyển lên cấp điểm đến — cổ vật không còn video riêng.
+    // Video đã chuyển lên cấp điểm đến — hiện vật không còn video riêng.
     artifacts: s.artifacts.map(({ _key, ...a }) => ({ ...a, videoUrl: null, videoSource: null })),
     thenNow: (s.thenNow || []).map(({ _key, ...t }) => t),
     quiz: s.quiz.map(questionBody),
@@ -143,7 +143,7 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
     const ok = await confirm({
       tone: "danger", icon: "trash", title: "Xóa điểm đến này?",
       subject: stops[i].name || `Điểm đến ${i + 1}`,
-      description: "Toàn bộ nội dung văn hóa, cổ vật, câu đố văn hóa và trải nghiệm thực tế của điểm đến sẽ bị xóa.",
+      description: "Toàn bộ nội dung văn hóa, hiện vật, câu đố văn hóa và trải nghiệm thực tế của điểm đến sẽ bị xóa.",
       confirmLabel: "Xóa điểm đến",
     });
     if (!ok) return;
