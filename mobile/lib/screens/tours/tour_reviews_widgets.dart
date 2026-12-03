@@ -1521,7 +1521,9 @@ class _BookingReviewCardState extends State<BookingReviewCard> {
                   canReply: !existing.hidden,
                 ),
                 const SizedBox(height: 10),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     if (existing.canEdit)
                       OutlinedButton.icon(
@@ -1529,7 +1531,6 @@ class _BookingReviewCardState extends State<BookingReviewCard> {
                         icon: const Icon(Icons.edit_outlined, size: 15),
                         label: Text(l10n.rvEditReview),
                       ),
-                    if (existing.canEdit) const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _confirmDelete(existing.id),
                       icon: const Icon(Icons.delete_outline_rounded, size: 15, color: AppCultureColors.error),

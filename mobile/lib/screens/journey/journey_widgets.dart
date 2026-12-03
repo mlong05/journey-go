@@ -158,6 +158,7 @@ class PrimaryButton extends StatelessWidget {
         foregroundColor: Colors.white,
         disabledForegroundColor: Colors.white,
         minimumSize: const Size.fromHeight(52),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       child: loading
@@ -168,9 +169,18 @@ class PrimaryButton extends StatelessWidget {
             )
           : Row(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-                Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, height: 1.2),
+                  ),
+                ),
               ],
             ),
     );

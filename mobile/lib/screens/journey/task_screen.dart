@@ -2084,15 +2084,19 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  TextButton.icon(
-                    onPressed: _busy ? null : _showClue,
-                    icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
-                    label: Text(appL10n.tkClue),
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _showClue,
+                      icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
+                      label: Text(appL10n.tkClue, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   ),
-                  TextButton.icon(
-                    onPressed: _busy ? null : _locateAndOpen,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(appL10n.tkCheckLocation),
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _locateAndOpen,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(appL10n.tkCheckLocation, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   ),
                 ],
               ),
