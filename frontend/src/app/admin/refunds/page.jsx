@@ -31,6 +31,7 @@ import {
   Empty,
   ErrorBox,
   Loading,
+  Metric,
   Pagination,
   Panel,
   StatusPill,
@@ -47,6 +48,7 @@ import {
 import {
   confirmManualTransfer,
   getAllRefunds,
+  getRefundStats,
   refreshRefundStatus,
   reviewRefund,
 } from "@/features/refund/services/refundService";
@@ -151,6 +153,8 @@ export default function AdminRefundsPage() {
   const [detailId, setDetailId] = useState(null);
   // Yêu cầu đang mở modal ghi nhận chuyển khoản thủ công.
   const [transferring, setTransferring] = useState(null);
+  // Dải số liệu tổng quan (TOÀN HỆ THỐNG — không phụ thuộc phân trang đang xem).
+  const [stats, setStats] = useState(null);
 
   /**
    * Nhãn tiếng Việt của mã lý do cụ thể — lấy từ cấu hình "Cấu hình lý do hoàn
@@ -193,13 +197,18 @@ export default function AdminRefundsPage() {
     setLoading(true);
     setError("");
     try {
-      const data = await getAllRefunds({
-        status: statusFilter || undefined,
-        search: search || undefined,
-        page,
-        size: PAGE_SIZE,
-      });
+      const [data, stat] = await Promise.all([
+        getAllRefunds({
+          status: statusFilter || undefined,
+          search: search || undefined,
+          page,
+          size: PAGE_SIZE,
+        }),
+        // Dải số liệu tổng quan — lỗi ở đây KHÔNG được làm hỏng cả bảng.
+        getRefundStats().catch(() => null),
+      ]);
       setPageData(normalizePage(data, PAGE_SIZE));
+      if (stat) setStats(stat);
     } catch (err) {
       setError(err?.message || "Không thể tải danh sách yêu cầu hoàn tiền.");
     } finally {
@@ -273,6 +282,50 @@ export default function AdminRefundsPage() {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3">
+      {/* ── Dải số liệu tổng quan ────────────────────────────────────────────
+          ⚠️ Số liệu TOÀN HỆ THỐNG (không phụ thuộc bộ lọc/phân trang đang xem) —
+          lấy từ endpoint riêng `GET /refunds/stats`. Nếu cộng tay trên nội dung
+          bảng thì mỗi lần đổi trang sẽ ra con số khác nhau ⇒ Admin không đối
+          chiếu được.
+
+            1. Tổng số đơn hoàn     — mọi yêu cầu đã gửi
+            2. Hoàn thành công      — đã hoàn tiền thành công
+            3. Từ chối              — bị từ chối
+            4. Đang chờ xử lý       — chờ duyệt / đang hoàn tiền
+            5. Tổng số tiền đã hoàn  — tiền thực đã trả lại khách
+          */}
+      <div className="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <Metric
+          label="Tổng số đơn hoàn"
+          value={String(stats?.totalCount ?? 0)}
+          hint="Toàn bộ yêu cầu hoàn tiền đã gửi"
+        />
+        <Metric
+          label="Hoàn thành công"
+          value={String(stats?.refundedCount ?? 0)}
+          tone="emerald"
+          hint="Đã hoàn tiền thành công"
+        />
+        <Metric
+          label="Từ chối"
+          value={String(stats?.rejectedCount ?? 0)}
+          tone="rose"
+          hint="Yêu cầu bị quản trị viên từ chối"
+        />
+        <Metric
+          label="Đang chờ xử lý"
+          value={String(stats?.pendingCount ?? 0)}
+          tone="amber"
+          hint="Chờ duyệt hoặc đang hoàn tiền"
+        />
+        <Metric
+          label="Tổng số tiền đã hoàn"
+          value={formatVND(stats?.totalRefundedAmount)}
+          tone="indigo"
+          hint="Tiền thực đã trả lại cho khách"
+        />
+      </div>
+
       <Panel
         fill
         icon={RotateCcw}
