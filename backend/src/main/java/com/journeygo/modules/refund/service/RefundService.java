@@ -16,6 +16,7 @@ import com.journeygo.modules.refund.dto.request.CreateRefundRequest;
 import com.journeygo.modules.refund.dto.request.ManualTransferRequest;
 import com.journeygo.modules.refund.dto.request.ReviewRefundRequest;
 import com.journeygo.modules.refund.dto.response.RefundResponse;
+import com.journeygo.modules.refund.dto.response.RefundStatsResponse;
 import com.journeygo.modules.refund.entity.RefundAuditLog;
 import com.journeygo.modules.refund.entity.RefundReasonCode;
 import com.journeygo.modules.refund.entity.RefundRequest;
@@ -1466,8 +1467,17 @@ public class RefundService {
     @Transactional(readOnly = true)
     public PageResponse<RefundResponse> searchAll(RefundStatus status, String keyword, Pageable pageable) {
         String kw = keyword == null ? "" : keyword.trim();
-        // ⚠️ Dùng biến thể "PendingFirst" ⇒ yêu cầu ĐANG CHỜ XỬ LÝ luôn nằm trên
+        // ⚠️ Dùng biến thể "PendingFirst" ⇒ yêu cầu CẦN XỬ LÝ luôn nằm trên
         // cùng, các yêu cầu đã kết thúc (đã hoàn / từ chối / hủy) nằm dưới.
+        //
+        // Thứ tự đầy đủ (xem `RefundRequestRepository.findAllPendingFirst`):
+        //   1. Yêu cầu Admin PHẢI hành động — chờ duyệt (PENDING_REVIEW) →
+        //      chờ chuyển khoản thủ công (MANUAL_TRANSFER_PENDING) → kẹt cổng
+        //      thanh toán (FAILED).
+        //   2. Đang chờ VNPay (APPROVED / VNPAY_PROCESSING) — Admin không làm
+        //      được gì thêm.
+        //   3. Đã kết thúc (REFUNDED / REJECTED / CANCELLED) — mới nhất trước.
+        //
         // Đồng thời BỎ sort từ Pageable — thứ tự do câu truy vấn quyết định.
         Pageable unsorted = withoutSort(pageable);
         Page<RefundRequest> page;
@@ -1481,6 +1491,43 @@ public class RefundService {
             page = refundRepository.searchByKeywordPendingFirst(kw, unsorted);
         }
         return PageResponse.from(page, RefundResponse::fromEntity);
+    }
+
+    /**
+     * Tổng hợp số liệu hoàn tiền cho tab "Yêu cầu hoàn tiền" (ADMIN).
+     *
+     * <p>⚠️ Số liệu là TOÀN HỆ THỐNG — KHÔNG phụ thuộc bộ lọc/phân trang đang xem.
+     * Nếu cộng tay trên nội dung trang thì mỗi lần đổi trang sẽ ra con số khác
+     * nhau ⇒ Admin không đối chiếu được ⇒ phải đếm ở database.
+     *
+     * @return tổng số đơn hoàn / số đã hoàn thành / số bị từ chối / số đang chờ
+     *         xử lý / tổng tiền đã hoàn
+     */
+    @Transactional(readOnly = true)
+    public RefundStatsResponse getStats() {
+        long total = refundRepository.count();
+        long refunded = refundRepository.countByStatusIn(List.of(RefundStatus.REFUNDED));
+        long rejected = refundRepository.countByStatusIn(List.of(RefundStatus.REJECTED));
+        // ⚠️ "Đang chờ xử lý" = các trạng thái Admin còn phải hành động
+        // (chờ duyệt / đã duyệt đang hoàn / chờ VNPay / chờ chuyển khoản thủ công).
+        long pending = refundRepository.countByStatusIn(List.of(
+                RefundStatus.PENDING_REVIEW,
+                RefundStatus.APPROVED,
+                RefundStatus.VNPAY_PROCESSING,
+                RefundStatus.MANUAL_TRANSFER_PENDING));
+
+        BigDecimal totalRefunded = refundRepository.sumTotalRefundedAmount();
+        if (totalRefunded == null) {
+            totalRefunded = BigDecimal.ZERO;
+        }
+
+        return RefundStatsResponse.builder()
+                .totalCount(total)
+                .refundedCount(refunded)
+                .rejectedCount(rejected)
+                .pendingCount(pending)
+                .totalRefundedAmount(totalRefunded)
+                .build();
     }
 
     /**

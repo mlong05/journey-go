@@ -7,6 +7,7 @@ import com.journeygo.modules.refund.dto.request.CreateRefundRequest;
 import com.journeygo.modules.refund.dto.request.ManualTransferRequest;
 import com.journeygo.modules.refund.dto.request.ReviewRefundRequest;
 import com.journeygo.modules.refund.dto.response.RefundResponse;
+import com.journeygo.modules.refund.dto.response.RefundStatsResponse;
 import com.journeygo.modules.refund.entity.enums.RefundStatus;
 import com.journeygo.modules.refund.service.RefundService;
 import com.journeygo.security.UserPrincipal;
@@ -131,6 +132,22 @@ public class RefundController {
             @ParameterObject @PageableDefault(page = 0, size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách yêu cầu hoàn tiền thành công",
                 refundService.searchAll(status, search, pageable)));
+    }
+
+    /**
+     * Tổng hợp số liệu hoàn tiền (ADMIN) — dải số liệu đầu tab "Yêu cầu hoàn tiền".
+     *
+     * <p>⚠️ Số liệu TOÀN HỆ THỐNG — không phụ thuộc bộ lọc/phân trang đang xem.
+     */
+    @GetMapping("/stats")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Tổng hợp số liệu hoàn tiền (ADMIN)",
+            description = "Gồm tổng số đơn hoàn, số đơn hoàn thành công, số đơn bị từ chối, "
+                    + "số đơn đang chờ xử lý và tổng số tiền đã hoàn. Số liệu toàn hệ thống.")
+    public ResponseEntity<ApiResponse<RefundStatsResponse>> getStats() {
+        return ResponseEntity.ok(ApiResponse.success("Lấy tổng hợp số liệu hoàn tiền thành công",
+                refundService.getStats()));
     }
 
     @PostMapping("/{refundId}/review")

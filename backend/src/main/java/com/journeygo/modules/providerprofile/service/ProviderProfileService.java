@@ -173,9 +173,17 @@ public class ProviderProfileService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProviderProfileResponse> getAll(Boolean active, Pageable pageable) {
-        Page<ProviderProfile> page = (active != null)
-                ? providerProfileRepository.findByActiveTrue(pageable)
-                : providerProfileRepository.findAll(pageable);
+        // ⚠️ Trước đây `active != null` ⇒ LUÔN trả về `findByActiveTrue`, tức là
+        // `active=false` cũng ra danh sách đối tác ĐANG HOẠT ĐỘNG ⇒ sai.
+        // ⇒ Rà theo đúng giá trị cờ.
+        Page<ProviderProfile> page;
+        if (active == null) {
+            page = providerProfileRepository.findAll(pageable);
+        } else if (Boolean.TRUE.equals(active)) {
+            page = providerProfileRepository.findByActiveTrue(pageable);
+        } else {
+            page = providerProfileRepository.findByActiveFalse(pageable);
+        }
         return PageResponse.from(page, p -> ProviderProfileResponse.fromEntity(p, true));
     }
 

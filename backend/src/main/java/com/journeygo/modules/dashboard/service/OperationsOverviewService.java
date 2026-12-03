@@ -8,6 +8,7 @@ import com.journeygo.modules.dashboard.dto.OperationsOverviewResponse.RegionRow;
 import com.journeygo.modules.journey.entity.enums.JourneyStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import com.journeygo.modules.partnerprofileupdate.entity.enums.PartnerProfileUpdateStatus;
+import com.journeygo.modules.providerprofile.entity.ProviderProfile;
 import com.journeygo.modules.refund.entity.enums.RefundStatus;
 import com.journeygo.modules.settlement.entity.enums.FinancialAdjustmentStatus;
 import com.journeygo.modules.settlement.entity.enums.SettlementStatus;
@@ -127,7 +128,11 @@ public class OperationsOverviewService {
         Slice slice = loadSlice(period, regionId);
 
         // ── 2. Gom thành KPI của kỳ hiện tại ──
-        var kpis = buildKpis(slice, period.currentFrom(), period.currentTo());
+        // ⚠️ "Đối tác đang hoạt động" KHÔNG phụ thuộc kỳ ⇒ tính 1 lần, dùng chung cho
+        // cả kỳ hiện tại và kỳ baseline (nếu tính riêng, baseline luôn bằng 0 ⇒ badge
+        // % so sánh vô nghĩa).
+        long activeProviders = countActiveProviders();
+        var kpis = buildKpis(slice, period.currentFrom(), period.currentTo(), activeProviders);
 
         // ── KPI của baseline — dùng CÙNG SỐ NGÀY ĐÃ QUA để tính % công bằng ──
         // Nếu kỳ hiện tại = 01/11 00:00 – 26/11 00:00 (25 ngày data)
@@ -151,7 +156,7 @@ public class OperationsOverviewService {
                 baselineToForCurrentDays = period.baselineFrom()
                         .plus(currentDurationExclusive).plus(Duration.ofDays(1));
             }
-            previousKpis = buildKpis(slice, period.baselineFrom(), baselineToForCurrentDays);
+            previousKpis = buildKpis(slice, period.baselineFrom(), baselineToForCurrentDays, activeProviders);
         }
 
         // ── 3. Chuỗi xu hướng (đường hiện tại + đường baseline, cùng số điểm) ──
@@ -323,8 +328,12 @@ public class OperationsOverviewService {
      *
      * @param from mốc bắt đầu (inclusive)
      * @param to   mốc kết thúc (exclusive)
+     * @param activeProviders số hồ sơ đối tác đang hoạt động — KHÔNG phụ thuộc kỳ
+     *                       ⇒ truyền vào để cả kỳ hiện tại & baseline dùng CHUNG
+     *                       một con số (xem {@link #countActiveProviders()}).
      */
-    private OperationsOverviewResponse.KpiSummary buildKpis(Slice slice, Instant from, Instant to) {
+    private OperationsOverviewResponse.KpiSummary buildKpis(Slice slice, Instant from, Instant to,
+            long activeProviders) {
         BigDecimal gmv = BigDecimal.ZERO;
         BigDecimal commission = BigDecimal.ZERO;
         BigDecimal refund = BigDecimal.ZERO;
@@ -333,7 +342,6 @@ public class OperationsOverviewService {
         long completedBookings = 0;
         long paidBookingCount = 0;
         java.util.Set<Long> tourists = new java.util.HashSet<>();
-        java.util.Set<Long> providers = new java.util.HashSet<>();
 
         for (BookingRow b : slice.bookings()) {
             // ⚠️ Số lượng booking dùng MỐC TẠO BOOKING (createdAt) và phân loại theo
@@ -372,12 +380,19 @@ public class OperationsOverviewService {
             }
         }
 
-        // Số đối tác có tour đang publish trong kỳ — dùng truy vấn riêng vì Tour không
-        // nằm trong lát cắt booking (một tour có thể chưa có booking nào).
-        long activeProviders = count(
-                "select count(distinct t.createdBy.id) from Tour t "
-                        + "where t.deleted = false and t.status = ?1 and t.publishedAt >= ?2 and t.publishedAt < ?3",
-                TourStatus.PUBLISHED, from, to);
+        // ⚠️ "Đối tác đang hoạt động" = số HỒ SƠ ĐỐI TÁC đang bật (ProviderProfile.active),
+        // KHÔNG phải số chủ tour có tour publish trong kỳ.
+        //
+        // Vì sao? Trước đây thẻ "Đối tác đang hoạt động" trên trang Tổng quan đếm
+        // "chủ tour có tour đang publish trong kỳ", còn trang "Quản lý đối tác"
+        // (/admin/partners) lại hiển thị HÀNG ĐỢI ĐƠN ĐĂNG KÝ (PartnerApplication)
+        // ⇒ Admin bấm "Xem đối tác" thấy 2 dòng trong khi thẻ KPI ghi 9 ⇒ số liệu
+        // MÂU THUẪN, không ai tin được.
+        //
+        // ⇒ Nay cả hai cùng dùng MỘT định nghĩa: hồ sơ đối tác đang hoạt động.
+        //   Số liệu này KHÔNG phụ thuộc kỳ ⇒ tính 1 lần (xem `overview()`) rồi dùng
+        //   cho cả kỳ hiện tại và kỳ baseline, tránh hiển thị badge % "0,0%" vô nghĩa.
+        //   ⇒ Dùng đúng tham số `activeProviders` truyền vào.
 
         double refundRate = gmv.signum() == 0 ? 0
                 : refund.multiply(BigDecimal.valueOf(100)).divide(gmv, 2, RoundingMode.HALF_UP).doubleValue();
@@ -705,9 +720,12 @@ public class OperationsOverviewService {
             long oldest = oldestWaitingHours(
                     "select min(a.createdAt) from PartnerApplication a where a.status = ?1",
                     PartnerApplicationStatus.PENDING);
+            // ⚠️ Trỏ thẳng tới tab "Đơn đăng ký" — trang /admin/partners mặc định
+            // mở tab "Đối tác đang hoạt động" (khớp KPI ở trang Tổng quan), còn
+            // việc này là HÀNG ĐỢI ĐƠN ĐĂNG KÝ ⇒ phải chỉ đúng chỗ cần duyệt.
             actions.add(new PendingAction("PARTNERS",
                     "Đối tác đăng ký chờ xét duyệt", "Hồ sơ đối tác mới", "NORMAL", partnerPending,
-                    "/admin/partners", "Xem hồ sơ", oldest, null));
+                    "/admin/partners?tab=applications", "Xem hồ sơ", oldest, null));
         }
 
         long profileUpdatePending = count("select count(u) from PartnerProfileUpdateRequest u where u.status = ?1",
@@ -930,6 +948,19 @@ public class OperationsOverviewService {
     private long count(String jpql, Object... params) {
         List<Long> rows = query(jpql, Long.class, params).getResultList();
         return rows.isEmpty() || rows.get(0) == null ? 0L : rows.get(0);
+    }
+
+    /**
+     * Số hồ sơ đối tác đang hoạt động ({@code ProviderProfile.active = true}).
+     *
+     * <p>⚠️ Đây là nguồn số liệu DUY NHẤT cho KPI "Đối tác đang hoạt động" — khớp với
+     * danh sách mà trang {@code /admin/partners} hiển thị ở tab "Đối tác đang hoạt động"
+     * (danh sách {@code ProviderProfile}). Trước đây KPI đếm "chủ tour có tour publish
+     * trong kỳ" còn trang đối tác hiển thị hàng đợi đơn đăng ký ⇒ hai nơi cho hai con số
+     * khác nhau ⇒ Admin không tin được số liệu nào.
+     */
+    private long countActiveProviders() {
+        return count("select count(p) from ProviderProfile p where p.active = true");
     }
 
     private BigDecimal sum(String jpql, Object... params) {

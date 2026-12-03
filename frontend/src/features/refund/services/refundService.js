@@ -8,6 +8,7 @@
  *  • GET  /refunds/payments/{paymentId} → PageResponse<RefundResponse>
  *  • GET  /refunds/code/{refundCode} → RefundResponse (chỉ chủ sở hữu hoặc ADMIN)
  *  • GET  /refunds?status=           (ADMIN) → PageResponse<RefundResponse>
+ *  • GET  /refunds/stats             (ADMIN) → RefundStatsResponse (dải số liệu đầu tab)
  *  • POST /refunds/{id}/review       (ADMIN) body: ReviewRefundRequest
  *  • POST /refunds/{id}/manual-transfer (ADMIN) body: ManualTransferRequest
  *  • POST /refunds/{id}/refresh-status  (ADMIN)
@@ -84,6 +85,19 @@ export async function getAllRefunds({ status, search, page = 0, size = 20 } = {}
   if (status) query.set("status", status);
   if (search) query.set("search", search);
   const res = await apiClient.get(`${ENDPOINT}?${query.toString()}`);
+  return res?.data ?? res;
+}
+
+/**
+ * Tổng hợp số liệu hoàn tiền (ADMIN) — dải số liệu đầu tab "Yêu cầu hoàn tiền".
+ *
+ * ⚠️ Số liệu TOÀN HỆ THỐNG — không phụ thuộc bộ lọc/phân trang đang xem.
+ *
+ * @returns {Promise<{totalCount: number, refundedCount: number, rejectedCount: number,
+ *                    pendingCount: number, totalRefundedAmount: number}>}
+ */
+export async function getRefundStats() {
+  const res = await apiClient.get(`${ENDPOINT}/stats`);
   return res?.data ?? res;
 }
 

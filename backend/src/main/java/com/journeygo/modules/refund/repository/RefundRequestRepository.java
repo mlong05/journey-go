@@ -28,50 +28,81 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
     Page<RefundRequest> findByStatus(RefundStatus status, Pageable pageable);
 
     /**
-     * Danh sách yêu cầu hoàn tiền — ưu tiên yêu cầu ĐANG CHỜ XỬ LÝ lên đầu.
+     * Danh sách yêu cầu hoàn tiền — ưu tiên yêu cầu CẦN XỬ LÝ lên đầu.
      *
      * <p>⚠️ Vì sao cần? Danh sách mặc định sắp theo {@code createdAt DESC} ⇒ yêu cầu mới
      * tạo nằm trên cùng, còn yêu cầu chờ xử lý từ lâu bị đẩy xuống dưới ⇒ Admin
      * phải lật nhiều trang mới thấy việc cần làm. Đây là "hàng đợi" nên việc đang
      * chờ phải nằm trên cùng.
      *
-     * <p>Trạng thái "đang chờ xử lý" = {@code PENDING_REVIEW} (chờ Admin duyệt),
-     * {@code APPROVED} (đã duyệt, đang hoàn tiền), {@code VNPAY_PROCESSING} (chờ VNPay),
-     * {@code MANUAL_TRANSFER_PENDING} (chờ chuyển khoản thủ công) và {@code FAILED}
-     * (cần Admin xử lý lại). Các trạng thái kết thúc (REFUNDED / REJECTED / CANCELLED)
-     * nằm dưới cùng.
+     * <p>⚠️ Vì sao CHIA BẬC, thay vì gom mọi trạng thái "đang xử lý" vào một nhóm?
+     * Vì trong đó có 2 loại việc KHÁC NHAU về mặt vận hành:
+     * <ul>
+     *   <li><b>Admin PHẢI hành động</b> — {@code PENDING_REVIEW} (chờ duyệt),
+     *       {@code MANUAL_TRANSFER_PENDING} (chờ Admin chuyển khoản + ghi nhận
+     *       bằng chứng), {@code FAILED} (cổng thanh toán kẹt ⇒ phải duyệt lại).</li>
+     *   <li><b>Đang chờ bên thứ ba</b> — {@code APPROVED} / {@code VNPAY_PROCESSING}
+     *       (đã gửi sang VNPay, chờ cổng thanh toán xác nhận ⇒ Admin không làm
+     *       được gì thêm).</li>
+     * </ul>
+     * Nếu gom chung (như bản cũ), các dòng "Chờ VNPay xác nhận" chen lên trên
+     * các dòng việc Admin thật sự phải làm ⇒ Admin phải lật qua nhiều dòng mới
+     * tìm thấy yêu cầu cần duyệt. ⇒ Bậc ưu tiên tách rõ 2 nhóm này.
+     *
+     * <p>Thứ tự đầy đủ:
+     * <ol>
+     *   <li>Bậc 0–2: yêu cầu Admin PHẢI hành động (chờ duyệt / chờ chuyển khoản
+     *       thủ công / kẹt cổng thanh toán).</li>
+     *   <li>Bậc 3–4: đã gửi đi, đang chờ VNPay — không làm được gì thêm.</li>
+     *   <li>Bậc 5: đã kết thúc (đã hoàn / từ chối / đã hủy) — mới nhất trước.</li>
+     * </ol>
      */
     @Query("""
             SELECT r FROM RefundRequest r
-            ORDER BY CASE WHEN r.status IN (
+            ORDER BY CASE
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW THEN 0
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING THEN 1
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED THEN 2
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED THEN 3
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING THEN 4
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUND_PROCESSING THEN 4
+                ELSE 5
+            END,
+            CASE WHEN r.status IN (
                     com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED)
-                    THEN 0 ELSE 1 END,
-                     r.createdAt DESC
+                 THEN r.createdAt ELSE NULL END ASC,
+            r.createdAt DESC
             """)
     Page<RefundRequest> findAllPendingFirst(Pageable pageable);
+
     /**
      * Lọc theo trạng thái + ưu tiên yêu cầu đang chờ xử lý lên đầu.
      */
     @Query("""
             SELECT r FROM RefundRequest r
             WHERE r.status = :status
-            ORDER BY CASE WHEN r.status IN (
+            ORDER BY CASE
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW THEN 0
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING THEN 1
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED THEN 2
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED THEN 3
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING THEN 4
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUND_PROCESSING THEN 4
+                ELSE 5
+            END,
+            CASE WHEN r.status IN (
                     com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED)
-                    THEN 0 ELSE 1 END,
-                     r.createdAt DESC
+                 THEN r.createdAt ELSE NULL END ASC,
+            r.createdAt DESC
             """)
     Page<RefundRequest> findByStatusPendingFirst(@Param("status") RefundStatus status, Pageable pageable);
 
     /**
-     * Tìm yêu cầu hoàn tiền theo từ khoá + ưu tiên yêu cầu đang chờ xử lý lên đầu.
+     * Tìm yêu cầu hoàn tiền theo từ khoá + ưu tiên yêu cầu CẦN XỬ LÝ lên đầu.
      */
     @Query("""
             SELECT r FROM RefundRequest r
@@ -81,14 +112,21 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
                OR LOWER(COALESCE(r.declaredReasonCode, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                OR LOWER(COALESCE(r.approvedReasonCode, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                OR LOWER(COALESCE(r.reasonDetail, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            ORDER BY CASE WHEN r.status IN (
+            ORDER BY CASE
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW THEN 0
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING THEN 1
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED THEN 2
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED THEN 3
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING THEN 4
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUND_PROCESSING THEN 4
+                ELSE 5
+            END,
+            CASE WHEN r.status IN (
                     com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED)
-                    THEN 0 ELSE 1 END,
-                     r.createdAt DESC
+                 THEN r.createdAt ELSE NULL END ASC,
+            r.createdAt DESC
             """)
     Page<RefundRequest> searchByKeywordPendingFirst(@Param("keyword") String keyword, Pageable pageable);
 
@@ -106,14 +144,21 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
                  OR LOWER(COALESCE(r.approvedReasonCode, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                  OR LOWER(COALESCE(r.reasonDetail, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
               )
-            ORDER BY CASE WHEN r.status IN (
+            ORDER BY CASE
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW THEN 0
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING THEN 1
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED THEN 2
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED THEN 3
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING THEN 4
+                WHEN r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUND_PROCESSING THEN 4
+                ELSE 5
+            END,
+            CASE WHEN r.status IN (
                     com.journeygo.modules.refund.entity.enums.RefundStatus.PENDING_REVIEW,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.APPROVED,
-                    com.journeygo.modules.refund.entity.enums.RefundStatus.VNPAY_PROCESSING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.MANUAL_TRANSFER_PENDING,
                     com.journeygo.modules.refund.entity.enums.RefundStatus.FAILED)
-                    THEN 0 ELSE 1 END,
-                     r.createdAt DESC
+                 THEN r.createdAt ELSE NULL END ASC,
+            r.createdAt DESC
             """)
     Page<RefundRequest> searchByKeywordAndStatusPendingFirst(
             @Param("keyword") String keyword,
@@ -156,6 +201,18 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
             Pageable pageable);
 
     List<RefundRequest> findByStatus(RefundStatus status);
+
+    /**
+     * Đếm số yêu cầu hoàn tiền theo nhóm trạng thái.
+     *
+     * <p>Dùng cho dải số liệu ở tab "Yêu cầu hoàn tiền" — số liệu TOÀN HỆ THỐNG
+     * (không phụ thuộc phân trang đang xem) ⇒ phải đếm ở database, không cộng tay
+     * trên nội dung trang (sẽ sai khi đổi trang).
+     *
+     * @param statuses nhóm trạng thái cần đếm
+     */
+    @Query("SELECT COUNT(r) FROM RefundRequest r WHERE r.status IN :statuses")
+    long countByStatusIn(@Param("statuses") List<RefundStatus> statuses);
 
     /**
      * Tìm yêu cầu Refund đang mở (đang xử lý hoặc đã hoàn tất) của một Payment.

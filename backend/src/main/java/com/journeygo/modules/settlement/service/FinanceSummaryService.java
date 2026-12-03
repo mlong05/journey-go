@@ -2,6 +2,7 @@ package com.journeygo.modules.settlement.service;
 
 import com.journeygo.modules.payment.entity.enums.PaymentStatus;
 import com.journeygo.modules.payment.repository.PaymentRepository;
+import com.journeygo.modules.providerrevenue.repository.ProviderRevenueRepository;
 import com.journeygo.modules.refund.repository.RefundRequestRepository;
 import com.journeygo.modules.settlement.dto.response.FinanceSummaryResponse;
 import lombok.RequiredArgsConstructor;
@@ -14,12 +15,14 @@ import java.math.BigDecimal;
 /**
  * Tổng hợp số liệu tài chính cho tab "Tài chính &amp; Thanh toán" (ADMIN).
  *
- * <p>4 ô chỉ số:
+ * <p>5 ô chỉ số:
  * <ul>
  *   <li><b>Giao dịch thành công</b> — số lượng đơn đã thanh toán (Payment SUCCESS).</li>
  *   <li><b>Tổng tiền giao dịch</b> — giá trị gốc ban đầu của các giao dịch thành công
  *       (= số tiền khách trả + phần voucher đã giảm).</li>
  *   <li><b>Tổng tiền đã hoàn</b> — tổng số tiền đã hoàn trả cho khách (Refund REFUNDED).</li>
+ *   <li><b>Doanh thu nền tảng</b> — phần hoa hồng nền tảng giữ lại (đã trừ phần chia
+ *       cho đối tác) — cùng cách tính với KPI "Doanh thu nền tảng" của trang Tổng quan.</li>
  *   <li><b>Thực thu nền tảng</b> — dòng tiền thực tế nền tảng nhận được
  *       (= tổng tiền giao dịch − tổng tiền đã hoàn).</li>
  * </ul>
@@ -39,6 +42,7 @@ public class FinanceSummaryService {
 
     private final PaymentRepository paymentRepository;
     private final RefundRequestRepository refundRepository;
+    private final ProviderRevenueRepository providerRevenueRepository;
 
     @Transactional(readOnly = true)
     public FinanceSummaryResponse getSummary() {
@@ -54,7 +58,13 @@ public class FinanceSummaryService {
         // 3 — Tổng tiền đã hoàn trả cho khách.
         BigDecimal totalRefunded = nz(refundRepository.sumTotalRefundedAmount());
 
-        // 4 — Thực thu nền tảng = dòng tiền khách trả − voucher − đã hoàn.
+        // 4 — Doanh thu nền tảng = tổng hoa hồng + khoản điều chỉnh tài chính.
+        //    ⚠️ KHÁC "Thực thu nền tảng" (dòng tiền thực tế từ khách) — số này là
+        //    phần nền tảng GIỮ LẠI sau khi đã trừ phần chia cho đối tác.
+        //    Cùng cách tính với KPI "Doanh thu nền tảng" ở trang Tổng quan.
+        BigDecimal platformRevenue = nz(providerRevenueRepository.sumPlatformCommission());
+
+        // 5 — Thực thu nền tảng = dòng tiền khách trả − voucher − đã hoàn.
         //    (Tổng tiền giao dịch đã bao gồm voucher ⇒ trừ thêm voucher sẽ
         //     tính trùng. Công thức tương đương: paidTotal − totalRefunded.)
         //
@@ -67,6 +77,7 @@ public class FinanceSummaryService {
                 .totalTransactionAmount(totalTransaction)
                 .totalDiscountAmount(voucherTotal)
                 .totalRefundedAmount(totalRefunded)
+                .platformRevenue(platformRevenue)
                 .netPlatformRevenue(netPlatform)
                 .build();
     }

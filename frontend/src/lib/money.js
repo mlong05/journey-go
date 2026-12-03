@@ -47,6 +47,43 @@ export function formatVNDNumber(value) {
 }
 
 /**
+ * Ngưỡng bắt đầu dùng dạng rút gọn — 1 TỶ đồng.
+ *
+ * ⚠️ Vì sao ngưỡng này? Trên production, ô KPI của trang Tổng quan bị TRÀN SỐ
+ * khi số tiền vượt hàng tỷ (VD "9.595.682.200" không vừa ô ⇒ bị cắt thành
+ * "9.595.682.2…"). Hàng trăm triệu vẫn hiển thị trọn vẹn ⇒ chỉ rút gọn từ
+ * 1 tỷ trở lên, giữ nguyên định dạng đầy đủ cho các mức nhỏ hơn.
+ */
+export const VND_COMPACT_THRESHOLD = 1_000_000_000;
+
+/**
+ * Rút gọn số tiền VND thành dạng CHỮ (tiết kiệm diện tích) khi vượt ngưỡng 1 tỷ.
+ *
+ * <p>• 9.595.682.200  → "9,6 tỷ"
+ * <p>• 1.234.567.890.000 → "1,2 nghìn tỷ"
+ * <p>• 950.000.000     → {@code null} (chưa vượt ngưỡng ⇒ giữ số đầy đủ)
+ *
+ * @param {number|string} value số tiền VND
+ * @returns {string|null} chuỗi rút gọn, hoặc {@code null} nếu KHÔNG nên rút gọn
+ *   (giá trị nhỏ hơn 1 tỷ) ⇒ caller tự định dạng đầy đủ.
+ */
+export function formatVNDCompactText(value) {
+  const amount = toAmount(value);
+  if (Math.abs(amount) < VND_COMPACT_THRESHOLD) return null;
+
+  const trim = (n) => {
+    // 1 chữ số thập phân, bỏ số 0 thừa ở cuối ("9,6" / "10" thay vì "9,60" / "10,0").
+    const rounded = Math.round(n * 10) / 10;
+    return String(rounded).replace(".", ",").replace(/,0$/, "");
+  };
+
+  if (Math.abs(amount) >= 1_000_000_000_000) {
+    return `${trim(amount / 1_000_000_000_000)} nghìn tỷ`;
+  }
+  return `${trim(amount / 1_000_000_000)} tỷ`;
+}
+
+/**
  * Múi giờ cố định cho mọi định dạng ngày giờ.
  *
  * ⚠️ BẮT BUỘC chỉ định cứng: Next.js render ở server (UTC) nhưng hydrate ở
