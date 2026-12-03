@@ -183,14 +183,19 @@ function PaymentsTab() {
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-3">
-      {/* ── 4 ô chỉ số ──────────────────────────────────────────────────────
+      {/* ── 5 ô chỉ số ──────────────────────────────────────────────────────
           Số liệu TOÀN HỆ THỐNG, không phụ thuộc trang đang xem.
             1. Giao dịch thành công  — số lượng đơn đã thanh toán
             2. Tổng tiền giao dịch  — giá trị gốc ban đầu
-            3. Tổng tiền đã hoàn     — đã hoàn trả cho khách
-            4. Thực thu nền tảng     — dòng tiền thực tế nhận được
-          Mỗi ô có một dòng chú thích ngắn bên dưới. */}
-      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            3. Tổng tiền đã hoàn     — đã hoàn trả cho khách (kèm giảm giá voucher)
+            4. Doanh thu nền tảng   — phần hoa hồng nền tảng giữ lại
+            5. Thực thu nền tảng     — dòng tiền thực tế nhận được
+          Mỗi ô có một dòng chú thích ngắn bên dưới.
+
+          ⚠️ Ô "Tổng tiền đã hoàn" hiển thị THÊM phần tiền giảm trừ do áp voucher
+          (totalDiscountAmount) — Admin cần thấy được phần tiền bị giảm để đối
+          chiếu với "Tổng tiền giao dịch" (giá trị gốc TRƯỚC khi áp voucher). */}
+      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <Metric
           label="Giao dịch thành công"
           value={String(finance?.successCount ?? 0)}
@@ -206,7 +211,17 @@ function PaymentsTab() {
           label="Tổng tiền đã hoàn"
           value={formatVND(finance?.totalRefundedAmount)}
           tone="amber"
-          hint="Đã hoàn trả cho khách"
+          hint={
+            Number(finance?.totalDiscountAmount ?? 0) > 0
+              ? `Đã hoàn trả cho khách · giảm giá voucher ${formatVND(finance?.totalDiscountAmount)}`
+              : "Đã hoàn trả cho khách"
+          }
+        />
+        <Metric
+          label="Doanh thu nền tảng"
+          value={formatVND(finance?.platformRevenue)}
+          tone="indigo"
+          hint="Hoa hồng nền tảng giữ lại (đã trừ phần chia đối tác)"
         />
         <Metric
           label="Thực thu nền tảng"
