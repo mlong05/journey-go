@@ -265,6 +265,8 @@ function AdminLayoutInner({ children }) {
 
   // Các trang khóa khung 100vh: header, thẻ số liệu & bộ lọc đứng yên, chỉ danh sách trong thẻ tự cuộn
   // ⚠️ "/admin" (Tổng quan vận hành) KHÔNG khóa — trang này dài, cần cuộn toàn trang.
+  // ⚠️ "/admin/partners" CÓ khóa — trang này có bảng dài, cuộn ngoài cùng sẽ đẩy
+  //    tiêu đề bảng ra khỏi màn hình trên màn lớn (giống /admin/finance).
   const isScrollLockedPage =
     pathname?.startsWith("/admin/users") ||
     pathname?.startsWith("/admin/regions") ||
@@ -274,7 +276,8 @@ function AdminLayoutInner({ children }) {
     pathname?.startsWith("/admin/badge-config") ||
     pathname?.startsWith("/admin/vouchers") ||
     pathname?.startsWith("/admin/refunds") ||
-    pathname?.startsWith("/admin/settlements");
+    pathname?.startsWith("/admin/settlements") ||
+    pathname?.startsWith("/admin/partners");
 
   // Xử lý tìm kiếm nhanh từ Topbar
   const handleTopSearchSubmit = (e) => {
