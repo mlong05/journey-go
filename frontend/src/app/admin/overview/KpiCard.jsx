@@ -17,6 +17,9 @@ import Hint from "./Hint";
  * @param {string}   props.label        tên chỉ số
  * @param {string}   props.tooltip      giải thích nghiệp vụ (hiện khi hover icon "i")
  * @param {string}   props.value        giá trị đã định dạng
+ * @param {string}   [props.valueTitle] tooltip của ô giá trị — dùng để hiện SỐ ĐẦY ĐỦ
+ *                              khi giá trị hiển thị bị rút gọn (VD "9,6 tỷ" ⇒
+ *                              "9.595.682.200 đ")
  * @param {string}   [props.unit]       đơn vị hiển thị NGAY SAU số (VD: "đ", "lượt")
  * @param {string}   [props.sub]        thông tin bổ sung nằm DƯỚI số (VD: "6.7% GMV")
  * @param {number}   [props.change]     % thay đổi so với kỳ trước (null = không so sánh được)
@@ -38,6 +41,7 @@ export function KpiCard({
   label,
   tooltip,
   value,
+  valueTitle,
   unit,
   sub,
   change,
@@ -129,7 +133,15 @@ export function KpiCard({
       <div className="flex items-start justify-between gap-3 min-h-[44px]">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-[3px] min-w-0">
-            <p className={`${KPI_VALUE} min-w-0 truncate`}>{loading ? "…" : value}</p>
+            <p
+              className={`${KPI_VALUE} min-w-0 truncate`}
+              // ⚠️ Khi số bị RÚT GỌN (VD "9,6 tỷ") ⇒ tooltip hiện SỐ ĐẦY ĐỦ
+              // ("9.595.682.200 đ") để Admin vẫn đọc được con số chính xác
+              // mà không phải mở sang trang khác.
+              title={!loading && valueTitle ? valueTitle : undefined}
+            >
+              {loading ? "…" : value}
+            </p>
             {!loading && unit ? <span className={`${KPI_UNIT} shrink-0`}>{unit}</span> : null}
           </div>
           <p className={`${KPI_SUB} truncate`}>{loading ? "" : sub || ""}</p>

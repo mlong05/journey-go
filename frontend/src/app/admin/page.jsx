@@ -12,7 +12,7 @@ import {
 import { dashboardService } from "@/features/dashboard";
 import { regionService } from "@/features/destination";
 import { useQueueRefresh } from "@/context/NotificationContext";
-import { formatDateTimeVN, formatVNDNumber } from "@/lib/money";
+import { formatDateTimeVN, formatVNDCompactText, formatVNDNumber } from "@/lib/money";
 
 import OverviewHeader from "./overview/OverviewHeader";
 import { KpiCard } from "./overview/KpiCard";
@@ -184,13 +184,41 @@ export default function AdminDashboardPage() {
                 : "khoảng thời gian"
         }: ${currentLabel} với ${baselineLabel}${monthDayNote}`;
 
+  /**
+   * Định dạng số tiền cho ô KPI — RÚT GỌN khi vượt 1 tỷ.
+   *
+   * ⚠️ Vì sao? Trên production, ô "Doanh thu nền tảng" / "GMV" bị TRÀN SỐ:
+   * "9.595.682.200" không vừa ô ⇒ bị cắt thành "9.595.682.2…đ" ⇒ mất số.
+   * ⇒ Vượt ngưỡng 1 tỷ thì hiển thị dạng CHỮ ("9,6 tỷ") để tiết kiệm diện tích;
+   *   hàng trăm triệu vẫn hiển thị đầy đủ. Số chính xác vẫn xem được qua tooltip
+   *   (`title`) và trọn vẹn ở trang "Tài chính & Thanh toán".
+   *
+   * @returns {{value: string, unit: string, title: string|undefined}}
+   */
+  const moneyKpi = (amount) => {
+    const compact = formatVNDCompactText(amount);
+    if (compact) {
+      return {
+        value: compact,
+        // Đơn vị đã nằm trong chuỗi rút gọn ("9,6 tỷ") ⇒ không thêm "đ" nữa.
+        unit: "",
+        title: `${formatVNDNumber(amount)} đ`,
+      };
+    }
+    return { value: formatVNDNumber(amount), unit: "đ", title: undefined };
+  };
+
+  const revenueKpi = moneyKpi(kpis?.platformRevenue ?? 0);
+  const gmvKpi = moneyKpi(kpis?.gmv ?? 0);
+
   const kpiCards = [
     {
       id: "revenue",
       label: "Doanh thu nền tảng",
       tooltip: KPI_HINTS.revenue,
-      value: formatVNDNumber(kpis?.platformRevenue ?? 0),
-      unit: "đ",
+      value: revenueKpi.value,
+      unit: revenueKpi.unit,
+      valueTitle: revenueKpi.title,
       change: percentChange(kpis?.platformRevenue, previousKpis?.platformRevenue),
       sparkline: sparks.revenue,
       icon: TrendingUp,
@@ -202,8 +230,9 @@ export default function AdminDashboardPage() {
       id: "gmv",
       label: "Giá trị giao dịch (GMV)",
       tooltip: KPI_HINTS.gmv,
-      value: formatVNDNumber(kpis?.gmv ?? 0),
-      unit: "đ",
+      value: gmvKpi.value,
+      unit: gmvKpi.unit,
+      valueTitle: gmvKpi.title,
       change: percentChange(kpis?.gmv, previousKpis?.gmv),
       sparkline: sparks.gmv,
       icon: BadgeDollarSign,
@@ -249,14 +278,20 @@ export default function AdminDashboardPage() {
       label: "Đối tác đang hoạt động",
       // ⚠️ Trước đây thẻ này lấy `activeTourists` (số KHÁCH du lịch có đặt tour) ⇒
       // nhãn "Đối tác" nhưng số liệu là số khách ⇒ sai hoàn toàn.
-      // Đối tác = `activeProviders` (số chủ tour có tour đang publish trong kỳ).
+      // Đối tác = `activeProviders` (số hồ sơ ProviderProfile đang bật).
+      //
+      // ⚠️ `?tab=active` ⇒ bấm "Xem đối tác" sẽ mở đúng DANH SÁCH đối tác đang hoạt
+      // động, khớp với con số này (trước đây mở hàng đợi đơn đăng ký ⇒ 9 vs 2).
       tooltip: KPI_HINTS.providers,
       value: (kpis?.activeProviders ?? 0).toLocaleString("vi-VN"),
       unit: "đối tác",
-      change: percentChange(kpis?.activeProviders, previousKpis?.activeProviders),
+      // ⚠️ Số đối tác đang hoạt động KHÔNG phụ thuộc khung thời gian ⇒ không có
+      // "kỳ trước" để so ⇒ ẩn badge % (nếu hiện, nó luôn là "▲ 0,0%" — vô nghĩa
+      // và dễ bị hiểu nhầm là "không có đối tác nào").
+      change: null,
       icon: Users,
       tone: "slate",
-      href: "/admin/partners",
+      href: "/admin/partners?tab=active",
       hrefLabel: "Xem đối tác",
     },
   ];
