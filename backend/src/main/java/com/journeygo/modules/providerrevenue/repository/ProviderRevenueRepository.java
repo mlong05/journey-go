@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -87,6 +88,23 @@ public interface ProviderRevenueRepository extends JpaRepository<ProviderRevenue
               AND r.status <> com.journeygo.modules.providerrevenue.entity.enums.ProviderRevenueStatus.IN_SETTLEMENT
             """)
     List<ProviderRevenue> findUnsettledByAllProviders();
+
+    /**
+     * TỔNG HOA HỒNG NỀN TẢNG trên toàn hệ thống (= doanh thu nền tảng).
+     *
+     * <p>Cộng {@code commissionAmount} (hoa hồng) + {@code adjustmentAmount} (khoản
+     * điều chỉnh tài chính đã duyệt) của MỌI bản ghi doanh thu — không lọc trạng
+     * thái, vì đây là số liệu TOÀN HỆ THỐNG (giống cách trang Tổng quan tính
+     * KPI "Doanh thu nền tảng").
+     *
+     * <p>⚠️ KHÁC với {@code netPlatformRevenue} (thực thu nền tảng) — số này là
+     * phần nền tảng GIỮ LẠI, đã trừ phần chia cho đối tác.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(r.commissionAmount + r.adjustmentAmount), 0)
+            FROM ProviderRevenue r
+            """)
+    BigDecimal sumPlatformCommission();
 
     /**
      * Tất cả khoản doanh thu của một ProviderProfile theo kỳ (bất kể trạng thái) — dùng để báo cáo

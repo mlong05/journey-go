@@ -22,6 +22,8 @@ public interface ProviderProfileRepository extends JpaRepository<ProviderProfile
 
     Page<ProviderProfile> findByActiveTrue(Pageable pageable);
 
+    Page<ProviderProfile> findByActiveFalse(Pageable pageable);
+
     @Query("SELECT p FROM ProviderProfile p WHERE p.user.id = :userId")
     Optional<ProviderProfile> findByUserId(@Param("userId") Long userId);
 
