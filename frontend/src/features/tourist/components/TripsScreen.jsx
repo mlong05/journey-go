@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays, Users, AlertTriangle, ChevronRight, Compass, Undo2, RotateCcw, UserRoundPlus, ArrowRight,
-  Timer, CreditCard, Loader2, Award, Ban, Info, ChevronDown,
+  Timer, CreditCard, Loader2, Award, Ban, Info, ChevronDown, Search, X, Star,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import TripsLayout from "./TripsLayout";
@@ -17,7 +17,7 @@ import { PaymentCountdown } from "./PendingBooking";
 import { touristService, getTourPreview } from "../services/touristService";
 import { onBookingsChanged } from "../services/bookingEvents";
 import {
-  BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, isPassengerChangeRefund, longDate, todayIso, vnd,
+  BOOKING_STATUS, REFUND_STATUS, REFUND_PENDING_STATUSES, isPassengerChangeRefund, longDate, normalize, todayIso, vnd,
 } from "../utils";
 import { useT, useI18n, INTL_LOCALE, translate, getLocale } from "@/i18n";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -59,8 +59,8 @@ export function tripGroupOf(b, today, refundState, journeyInProgress = false) {
 }
 
 /**
- * 8 tab theo trạng thái mua (URL: /trips?tab=purchased). "Tất cả" gom mọi nhóm, các tab còn lại
- * ứng với đúng một nhóm của `tripGroupOf`.
+ * 7 tab theo trạng thái mua (URL: /trips?tab=purchased). "Tất cả" gom mọi nhóm,
+ * "Hoàn tiền" gộp cả đang hoàn tiền và đã xử lý hoàn tiền cho gọn thanh tab.
  */
 const ALL_GROUPS = ["experiencing", "purchased", "pending", "completed", "refunding", "refunded", "closed"];
 export const TRIP_TABS = [
@@ -69,22 +69,20 @@ export const TRIP_TABS = [
   { key: "pending", labelKey: "trips.tabPending", groups: ["pending"] },
   { key: "experiencing", labelKey: "trips.tabExperiencing", groups: ["experiencing"] },
   { key: "completed", labelKey: "trips.tabCompleted", groups: ["completed"] },
-  { key: "refunding", labelKey: "trips.tabRefunding", groups: ["refunding"] },
-  { key: "refunded", labelKey: "trips.tabRefunded", groups: ["refunded"] },
+  { key: "refunds", labelKey: "trips.tabRefunds", groups: ["refunding", "refunded"] },
   { key: "closed", labelKey: "trips.tabClosedExpired", groups: ["closed"] },
 ];
 /** Tab "chưa đi" ⇒ ngày tăng dần (sắp đi trước); các tab đã đóng ⇒ ngày giảm dần. */
 const UPCOMING_TABS = ["all", "purchased", "pending", "experiencing"];
-/** Link cũ (4 tab gộp, /account/refunds → ?tab=refunds) ⇒ tab tương ứng. */
-const TAB_ALIASES = { upcoming: "all", done: "completed", refund: "refunding", refunds: "refunding" };
+/** Link cũ (tab gộp, ?tab=refunding / ?tab=refunded) ⇒ tab tương ứng. */
+const TAB_ALIASES = { upcoming: "all", done: "completed", refund: "refunds", refunding: "refunds", refunded: "refunds" };
 const TAB_EMPTY = {
   all: { Icon: Compass, titleKey: "trips.emptyUpcomingTitle", textKey: "trips.emptyUpcomingText", cta: true },
   purchased: { Icon: Compass, titleKey: "trips.emptyGroupPurchased", textKey: "trips.emptyUpcomingText", cta: true },
   pending: { Icon: Timer, titleKey: "trips.emptyGroupPending" },
   experiencing: { Icon: Compass, titleKey: "trips.emptyGroupExperiencing" },
   completed: { Icon: Award, titleKey: "trips.emptyDoneTitle", textKey: "trips.emptyDoneText" },
-  refunding: { Icon: Undo2, titleKey: "trips.emptyGroupRefunding", textKey: "trips.emptyRefundText" },
-  refunded: { Icon: Undo2, titleKey: "trips.emptyGroupRefunded" },
+  refunds: { Icon: Undo2, titleKey: "trips.emptyGroupRefunding", textKey: "trips.emptyRefundText" },
   closed: { Icon: Ban, titleKey: "trips.emptyClosedTitle", textKey: "trips.emptyClosedText" },
 };
 
@@ -359,19 +357,27 @@ function TripCard({ b, refundByBooking, isGuest, past, group }) {
         <p className={`mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] ${past ? "text-slate-400" : "text-slate-500"}`}>
           <span className="inline-flex items-center gap-1"><CalendarDays size={13} />{longDate(b.experienceDate, locale)}</span>
           <span className="inline-flex items-center gap-1"><Users size={13} />{t("trips.guestsCount", { count: b.activePassengerCount || b.passengerCount })}</span>
-          <span className="text-slate-400">{t("trips.codeLabel", { code: b.bookingCode })}</span>
+          <span className="font-mono text-xs text-slate-500">{t("trips.codeLabel", { code: b.bookingCode })}</span>
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
         <span className="text-sm font-bold tabular-nums text-slate-800">{vnd(b.totalAmount)}</span>
-        {canRebook ? (
-          <TransitionLink href={ROUTES.TOUR_DETAIL(b.tourId)}
-            className="relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold text-teal-800 transition-colors hover:bg-teal-50">
-            <RotateCcw size={13} />{group === "completed" ? t("merge.trips.rebookThisTour") : t("trips.rebookTour")}
-          </TransitionLink>
-        ) : (
-          <ChevronRight size={18} className="hidden text-slate-300 transition-colors group-hover:text-teal-600 sm:block" />
-        )}
+        <div className="relative z-10 flex flex-wrap items-center justify-end gap-1.5">
+          {group === "completed" && (
+            <TransitionLink href={ROUTES.TRIP_DETAIL(b.id)} type="forward"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-teal-800">
+              <Star size={13} />{t("trips.reviewAndDetail")}
+            </TransitionLink>
+          )}
+          {canRebook ? (
+            <TransitionLink href={ROUTES.TOUR_DETAIL(b.tourId)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold text-teal-800 transition-colors hover:bg-teal-50">
+              <RotateCcw size={13} />{t("trips.rebookTour")}
+            </TransitionLink>
+          ) : group !== "completed" ? (
+            <ChevronRight size={18} className="hidden text-slate-300 transition-colors group-hover:text-teal-600 sm:block" />
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -405,6 +411,7 @@ function Trips() {
   const [guestIds, setGuestIds] = useState(() => new Set());
   const [refundByBooking, setRefundByBooking] = useState(new Map());
   const [activeJourneyIds, setActiveJourneyIds] = useState(() => new Set());
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Hành trình đang đi (IN_PROGRESS) ⇒ đơn thuộc nhóm "Đang đi" (không chặn render).
   useEffect(() => {
@@ -528,12 +535,19 @@ function Trips() {
   };
 
   const ascending = UPCOMING_TABS.includes(tab.key);
-  const showNext = next && (tab.key === "all" || tab.key === "purchased");
+  const queryNorm = normalize(searchQuery);
+  const showNext = !queryNorm && next && (tab.key === "all" || tab.key === "purchased");
   let fullList = tab.groups.flatMap((k) => groups[k])
     .slice()
     .sort((a, b) => (ascending
       ? String(a.experienceDate || "").localeCompare(String(b.experienceDate || ""))
       : String(b.experienceDate || "").localeCompare(String(a.experienceDate || ""))));
+  if (queryNorm) {
+    fullList = fullList.filter((b) => {
+      const title = getTourPreview(b.tourId, locale)?.title || b.tourTitle || "";
+      return normalize(`${title} ${b.bookingCode || ""}`).includes(queryNorm);
+    });
+  }
   if (showNext) fullList = fullList.filter((b) => b.id !== next.id);
   const past = !ascending;
 
@@ -599,7 +613,7 @@ function Trips() {
     return <EmptyTab tab="all" />;
   }
 
-  const isRefundTab = tab.key === "refunding" || tab.key === "refunded";
+  const isRefundTab = tab.key === "refunds";
 
   return (
     <div className="space-y-5">
@@ -608,19 +622,41 @@ function Trips() {
       {/* Máy tính: khung cao cố định = phần còn lại của màn hình; danh sách cuộn riêng bên trong. */}
       <div ref={frameRef} style={frameH ? { height: frameH } : undefined}>
         <div className="min-w-0 space-y-4 lg:flex lg:h-full lg:min-h-0 lg:flex-col">
-          {/* 8 tab theo trạng thái — gạch chân; không đủ chỗ thì vuốt ngang. */}
-          <div ref={tablistRef} className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("trips.filterTripsAria")}>
-            {TRIP_TABS.map((item) => {
-              const n = tabCount(item);
-              const on = tab.key === item.key;
-              return (
-                <button key={item.key} type="button" role="tab" aria-selected={on} onClick={() => go(item.key)}
-                  className={`-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-bold transition-colors sm:px-3 ${on ? "border-teal-700 text-teal-800" : n ? "border-transparent text-slate-600 hover:text-slate-900" : "border-transparent text-slate-400 hover:text-slate-600"}`}>
-                  {t(item.labelKey)}
-                  <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] tabular-nums ${on ? "bg-teal-700 text-white" : n ? "bg-slate-200/70 text-slate-700" : "bg-slate-100 text-slate-400"}`}>{n}</span>
+          {/* 7 tab theo trạng thái + ô tìm kiếm nhanh theo tên tour / mã đơn */}
+          <div className="flex flex-col gap-3 border-b border-slate-200 pb-2 sm:flex-row sm:items-end sm:justify-between sm:pb-0">
+            <div ref={tablistRef} className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("trips.filterTripsAria")}>
+              {TRIP_TABS.map((item) => {
+                const n = tabCount(item);
+                const on = tab.key === item.key;
+                return (
+                  <button key={item.key} type="button" role="tab" aria-selected={on} onClick={() => go(item.key)}
+                    className={`-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-bold transition-colors sm:px-3 ${on ? "border-teal-700 text-teal-800" : n ? "border-transparent text-slate-600 hover:text-slate-900" : "border-transparent text-slate-400 hover:text-slate-600"}`}>
+                    {t(item.labelKey)}
+                    <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] tabular-nums ${on ? "bg-teal-700 text-white" : n ? "bg-slate-200/70 text-slate-700" : "bg-slate-100 text-slate-400"}`}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <label className="relative flex w-full shrink-0 items-center sm:mb-1.5 sm:w-64">
+              <Search size={14} className="pointer-events-none absolute left-3 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("trips.searchPlaceholder")}
+                className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400 focus:border-teal-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t("trips.clearSearch")}
+                  className="absolute right-2 grid h-4 w-4 cursor-pointer place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X size={12} />
                 </button>
-              );
-            })}
+              )}
+            </label>
           </div>
 
           {/* Hướng dẫn hoàn tiền dạng gập/mở (chỉ ở 2 tab hoàn tiền). */}
@@ -649,7 +685,17 @@ function Trips() {
                   group={groupOf.get(String(b.id))}
                 />
               ))
-            ) : showNext ? null : (
+            ) : showNext ? null : queryNorm ? (
+              <div className="flex flex-col items-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+                <Search size={24} className="text-slate-400" />
+                <p className="mt-3 font-bold text-slate-900">{t("trips.searchEmptyTitle")}</p>
+                <p className="mt-1 text-sm text-slate-500">{t("trips.searchEmptyDesc")}</p>
+                <button type="button" onClick={() => setSearchQuery("")}
+                  className="mt-4 cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50">
+                  {t("trips.clearSearch")}
+                </button>
+              </div>
+            ) : (
               <EmptyTab tab={tab.key} />
             )}
             {totalPages > 1 && (

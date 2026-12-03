@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import {
-  PenLine, TrendingUp, ShieldCheck, Camera, Heart, Ban, Sparkles,
+  PenLine, TrendingUp, ShieldCheck, Camera, Heart, Ban,
   UserRound, Compass, Clock, Flame, FileText,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
@@ -32,11 +32,11 @@ export function ShareCard({ user, onCompose }) {
           {t("community.whereDidYouGo")}
         </button>
       </div>
-      <ul className="mt-3 space-y-1.5 text-xs text-slate-500">
-        <li className="flex items-center gap-2"><Sparkles size={13} className="shrink-0 text-amber-500" />{t("community.tipMoment")}</li>
-        <li className="flex items-center gap-2"><Camera size={13} className="shrink-0 text-teal-600" />{t("community.tipPhoto")}</li>
-        <li className="flex items-center gap-2"><PenLine size={13} className="shrink-0 text-orange-500" />{t("community.tipAdvice")}</li>
-      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+        <span className="inline-flex items-center gap-1.5"><Compass size={13} className="shrink-0 text-teal-600" />{t("community.tipMoment")}</span>
+        <span className="inline-flex items-center gap-1.5"><Camera size={13} className="shrink-0 text-teal-600" />{t("community.tipPhoto")}</span>
+        <span className="inline-flex items-center gap-1.5"><PenLine size={13} className="shrink-0 text-orange-500" />{t("community.tipAdvice")}</span>
+      </div>
     </section>
   );
 }
@@ -106,7 +106,17 @@ export function CommunityNavCard({ sort, onSort, isTourist, onCompose }) {
 /** "Tour được nhắc nhiều" — đếm từ các bài đang tải; bấm để lọc bảng tin theo tour. */
 export function TopToursCard({ tours, publishedTours = [], activeTourId, onPick }) {
   const tr = useT();
-  if (!tours.length) return null;
+  const validTours = (tours || [])
+    .map((t) => {
+      const matched = publishedTours.find((pt) => String(pt.tourId) === String(t.tourId));
+      const cover = matched?.coverImageUrl || getTourPreview(t.tourId)?.coverImageUrl;
+      const rawTitle = (matched?.title || t.title || "").trim();
+      const isFallbackId = /^Tour\s*#\d+$/i.test(rawTitle);
+      return rawTitle && !isFallbackId ? { ...t, cover, displayTitle: rawTitle } : null;
+    })
+    .filter(Boolean);
+
+  if (!validTours.length) return null;
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
       <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
@@ -114,10 +124,8 @@ export function TopToursCard({ tours, publishedTours = [], activeTourId, onPick 
         {tr("community.topTours")}
       </h2>
       <ul className="mt-3 space-y-1">
-        {tours.map((t, i) => {
-          const matched = publishedTours.find((pt) => String(pt.tourId) === String(t.tourId));
-          const cover = matched?.coverImageUrl || getTourPreview(t.tourId)?.coverImageUrl;
-          const displayTitle = matched?.title || t.title;
+        {validTours.map((t, i) => {
+          const { cover, displayTitle } = t;
           const on = String(activeTourId) === String(t.tourId);
           return (
             <li key={t.tourId}>

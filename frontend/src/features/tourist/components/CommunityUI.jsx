@@ -125,12 +125,12 @@ export function MediaGrid({ media, onOpen }) {
   if (!imgs.length) return null;
   const cell = (i, className) => <MediaCell key={i} imgs={imgs} i={i} onOpen={onOpen} className={className} />;
   if (imgs.length === 1) {
-    // Ảnh đơn: giữ đúng tỉ lệ gốc (không cắt), cao tối đa 520px; ảnh dọc có nền mờ của chính ảnh hai bên.
+    // Ảnh đơn: giữ đúng tỉ lệ gốc (không cắt), cao tối đa 400px để ảnh dọc không đẩy nút tương tác ra khỏi khung nhìn.
     return (
       <button type="button" onClick={() => onOpen?.(0)} aria-label={t("community.viewPhoto")}
-        className="group relative flex max-h-[520px] w-full cursor-zoom-in justify-center overflow-hidden rounded-2xl bg-slate-100">
-        <img src={imgs[0].mediaUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />
-        <img src={imgs[0].mediaUrl} alt="" loading="lazy" className="relative max-h-[520px] w-auto max-w-full object-contain transition duration-300 group-hover:scale-[1.01] motion-reduce:transition-none" />
+        className="group relative flex max-h-[400px] w-full cursor-zoom-in justify-center overflow-hidden rounded-2xl bg-slate-100">
+        <img src={imgs[0].mediaUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl" />
+        <img src={imgs[0].mediaUrl} alt="" loading="lazy" className="relative max-h-[400px] w-auto max-w-full object-contain transition duration-300 group-hover:scale-[1.01] motion-reduce:transition-none" />
       </button>
     );
   }

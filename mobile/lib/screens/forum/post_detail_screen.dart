@@ -451,20 +451,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.network(
-                    url,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
-                      height: 160,
-                      color: AppCultureColors.surfaceSubtle,
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.broken_image_outlined,
-                          color: AppCultureColors.textLight),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: Image.network(
+                      url,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        height: 160,
+                        color: AppCultureColors.surfaceSubtle,
+                        alignment: Alignment.center,
+                        child: const Icon(Icons.broken_image_outlined,
+                            color: AppCultureColors.textLight),
+                      ),
+                      loadingBuilder: (context, child, progress) => progress == null
+                          ? child
+                          : Container(height: 200, color: AppCultureColors.surfaceSubtle),
                     ),
-                    loadingBuilder: (context, child, progress) => progress == null
-                        ? child
-                        : Container(height: 200, color: AppCultureColors.surfaceSubtle),
                   ),
                 ),
               ),

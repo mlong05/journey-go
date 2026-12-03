@@ -42,9 +42,11 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
 
   final ForumService _service = ForumService();
   final ScrollController _scroll = ScrollController();
+  final TextEditingController _searchCtrl = TextEditingController();
 
   final List<ForumPost> _posts = [];
   ForumOption? _tour;
+  String _searchQuery = '';
 
   /// false = Mới nhất, true = Nổi bật (nhiều tim nhất).
   bool _popular = false;
@@ -69,6 +71,7 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
   @override
   void dispose() {
     _scroll.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -255,8 +258,26 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
     }
 
     final filtering = _tour != null;
-    // Giống trang Cộng đồng trên web: tiêu đề + ô viết bài cuộn đi, thanh "Mới nhất / Nổi bật / Lọc tour"
+    final query = _searchQuery.trim().toLowerCase();
+    final visiblePosts = query.isEmpty
+        ? _posts
+        : _posts.where((p) {
+            final hay = '${p.title} ${p.content} ${p.tourTitle ?? ''} ${p.authorName}'.toLowerCase();
+            return hay.contains(query);
+          }).toList();
+    // Giống trang Cộng đồng trên web: tiêu đề + ô viết bài cuộn đi, thanh tìm kiếm + "Mới nhất / Nổi bật / Lọc tour"
     // dính ở đầu màn hình, chỉ bài viết trôi bên dưới.
+    final lang = Localizations.localeOf(context).languageCode;
+    final emptySearchTitle = lang == 'en'
+        ? 'No matching posts found'
+        : lang == 'ja'
+            ? '一致する投稿が見つかりません'
+            : 'Không tìm thấy bài viết phù hợp';
+    final emptySearchDesc = lang == 'en'
+        ? 'Try another keyword or clear your search to see the full feed.'
+        : lang == 'ja'
+            ? '別のキーワードを試すか、検索をクリアしてください。'
+            : 'Thử từ khóa khác hoặc xóa tìm kiếm để xem toàn bộ bảng tin.';
     return RefreshIndicator(
       color: AppCultureColors.heritageJade,
       onRefresh: _load,
@@ -270,7 +291,9 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
               _buildHeader(),
               const SizedBox(height: 14),
               _buildComposeCard(),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
+              _buildSearchBox(),
+              const SizedBox(height: 2),
             ]),
           ),
           SliverPersistentHeader(
@@ -294,19 +317,21 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
               padding: EdgeInsets.symmetric(vertical: 40),
               child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
             )
-          else if (_posts.isEmpty)
+          else if (visiblePosts.isEmpty)
             SizedBox(
               height: 300,
               child: RewardsMessageView(
-                icon: Icons.forum_outlined,
-                title: filtering ? context.l10n.forumNoMatch : context.l10n.forumNoPosts,
-                message: filtering
-                    ? context.l10n.forumNoMatchHint
-                    : context.l10n.forumNoPostsHint,
+                icon: query.isNotEmpty ? Icons.search_off_rounded : Icons.forum_outlined,
+                title: query.isNotEmpty
+                    ? emptySearchTitle
+                    : (filtering ? context.l10n.forumNoMatch : context.l10n.forumNoPosts),
+                message: query.isNotEmpty
+                    ? emptySearchDesc
+                    : (filtering ? context.l10n.forumNoMatchHint : context.l10n.forumNoPostsHint),
               ),
             )
           else ...[
-            for (final (i, p) in _posts.indexed)
+            for (final (i, p) in visiblePosts.indexed)
               Reveal(
                 key: ValueKey(p.id),
                 order: i < 4 ? i : 0,
@@ -316,7 +341,7 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
                   onLike: () => _toggleHeart(p),
                 ),
               ),
-            if (_loadingMore)
+            if (_loadingMore && query.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(12),
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
@@ -325,6 +350,51 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
             ]),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBox() {
+    final lang = Localizations.localeOf(context).languageCode;
+    final hint = lang == 'en'
+        ? 'Search posts, places...'
+        : lang == 'ja'
+            ? '投稿やスポットを検索...'
+            : 'Tìm bài viết, địa điểm...';
+    return TextField(
+      controller: _searchCtrl,
+      onChanged: (v) => setState(() => _searchQuery = v),
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 13.5, color: AppCultureColors.textDark),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(fontSize: 13.5, color: AppCultureColors.textLight),
+        prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppCultureColors.textMuted),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                onPressed: () {
+                  _searchCtrl.clear();
+                  setState(() => _searchQuery = '');
+                },
+                icon: const Icon(Icons.close_rounded, size: 18, color: AppCultureColors.textMuted),
+              )
+            : null,
+        filled: true,
+        fillColor: Colors.white,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppCultureColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppCultureColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppCultureColors.heritageJade),
+        ),
       ),
     );
   }
@@ -445,6 +515,8 @@ class _CommunityTabState extends State<CommunityTab> with RefreshOnTabReturn {
               Icon(icon, size: 15, color: on ? Colors.white : AppCultureColors.textMuted),
               const SizedBox(width: 4),
               Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,

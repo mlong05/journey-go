@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Sparkles, Compass } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Sparkles, Compass, Mail, MapPin, Smartphone } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { LogoutModal, useLogout } from "@/features/auth";
 import { AiGuideFloatingWidget } from "@/features/aiguide";
@@ -212,16 +212,49 @@ export function TouristFooter() {
   const t = useT();
   return (
     <footer className="mt-auto border-t border-slate-200 bg-white">
-      <div className={`mx-auto grid max-w-page gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:px-8 ${isTourist ? "lg:grid-cols-[1.4fr_1fr_1fr]" : "lg:grid-cols-[1.4fr_1fr_1fr_1fr]"}`}>
+      <div className={`mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:px-8 ${isTourist ? "lg:grid-cols-[1.4fr_0.9fr_0.9fr_1.2fr]" : "lg:grid-cols-[1.4fr_0.85fr_0.85fr_0.85fr_1.2fr]"}`}>
         <div className="space-y-3">
           <BrandLogo />
-          <p className="max-w-xs text-sm text-slate-500">{t("footer.tagline")}</p>
+          <p className="max-w-xs text-sm leading-relaxed text-slate-500">{t("footer.tagline")}</p>
+          <div className="space-y-1.5 pt-1 text-xs text-slate-500">
+            <a href="mailto:support@journeygo.id.vn" className="flex items-center gap-2 transition hover:text-teal-700">
+              <Mail size={14} className="shrink-0 text-teal-700" />
+              <span>support@journeygo.id.vn</span>
+            </a>
+            <p className="flex items-center gap-2">
+              <MapPin size={14} className="shrink-0 text-teal-700" />
+              <span>{t("footer.location")}</span>
+            </p>
+          </div>
         </div>
         <FooterCol title={t("footer.travelers")} links={isTourist
           ? [[ROUTES.HOME, t("footer.exploreTours")], [ROUTES.TRIPS, t("nav.myTrips")], [ROUTES.ACCOUNT, t("nav.myAccount")]]
           : [[ROUTES.HOME, t("footer.exploreTours")], [ROUTES.TRIPS, t("nav.myTrips")], [ROUTES.REGISTER, t("footer.createAccount")]]} />
         {!isTourist && <FooterCol title={t("footer.partners")} links={[[ROUTES.PARTNER_REGISTER, t("footer.becomePartner")], [ROUTES.PARTNER_PROGRAM, t("footer.partnerBenefits")], [ROUTES.LOGIN, t("footer.partnerLogin")]]} />}
         <FooterCol title={t("footer.support")} links={[[ROUTES.COMMUNITY, t("nav.community")], [ROUTES.PARTNER_PROGRAM, t("footer.partnerBenefits")]]} />
+        <div className="rounded-2xl border border-teal-100 bg-teal-50/50 p-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-teal-900">
+            <Smartphone size={16} className="shrink-0 text-teal-700" />
+            <span>{t("footer.appTitle")}</span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+            {t("footer.appDesc")}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <span className="inline-flex items-center rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-800">
+              Android App
+            </span>
+            <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+              GPS &amp; QR Check-in
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-slate-100">
+        <div className="mx-auto flex max-w-page flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+          <p>{t("footer.copyright")}</p>
+          <p>{t("footer.bottomTagline")}</p>
+        </div>
       </div>
     </footer>
   );

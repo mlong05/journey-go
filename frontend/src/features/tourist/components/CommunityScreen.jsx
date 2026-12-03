@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Loader2, AlertTriangle, Heart, MessageCircle, Plus, X, ImagePlus, Send, Compass, Flag, MoreHorizontal,
-  Clock, Flame,
+  Clock, Flame, Search,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useT, useI18n, translate, getLocale } from "@/i18n";
@@ -19,6 +19,7 @@ import { Avatar, JoinedBadge, ExpandableText, MediaGrid, Lightbox, TourChip, tim
 import { ShareCard, CommunityNavCard, TopToursCard, GuidelinesCard } from "./CommunitySidebar";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { touristService } from "../services/touristService";
+import { normalize } from "../utils";
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20";
 const MAX_MEDIA = 10;
@@ -347,6 +348,7 @@ export default function CommunityScreen() {
   const [feed, setFeed] = useState({ loading: true, items: [], last: true, total: 0, error: "", page: 0, more: false });
   const [sort, setSort] = useState(SORTS[0][0]);
   const [tourFilter, setTourFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [composing, setComposing] = useState(false);
   const [notice, setNotice] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
@@ -359,7 +361,15 @@ export default function CommunityScreen() {
     touristService.communityFeed({ page: 0, size: 50 }).then(({ items, total }) => {
       if (!alive) return;
       const byTour = new Map();
-      items.forEach((p) => { if (p.tourId) byTour.set(p.tourId, { tourId: p.tourId, title: p.tourTitle || `Tour #${p.tourId}`, count: (byTour.get(p.tourId)?.count || 0) + 1 }); });
+      items.forEach((p) => {
+        if (p.tourId && p.tourTitle) {
+          byTour.set(p.tourId, {
+            tourId: p.tourId,
+            title: p.tourTitle,
+            count: (byTour.get(p.tourId)?.count || 0) + 1,
+          });
+        }
+      });
       const cover = items.map((p) => p.mediaList?.find((m) => m.mediaType !== "VIDEO")?.mediaUrl).find(Boolean) || null;
       setStats({ posts: total, tours: [...byTour.values()].sort((a, b) => b.count - a.count).slice(0, 5), cover });
     }).catch(() => {});
@@ -415,6 +425,14 @@ export default function CommunityScreen() {
   // Ảnh minh hoạ cho ô trống (không dùng làm nền tiêu đề — tiêu đề không có ảnh).
   const bannerImg = stats.cover || tours.find((tour) => tour.coverImageUrl)?.coverImageUrl;
 
+  const visibleItems = useMemo(() => {
+    const q = normalize(searchQuery);
+    if (!q) return feed.items;
+    return feed.items.filter((p) =>
+      normalize(`${p.title || ""} ${p.content || ""} ${p.tourTitle || ""} ${p.authorName || ""}`).includes(q)
+    );
+  }, [feed.items, searchQuery]);
+
   return (
     <TouristShell desktopFixed>
       {/* Bố cục thích ứng: 1 cột (mobile), 2 cột (laptop), 3 cột cân đối (màn hình lớn xl+) giảm khoảng trắng 2 bên */}
@@ -432,18 +450,42 @@ export default function CommunityScreen() {
           </aside>
 
           {/* Bảng tin chính */}
-          <div className="min-w-0 lg:pb-8">
-            {/* Thanh sắp xếp / lọc dính dưới menu khi cuộn */}
-            <div className="sticky top-16 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-2 border-b border-slate-200/70 bg-[#f4f7f6]/95 px-1 py-2.5 backdrop-blur-md">
-              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs" role="tablist" aria-label={t("community.sortPosts")}>
+          <div className="min-w-0 space-y-3 lg:pb-8">
+            {/* Hộp tạo bài viết đặt ngay đầu bảng tin (chuẩn UX mạng xã hội) */}
+            <ShareCard user={user} onCompose={openComposer} />
+
+            {/* Thanh tìm kiếm & lọc bài viết dính dưới menu khi cuộn */}
+            <div className="sticky top-16 z-20 -mx-1 flex flex-wrap items-center gap-2 border-b border-slate-200/70 bg-[#f4f7f6]/95 px-1 py-2.5 backdrop-blur-md">
+              {/* Chỉ hiện tab Mới nhất / Nổi bật ở cột giữa khi cột trái bị ẩn (< xl) để tránh trùng lặp */}
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs xl:hidden" role="tablist" aria-label={t("community.sortPosts")}>
                 {SORTS.map(([k, labelKey, Icon]) => (
                   <button key={k} type="button" role="tab" aria-selected={sort === k} onClick={() => changeSort(k)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${sort === k ? "bg-teal-700 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-50"}`}>
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition ${sort === k ? "bg-teal-700 text-white shadow-2xs" : "text-slate-600 hover:bg-slate-50"}`}>
                     <Icon size={14} />{t(labelKey)}
                   </button>
                 ))}
               </div>
-              <label className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs">
+              <label className="relative flex min-w-[180px] flex-1 items-center">
+                <Search size={15} className="pointer-events-none absolute left-3 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t("community.searchPlaceholder")}
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-teal-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label={t("community.clearSearch")}
+                    className="absolute right-2 grid h-5 w-5 cursor-pointer place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </label>
+              <label className="w-full min-w-0 sm:w-56">
                 <span className="sr-only">{t("community.filterByTour")}</span>
                 <select value={tourFilter} onChange={(e) => changeFilter(e.target.value)}
                   className="w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-teal-500">
@@ -458,11 +500,6 @@ export default function CommunityScreen() {
                   <span className="truncate">{t("community.viewingTour", { title: filterTitle })}</span><X size={13} className="shrink-0" />
                 </button>
               )}
-              {/* Điện thoại: nút viết bài (máy tính đã có ô "Bạn vừa đi đâu?" ở cột phải) */}
-              <button type="button" onClick={openComposer}
-                className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-sm font-bold text-white transition hover:bg-orange-700 active:scale-[0.98] lg:hidden">
-                <Plus size={15} />{t("community.writePost")}
-              </button>
             </div>
 
             {notice && (
@@ -473,20 +510,30 @@ export default function CommunityScreen() {
 
             {feed.loading ? <FeedSkeleton /> : feed.error ? (
               <p role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"><AlertTriangle size={16} />{feed.error}</p>
-            ) : feed.items.length ? (
+            ) : visibleItems.length ? (
               <div className="space-y-4">
-                {feed.items.map((p) => (
+                {visibleItems.map((p) => (
                   <PostCard key={p.id} post={p} onReact={react}
                     // ⚠️ Backend không cho báo cáo bài của chính mình ⇒ ẩn nút cho bài đó.
                     onReport={!isTourist || (myId && String(p.authorId) === myId) ? undefined : (post) => setReportTarget({ id: post.id, subject: post.title })} />
                 ))}
-                {!feed.last && (
+                {!feed.last && !searchQuery.trim() && (
                   <button type="button" onClick={loadMore} disabled={feed.more}
                     className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-3 text-sm font-bold text-slate-700 transition hover:border-teal-300 hover:text-teal-800 disabled:opacity-60">
                     {feed.more && <Loader2 size={15} className="animate-spin" />}{t("community.loadMorePosts")}
                   </button>
                 )}
-                {feed.last && feed.items.length > PAGE_SIZE && <p className="py-2 text-center text-xs text-slate-400">{t("community.endOfFeed")}</p>}
+                {feed.last && visibleItems.length > PAGE_SIZE && <p className="py-2 text-center text-xs text-slate-400">{t("community.endOfFeed")}</p>}
+              </div>
+            ) : searchQuery.trim() ? (
+              <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+                <Search size={24} className="mx-auto text-slate-400" />
+                <p className="mt-3 font-bold text-slate-800">{t("community.searchEmptyTitle")}</p>
+                <p className="mt-1 text-sm text-slate-500">{t("community.searchEmptyDesc")}</p>
+                <button type="button" onClick={() => setSearchQuery("")}
+                  className="mt-4 cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50">
+                  {t("community.clearSearch")}
+                </button>
               </div>
             ) : tourFilter ? (
               // Đang lọc theo tour: không dùng ảnh bìa chung (dễ bị hiểu nhầm là ảnh của tour này).
@@ -520,8 +567,7 @@ export default function CommunityScreen() {
           </div>
 
           {/* Cột phải */}
-          <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pt-2 [scrollbar-width:none]">
-            <div className="hidden lg:block"><ShareCard user={user} onCompose={openComposer} /></div>
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
             <TopToursCard
               tours={stats.tours}
               publishedTours={tours}
