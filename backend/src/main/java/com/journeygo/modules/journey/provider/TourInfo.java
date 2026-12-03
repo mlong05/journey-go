@@ -86,14 +86,16 @@ public record TourInfo(
             Integer points,
             boolean lenientText,
             String explanation,
-            NumberSpec number
+            NumberSpec number,
+            String expectedTextEn,
+            String expectedTextJa
     ) {
         public QuestionInfo(Long questionId, String content, String questionType, Integer orderIndex,
                             String expectedText, String stationName, BigDecimal stationLatitude,
                             BigDecimal stationLongitude, Integer stationRadiusMeters, String stationQrToken,
                             List<AnswerInfo> answers) {
             this(questionId, content, questionType, orderIndex, expectedText, stationName, stationLatitude,
-                    stationLongitude, stationRadiusMeters, stationQrToken, answers, null, false, null);
+                    stationLongitude, stationRadiusMeters, stationQrToken, answers, null, false, null, null, null, null);
         }
 
         public QuestionInfo(Long questionId, String content, String questionType, Integer orderIndex,
@@ -101,7 +103,7 @@ public record TourInfo(
                             BigDecimal stationLongitude, Integer stationRadiusMeters, String stationQrToken,
                             List<AnswerInfo> answers, Integer points, boolean lenientText) {
             this(questionId, content, questionType, orderIndex, expectedText, stationName, stationLatitude,
-                    stationLongitude, stationRadiusMeters, stationQrToken, answers, points, lenientText, null);
+                    stationLongitude, stationRadiusMeters, stationQrToken, answers, points, lenientText, null, null, null, null);
         }
 
         public QuestionInfo(Long questionId, String content, String questionType, Integer orderIndex,
@@ -110,7 +112,17 @@ public record TourInfo(
                             List<AnswerInfo> answers, Integer points, boolean lenientText, String explanation) {
             this(questionId, content, questionType, orderIndex, expectedText, stationName, stationLatitude,
                     stationLongitude, stationRadiusMeters, stationQrToken, answers, points, lenientText, explanation,
-                    null);
+                    null, null, null);
+        }
+
+        public QuestionInfo(Long questionId, String content, String questionType, Integer orderIndex,
+                            String expectedText, String stationName, BigDecimal stationLatitude,
+                            BigDecimal stationLongitude, Integer stationRadiusMeters, String stationQrToken,
+                            List<AnswerInfo> answers, Integer points, boolean lenientText, String explanation,
+                            NumberSpec number) {
+            this(questionId, content, questionType, orderIndex, expectedText, stationName, stationLatitude,
+                    stationLongitude, stationRadiusMeters, stationQrToken, answers, points, lenientText, explanation,
+                    number, null, null);
         }
     }
 

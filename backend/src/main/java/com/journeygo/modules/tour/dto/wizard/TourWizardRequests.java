@@ -149,7 +149,11 @@ public final class TourWizardRequests {
             @Schema(description = "Câu NUMBER: giá trị lớn nhất của thanh trượt") Integer numberMax,
             @Schema(description = "Câu NUMBER: đáp án đúng") Integer numberCorrect,
             @Schema(description = "Câu NUMBER: sai số cho phép (0 = phải đúng tuyệt đối)")
-            @Min(value = 0, message = "Sai số không được âm") Integer numberTolerance
+            @Min(value = 0, message = "Sai số không được âm") Integer numberTolerance,
+            @Schema(description = "Đáp án chấp nhận bằng tiếng Anh (EN), nhiều đáp án cách nhau bằng dấu ; (không bắt buộc)")
+            @Size(max = 2000) String referenceAnswerEn,
+            @Schema(description = "Đáp án chấp nhận bằng tiếng Nhật (JA), nhiều đáp án cách nhau bằng dấu ; hoặc ； (không bắt buộc)")
+            @Size(max = 2000) String referenceAnswerJa
     ) {
         public QuestionItem(QuestionType type, String content, List<AnswerItem> answers, String referenceAnswer) {
             this(type, content, answers, referenceAnswer, null);
@@ -157,7 +161,14 @@ public final class TourWizardRequests {
 
         public QuestionItem(QuestionType type, String content, List<AnswerItem> answers, String referenceAnswer,
                             String explanation) {
-            this(type, content, answers, referenceAnswer, explanation, null, null, null, null);
+            this(type, content, answers, referenceAnswer, explanation, null, null, null, null, null, null);
+        }
+
+        public QuestionItem(QuestionType type, String content, List<AnswerItem> answers, String referenceAnswer,
+                            String explanation, Integer numberMin, Integer numberMax,
+                            Integer numberCorrect, Integer numberTolerance) {
+            this(type, content, answers, referenceAnswer, explanation, numberMin, numberMax,
+                    numberCorrect, numberTolerance, null, null);
         }
     }
 

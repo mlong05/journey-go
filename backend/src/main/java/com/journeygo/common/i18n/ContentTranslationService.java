@@ -252,6 +252,41 @@ public class ContentTranslationService {
         });
     }
 
+    /**
+     * Gợi ý bản dịch tiếng Anh (en) và tiếng Nhật (ja) cho đáp án câu hỏi tự luận sau trải nghiệm.
+     * Giữ nguyên cấu trúc nhiều đáp án cách nhau bằng dấu ';' nếu có.
+     */
+    public Map<String, String> translateAnswerSuggestions(String answerVi, String questionContext) {
+        if (!StringUtils.hasText(answerVi) || !isAiTranslationReady()) {
+            return Map.of("en", "", "ja", "");
+        }
+        String systemPrompt = """
+                You are a professional Vietnamese-to-English and Vietnamese-to-Japanese translator for JourneyGo (Vietnam cultural & heritage tours).
+                Given a Vietnamese short-answer key for a tour experience question (which may contain multiple acceptable answers separated by ';'), produce concise, natural acceptable answers in English ("en") and Japanese ("ja").
+                Rules:
+                - Preserve ';' between multiple acceptable variants if the input has multiple variants, and you may include common equivalent short forms separated by ';'.
+                - Keep proper nouns / loanwords accurate (e.g., "Hackathon" -> en: "Hackathon", ja: "ハッカソン; Hackathon").
+                - Return ONLY raw valid JSON with exact keys {"en": "...", "ja": "..."} and no markdown fences or extra text.
+                """;
+        try {
+            ObjectNode payload = objectMapper.createObjectNode();
+            payload.put("answerVi", answerVi.trim());
+            if (StringUtils.hasText(questionContext)) {
+                payload.put("questionVi", questionContext.trim());
+            }
+            String raw = geminiChatClient.generateReply(
+                    systemPrompt, List.of(), objectMapper.writeValueAsString(payload), 0.2, 512);
+            if (!StringUtils.hasText(raw)) return Map.of("en", "", "ja", "");
+            JsonNode node = objectMapper.readTree(stripCodeFences(raw.trim()));
+            String en = node.path("en").asText("").trim();
+            String ja = node.path("ja").asText("").trim();
+            return Map.of("en", en, "ja", ja);
+        } catch (Exception e) {
+            log.warn("Không thể dịch gợi ý đáp án EN/JA: {}", e.getMessage());
+            return Map.of("en", "", "ja", "");
+        }
+    }
+
     private JsonNode callGeminiForJson(String sourceJson, String lang, int maxTokens) {
         String targetLanguageName = "ja".equals(lang)
                 ? "natural, polite Japanese (日本語)"

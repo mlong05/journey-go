@@ -1,13 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   CheckCircle2, Circle, Trash2, ListChecks, PenLine, ArrowDownUp,
-  ChevronUp, ChevronDown, Plus, Link2,
+  ChevronUp, ChevronDown, Plus, Link2, Languages, Loader2,
 } from "lucide-react";
 import { TextInput, TextArea, PointsBadge, CompactImageButton } from "../FormKit";
 import { LimitedField } from "@/components/ui/LimitedField";
 import { LIMITS } from "../../constants";
+import { providerTourService } from "../../services/providerTourService";
 
 /** Dạng câu hỏi — khớp enum QuestionType ở backend. */
 export const QUESTION_TYPES = [
@@ -34,6 +35,8 @@ export const emptyQuestion = () => ({
   content: "",
   answers: emptyAnswers(),
   referenceAnswer: "",
+  referenceAnswerEn: "",
+  referenceAnswerJa: "",
   explanation: "",
 });
 
@@ -53,6 +56,8 @@ export const normalizeQuestion = (q) => {
     content: q?.content || "",
     answers: answers.slice(0, ORDERING_MAX),
     referenceAnswer: q?.referenceAnswer || "",
+    referenceAnswerEn: q?.referenceAnswerEn || "",
+    referenceAnswerJa: q?.referenceAnswerJa || "",
     explanation: q?.explanation || "",
   };
 };
@@ -62,7 +67,13 @@ export const questionBody = (q) => {
   const base = { type: q.type, content: q.content, explanation: q.explanation || null };
   switch (q.type) {
     case "TEXT":
-      return { ...base, answers: [], referenceAnswer: q.referenceAnswer || null };
+      return {
+        ...base,
+        answers: [],
+        referenceAnswer: q.referenceAnswer || null,
+        referenceAnswerEn: q.referenceAnswerEn?.trim() ? q.referenceAnswerEn.trim() : null,
+        referenceAnswerJa: q.referenceAnswerJa?.trim() ? q.referenceAnswerJa.trim() : null,
+      };
     case "ORDERING":
       return {
         ...base, referenceAnswer: null,
@@ -150,8 +161,35 @@ export default function QuestionEditor({
   index, label, value, onChange, onRemove, readOnly, points, error, allowTypes = false, fixedType = null, quizTypes = false,
 }) {
   const q = value || emptyQuestion();
+  const [translating, setTranslating] = useState(false);
+  const [translateNotice, setTranslateNotice] = useState("");
   const type = fixedType || (quizTypes || allowTypes ? q.type || "MULTIPLE_CHOICE" : "MULTIPLE_CHOICE");
   const isText = type === "TEXT";
+
+  const handleTranslateAnswer = async () => {
+    const answerVi = (q.referenceAnswer || "").trim();
+    if (!answerVi || translating || readOnly) return;
+    setTranslating(true);
+    setTranslateNotice("");
+    try {
+      const res = await providerTourService.translateAnswer(answerVi, q.content || "");
+      const en = (res?.en || "").trim();
+      const ja = (res?.ja || "").trim();
+      if (!en && !ja) {
+        setTranslateNotice("Chưa tạo được gợi ý dịch tự động, bạn có thể nhập tay bên dưới.");
+      } else {
+        onChange({
+          ...q,
+          referenceAnswerEn: en || q.referenceAnswerEn || "",
+          referenceAnswerJa: ja || q.referenceAnswerJa || "",
+        });
+      }
+    } catch (err) {
+      setTranslateNotice(err?.payload?.message || err?.message || "Không thể dịch gợi ý lúc này.");
+    } finally {
+      setTranslating(false);
+    }
+  };
   const setAnswer = (i, patch) =>
     onChange({ ...q, answers: q.answers.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const markCorrect = (i) => onChange({ ...q, answers: q.answers.map((a, j) => ({ ...a, correct: j === i })) });
@@ -205,16 +243,65 @@ export default function QuestionEditor({
         onChange={(e) => onChange({ ...q, content: e.target.value })} />
 
       {isText && fixedType ? (
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-700">
-            Đáp án đúng <span className="text-rose-500">*</span>
-          </label>
-          <TextInput value={q.referenceAnswer || ""} disabled={readOnly} limit={LIMITS.TEXT.REFERENCE_ANSWER}
-            placeholder="Vd: Lý Thái Tổ; Lý Công Uẩn" error={!!error}
-            onChange={(e) => onChange({ ...q, referenceAnswer: e.target.value })} />
-          <p className="text-[11px] text-slate-500">
-            Khách nhập câu trả lời bằng chữ. Chấm không phân biệt hoa thường, dấu và khoảng trắng; nhiều đáp án chấp nhận cách nhau bằng dấu <b>;</b>
-          </p>
+        <div className="space-y-2.5">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-slate-700">
+              Đáp án đúng (Tiếng Việt) <span className="text-rose-500">*</span>
+            </label>
+            <TextInput value={q.referenceAnswer || ""} disabled={readOnly} limit={LIMITS.TEXT.REFERENCE_ANSWER}
+              placeholder="Vd: Lý Thái Tổ; Lý Công Uẩn" error={!!error}
+              onChange={(e) => onChange({ ...q, referenceAnswer: e.target.value })} />
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                <Languages size={13} className="text-teal-700" />
+                Đáp án đa ngôn ngữ (không bắt buộc)
+              </span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  disabled={translating || !(q.referenceAnswer || "").trim()}
+                  onClick={handleTranslateAnswer}
+                  className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-1 text-[11px] font-bold text-teal-700 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  {translating ? <Loader2 size={12} className="animate-spin" /> : <Languages size={12} />}
+                  {translating ? "Đang dịch..." : "Dịch gợi ý EN / JA"}
+                </button>
+              )}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600">Tiếng Anh (EN)</label>
+                <TextInput
+                  value={q.referenceAnswerEn || ""}
+                  disabled={readOnly}
+                  limit={LIMITS.TEXT.REFERENCE_ANSWER}
+                  placeholder="Vd: Hackathon; Coding competition"
+                  onChange={(e) => onChange({ ...q, referenceAnswerEn: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600">Tiếng Nhật (JA)</label>
+                <TextInput
+                  value={q.referenceAnswerJa || ""}
+                  disabled={readOnly}
+                  limit={LIMITS.TEXT.REFERENCE_ANSWER}
+                  placeholder="例: ハッカソン"
+                  onChange={(e) => onChange({ ...q, referenceAnswerJa: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {translateNotice && (
+              <p className="text-[11px] font-medium text-amber-700">{translateNotice}</p>
+            )}
+            <p className="text-[11px] text-slate-500">
+              Khách dùng app Tiếng Việt, Tiếng Anh hoặc Tiếng Nhật nhập khớp bất kỳ đáp án nào đều tính đúng. Nhiều đáp án cách nhau bằng dấu <b>;</b>
+            </p>
+          </div>
         </div>
       ) : isText ? (
         <div className="space-y-1.5">

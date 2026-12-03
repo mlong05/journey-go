@@ -177,7 +177,8 @@ public class TourDetailMapper {
                         .map(a -> new TourDetailResponse.Answer(a.getId(), a.getContent(), a.isCorrect(), a.getImageUrl(), a.getMatchText()))
                         .toList(),
                 q.getReferenceAnswer(), q.getExplanation(),
-                q.getNumberMin(), q.getNumberMax(), q.getNumberCorrect(), q.getNumberTolerance());
+                q.getNumberMin(), q.getNumberMax(), q.getNumberCorrect(), q.getNumberTolerance(),
+                q.getReferenceAnswerEn(), q.getReferenceAnswerJa());
     }
 
     private TourDetailResponse.LatestReview toLatestReview(TourReview review) {

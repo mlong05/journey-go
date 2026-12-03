@@ -575,6 +575,8 @@ final class TourExcelParser {
             }
             String question = cellText(row.getCell(6));
             String answer = cellText(row.getCell(7));
+            String answerEn = cellText(row.getCell(8));
+            String answerJa = cellText(row.getCell(9));
             stop.experiences.add(new TourWizardRequests.ExperienceItem(
                     cellText(row.getCell(1)),
                     toNumber(row.getCell(2), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[2]),
@@ -583,7 +585,8 @@ final class TourExcelParser {
                     seconds,
                     null, // mã QR luôn do hệ thống sinh
                     question == null && answer == null ? null
-                            : new TourWizardRequests.QuestionItem(null, question, null, answer)));
+                            : new TourWizardRequests.QuestionItem(null, question, null, answer, null,
+                                    null, null, null, null, answerEn, answerJa)));
         });
 
         Sheet artifactSheet = workbook.getSheet(SHEET_ARTIFACTS);

@@ -105,10 +105,26 @@ function QuestionView({ q, label, points }) {
         {points != null && <span className="shrink-0 text-[11px] font-bold text-slate-400">+{points} điểm</span>}
       </div>
       {q?.type === "TEXT" ? (
-        <p className="px-2 py-1.5 rounded-md bg-slate-50 text-xs text-slate-600">
-          Khách nhập câu trả lời bằng chữ.
-          {q.referenceAnswer ? <> Đáp án đúng: <b className="text-slate-800">{q.referenceAnswer}</b></> : <span className="text-rose-600 font-semibold"> Chưa có đáp án đúng.</span>}
-        </p>
+        <div className="px-2 py-1.5 rounded-md bg-slate-50 text-xs text-slate-600 space-y-1">
+          <p>
+            Khách nhập câu trả lời bằng chữ.
+            {q.referenceAnswer ? <> Đáp án đúng (VI): <b className="text-slate-800">{q.referenceAnswer}</b></> : <span className="text-rose-600 font-semibold"> Chưa có đáp án đúng.</span>}
+          </p>
+          {(q.referenceAnswerEn || q.referenceAnswerJa) && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {q.referenceAnswerEn && (
+                <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-700">
+                  <b>EN:</b> {q.referenceAnswerEn}
+                </span>
+              )}
+              {q.referenceAnswerJa && (
+                <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-700">
+                  <b>JA:</b> {q.referenceAnswerJa}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       ) : q?.type === "NUMBER" ? (
         <p className="px-2.5 py-1.5 rounded-md bg-slate-50 text-xs text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
           <span>Khoảng trượt: <b>{q.numberMin ?? "—"} → {q.numberMax ?? "—"}</b></span>

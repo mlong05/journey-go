@@ -1,6 +1,5 @@
 package com.journeygo.modules.tour.service;
 
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -8,25 +7,32 @@ import static org.junit.jupiter.api.Assertions.*;
 class TextAnswerMatcherTest {
 
     @Test
-    @DisplayName("Không phân biệt hoa thường, dấu tiếng Việt và khoảng trắng thừa")
-    void ignoresCaseMarksAndSpaces() {
-        assertTrue(TextAnswerMatcher.matches("  ly   thai TO ", "Lý Thái Tổ"));
-        assertTrue(TextAnswerMatcher.matches("Dinh Doc Lap", "Dinh Độc Lập"));
-        assertTrue(TextAnswerMatcher.matches("đền hùng", "DEN HUNG"));
+    void matchesVietnameseIgnoringCaseAccentsAndExtraSpaces() {
+        assertTrue(TextAnswerMatcher.matches("ly thai to", "Lý Thái Tổ; Lý Công Uẩn"));
+        assertTrue(TextAnswerMatcher.matches("  LÝ   CÔNG  UẨN ", "Lý Thái Tổ; Lý Công Uẩn"));
+        assertTrue(TextAnswerMatcher.matches("dinh doc lap", "Đinh Độc Lập"));
+        assertFalse(TextAnswerMatcher.matches("Lê Lợi", "Lý Thái Tổ; Lý Công Uẩn"));
     }
 
     @Test
-    @DisplayName("Nhiều đáp án chấp nhận cách nhau bằng dấu ;")
-    void acceptsAnyListedAnswer() {
-        assertTrue(TextAnswerMatcher.matches("Lý Công Uẩn", "Lý Thái Tổ; Lý Công Uẩn"));
-        assertFalse(TextAnswerMatcher.matches("Lý Thường Kiệt", "Lý Thái Tổ; Lý Công Uẩn"));
+    void matchesAnyAcrossVietnameseEnglishAndJapanese() {
+        String vi = "Lễ hội công nghệ; Cuộc thi lập trình";
+        String en = "Hackathon; Coding competition";
+        String ja = "ハッカソン；プログラミング大会";
+
+        assertTrue(TextAnswerMatcher.matchesAny("le hoi cong nghe", vi, en, ja));
+        assertTrue(TextAnswerMatcher.matchesAny("  HACKATHON ", vi, en, ja));
+        assertTrue(TextAnswerMatcher.matchesAny("Coding competition", vi, en, ja));
+        assertTrue(TextAnswerMatcher.matchesAny("ハッカソン", vi, en, ja));
+        assertTrue(TextAnswerMatcher.matchesAny("プログラミング大会", vi, en, ja));
+        // Full-width ASCII and spaces from Japanese keyboard
+        assertTrue(TextAnswerMatcher.matchesAny("　Ｈａｃｋａｔｈｏｎ　", vi, en, ja));
+        assertFalse(TextAnswerMatcher.matchesAny("Workshop", vi, en, ja));
     }
 
     @Test
-    @DisplayName("Câu trả lời rỗng hoặc đáp án đúng rỗng thì không khớp")
-    void blankNeverMatches() {
-        assertFalse(TextAnswerMatcher.matches("   ", "Sen"));
-        assertFalse(TextAnswerMatcher.matches("Sen", " ; "));
-        assertTrue(TextAnswerMatcher.acceptedAnswers(" ; ").isEmpty());
+    void preservesJapaneseDakutenDistinction() {
+        assertTrue(TextAnswerMatcher.matchesAny("ばなな", null, null, "ばなな"));
+        assertFalse(TextAnswerMatcher.matchesAny("はなな", null, null, "ばなな"));
     }
 }

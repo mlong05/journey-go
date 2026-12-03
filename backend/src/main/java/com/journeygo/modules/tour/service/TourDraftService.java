@@ -402,6 +402,8 @@ public class TourDraftService {
         TourStopQuestion question = TourStopQuestion.builder()
                 .kind(kind).questionType(type).sequenceOrder(order).content(trimToNull(item.content()))
                 .referenceAnswer(type == QuestionType.TEXT ? trimToNull(item.referenceAnswer()) : null)
+                .referenceAnswerEn(type == QuestionType.TEXT ? trimToNull(item.referenceAnswerEn()) : null)
+                .referenceAnswerJa(type == QuestionType.TEXT ? trimToNull(item.referenceAnswerJa()) : null)
                 .explanation(trimToNull(item.explanation()))
                 .build();
         if (type == QuestionType.NUMBER) {
@@ -687,7 +689,8 @@ public class TourDraftService {
         return new TourWizardRequests.QuestionItem(q.getQuestionType(), q.getContent(), q.getAnswers().stream()
                 .map(a -> new TourWizardRequests.AnswerItem(a.getContent(), a.isCorrect(), a.getImageUrl(), a.getMatchText())).toList(),
                 q.getReferenceAnswer(), q.getExplanation(),
-                q.getNumberMin(), q.getNumberMax(), q.getNumberCorrect(), q.getNumberTolerance());
+                q.getNumberMin(), q.getNumberMax(), q.getNumberCorrect(), q.getNumberTolerance(),
+                q.getReferenceAnswerEn(), q.getReferenceAnswerJa());
     }
 
     private static <T> List<T> nullSafe(List<T> list) {

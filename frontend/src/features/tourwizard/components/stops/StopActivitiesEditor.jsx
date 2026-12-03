@@ -305,6 +305,16 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                     <span className="inline-flex items-center gap-1"><Timer size={11} />{durationText(e.durationSeconds)}</span>
                     <span>Câu hỏi: {e.question?.content || "—"}</span>
                     <span>Đáp án: {e.question?.referenceAnswer || "—"}</span>
+                    {e.question?.referenceAnswerEn && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        EN: {e.question.referenceAnswerEn}
+                      </span>
+                    )}
+                    {e.question?.referenceAnswerJa && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        JA: {e.question.referenceAnswerJa}
+                      </span>
+                    )}
                     {e.qrToken && !readOnly && <span className="inline-flex items-center gap-1 font-mono"><QrCode size={11} />{e.qrToken}</span>}
                     {e.qrToken && readOnly && (
                       <span className="basis-full pt-1.5"><ExperienceQr token={e.qrToken} label={e.activityName} compact /></span>

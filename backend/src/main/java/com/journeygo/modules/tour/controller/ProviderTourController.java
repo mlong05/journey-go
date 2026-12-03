@@ -2,6 +2,7 @@ package com.journeygo.modules.tour.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.common.i18n.ContentTranslationService;
 import com.journeygo.modules.tour.dto.wizard.TourDetailResponse;
 import com.journeygo.modules.tour.dto.wizard.TourSummaryResponse;
 import com.journeygo.modules.tour.dto.wizard.TourValidationIssue;
@@ -26,6 +27,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Đối tác tạo tour 5 bước: Thông tin cơ bản → Giá vé → Điểm đến → Lịch khởi hành → Xem lại và gửi duyệt.
@@ -40,6 +42,9 @@ import java.util.List;
 public class ProviderTourController {
 
     private final TourDraftService service;
+    private final ContentTranslationService translationService;
+
+    public record TranslateAnswerRequest(String answerVi, String questionVi) {}
 
     @PostMapping
     @Operation(summary = "Tạo bản nháp tour mới (DRAFT)", description = "Chỉ đối tác đã được Admin duyệt (BR-01)")
@@ -138,6 +143,20 @@ public class ProviderTourController {
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Đã tạo bản nháp từ tour", service.duplicate(tourId, principal.getId())));
+    }
+
+    @PostMapping("/translate-answer")
+    @Operation(summary = "Gợi ý dịch đáp án trải nghiệm sang tiếng Anh (EN) và tiếng Nhật (JA)")
+    public ResponseEntity<ApiResponse<Map<String, String>>> translateAnswer(
+            @RequestBody TranslateAnswerRequest request) {
+        String answerVi = request == null ? null : request.answerVi();
+        String questionVi = request == null ? null : request.questionVi();
+        if (answerVi == null || answerVi.isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(HttpStatus.BAD_REQUEST.value(), "Vui lòng nhập đáp án tiếng Việt trước khi dịch"));
+        }
+        Map<String, String> translated = translationService.translateAnswerSuggestions(answerVi, questionVi);
+        return ResponseEntity.ok(ApiResponse.success("Đã tạo gợi ý dịch EN / JA", translated));
     }
 
     @DeleteMapping("/{tourId}")

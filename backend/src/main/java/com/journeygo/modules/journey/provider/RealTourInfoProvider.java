@@ -204,7 +204,8 @@ public class RealTourInfoProvider implements TourInfoProvider {
                 station == null ? null : station.getCheckpointLongitude(),
                 station == null ? null : station.getRadiusMeters(),
                 station == null ? null : station.getQrToken(),
-                answers, points, true, q.getExplanation(), number);
+                answers, points, true, q.getExplanation(), number,
+                q.getReferenceAnswerEn(), q.getReferenceAnswerJa());
     }
 
     private List<TourInfo.TourTaskInfo> loadTasks(Long experienceId) {

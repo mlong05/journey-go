@@ -277,12 +277,17 @@ final class TourImportTemplateBuilder {
 
     private void experiencesSheet() {
         Sheet sheet = wb.createSheet(SHEET_EXPERIENCES);
-        header(sheet, EXPERIENCE_COLUMNS, new int[]{14, 30, 14, 14, 14, 18, 44, 36});
+        String[] allCols = new String[EXPERIENCE_COLUMNS.length + EXPERIENCE_EXTRA_COLUMNS.length];
+        System.arraycopy(EXPERIENCE_COLUMNS, 0, allCols, 0, EXPERIENCE_COLUMNS.length);
+        System.arraycopy(EXPERIENCE_EXTRA_COLUMNS, 0, allCols, EXPERIENCE_COLUMNS.length, EXPERIENCE_EXTRA_COLUMNS.length);
+        header(sheet, allCols, new int[]{14, 30, 14, 14, 14, 18, 44, 36, 30, 30});
         if (sample) {
             rowOf(sheet, 1, "D1", "Tìm linh vật ở hai đầu cầu", 15.8771d, 108.3262d, 50d, 10d,
-                    "Hai đầu Chùa Cầu có tượng con vật gì?", "khỉ và chó;chó và khỉ");
+                    "Hai đầu Chùa Cầu có tượng con vật gì?", "khỉ và chó;chó và khỉ",
+                    "monkey and dog;dog and monkey", "猿と犬;犬と猿");
             rowOf(sheet, 2, "D2", "Đếm số cột gỗ trong gian chính", 15.8768d, 108.3291d, 40d, 15d,
-                    "Gian chính có bao nhiêu cột gỗ?", "12;mười hai");
+                    "Gian chính có bao nhiêu cột gỗ?", "12;mười hai",
+                    "12;twelve", "12;十二");
         }
     }
 

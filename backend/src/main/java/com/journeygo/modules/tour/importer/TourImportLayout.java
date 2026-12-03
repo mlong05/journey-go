@@ -110,6 +110,8 @@ final class TourImportLayout {
     static final String[] EXPERIENCE_COLUMNS = {"Mã điểm đến", "Tên hoạt động", "Vĩ độ", "Kinh độ",
             "Bán kính (mét)", "Thời gian trải nghiệm (phút)", "Câu hỏi sau trải nghiệm",
             "Đáp án đúng (nhiều đáp án cách nhau bằng ;)"};
+    /** 2 cột mở rộng không bắt buộc ở cuối sheet Trải nghiệm (file cũ 8 cột vẫn hợp lệ). */
+    static final String[] EXPERIENCE_EXTRA_COLUMNS = {"Đáp án tiếng Anh (EN)", "Đáp án tiếng Nhật (JA)"};
     static final String[] ARTIFACT_COLUMNS = {"Mã điểm đến", "Tên hiện vật", "Ảnh (https)", "Mô tả ngắn",
             "Video (YouTube / MP4)"};
     static final String[] ARTIFACT_COLUMNS_LEGACY = {"Mã điểm đến", "Tên cổ vật", "Ảnh (https)", "Mô tả ngắn",

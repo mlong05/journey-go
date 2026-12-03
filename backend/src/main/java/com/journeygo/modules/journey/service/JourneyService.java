@@ -652,10 +652,18 @@ public class JourneyService {
                     .map(TourInfo.AnswerInfo::answerId)
                     .findFirst().orElse(null);
             String correctText = null;
-            if (text && q.expectedText() != null) {
-                // Hiện nguyên văn (có dấu) đáp án đầu tiên; nhiều đáp án chấp nhận cách nhau bằng ';'
-                correctText = java.util.Arrays.stream(q.expectedText().split(";"))
-                        .map(String::trim).filter(s -> !s.isEmpty()).findFirst().orElse(null);
+            if (text) {
+                String lang = org.springframework.context.i18n.LocaleContextHolder.getLocale().getLanguage();
+                String localizedExpected = "ja".equalsIgnoreCase(lang) && q.expectedTextJa() != null && !q.expectedTextJa().isBlank()
+                        ? q.expectedTextJa()
+                        : "en".equalsIgnoreCase(lang) && q.expectedTextEn() != null && !q.expectedTextEn().isBlank()
+                        ? q.expectedTextEn()
+                        : q.expectedText();
+                if (localizedExpected != null) {
+                    // Hiện nguyên văn (có dấu) đáp án đầu tiên theo ngôn ngữ của khách; nhiều đáp án ngăn bởi ';' hoặc '；'
+                    correctText = java.util.Arrays.stream(localizedExpected.split("[;；]"))
+                            .map(String::trim).filter(s -> !s.isEmpty()).findFirst().orElse(null);
+                }
             }
             boolean ordering = "ORDERING".equals(q.questionType());
             boolean matching = "MATCHING".equals(q.questionType());
@@ -932,9 +940,12 @@ public class JourneyService {
     private boolean isAnswerCorrect(TourInfo.QuestionInfo q, SubmitTaskRequest.QuestionAnswer given) {
         if (given == null) return false;
         if ("TEXT".equals(q.questionType()) && q.lenientText()) {
-            // Tour 5 bước: không phân biệt dấu / hoa thường / khoảng trắng; nhiều đáp án ngăn bởi ';'
+            // Tour 5 bước: không phân biệt dấu / hoa thường / khoảng trắng; nhiều đáp án ngăn bởi ';' (hỗ trợ VI / EN / JA)
             if (normalizeText(given.text()).isEmpty()) return false;
-            return normalizeText(q.expectedText()).isEmpty() || TextAnswerMatcher.matches(given.text(), q.expectedText());
+            boolean hasExpected = TextAnswerMatcher.hasAnyExpected(
+                    q.expectedText(), q.expectedTextEn(), q.expectedTextJa());
+            return !hasExpected || TextAnswerMatcher.matchesAny(
+                    given.text(), q.expectedText(), q.expectedTextEn(), q.expectedTextJa());
         }
         if ("TEXT".equals(q.questionType())) {
             String actual = normalizeText(given.text());

@@ -56,6 +56,9 @@ export const providerTourService = {
   async remove(tourId) {
     return data(await apiClient.delete(`${ROOT}/${tourId}`));
   },
+  async translateAnswer(answerVi, questionVi = "") {
+    return data(await apiClient.post(`${ROOT}/translate-answer`, { answerVi, questionVi })) || { en: "", ja: "" };
+  },
 
   // ── Nhận và xử lý yêu cầu tạo tour riêng của khách ──────────────────────
   /** Danh sách yêu cầu tour đang mở (OPEN) chờ đối tác nhận */

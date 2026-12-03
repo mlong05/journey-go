@@ -104,10 +104,18 @@ public record TourDetailResponse(
 
     public record Question(Long id, StopQuestionKind kind, QuestionType type, String content, Integer points,
                            List<Answer> answers, String referenceAnswer, String explanation,
-                           Integer numberMin, Integer numberMax, Integer numberCorrect, Integer numberTolerance) {
+                           Integer numberMin, Integer numberMax, Integer numberCorrect, Integer numberTolerance,
+                           String referenceAnswerEn, String referenceAnswerJa) {
         public Question(Long id, StopQuestionKind kind, QuestionType type, String content, Integer points,
                         List<Answer> answers, String referenceAnswer, String explanation) {
-            this(id, kind, type, content, points, answers, referenceAnswer, explanation, null, null, null, null);
+            this(id, kind, type, content, points, answers, referenceAnswer, explanation, null, null, null, null, null, null);
+        }
+
+        public Question(Long id, StopQuestionKind kind, QuestionType type, String content, Integer points,
+                        List<Answer> answers, String referenceAnswer, String explanation,
+                        Integer numberMin, Integer numberMax, Integer numberCorrect, Integer numberTolerance) {
+            this(id, kind, type, content, points, answers, referenceAnswer, explanation,
+                    numberMin, numberMax, numberCorrect, numberTolerance, null, null);
         }
     }
 

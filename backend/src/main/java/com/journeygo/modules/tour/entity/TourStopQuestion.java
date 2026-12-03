@@ -53,6 +53,14 @@ public class TourStopQuestion {
     @Column(name = "reference_answer", columnDefinition = "TEXT")
     private String referenceAnswer;
 
+    /** Đáp án chấp nhận bằng tiếng Anh (EN), nhiều đáp án cách nhau bằng dấu ; (không bắt buộc). */
+    @Column(name = "reference_answer_en", columnDefinition = "TEXT")
+    private String referenceAnswerEn;
+
+    /** Đáp án chấp nhận bằng tiếng Nhật (JA), nhiều đáp án cách nhau bằng dấu ; hoặc ； (không bắt buộc). */
+    @Column(name = "reference_answer_ja", columnDefinition = "TEXT")
+    private String referenceAnswerJa;
+
     /** Giải thích ngắn hiện cho du khách sau khi nộp câu đố (không bắt buộc). */
     @Column(name = "explanation", columnDefinition = "TEXT")
     private String explanation;
