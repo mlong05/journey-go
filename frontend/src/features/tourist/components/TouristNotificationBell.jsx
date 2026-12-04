@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Loader2, X } from "lucide-react";
 import { useNotifications } from "@/context/NotificationContext";
-import { categoryLabel, metaOf, timeAgo } from "@/components/notifications/notificationMeta";
+import { categoryLabel, formatNotificationText, metaOf, timeAgo } from "@/components/notifications/notificationMeta";
 import { ROUTES } from "@/constants/routes";
 import { useT, useI18n } from "@/i18n";
 
@@ -77,7 +77,7 @@ export default function TouristNotificationBell() {
         aria-expanded={open}
         aria-label={unread ? t("notif.bellUnread", { count: unread }) : t("notif.title")}
         title={t("notif.title")}
-        className={`relative grid h-10 w-10 place-items-center rounded-xl border transition-colors cursor-pointer ${
+        className={`relative grid h-10 w-10 place-items-center rounded-xl border transition active:scale-[0.96] cursor-pointer ${
           open
             ? "border-teal-300 bg-teal-50 text-teal-700"
             : "border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:text-teal-700"
@@ -108,7 +108,7 @@ export default function TouristNotificationBell() {
                   <button
                     type="button"
                     onClick={() => ctx?.markAllRead()}
-                    className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] font-semibold text-teal-700 hover:bg-teal-50"
+                    className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] font-semibold text-teal-700 transition hover:bg-teal-50 active:scale-[0.98]"
                   >
                     <CheckCheck size={14} />{t("notif.readAll")}
                   </button>
@@ -129,7 +129,7 @@ export default function TouristNotificationBell() {
                   key={key}
                   type="button"
                   onClick={() => setTab(key)}
-                  className={`h-7 cursor-pointer rounded-md px-3 transition-colors ${
+                  className={`h-7 cursor-pointer rounded-md px-3 transition active:scale-[0.98] ${
                     tab === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
                   }`}
                 >
@@ -181,7 +181,7 @@ export default function TouristNotificationBell() {
             <Link
               href={ROUTES.ACCOUNT_NOTIFICATIONS}
               onClick={() => setOpen(false)}
-              className="flex h-8 items-center justify-center rounded-lg text-[12.5px] font-bold text-teal-700 hover:bg-teal-50"
+              className="flex h-8 items-center justify-center rounded-lg text-[12.5px] font-bold text-teal-700 transition hover:bg-teal-50 active:scale-[0.99]"
             >
               {t("notif.viewAll")}
             </Link>
@@ -211,12 +211,12 @@ function NotificationRow({ n, onOpen }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-start gap-2">
             <span className={`flex-1 text-[13px] leading-snug ${n.read ? "font-medium text-slate-700" : "font-bold text-slate-900"}`}>
-              {n.title}
+              {formatNotificationText(n.title, locale)}
             </span>
             {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-500" aria-label={t("notif.unread")} />}
           </span>
           {n.body && (
-            <span className="mt-0.5 block line-clamp-2 text-[12.5px] leading-relaxed text-slate-500">{n.body}</span>
+            <span className="mt-0.5 block line-clamp-2 text-[12.5px] leading-relaxed text-slate-500">{formatNotificationText(n.body, locale)}</span>
           )}
           <span className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
             <span>{categoryLabel(t, n.category)}</span>

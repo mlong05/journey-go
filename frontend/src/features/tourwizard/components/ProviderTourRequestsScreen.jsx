@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  Sparkles,
+  ClipboardList,
   Inbox,
   CheckCircle2,
   Clock,
@@ -136,7 +136,7 @@ export default function ProviderTourRequestsScreen() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <Sparkles className="text-teal-600" size={24} />
+            <ClipboardList className="text-teal-600" size={22} />
             Yêu cầu tạo tour theo nhu cầu
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -147,7 +147,7 @@ export default function ProviderTourRequestsScreen() {
           type="button"
           disabled={loading}
           onClick={() => fetchList(activeTab, page)}
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition active:scale-[0.98] cursor-pointer disabled:opacity-50"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           Làm mới

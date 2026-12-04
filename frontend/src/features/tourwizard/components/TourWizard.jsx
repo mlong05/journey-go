@@ -100,6 +100,7 @@ export default function TourWizard({ tourId, initialStep }) {
   const [savingDraftBtn, setSavingDraftBtn] = useState(false);
   const [draftJustSaved, setDraftJustSaved] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState("success");
   const [submitted, setSubmitted] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   // Ô nội dung bước tự cuộn (layout đối tác khóa cuộn của trang) — dùng để cuộn về đầu khi đổi bước.
@@ -128,12 +129,14 @@ export default function TourWizard({ tourId, initialStep }) {
       if (ok) {
         draftConfirmedRef.current = true;
         setDraftJustSaved(true);
+        setNoticeTone("success");
         setNotice("Đã lưu bản nháp thành công. Bạn có thể thoát và quay lại chỉnh sửa bất cứ lúc nào.");
         clearTimeout(noticeTimerRef.current);
         clearTimeout(savedBadgeTimerRef.current);
         noticeTimerRef.current = setTimeout(() => setNotice(""), 4000);
         savedBadgeTimerRef.current = setTimeout(() => setDraftJustSaved(false), 2500);
       } else {
+        setNoticeTone("error");
         setNotice(saveError || "Chưa lưu được bản nháp. Vui lòng kiểm tra lại rồi thử lại.");
       }
     } finally {
@@ -313,9 +316,10 @@ export default function TourWizard({ tourId, initialStep }) {
         return;
       }
       if (res) setTour(res);
+      setNoticeTone("success");
       setNotice(message);
     } catch (err) {
-      setSaveState("error");
+      setNoticeTone("error");
       setNotice(err?.message || "Thao tác thất bại.");
     } finally {
       setBusy(false);
@@ -344,7 +348,7 @@ export default function TourWizard({ tourId, initialStep }) {
       {/* Header */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <button type="button" onClick={backToList} className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer" aria-label="Về danh sách tour">
+          <button type="button" onClick={backToList} className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition active:scale-[0.96] cursor-pointer" aria-label="Về danh sách tour">
             <ArrowLeft size={16} />
           </button>
           <div className="min-w-0">
@@ -365,12 +369,12 @@ export default function TourWizard({ tourId, initialStep }) {
         <div
           role="status"
           className={`shrink-0 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
-            saveState === "error"
+            noticeTone === "error" || saveState === "error"
               ? "border-rose-200 bg-rose-50 text-rose-700"
               : "border-emerald-200 bg-emerald-50 text-emerald-800"
           }`}
         >
-          {saveState === "error" ? <AlertCircle size={15} className="shrink-0" /> : <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />}
+          {noticeTone === "error" || saveState === "error" ? <AlertCircle size={15} className="shrink-0" /> : <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />}
           <span>{notice}</span>
         </div>
       )}
@@ -409,7 +413,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   onClick={() => navigate(s.key)}
                   disabled={checking}
                   title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition cursor-pointer disabled:cursor-wait ${
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition active:scale-[0.98] cursor-pointer disabled:cursor-wait ${
                     active
                       ? "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
                       : locked
@@ -433,9 +437,9 @@ export default function TourWizard({ tourId, initialStep }) {
           {/* Vùng nội dung cuộn dọc */}
           <div
             ref={contentRef}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
           >
-            <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+            <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                   Bước {stepIndex + 1} / {WIZARD_STEPS.length}
@@ -517,12 +521,12 @@ export default function TourWizard({ tourId, initialStep }) {
           </div>
 
           {/* Thanh nút "Quay lại", "Lưu nháp" và "Tiếp tục" - Cố định ở đáy */}
-          <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3 z-10">
+          <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3 z-10">
             <button
               type="button"
               disabled={stepIndex === 0}
               onClick={() => goTo(WIZARD_STEPS[stepIndex - 1].key)}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:bg-slate-50 transition"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer hover:bg-slate-50 active:scale-[0.98] transition"
             >
               <ArrowLeft size={15} /> Quay lại
             </button>
@@ -532,7 +536,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   type="button"
                   onClick={handleSaveDraft}
                   disabled={saveState === "saving" || savingDraftBtn}
-                  className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition ${
+                  className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-[0.98] transition ${
                     draftJustSaved
                       ? "border-emerald-300 bg-emerald-50 text-emerald-700"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -558,7 +562,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   type="button"
                   onClick={() => navigate(WIZARD_STEPS[stepIndex + 1].key)}
                   disabled={checking}
-                  className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-wait transition"
+                  className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-wait active:scale-[0.98] transition"
                 >
                   {checking ? (
                     <>

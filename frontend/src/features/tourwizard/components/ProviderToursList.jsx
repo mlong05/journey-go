@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus, Layers, Pencil, Clock, Store, Loader2, Eye, Trash2, MapPin, ImageOff,
-  FileSpreadsheet,
+  FileSpreadsheet, Search, X,
 } from "lucide-react";
 import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -28,6 +28,7 @@ export default function ProviderToursList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -62,7 +63,14 @@ export default function ProviderToursList() {
     TOUR_STATUS_ORDER.forEach((s) => { c[s] = tours.filter((t) => t.status === s).length; });
     return c;
   }, [tours]);
-  const visible = filter === "all" ? tours : tours.filter((t) => t.status === filter);
+  const visible = useMemo(() => {
+    const byStatus = filter === "all" ? tours : tours.filter((t) => t.status === filter);
+    const q = query.trim().toLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter((t) =>
+      `${t.title || ""} ${t.regionName || ""} ${t.themeName || ""}`.toLowerCase().includes(q),
+    );
+  }, [tours, filter, query]);
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages); // xóa bớt tour ở trang cuối → lùi về trang hợp lệ
   const paged = visible.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -140,13 +148,35 @@ export default function ProviderToursList() {
         <KpiTile icon={Store} label="Đang bán" value={counts.PUBLISHED} unit="tour" tone="emerald" />
       </section>
 
-      <div className="shrink-0 flex flex-wrap gap-2">
-        {["all", ...TOUR_STATUS_ORDER].map((s) => (
-          <button key={s} type="button" onClick={() => { setFilter(s); setPage(1); }}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${filter === s ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
-            {s === "all" ? "Tất cả" : TOUR_STATUS[s].label} ({counts[s] ?? 0})
-          </button>
-        ))}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {["all", ...TOUR_STATUS_ORDER].map((s) => (
+            <button key={s} type="button" onClick={() => { setFilter(s); setPage(1); }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition active:scale-[0.97] ${filter === s ? "bg-slate-900 text-white shadow-2xs" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-slate-900"}`}>
+              {s === "all" ? "Tất cả" : TOUR_STATUS[s].label} ({counts[s] ?? 0})
+            </button>
+          ))}
+        </div>
+        <label className="relative flex items-center w-full sm:w-64">
+          <Search size={14} className="pointer-events-none absolute left-3 text-slate-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+            placeholder="Tìm theo tên tour, khu vực..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => { setQuery(""); setPage(1); }}
+              aria-label="Xóa tìm kiếm"
+              className="absolute right-2 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </label>
       </div>
 
       {/* Bảng tour: hàng tiêu đề cố định, chỉ các hàng tour tự cuộn, phân trang ở dưới */}
@@ -210,7 +240,7 @@ export default function ProviderToursList() {
                     <span className="w-8 h-8 flex items-center justify-center shrink-0">
                       {t.status === "DRAFT" && (
                         <button type="button" title="Xóa bản nháp" disabled={busy} onClick={() => remove(t)}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50">
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition active:scale-[0.95] cursor-pointer disabled:opacity-50">
                           {busy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={15} />}
                         </button>
                       )}
@@ -219,7 +249,7 @@ export default function ProviderToursList() {
                       const label = editable ? (t.status === "CHANGES_REQUESTED" ? "Sửa theo ghi chú" : "Tiếp tục sửa") : "Xem tour";
                       return (
                         <button type="button" onClick={open} title={label} aria-label={label}
-                          className={`w-8 h-8 shrink-0 rounded-lg inline-flex items-center justify-center border cursor-pointer transition-colors ${editable ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700" : "bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100"}`}>
+                          className={`w-8 h-8 shrink-0 rounded-lg inline-flex items-center justify-center border cursor-pointer transition active:scale-[0.95] ${editable ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700" : "bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100"}`}>
                           {editable ? <Pencil size={15} /> : <Eye size={15} />}
                         </button>
                       );

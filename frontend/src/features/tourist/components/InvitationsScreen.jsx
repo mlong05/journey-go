@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, AlertTriangle, Mail, CheckCircle2, Clock, Ticket, X, XCircle } from "lucide-react";
+import { Loader2, AlertTriangle, Mail, CheckCircle2, Clock, Ticket, X, XCircle, Compass } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import AccountLayout from "./AccountLayout";
 import { touristService } from "../services/touristService";
@@ -87,12 +87,30 @@ export default function InvitationsScreen() {
           <AlertTriangle size={16} />{state.error}
         </p>
       ) : state.items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <Mail size={30} className="mx-auto text-teal-600" />
-          <p className="mt-2 font-bold text-slate-800">{t("trips.invEmptyTitle")}</p>
-          <p className="mt-1 text-sm text-slate-500">
+        <div className="rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center shadow-[0_10px_30px_-20px_rgba(15,23,42,0.16)]">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/60">
+            <Mail size={26} strokeWidth={1.8} />
+          </div>
+          <p className="text-base font-extrabold text-slate-900">{t("trips.invEmptyTitle")}</p>
+          <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">
             {t("trips.invEmptyDesc")}
           </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              href={ROUTES.HOME}
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98]"
+            >
+              <Compass size={16} />
+              {t("nav.explore")}
+            </Link>
+            <Link
+              href={ROUTES.TRIPS}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-teal-300 hover:bg-teal-50/40 hover:text-teal-800 active:scale-[0.98]"
+            >
+              <Ticket size={16} />
+              {t("nav.myTrips")}
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
@@ -120,7 +138,7 @@ export default function InvitationsScreen() {
                         type="button"
                         onClick={() => setConfirmTarget(inv)}
                         disabled={busyId === inv.id}
-                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98] disabled:opacity-60"
                       >
                         {busyId === inv.id ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                         {t("trips.invConfirmBtn")}
@@ -128,7 +146,7 @@ export default function InvitationsScreen() {
                       {inv.bookingId && (
                         <Link
                           href={ROUTES.TRIP_DETAIL(inv.bookingId)}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 hover:border-teal-300"
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-teal-300 hover:text-teal-700 active:scale-[0.98]"
                         >
                           <Ticket size={15} />{t("trips.invViewBooking")}
                         </Link>
@@ -215,7 +233,7 @@ export default function InvitationsScreen() {
                 type="button"
                 onClick={handleCancelConfirm}
                 disabled={busyId === confirmTarget.id}
-                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
               >
                 Hủy
               </button>
@@ -223,7 +241,7 @@ export default function InvitationsScreen() {
                 type="button"
                 onClick={() => confirm(confirmTarget)}
                 disabled={busyId === confirmTarget.id}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98] disabled:opacity-60"
               >
                 {busyId === confirmTarget.id ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                 Đồng ý xác nhận

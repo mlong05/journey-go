@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import {
-  Plus, Trash2, Sun, CalendarRange, Globe, Lock, Mail, Sparkles,
+  Plus, Trash2, Sun, CalendarRange, Globe, Lock, Mail,
   FileText, ImageIcon, Info, ChevronDown, SlidersHorizontal,
 } from "lucide-react";
 import { Field, TextInput, TextArea, Select, NumberInput, ImageGallery, SingleImage } from "../FormKit";
@@ -72,7 +72,7 @@ const toBody = (f) => ({
 
 function SectionCard({ Icon, title, subtitle, badge, children }) {
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4">
+    <section className="rounded-2xl border border-slate-200/80 bg-slate-50/35 p-4 space-y-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
@@ -176,8 +176,8 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         {/* Quyền hiển thị & Tour riêng theo yêu cầu — căn thẳng hàng với Hình thức tour */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
-              <Sparkles size={13} className="text-emerald-600" /> Quyền xem và mua tour
+            <label className="text-xs font-bold text-slate-700 inline-flex items-center gap-1">
+              Quyền xem và mua tour
               <span className="text-rose-500">*</span>
             </label>
             {form.tourRequestId && (
@@ -209,7 +209,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
                   type="button"
                   disabled={readOnly}
                   onClick={() => update({ visibility: key })}
-                  className={`p-3 rounded-xl border text-left flex items-start gap-2.5 cursor-pointer disabled:cursor-default transition ${
+                  className={`p-3 rounded-xl border text-left flex items-start gap-2.5 cursor-pointer disabled:cursor-default transition active:scale-[0.99] ${
                     active
                       ? "border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-600/15"
                       : "border-slate-200 bg-white hover:bg-slate-50"
@@ -267,7 +267,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
                   type="button"
                   disabled={readOnly}
                   onClick={() => update({ tourFormat: key })}
-                  className={`p-3 rounded-xl border text-left flex items-start gap-2.5 cursor-pointer disabled:cursor-default transition ${
+                  className={`p-3 rounded-xl border text-left flex items-start gap-2.5 cursor-pointer disabled:cursor-default transition active:scale-[0.99] ${
                     active
                       ? "border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-600/15"
                       : "border-slate-200 bg-white hover:bg-slate-50"

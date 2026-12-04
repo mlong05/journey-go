@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, MessageSquare, Sparkles, Headset, Clock, Bot } from "lucide-react";
+import { Plus, Trash2, MessageSquare, History, Headset, Clock } from "lucide-react";
 import { INTL_LOCALE, getLocale, translate, useI18n } from "@/i18n";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import AccountLayout from "@/features/tourist/components/AccountLayout";
@@ -39,11 +39,7 @@ function getSessionStatusBadge(handoffStatus, t) {
       className: "bg-indigo-100 text-indigo-800",
     };
   }
-  return {
-    label: t("aiguide.role.aiGuide"),
-    icon: Bot,
-    className: "bg-teal-100/80 text-teal-800",
-  };
+  return null;
 }
 
 /**
@@ -165,6 +161,16 @@ export default function AiGuidePage() {
 
   const handleCreateSession = async () => {
     setError("");
+    const existingEmpty = sessions.find(
+      (s) =>
+        (s.messageCount || 0) === 0 &&
+        String(s.handoffStatus || "AI_ACTIVE").toUpperCase() === "AI_ACTIVE",
+    );
+    if (existingEmpty) {
+      setActiveSessionId(existingEmpty.id);
+      setMessages([]);
+      return;
+    }
     setLoadingMessages(true);
     try {
       const created = await aiGuideService.createSession(null, true);
@@ -326,7 +332,7 @@ export default function AiGuidePage() {
           type="button"
           disabled={loadingMessages}
           onClick={handleCreateSession}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-teal-800 cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98] cursor-pointer disabled:opacity-50"
         >
           <Plus size={15} />
           {t("aiguide.page.newConversation")}
@@ -339,7 +345,7 @@ export default function AiGuidePage() {
         <aside className="flex min-h-0 flex-col border-b border-slate-200 bg-slate-50/70 md:border-b-0 md:border-r">
           <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-              <Sparkles size={13} className="text-teal-700" />
+              <History size={13} className="text-teal-700" />
               {t("aiguide.page.historyTitle")}
             </span>
             <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
@@ -361,7 +367,7 @@ export default function AiGuidePage() {
               sessions.map((s) => {
                 const active = s.id === activeSessionId;
                 const badge = getSessionStatusBadge(s.handoffStatus, t);
-                const BadgeIcon = badge.icon;
+                const BadgeIcon = badge?.icon;
                 return (
                   <div
                     key={s.id}
@@ -374,20 +380,22 @@ export default function AiGuidePage() {
                         handleSelectSession(s);
                       }
                     }}
-                    className={`group flex items-start justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
+                    className={`group flex items-start justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition active:scale-[0.99] cursor-pointer ${
                       active
                         ? "bg-teal-50 text-teal-900 ring-1 ring-teal-200"
                         : "hover:bg-white text-slate-700"
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}
-                      >
-                        <BadgeIcon size={10} />
-                        {badge.label}
-                      </span>
-                      <p className="mt-1 truncate text-xs font-semibold text-slate-700">
+                      {badge && BadgeIcon && (
+                        <span
+                          className={`mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}
+                        >
+                          <BadgeIcon size={10} />
+                          {badge.label}
+                        </span>
+                      )}
+                      <p className="truncate text-xs font-semibold text-slate-700">
                         {s.lastMessagePreview || t("aiguide.page.newConversation")}
                       </p>
                       <p className="mt-0.5 text-[10px] font-medium text-slate-400">

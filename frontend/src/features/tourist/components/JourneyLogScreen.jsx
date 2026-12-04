@@ -17,7 +17,6 @@ import {
   Loader2,
   MapPin,
   RefreshCw,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
@@ -141,7 +140,7 @@ function JourneyCard({ journey, defaultExpanded }) {
             </h3>
             {points > 0 && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-800">
-                <Sparkles size={12} />+{nf.format(points)} {t("account.journeys.pointsUnit")}
+                <Award size={12} />+{nf.format(points)} {t("account.journeys.pointsUnit")}
               </span>
             )}
           </div>

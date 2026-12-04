@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Loader2, Bell, CheckCheck, ArrowRight } from "lucide-react";
 import AccountLayout from "./AccountLayout";
 import { useNotifications } from "@/context/NotificationContext";
-import { categoryLabel, metaOf, timeAgo } from "@/components/notifications/notificationMeta";
+import { categoryLabel, formatNotificationText, metaOf, timeAgo } from "@/components/notifications/notificationMeta";
 import { ROUTES } from "@/constants/routes";
 import { useT, useI18n } from "@/i18n";
 
@@ -32,11 +32,22 @@ function NotificationList() {
   const ctx = useNotifications();
   const { t, locale } = useI18n();
   const [tab, setTab] = useState("all");
+  const [category, setCategory] = useState("ALL");
+
+  const categories = useMemo(() => {
+    const seen = new Set();
+    for (const n of ctx?.items || []) {
+      if (n.category) seen.add(n.category);
+    }
+    return Array.from(seen);
+  }, [ctx?.items]);
 
   const items = useMemo(() => {
-    const list = ctx?.items || [];
-    return tab === "unread" ? list.filter((n) => !n.read) : list;
-  }, [ctx?.items, tab]);
+    let list = ctx?.items || [];
+    if (tab === "unread") list = list.filter((n) => !n.read);
+    if (category !== "ALL") list = list.filter((n) => n.category === category);
+    return list;
+  }, [ctx?.items, tab, category]);
 
   const unread = ctx?.unread || 0;
 
@@ -51,7 +62,7 @@ function NotificationList() {
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`cursor-pointer rounded-lg px-4 py-2 transition-colors ${
+              className={`cursor-pointer rounded-lg px-4 py-2 transition active:scale-[0.98] ${
                 tab === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -63,12 +74,34 @@ function NotificationList() {
           <button
             type="button"
             onClick={() => ctx?.markAllRead()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-bold text-teal-700 hover:border-teal-300 hover:bg-teal-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-teal-700 transition hover:border-teal-300 hover:bg-teal-50 active:scale-[0.98]"
           >
             <CheckCheck size={15} />{t("notif.markAllRead")}
           </button>
         )}
       </div>
+
+      {categories.length > 1 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
+          {["ALL", ...categories].map((cat) => {
+            const active = category === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                  active
+                    ? "border-teal-700 bg-teal-700 text-white shadow-2xs"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                }`}
+              >
+                {cat === "ALL" ? t("common.all") : categoryLabel(t, cat)}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {ctx?.loading ? (
         <p className="flex gap-2 py-10 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />{t("common.loading")}</p>
@@ -96,9 +129,9 @@ function NotificationList() {
                 <Row
                   {...(href ? { href } : {})}
                   onClick={() => ctx?.markRead(n.id)}
-                  className={`flex w-full cursor-pointer gap-3 rounded-2xl border bg-white p-4 text-left transition-colors ${
+                  className={`flex w-full cursor-pointer gap-3 rounded-2xl border bg-white p-4 text-left transition active:scale-[0.995] ${
                     n.read ? "border-slate-200" : "border-teal-200 bg-teal-50/30"
-                  } ${href ? "hover:border-teal-300" : ""}`}
+                  } ${href ? "hover:border-teal-300 hover:shadow-xs" : ""}`}
                 >
                   <span className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${meta.tone}`}>
                     <Icon size={18} strokeWidth={1.9} />
@@ -106,11 +139,11 @@ function NotificationList() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start gap-2">
                       <span className={`flex-1 text-sm leading-snug ${n.read ? "font-semibold text-slate-700" : "font-extrabold text-slate-900"}`}>
-                        {n.title}
+                        {formatNotificationText(n.title, locale)}
                       </span>
                       {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-500" aria-label={t("notif.unread")} />}
                     </span>
-                    {n.body && <span className="mt-1 block text-[13px] leading-relaxed text-slate-600">{n.body}</span>}
+                    {n.body && <span className="mt-1 block text-[13px] leading-relaxed text-slate-600">{formatNotificationText(n.body, locale)}</span>}
                     <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
                       <span>{categoryLabel(t, n.category)}</span>
                       <span aria-hidden="true">·</span>
@@ -136,7 +169,7 @@ function NotificationList() {
         <button
           type="button"
           onClick={() => ctx?.loadMore()}
-          className="mt-4 w-full cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-600 hover:border-teal-300"
+          className="mt-4 w-full cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-600 transition hover:border-teal-300 hover:text-teal-700 active:scale-[0.99]"
         >
           {t("notif.loadOlder")}
         </button>

@@ -143,6 +143,7 @@ export default function MyPostsScreen() {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
   const load = useCallback(() => touristService.myCommunityPosts()
     .then((items) => setState({ loading: false, items, error: "" }))
@@ -198,6 +199,11 @@ export default function MyPostsScreen() {
     }
   };
 
+  const filteredItems = useMemo(() => {
+    if (statusFilter === "ALL") return items;
+    return items.filter((p) => p.status === statusFilter);
+  }, [items, statusFilter]);
+
   /** Bài nào có thể gửi duyệt lại (bản nháp / bị từ chối / cần chỉnh sửa). */
   const canSubmit = (post) => ["DRAFT", "REJECTED", "NEEDS_REVISION"].includes(post.status);
 
@@ -206,13 +212,23 @@ export default function MyPostsScreen() {
       {confirmDialog}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">{t("community.countTotal", { count: counts.total })}</span>
-          <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{t("community.countPublished", { count: counts.published })}</span>
-          <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">{t("community.countPending", { count: counts.pending })}</span>
-          {counts.rejected > 0 && (
-            <span className="rounded-lg bg-rose-50 px-2.5 py-1 font-semibold text-rose-700">{t("community.countRejected", { count: counts.rejected })}</span>
-          )}
+        <div className="flex flex-wrap gap-2 text-xs" role="group">
+          {[
+            { key: "ALL", label: t("community.countTotal", { count: counts.total }), activeCls: "bg-slate-800 text-white", idleCls: "bg-slate-100 text-slate-600 hover:bg-slate-200" },
+            { key: "PUBLISHED", label: t("community.countPublished", { count: counts.published }), activeCls: "bg-emerald-700 text-white", idleCls: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" },
+            { key: "PENDING_REVIEW", label: t("community.countPending", { count: counts.pending }), activeCls: "bg-amber-600 text-white", idleCls: "bg-amber-50 text-amber-700 hover:bg-amber-100" },
+            ...(counts.rejected > 0 ? [{ key: "REJECTED", label: t("community.countRejected", { count: counts.rejected }), activeCls: "bg-rose-600 text-white", idleCls: "bg-rose-50 text-rose-700 hover:bg-rose-100" }] : []),
+          ].map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => setStatusFilter(pill.key)}
+              aria-pressed={statusFilter === pill.key}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 font-bold transition ${statusFilter === pill.key ? pill.activeCls : pill.idleCls}`}
+            >
+              {pill.label}
+            </button>
+          ))}
         </div>
         <button
           type="button"
@@ -248,9 +264,9 @@ export default function MyPostsScreen() {
         <p role="alert" className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
           <AlertTriangle size={16} />{state.error}
         </p>
-      ) : items.length ? (
+      ) : filteredItems.length ? (
         <ul className="space-y-3">
-          {items.map((p) => (
+          {filteredItems.map((p) => (
             <li key={p.id} className="rounded-3xl border border-slate-200 bg-white">
               <PostCard post={p} />
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">

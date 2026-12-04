@@ -283,7 +283,7 @@ export default function RewardsScreen() {
                               </span>
                             </div>
                             <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-1.5">
-                              <code className="min-w-0 truncate font-mono text-xs font-bold text-teal-800">
+                              <code className={`min-w-0 truncate font-mono text-xs font-bold ${available ? "text-teal-800" : "text-slate-400 line-through"}`}>
                                 {v.userVoucherCode}
                               </code>
                               {available && v.userVoucherCode && (

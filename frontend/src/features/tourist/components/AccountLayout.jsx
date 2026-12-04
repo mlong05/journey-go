@@ -10,7 +10,7 @@ import {
   MessageCircle,
   Gift,
   Trophy,
-  Sparkles,
+  Bot,
   Compass,
   PenSquare,
   Star,
@@ -48,7 +48,7 @@ export const ACCOUNT_GROUPS = [
     titleKey: "account.groupContact",
     items: [
       { href: ROUTES.ACCOUNT_TOUR_REQUESTS, label: "Tour theo nhu cầu", labelKey: "nav.tourRequests", Icon: Compass, match: (p) => p.startsWith("/account/requests") },
-      { href: ROUTES.ACCOUNT_AI_GUIDE, labelKey: "merge.nav.aiGuide", Icon: Sparkles, match: (p) => p.startsWith("/account/ai-guide") },
+      { href: ROUTES.ACCOUNT_AI_GUIDE, labelKey: "merge.nav.aiGuide", Icon: Bot, match: (p) => p.startsWith("/account/ai-guide") },
       { href: ROUTES.ACCOUNT_MESSAGES, labelKey: "account.providerMessages", Icon: MessageCircle, match: (p) => p.startsWith("/account/messages"), badge: "unread" },
       { href: ROUTES.ACCOUNT_NOTIFICATIONS, labelKey: "notif.title", Icon: Bell, match: (p) => p.startsWith("/account/notifications"), badge: "notifications" },
       { href: ROUTES.ACCOUNT_INVITATIONS, labelKey: "account.invitations", Icon: Ticket, match: (p) => p.startsWith("/account/invitations") },
@@ -106,11 +106,11 @@ function UserCard({ summary }) {
   const name = me?.fullName || user?.fullName || "";
   const avatar = me?.avatarUrl || user?.avatarUrl;
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_6px_20px_-14px_rgba(15,23,42,0.18)]">
-      <Link href={ROUTES.ACCOUNT} className="group flex items-center gap-3">
+    <div className="shrink-0 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_6px_20px_-14px_rgba(15,23,42,0.18)]">
+      <Link href={ROUTES.ACCOUNT} className="group flex items-center gap-2.5">
         {avatar
-          ? <img src={avatar} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-teal-50 transition group-hover:ring-teal-200" />
-          : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-teal-700 text-sm font-bold text-white ring-2 ring-teal-50 transition group-hover:bg-teal-800">{initials(name)}</span>}
+          ? <img src={avatar} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-teal-50 transition group-hover:ring-teal-200" />
+          : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-teal-700 text-xs font-bold text-white ring-2 ring-teal-50 transition group-hover:bg-teal-800">{initials(name)}</span>}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-slate-900 transition group-hover:text-teal-800">{name}</p>
           <p className="truncate text-xs text-slate-500">{me?.email || user?.email}</p>
@@ -118,7 +118,7 @@ function UserCard({ summary }) {
       </Link>
       <Link
         href={ROUTES.ACCOUNT_REWARDS}
-        className="mt-3.5 grid grid-cols-2 divide-x divide-orange-200/70 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/90 to-amber-50/70 px-2 py-2 text-center text-xs font-semibold text-orange-900 transition hover:border-orange-200 hover:from-orange-100/80 hover:to-amber-100/60"
+        className="mt-2.5 grid grid-cols-2 divide-x divide-orange-200/70 rounded-xl border border-orange-100 bg-gradient-to-r from-orange-50/90 to-amber-50/70 px-2 py-1.5 text-center text-xs font-semibold text-orange-900 transition hover:border-orange-200 hover:from-orange-100/80 hover:to-amber-100/60 active:scale-[0.99]"
       >
         <span className="truncate px-1">
           <b className="font-extrabold tabular-nums">{(summary?.points ?? 0).toLocaleString(INTL_LOCALE[locale])}</b>{" "}
@@ -141,7 +141,8 @@ function NavItem({ item, pathname, unread, unreadNotifications, unclaimedAchieve
       href={item.href}
       onClick={onClick}
       aria-current={on ? "page" : undefined}
-      className={`group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-all ${
+      data-active={on ? "true" : undefined}
+      className={`group flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] transition active:scale-[0.98] ${
         on
           ? "bg-teal-50/90 font-bold text-teal-800 shadow-[inset_3px_0_0_0_#0f766e]"
           : "font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -264,21 +265,39 @@ function AccountBody({ pathname, title, description, actions, backHref, narrow, 
   const summary = useAccountSummary();
   const notif = useNotifications();
   const t = useT();
+  const navRef = useRef(null);
   const unread = summary?.unread || 0;
-  const unreadNotifications = notif?.unreadCount || 0;
+  const unreadNotifications = notif?.unread ?? notif?.unreadCount ?? 0;
   const unclaimedAchievements = summary?.unclaimedAchievements || 0;
+
+  // Giữ mục menu đang chọn luôn nằm trong vùng nhìn thấy của sidebar (chỉ cuộn bên trong nav, không cuộn trang).
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const activeEl = nav.querySelector('[data-active="true"]');
+    if (!activeEl) return;
+    const navRect = nav.getBoundingClientRect();
+    const elRect = activeEl.getBoundingClientRect();
+    if (elRect.bottom > navRect.bottom) {
+      nav.scrollTop += elRect.bottom - navRect.bottom + 8;
+    } else if (elRect.top < navRect.top) {
+      nav.scrollTop -= navRect.top - elRect.top + 8;
+    }
+  }, [pathname]);
+
   return (
     <div className="mx-auto grid max-w-page grid-cols-1 gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7 lg:px-8">
       <MobileSectionPicker pathname={pathname} unread={unread} unreadNotifications={unreadNotifications} unclaimedAchievements={unclaimedAchievements} />
-      <aside className="hidden min-w-0 space-y-3.5 lg:sticky lg:top-24 lg:block lg:self-start">
+      <aside className="hidden min-w-0 lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:gap-3 lg:self-start">
         <UserCard summary={summary} />
         <nav
+          ref={navRef}
           aria-label={t("shell.account")}
-          className="space-y-3.5 rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-[0_6px_20px_-14px_rgba(15,23,42,0.18)]"
+          className="min-h-0 flex-1 space-y-2.5 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-2 shadow-[0_6px_20px_-14px_rgba(15,23,42,0.18)] [scrollbar-width:thin]"
         >
           {ACCOUNT_GROUPS.map((g, idx) => (
-            <div key={g.titleKey} className={idx > 0 ? "border-t border-slate-100 pt-3" : ""}>
-              <p className="px-3 pb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t(g.titleKey)}</p>
+            <div key={g.titleKey} className={idx > 0 ? "border-t border-slate-100 pt-2.5" : ""}>
+              <p className="px-3 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t(g.titleKey)}</p>
               <div className="space-y-0.5">
                 {g.items.map((it) => (
                   <NavItem

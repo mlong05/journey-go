@@ -174,6 +174,8 @@ function BadgeThumb({ achievement, tierMeta }) {
   );
 }
 
+const stripEmoji = (s) => String(s || "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s{2,}/g, " ").trim();
+
 function AchievementCard({ item, categoryMeta, claiming, onClaim }) {
   const { t, locale } = useI18n();
   const numLocale = INTL_LOCALE[locale];
@@ -259,9 +261,9 @@ function AchievementCard({ item, categoryMeta, claiming, onClaim }) {
             +{(item.pointsReward ?? 0).toLocaleString(numLocale)} JP
           </p>
           {item.badgeName && (
-            <p className="mt-1 flex items-center gap-1 truncate text-[11px] font-semibold text-slate-500 sm:justify-end" title={item.badgeName}>
+            <p className="mt-1 flex items-center gap-1 truncate text-[11px] font-semibold text-slate-500 sm:justify-end" title={stripEmoji(item.badgeName)}>
               <Award size={12} className="shrink-0 text-teal-700" />
-              <span className="truncate max-w-[160px]">{item.badgeName}</span>
+              <span className="truncate max-w-[160px]">{stripEmoji(item.badgeName)}</span>
             </p>
           )}
         </div>
@@ -827,7 +829,7 @@ export default function AchievementsScreen() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold text-slate-900">{b.name}</p>
+                            <p className="truncate text-sm font-bold text-slate-900">{stripEmoji(b.name)}</p>
                             {b.bonusPoints > 0 && (
                               <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-amber-700">
                                 <Coins size={12} />

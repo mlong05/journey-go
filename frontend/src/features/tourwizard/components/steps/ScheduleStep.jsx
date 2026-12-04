@@ -135,7 +135,7 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
                     key={t}
                     type="button"
                     onClick={() => updateInfo({ departureTime: t }, "departureTime")}
-                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition active:scale-[0.96] cursor-pointer ${
                       info.departureTime === t
                         ? "border-emerald-600 bg-emerald-50 text-emerald-800"
                         : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700"

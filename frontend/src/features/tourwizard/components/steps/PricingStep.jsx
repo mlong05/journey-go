@@ -77,8 +77,8 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
           Loại khách và độ tuổi do nền tảng quy định. Nhập 0đ nếu loại khách đó được miễn phí; tích
           &ldquo;Tính slot&rdquo; nếu loại khách đó chiếm 1 chỗ.
         </p>
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="grid grid-cols-12 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+        <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+          <div className="hidden sm:grid grid-cols-12 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500 uppercase tracking-wide">
             <span className="col-span-3">Loại khách</span>
             <span className="col-span-3">Độ tuổi</span>
             <span className="col-span-4">Giá tiền</span>
@@ -88,10 +88,13 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
             const p = form.prices.find((x) => x.guestType === g.key);
             const e = err(`prices.${g.key}`);
             return (
-              <div key={g.key} className="grid grid-cols-12 items-center px-3 py-2.5 border-t border-slate-100 gap-2">
-                <span className="col-span-3 text-sm font-bold text-slate-800">{g.label}</span>
-                <span className="col-span-3 text-xs text-slate-500">{g.age}</span>
-                <div className="col-span-4">
+              <div key={g.key} className="grid grid-cols-1 sm:grid-cols-12 sm:items-center px-3 py-3 sm:py-2.5 border-t border-slate-100 first:border-t-0 sm:first:border-t gap-2">
+                <div className="sm:col-span-3 flex items-baseline justify-between sm:block">
+                  <span className="text-sm font-bold text-slate-800">{g.label}</span>
+                  <span className="sm:hidden text-xs text-slate-500">{g.age}</span>
+                </div>
+                <span className="hidden sm:block sm:col-span-3 text-xs text-slate-500">{g.age}</span>
+                <div className="sm:col-span-4">
                   <MoneyInput value={p.price} suffix="đ" disabled={readOnly} placeholder="0"
                     error={e} onChange={(v) => setPrice(g.key, { price: v })} />
                   {p.price != null && Number(p.price) === 0 ? (
@@ -99,17 +102,18 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
                   ) : (
                     !readOnly && (
                       <button type="button" onClick={() => setPrice(g.key, { price: 0 })}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-emerald-700 hover:underline mt-1 cursor-pointer">
+                        className="mt-1.5 inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 active:scale-[0.97] cursor-pointer">
                         Đặt miễn phí
                       </button>
                     )
                   )}
                   {e && <p className="text-[11px] font-bold text-rose-600 mt-1">{e}</p>}
                 </div>
-                <div className="col-span-2 flex justify-center">
+                <label className="sm:col-span-2 flex items-center sm:justify-center gap-2 cursor-pointer">
                   <input type="checkbox" className="w-4 h-4 accent-emerald-600 cursor-pointer" disabled={readOnly}
                     checked={!!p.countsTowardSlot} onChange={(ev) => setPrice(g.key, { countsTowardSlot: ev.target.checked })} />
-                </div>
+                  <span className="sm:hidden text-xs font-semibold text-slate-600">Tính slot</span>
+                </label>
               </div>
             );
           })}
@@ -141,7 +145,7 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
           error={err("cancellationPolicy")} onBlur={() => markTouched("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value }, "cancellationPolicy")} />
         {!readOnly && !form.cancellationPolicy && (
           <button type="button" onClick={() => update({ cancellationPolicy: POLICY_SAMPLE })}
-            className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer inline-flex items-center gap-1">
+            className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-[0.97] cursor-pointer">
             <Users size={12} /> Dùng mẫu gợi ý
           </button>
         )}

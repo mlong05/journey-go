@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  Sparkles,
+  Lightbulb,
   Send,
   BookOpen,
   Compass,
@@ -240,7 +240,7 @@ export default function AiChatThread({
                 type="button"
                 onClick={handleReturnToAiClick}
                 disabled={handoffLoading}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 {handoffLoading ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -255,7 +255,7 @@ export default function AiChatThread({
                 type="button"
                 onClick={() => onRequestHumanSupport("")}
                 disabled={handoffLoading}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 {handoffLoading ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -302,7 +302,7 @@ export default function AiChatThread({
                       type="button"
                       onClick={() => onSend(prompt)}
                       disabled={sending}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 shadow-2xs transition hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 shadow-2xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                     >
                       <Compass size={12} className="shrink-0 text-teal-600" />
                       <span className="text-left">{prompt}</span>
@@ -376,7 +376,7 @@ export default function AiChatThread({
                               : "bg-slate-100 text-slate-600"
                           }`}
                         >
-                          <Sparkles size={10} />
+                          {msg.mode === "TASK_HINT" ? <Lightbulb size={10} /> : <BookOpen size={10} />}
                           {msg.mode === "TASK_HINT"
                             ? t("aiguide.mode.taskHint")
                             : t("aiguide.mode.guide")}
@@ -479,7 +479,7 @@ export default function AiChatThread({
             type="submit"
             disabled={sending || !question.trim()}
             aria-label={t("aiguide.action.sendMessage")}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300 cursor-pointer"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-slate-300 cursor-pointer"
           >
             {sending ? (
               <Loader2 size={16} className="animate-spin" />

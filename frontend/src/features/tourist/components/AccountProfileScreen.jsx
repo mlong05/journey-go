@@ -100,19 +100,19 @@ function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCov
 
       <div className="jg-passport-page px-5 pb-5 sm:px-6 sm:pb-6">
         <div className="flex flex-col gap-3.5 sm:flex-row sm:items-end">
-          {/* Ảnh đại diện hộ chiếu: luôn có badge camera nhỏ ở góc để người dùng nhận biết đổi ảnh được */}
+          {/* Ảnh đại diện tròn đồng bộ toàn hệ thống, có nút camera nhỏ ở góc */}
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={avatarBusy}
             aria-label={t("account.profile.changeAvatarAria")}
-            className="group relative -mt-12 h-[116px] w-[96px] shrink-0 rounded-2xl border-4 border-white bg-teal-700 shadow-[0_10px_24px_-10px_rgba(15,23,42,0.5)] cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/40"
+            className="group relative -mt-12 h-24 w-24 shrink-0 rounded-full border-4 border-white bg-teal-700 shadow-[0_10px_24px_-10px_rgba(15,23,42,0.5)] cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/40"
           >
-            <span className="block h-full w-full overflow-hidden rounded-xl">
+            <span className="block h-full w-full overflow-hidden rounded-full">
               {user?.avatarUrl
                 ? <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
                 : <span className="grid h-full w-full place-items-center text-3xl font-extrabold text-white">{initials(user?.fullName)}</span>}
-              <span className="absolute inset-0 grid place-items-center rounded-xl bg-slate-900/50 text-xs font-bold text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-slate-900/50 text-xs font-bold text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
                 {avatarBusy
                   ? <Loader2 size={18} className="animate-spin" />
                   : <span className="flex flex-col items-center gap-1"><Camera size={16} />{t("account.profile.changeAvatar")}</span>}
@@ -120,7 +120,7 @@ function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCov
             </span>
             <span
               aria-hidden="true"
-              className="absolute -bottom-1.5 -right-1.5 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-teal-700 text-white shadow-sm transition group-hover:bg-teal-800"
+              className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-teal-700 text-white shadow-sm transition group-hover:bg-teal-800"
             >
               {avatarBusy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
             </span>

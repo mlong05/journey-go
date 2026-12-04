@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Sparkles,
   Plus,
   Calendar,
   Users,
@@ -142,13 +141,15 @@ export default function TourRequestsScreen() {
       title={t("account.req.title")}
       description={t("account.req.subtitle")}
       actions={
-        <Link
-          href={ROUTES.ACCOUNT_TOUR_REQUEST_NEW}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98]"
-        >
-          <Plus size={16} />
-          {t("account.req.newBtn")}
-        </Link>
+        !loading && requests.length === 0 ? null : (
+          <Link
+            href={ROUTES.ACCOUNT_TOUR_REQUEST_NEW}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98]"
+          >
+            <Plus size={16} />
+            {t("account.req.newBtn")}
+          </Link>
+        )
       }
     >
       <div className="space-y-5">
@@ -217,7 +218,7 @@ export default function TourRequestsScreen() {
                     key={f.key}
                     type="button"
                     onClick={() => setFilter(f.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] cursor-pointer ${
                       active
                         ? "border-teal-700 bg-teal-700 text-white shadow-2xs"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
@@ -242,7 +243,7 @@ export default function TourRequestsScreen() {
                 <button
                   type="button"
                   onClick={() => setFilter("ALL")}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50 cursor-pointer"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-teal-700 transition hover:bg-teal-50 active:scale-[0.98] cursor-pointer"
                 >
                   {t("account.req.emptyFilterReset")}
                 </button>
@@ -332,16 +333,16 @@ export default function TourRequestsScreen() {
                           {item.status === "FULFILLED" && item.fulfilledTourId && (
                             <Link
                               href={ROUTES.TOUR_DETAIL(item.fulfilledTourId)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700 active:scale-[0.98]"
                             >
-                              <Sparkles size={13} />
+                              <CheckCircle2 size={13} />
                               {t("account.req.viewAndBookPrivate")}
                               <ExternalLink size={12} />
                             </Link>
                           )}
                           <Link
                             href={ROUTES.ACCOUNT_TOUR_REQUEST_DETAIL(item.id)}
-                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-teal-300 hover:text-teal-800"
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-teal-300 hover:text-teal-800 active:scale-[0.98]"
                           >
                             {t("account.req.detailBtn")}
                             <ChevronRight size={14} />

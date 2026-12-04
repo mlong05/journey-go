@@ -38,6 +38,25 @@ export const categoryLabel = (t, category) =>
   t(CATEGORY_META[category] ? `notifCategory.${category}` : "notifCategory.FALLBACK");
 
 /**
+ * Làm sạch tiêu đề / nội dung thông báo từ backend trước khi hiển thị:
+ *  - Bỏ emoji trang trí (🎉, ✨...) để giao diện gọn gàng, thực tế.
+ *  - Đổi ngày ISO `YYYY-MM-DD` sang `DD/MM/YYYY` (tiếng Việt) và `(0 ngày nữa)` → `(hôm nay)`.
+ */
+export function formatNotificationText(text, locale = "vi") {
+  if (!text) return "";
+  let out = String(text)
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (locale === "vi") {
+    out = out
+      .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$3/$2/$1")
+      .replace(/\(\s*0\s+ngày nữa\s*\)/gi, "(hôm nay)");
+  }
+  return out;
+}
+
+/**
  * "Vừa xong", "5 phút trước", "Hôm qua", "03/11"...
  * Truyền [t] + [locale] (useI18n) để hiện theo ngôn ngữ đã chọn; không truyền ⇒ tiếng Việt (trang quản trị).
  */

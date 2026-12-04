@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Sparkles, Compass, Mail, MapPin, Smartphone } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Bot, Compass, Mail, MapPin, Smartphone } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { LogoutModal, useLogout } from "@/features/auth";
 import { AiGuideFloatingWidget } from "@/features/aiguide";
@@ -36,7 +36,7 @@ const initials = (name) =>
 const TOURIST_MENU = [
   [ROUTES.ACCOUNT, "nav.myAccount", UserRound],
   [ROUTES.ACCOUNT_TOUR_REQUESTS, "nav.tourRequests", Compass],
-  [ROUTES.ACCOUNT_AI_GUIDE, "merge.nav.aiGuide", Sparkles],
+  [ROUTES.ACCOUNT_AI_GUIDE, "merge.nav.aiGuide", Bot],
   [ROUTES.ACCOUNT_MESSAGES, "nav.messages", MessageCircle, "unread"],
   [ROUTES.ACCOUNT_REWARDS, "nav.rewards", Gift],
 ];
@@ -52,7 +52,18 @@ function AccountMenu({ user, role, staffHome, onLogout }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [freshAvatar, setFreshAvatar] = useState(null);
   const ref = useRef(null);
+  // Đồng bộ avatar mới nhất từ /auth/me (trường hợp user mới đổi ảnh đại diện sau khi đăng nhập).
+  useEffect(() => {
+    if (staffHome || !user?.id) return;
+    let alive = true;
+    touristService.me()
+      .then((me) => { if (alive && me?.avatarUrl) setFreshAvatar(me.avatarUrl); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [staffHome, user?.id]);
+  const avatarUrl = freshAvatar || user?.avatarUrl;
   // Số tin nhắn chưa đọc (du khách): tải khi mở menu.
   useEffect(() => {
     if (!open || staffHome) return;
@@ -74,9 +85,9 @@ function AccountMenu({ user, role, staffHome, onLogout }) {
     <div className="relative" ref={ref}>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu"
         className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 hover:border-teal-300 cursor-pointer">
-        {user?.avatarUrl
+        {avatarUrl
           // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện lưu trên Cloudinary / Google
-          ? <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+          ? <img src={avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
           : <span className="grid h-8 w-8 place-items-center rounded-full bg-teal-700 text-xs font-bold text-white">{initials(user?.fullName)}</span>}
         <span className="hidden min-w-0 text-left leading-tight sm:block">
           <span className="block max-w-[150px] truncate text-sm font-semibold text-slate-700">{user?.fullName || user?.email}</span>
@@ -295,7 +306,7 @@ export default function TouristShell({ children, desktopFixed = false }) {
         {/* Vùng nội dung có tên riêng ⇒ trượt khi chuyển trang, header & footer đứng yên */}
         <main className="flex-1" style={{ viewTransitionName: "jg-page" }}>{children}</main>
         {desktopFixed ? <div className="lg:hidden"><TouristFooter /></div> : <TouristFooter />}
-        <AiGuideFloatingWidget />
+        {!pathname?.startsWith("/account/ai-guide") && <AiGuideFloatingWidget />}
       </TouristNotificationProvider>
     </div>
   );
