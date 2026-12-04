@@ -1666,7 +1666,10 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
       setFormError("Vui lòng nhập mã tham chiếu giao dịch chuyển khoản.");
       return;
     }
-    if (!evidence.trim()) {
+    // Bằng chứng = mô tả/dán link của Admin (evidence) HOẶC ảnh đã tải lên
+    // (evidenceUrl). Hai nguồn độc lập — Admin có thể chỉ tải ảnh, chỉ dán link,
+    // hoặc làm cả hai.
+    if (!evidence.trim() && !evidenceUrl) {
       setFormError(
         "Vui lòng nhập bằng chứng chuyển khoản (ảnh chụp biên lai hoặc mô tả giao dịch).",
       );
@@ -1708,7 +1711,9 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
 
     onSubmit({
       transferReference: reference.trim(),
-      transferEvidence: evidence.trim(),
+      // Ảnh đã tải lên (nếu có) được gửi kèm làm bằng chứng; mô tả/link do
+      // Admin gõ trong ô "Mô tả giao dịch chuyển khoản" được giữ nguyên.
+      transferEvidence: [evidence.trim(), evidenceUrl].filter(Boolean).join("\n"),
       transferNote: note.trim() || null,
       transferredAt: new Date().toISOString(),
     });
@@ -1725,8 +1730,14 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
       const url = res?.data?.url ?? res?.url ?? null;
       if (!url) throw new Error("Máy chủ không trả về đường dẫn ảnh.");
       setEvidenceUrl(url);
-      // Ghi luôn vào ô bằng chứng để không mất dữ liệu khi submit.
-      setEvidence((prev) => (prev ? `${prev}\n${url}` : url));
+      // ⚠️ KHÔNG tự chèn URL vào ô "Mô tả giao dịch chuyển khoản".
+      //
+      // Ô này là nơi Admin ghi mô tả/dán link THỦ CÔNG — tự động nhét URL ảnh
+      // vào sẽ làm nội dung bị lẫn lộn (và phần "dán link ảnh" của Admin bị
+      // coi như đã điền ⇒ mất không gian mô tả thực sự của giao dịch).
+      //
+      // Ảnh đã tải lên vẫn được gửi lên server qua `evidenceUrl` (xem `handleSubmit`)
+      // nên bằng chứng KHÔNG bị mất.
     } catch (err) {
       setUploadError(
         err?.message || "Không tải được ảnh lên. Vui lòng thử lại hoặc dán link ảnh.",
