@@ -136,8 +136,30 @@ class ApiClient {
     window.dispatchEvent(new Event("storage"));
   }
 
+  /**
+   * Gộp query params vào URL.
+   *
+   * <p>⚠️ `fetch` KHÔNG hỗ trợ `params` — đó là tuỳ chọn của axios. Nếu gửi
+   * `options.params` thẳng cho `fetch`, tham số bị bỏ qua im lặng ⇒ backend trả
+   * `400 "Thiếu tham số bắt buộc"` dù phía gọi đã truyền đúng giá trị.
+   */
+  buildUrl(endpoint, params) {
+    const base = `${this.baseUrl}${endpoint}`;
+    if (!params || typeof params !== "object") {
+      return base;
+    }
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === "") return;
+      search.append(key, String(value));
+    });
+    const qs = search.toString();
+    if (!qs) return base;
+    return `${base}${endpoint.includes("?") ? "&" : "?"}${qs}`;
+  }
+
   async request(endpoint, options = {}, isRetry = false) {
-    const url = `${this.baseUrl}${endpoint}`;
+    const url = this.buildUrl(endpoint, options.params);
     const token = this.getAccessToken();
 
     const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -151,6 +173,8 @@ class ApiClient {
 
     const config = {
       ...options,
+      // `params` đã được nối vào URL ⇒ không cần (và không nên) đưa vào init của fetch.
+      params: undefined,
       headers,
     };
 
