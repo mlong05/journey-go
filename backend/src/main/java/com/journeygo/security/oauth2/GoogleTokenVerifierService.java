@@ -160,10 +160,6 @@ public class GoogleTokenVerifierService {
     }
 
     /** Danh sách client id được phép nhận idToken. */
-    public Set<String> getAllowedClientIds() {
-        return allowedClientIds();
-    }
-
     private Set<String> allowedClientIds() {
         Set<String> ids = new LinkedHashSet<>();
         if (primaryClientId != null && !primaryClientId.isBlank()

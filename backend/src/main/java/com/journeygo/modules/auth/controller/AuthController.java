@@ -5,7 +5,6 @@ import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.auth.dto.*;
 import com.journeygo.modules.auth.service.AuthService;
-import com.journeygo.security.oauth2.GoogleTokenVerifierService;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.UserRepository;
 import com.journeygo.security.UserPrincipal;
@@ -21,8 +20,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
@@ -32,7 +29,6 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final com.journeygo.common.service.CloudinaryService cloudinaryService;
-    private final GoogleTokenVerifierService googleTokenVerifierService;
 
     @PostMapping("/login")
     @Operation(summary = "Đăng nhập", description = "Đăng nhập bằng email và mật khẩu, trả về Access Token và Refresh Token")
@@ -54,18 +50,6 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
         AuthResponse authResponse = authService.processGoogleAuth(request);
         return ResponseEntity.ok(ApiResponse.success("Xác thực tài khoản Google thành công", authResponse));
-    }
-
-    @GetMapping("/google/config")
-    @Operation(summary = "Lấy cấu hình Google OAuth2 của máy chủ",
-            description = "Trả về danh sách client id mà máy chủ CHẤP NHẬN (audience hợp lệ của idToken) "
-                    + "để client (Web/Mobile) tự kiểm tra cấu hình trước khi mở Google SDK. "
-                    + "Mục đích: phát hiện sớm sai cấu hình (client ID thuộc Google Cloud project khác) "
-                    + "thay vì để backend từ chối idToken với thông báo chung chung.")
-    public ResponseEntity<ApiResponse<List<String>>> googleConfig() {
-        return ResponseEntity.ok(ApiResponse.success(
-                "Lấy cấu hình Google thành công",
-                new java.util.ArrayList<>(googleTokenVerifierService.getAllowedClientIds())));
     }
 
     @PostMapping("/oauth2/exchange")

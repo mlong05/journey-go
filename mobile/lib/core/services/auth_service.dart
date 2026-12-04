@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
 import '../models/auth_models.dart';
@@ -182,17 +182,18 @@ class AuthService {
       return authResponse;
     } else {
       await TokenStorage.clear();
-      // ⚠️ KHÔNG nuốt message lỗi của backend: nếu không, mọi lỗi (sai cấu hình
-      // OAuth, audience sai, tài khoản bị vô hiệu hóa, ...) đều hiển thị chung
-      // là "Tài khoản hoặc mật khẩu không hợp lệ!" ⇒ không ai đoán được nguyên nhân.
-      //
-      // `_extractErrorMessage` trả về message tiếng Việt của backend (đã an toàn),
-      // hoặc thông báo theo mã lỗi (401/403/404/server) nếu body không đọc được.
-      final errorMessage = _extractErrorMessage(response);
-      debugPrint(
-        '[Auth] Google login failed (${response.statusCode}): $errorMessage',
+      String serverMsg = '';
+      try {
+        final dynamic decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map && decoded['message'] != null) {
+          serverMsg = decoded['message'].toString().trim();
+        }
+      } catch (_) {}
+      throw Exception(
+        serverMsg.isNotEmpty
+            ? serverMsg
+            : 'Đăng nhập Google thất bại (HTTP ${response.statusCode}).',
       );
-      throw Exception(errorMessage);
     }
   }
 
