@@ -4275,7 +4275,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get jsCompleteAllHint =>
-      'Nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi. Bỏ qua trạm nào thì không có thưởng hoàn thành.';
+      'Hoàn thành tất cả các trạm để nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi.';
 
   @override
   String jsSkippedNoBonus(int count) {

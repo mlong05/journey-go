@@ -309,38 +309,6 @@ class _JourneyScreenState extends State<JourneyScreen> {
     }
   }
 
-  Future<void> _skip(JourneyDestination dest) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(appL10n.jsSkipTitle),
-        content: Text(
-          appL10n.jsSkipMessage(dest.name),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(appL10n.coStay)),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(appL10n.jsSkip, style: const TextStyle(color: AppCultureColors.error)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _busyDestinationId = dest.destinationId);
-    try {
-      await _service.skipDestination(journeyId: _journey!.id, destinationId: dest.destinationId);
-      await _load(silent: true);
-      // Bỏ qua điểm cuối cũng kết thúc hành trình
-      if (mounted && (_journey?.isCompleted ?? false)) await _celebrateCompletion();
-    } on ApiException catch (e) {
-      if (mounted) _snack(e.message);
-    } finally {
-      if (mounted) setState(() => _busyDestinationId = null);
-    }
-  }
-
   Future<void> _loadCultureRead(TourJourney journey) async {
     final read = <int>{};
     for (final d in journey.destinations.where((d) => d.checkedIn)) {
@@ -1633,11 +1601,6 @@ class _JourneyScreenState extends State<JourneyScreen> {
           style: _outlineStyle(),
           icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
           label: Text(appL10n.jsScanQr),
-        ),
-        TextButton(
-          onPressed: busy ? null : () => _skip(dest),
-          style: TextButton.styleFrom(foregroundColor: AppInk.muted),
-          child: Text(appL10n.jsSkipStop, style: const TextStyle(fontSize: 12.5)),
         ),
       ],
     );

@@ -69,11 +69,6 @@ class JourneyService {
     return CheckInResult.fromJson(data);
   }
 
-  /// PATCH /journeys/{id}/destinations/{destId}/skip
-  Future<void> skipDestination({required int journeyId, required int destinationId}) async {
-    await ApiClient.request('PATCH', '/journeys/$journeyId/destinations/$destinationId/skip');
-  }
-
   /// GET /journeys/{id}/destinations/{stopId}/checkpoints: vùng check-in của trạm và vị trí các hoạt động
   /// thực địa (không kèm mã QR / đáp án). Backend chỉ trả khi đã check-in trạm.
   Future<StopCheckpoints> getCheckpoints({required int journeyId, required int destinationId}) async {

@@ -4136,7 +4136,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get jsCompleteAllHint =>
-      '完走ボーナスと旅のまとめを獲得できます。スキップした地点があると完走ボーナスはもらえません。';
+      'すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。';
 
   @override
   String jsSkippedNoBonus(int count) {

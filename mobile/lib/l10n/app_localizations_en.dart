@@ -4556,7 +4556,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jsCompleteAllHint =>
-      'Earn completion points and a trip summary. Skipping any stop forfeits the completion reward.';
+      'Complete all stops to earn completion points and a trip summary.';
 
   @override
   String jsSkippedNoBonus(int count) {

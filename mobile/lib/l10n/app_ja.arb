@@ -1361,7 +1361,7 @@
   "jsScanQrShort": "QRスキャン",
   "jsSkipStop": "この地点をスキップ",
   "jsCompleteAll": "全{count}か所を制覇",
-  "jsCompleteAllHint": "完走ボーナスと旅のまとめを獲得できます。スキップした地点があると完走ボーナスはもらえません。",
+  "jsCompleteAllHint": "すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。",
   "jsSkippedNoBonus": "{count}か所をスキップしたため、完走ボーナスは獲得できませんでした。",
   "jsStatPoints": "ポイント",
   "jsStatPerfectChallenges": "満点チャレンジ",
