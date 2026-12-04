@@ -38,7 +38,10 @@ class TourStyle {
           Icons.temple_buddhist_rounded,
         );
       default:
-        return const TourStyle([AppCultureColors.oceanBlue, AppCultureColors.oceanDark], Icons.explore_rounded);
+        return const TourStyle(
+          [AppCultureColors.jadeGradientStart, AppCultureColors.jadeGradientEnd],
+          Icons.explore_rounded,
+        );
     }
   }
 }

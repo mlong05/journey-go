@@ -25,7 +25,6 @@ import '../chat/ai_guide_chat_screen.dart';
 import '../journey/journey_launcher.dart';
 import '../journey/task_screen.dart';
 import '../modals/notification_dialog.dart';
-import '../common/ai_mascot.dart';
 import '../common/heritage_motion.dart';
 import '../common/ink.dart';
 import '../common/tab_refresh.dart';
@@ -901,8 +900,7 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     );
   }
 
-  /// Nút hướng dẫn viên ảo AI trên thanh đầu trang: linh vật robot "động" (nhấp nhô, chớp mắt, ăng-ten
-  /// nhấp nháy, vòng sáng lan ra) để du khách mở app là thấy ngay. Nhấn có hiệu ứng thu nhỏ; mở trang hỏi AI.
+  /// Nút hướng dẫn viên AI trên thanh đầu trang — đồng bộ màu Xanh ngọc di sản, thực tế & gọn gàng.
   Widget _buildAiButton() {
     return Semantics(
       button: true,
@@ -915,14 +913,32 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              const AiMascot(size: 46, pulseRing: true),
-              // Chấm "đang trực tuyến" nhỏ — gợi ý trợ lý luôn sẵn sàng trò chuyện
+              Container(
+                width: 46,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppInk.surface,
+                  border: Border.all(
+                    color: _heroCollapsed ? AppInk.border : AppCultureColors.jade200,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x1F0F172A), blurRadius: 16, offset: Offset(0, 6)),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.support_agent_rounded,
+                  size: 22,
+                  color: AppCultureColors.heritageJade,
+                ),
+              ),
               Positioned(
                 right: 1,
                 bottom: 1,
                 child: Container(
-                  width: 12,
-                  height: 12,
+                  width: 11,
+                  height: 11,
                   decoration: BoxDecoration(
                     color: const Color(0xFF22C55E),
                     shape: BoxShape.circle,

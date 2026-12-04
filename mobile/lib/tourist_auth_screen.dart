@@ -279,15 +279,16 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         content: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: AppCultureColors.error,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
+            color: AppCultureColors.errorLight,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppCultureColors.error.withValues(alpha: 0.35)),
+            boxShadow: const [
               BoxShadow(
-                color: AppCultureColors.error.withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
+                color: Color(0x140F172A),
+                blurRadius: 14,
+                offset: Offset(0, 6),
               ),
             ],
           ),
@@ -295,19 +296,19 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: AppCultureColors.error.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 22,
+                  color: AppCultureColors.error,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -316,16 +317,16 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
                     Text(
                       title,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppCultureColors.error,
                         fontWeight: FontWeight.w700,
-                        fontSize: 14,
+                        fontSize: 13.5,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       message,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.95),
+                      style: const TextStyle(
+                        color: AppCultureColors.textDark,
                         fontWeight: FontWeight.w400,
                         fontSize: 12.5,
                       ),
@@ -407,14 +408,6 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
         _isLoading = false;
       });
       final rawError = e.toString().replaceAll('Exception: ', '').trim();
-      // ⚠️ Với luồng Google, backend trả về message cụ thể (VD: "Google Token không
-      // được cấp cho ứng dụng này", "Máy chủ chưa cấu hình Google Client ID...").
-      // Trước đây mọi message bị ép về chuỗi chung "Tài khoản hoặc mật khẩu không hợp
-      // lệ!" ⇒ người dùng không bao giờ biết lỗi do CẤU HÌNH (sai client ID /
-      // sai Google Cloud project) chứ không phải do sai tài khoản.
-      //
-      // ⇒ Chỉ ép về thông báo chung khi lộ thông tin vai trò hệ thống; còn lại
-      // hiển thị nguyên nhân thật (kể cả lỗi 401 do audience sai).
       final isRoleError = rawError.contains('vai trò') ||
           rawError.contains('role') ||
           rawError.contains('Role');
@@ -870,9 +863,58 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
           child: Column(
             children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<Locale>(
+                  tooltip: context.l10n.languageTitle,
+                  onSelected: (locale) => LocaleController.instance.setLocale(locale, syncServer: false),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  itemBuilder: (_) => LocaleController.languages
+                      .map((l) => PopupMenuItem<Locale>(
+                            value: l.locale,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(l.nativeName, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                                if (l.locale == LocaleController.instance.value) ...[
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.check_rounded, size: 16, color: AppCultureColors.heritageJade),
+                                ],
+                              ],
+                            ),
+                          ))
+                      .toList(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppCultureColors.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.language_rounded, size: 15, color: AppCultureColors.heritageJade),
+                        const SizedBox(width: 4),
+                        Text(
+                          LocaleController.instance.value.languageCode.toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppCultureColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppCultureColors.textMuted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               Image.asset(
                 'assets/images/journeygo_emblem.png',
                 height: 96,
@@ -967,7 +1009,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
                             fontWeight:
                                 _isLogin ? FontWeight.w700 : FontWeight.w500,
                             color: _isLogin
-                                ? AppCultureColors.oceanBlue
+                                ? AppCultureColors.heritageJade
                                 : AppCultureColors.textMuted,
                           ),
                           child: Text(context.l10n.authLogin),
@@ -1072,7 +1114,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
   }) {
     final bool isFocused = focusNode.hasFocus;
     final Color activeColor =
-        _isLogin ? AppCultureColors.oceanBlue : AppCultureColors.heritageJade;
+        AppCultureColors.heritageJade;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1156,7 +1198,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
   // --------------------------------------------------------------------------
   Widget _buildUtilitiesRow() {
     final Color activeColor =
-        _isLogin ? AppCultureColors.oceanBlue : AppCultureColors.heritageJade;
+        AppCultureColors.heritageJade;
 
     return Row(
       mainAxisAlignment: dynamicMainAxisAlignment(),
@@ -1223,7 +1265,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppCultureColors.oceanBlue,
+              color: AppCultureColors.heritageJade,
             ),
           ),
         ),
@@ -1238,7 +1280,7 @@ class _TouristAuthScreenState extends State<TouristAuthScreen>
   // --------------------------------------------------------------------------
   Widget _buildPrimaryCTA() {
     final Color buttonColor =
-        _isLogin ? AppCultureColors.oceanBlue : AppCultureColors.heritageJade;
+        AppCultureColors.heritageJade;
     final String buttonLabel =
         _isLogin ? context.l10n.authLogin : context.l10n.authSignup;
 

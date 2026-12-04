@@ -109,7 +109,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get heritageTitle => 'Hành trình di sản';
 
   @override
-  String get heritageSubtitle => 'Dấu ấn văn hoá bạn đã ghi lại';
+  String get heritageSubtitle => 'Dấu ấn văn hóa bạn đã ghi lại';
 
   @override
   String get achievementsTitle => 'Thành tựu & Nhận thưởng';
@@ -176,7 +176,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String badgesUnlocked(int count) {
-    return '$count đã mở khoá';
+    return '$count đã mở khóa';
   }
 
   @override
@@ -287,11 +287,11 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String homeGreeting(String name) {
-    return 'Xin chào, $name 👋';
+    return 'Xin chào, $name';
   }
 
   @override
-  String get homeGreetingNoName => 'Xin chào 👋';
+  String get homeGreetingNoName => 'Xin chào';
 
   @override
   String get homeHeadline => 'Đi để hiểu,\nkhông chỉ để ngắm';
@@ -925,7 +925,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get tdIntroVideo => 'Video giới thiệu';
 
   @override
-  String get tdCulturalStory => 'Câu chuyện văn hoá';
+  String get tdCulturalStory => 'Câu chuyện văn hóa';
 
   @override
   String get tdCulturalContent => 'Nội dung văn hóa';
@@ -954,7 +954,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get tdChallenges => 'Thử thách tại điểm';
 
   @override
-  String get tdCulturalQuiz => 'Câu đố văn hoá';
+  String get tdCulturalQuiz => 'Câu đố văn hóa';
 
   @override
   String tdQuizQuestions(int count) {
@@ -3272,7 +3272,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get forumTitle => 'Diễn đàn di sản';
 
   @override
-  String get forumSubtitle => 'Chia sẻ trải nghiệm văn hoá cùng cộng đồng';
+  String get forumSubtitle => 'Chia sẻ trải nghiệm văn hóa cùng cộng đồng';
 
   @override
   String get forumMyPosts => 'Bài của tôi';

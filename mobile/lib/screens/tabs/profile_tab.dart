@@ -484,8 +484,8 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
                 ),
               ),
               const Icon(
-                Icons.auto_awesome_rounded,
-                size: 15,
+                Icons.workspace_premium_rounded,
+                size: 16,
                 color: AppCultureColors.gold,
               ),
             ],
@@ -1083,7 +1083,7 @@ class _ProfileTabState extends State<ProfileTab> with RefreshOnTabReturn {
         const SizedBox(height: 12),
         _groupCard([
           _buildSettingTile(
-            icon: Icons.auto_awesome_rounded,
+            icon: Icons.explore_rounded,
             iconColor: AppCultureColors.heritageJade,
             iconBg: AppCultureColors.jadeLight,
             title: l10n.tourRequestsTitle,

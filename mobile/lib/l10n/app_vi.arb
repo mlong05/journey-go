@@ -54,7 +54,7 @@
   "rankGold": "Hạng Vàng",
   "rankPlatinum": "Bạch Kim",
   "heritageTitle": "Hành trình di sản",
-  "heritageSubtitle": "Dấu ấn văn hoá bạn đã ghi lại",
+  "heritageSubtitle": "Dấu ấn văn hóa bạn đã ghi lại",
   "achievementsTitle": "Thành tựu & Nhận thưởng",
   "achievementsAchieved": "{count} đã đạt",
   "@achievementsAchieved": {
@@ -107,7 +107,7 @@
   "pointsEmpty": "Chưa có giao dịch điểm. Check-in điểm đến và hoàn thành nhiệm vụ để bắt đầu tích điểm.",
   "pointsOpenWallet": "Xem ví & đổi voucher",
   "badgesTitle": "Huy hiệu di sản",
-  "badgesUnlocked": "{count} đã mở khoá",
+  "badgesUnlocked": "{count} đã mở khóa",
   "@badgesUnlocked": {
     "placeholders": {
       "count": {
@@ -168,7 +168,7 @@
   "navForum": "Diễn đàn",
   "navAccount": "Tài khoản",
   "navCheckInSemantics": "Check-in tại điểm đến",
-  "homeGreeting": "Xin chào, {name} 👋",
+  "homeGreeting": "Xin chào, {name}",
   "@homeGreeting": {
     "placeholders": {
       "name": {
@@ -176,7 +176,7 @@
       }
     }
   },
-  "homeGreetingNoName": "Xin chào 👋",
+  "homeGreetingNoName": "Xin chào",
   "homeHeadline": "Đi để hiểu,\nkhông chỉ để ngắm",
   "homeSearchHint": "Bạn muốn đi đâu?",
   "homeSearchSemantics": "Tìm tour, điểm đến, chủ đề",
@@ -660,7 +660,7 @@
     }
   },
   "tdIntroVideo": "Video giới thiệu",
-  "tdCulturalStory": "Câu chuyện văn hoá",
+  "tdCulturalStory": "Câu chuyện văn hóa",
   "tdCulturalContent": "Nội dung văn hóa",
   "tdStoryLabel": "Câu chuyện",
   "tdArchivePhotos": "{count} ảnh tư liệu",
@@ -682,7 +682,7 @@
   "tdUnlockOnCheckIn": "Mở khóa khi bạn check-in tại điểm dừng trong hành trình.",
   "tdArtifacts": "Hiện vật",
   "tdChallenges": "Thử thách tại điểm",
-  "tdCulturalQuiz": "Câu đố văn hoá",
+  "tdCulturalQuiz": "Câu đố văn hóa",
   "tdQuizQuestions": "{count} câu đố",
   "@tdQuizQuestions": {
     "placeholders": {
@@ -2093,7 +2093,7 @@
   "pcListSubtitle": "Hỏi lịch trình, giá, điểm đón… trực tiếp với nhà tour",
   "forumFilterTour": "Lọc theo tour",
   "forumTitle": "Diễn đàn di sản",
-  "forumSubtitle": "Chia sẻ trải nghiệm văn hoá cùng cộng đồng",
+  "forumSubtitle": "Chia sẻ trải nghiệm văn hóa cùng cộng đồng",
   "forumMyPosts": "Bài của tôi",
   "forumLoadFailed": "Không tải được Diễn đàn",
   "forumNoMatch": "Không có bài viết phù hợp",
