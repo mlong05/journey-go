@@ -88,6 +88,52 @@ describe("apiClient — envelope & lỗi", () => {
   });
 });
 
+describe("apiClient — query params", () => {
+  it("nối `params` vào query string của URL (fetch KHÔNG hỗ trợ `params`)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ code: 200, data: {} }));
+
+    await apiClient.get("/partner-applications/activate/check", {
+      params: { token: "abc123" },
+    });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toContain("/partner-applications/activate/check?token=abc123");
+  });
+
+  it("bỏ qua param rỗng / null / undefined", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ code: 200, data: {} }));
+
+    await apiClient.get("/refunds", {
+      params: { status: "REFUNDED", reason: "", page: null, size: undefined },
+    });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toContain("status=REFUNDED");
+    expect(url).not.toContain("reason=");
+    expect(url).not.toContain("page=");
+    expect(url).not.toContain("size=");
+  });
+
+  it("giữ nguyên query string có sẵn khi nối thêm params", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ code: 200, data: {} }));
+
+    await apiClient.get("/payments/return-result?a=1", { params: { b: "2" } });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toContain("a=1");
+    expect(url).toContain("b=2");
+  });
+
+  it("encode giá trị đặc biệt", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ code: 200, data: {} }));
+
+    await apiClient.get("/tours", { params: { q: "Hạ Long Bay" } });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toContain("q=H%E1%BA%A1+Long+Bay");
+  });
+});
+
 describe("apiClient — refresh token khi gặp 401", () => {
   it("refresh thành công rồi retry request ĐÚNG 1 LẦN", async () => {
     localStorage.setItem("jg_refresh_token", "refresh-1");
