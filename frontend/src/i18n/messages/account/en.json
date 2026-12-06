@@ -88,6 +88,13 @@
   },
   "account.rewards.myVouchersEmpty": "You don't have any vouchers yet.",
   "account.rewards.redeemHeading": "Redeem vouchers",
+  "account.rewards.scopePlatform": "Platform vouchers",
+  "account.rewards.scopePartner": "Partner vouchers",
+  "account.rewards.scopePlatformBadge": "Platform · All tours",
+  "account.rewards.scopePartnerBadge": "Partner only",
+  "account.rewards.scopePlatformHint": "Issued by JourneyGo — valid for all tours across the platform.",
+  "account.rewards.scopePartnerHint": "Issued by a tour partner — valid only for tours hosted by that partner.",
+  "account.rewards.scopeEmpty": "No vouchers available in this category.",
   "account.rewards.maxDiscount": "(up to {amount})",
   "account.rewards.minOrder": "min. order {amount}",
   "account.rewards.validDays": {

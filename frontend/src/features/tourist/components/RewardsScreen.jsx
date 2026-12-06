@@ -67,6 +67,7 @@ export default function RewardsScreen() {
 
   const [tab, setTab] = useState("vouchers"); // "vouchers" | "history"
   const [voucherFilter, setVoucherFilter] = useState("ALL"); // ALL | AVAILABLE | USED | EXPIRED
+  const [shopScope, setShopScope] = useState("PLATFORM"); // "PLATFORM" | "PARTNER"
   const [minePage, setMinePage] = useState(1);
   const [shopPage, setShopPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
@@ -95,9 +96,18 @@ export default function RewardsScreen() {
   const safeMinePage = Math.min(minePage, mineTotalPages);
   const visibleMine = filteredMine.slice((safeMinePage - 1) * VOUCHER_PAGE_SIZE, safeMinePage * VOUCHER_PAGE_SIZE);
 
-  const shopTotalPages = Math.max(1, Math.ceil(shop.length / VOUCHER_PAGE_SIZE));
+  const platformShop = useMemo(
+    () => shop.filter((v) => v.voucherScope !== "PARTNER" && v.partnerId == null),
+    [shop],
+  );
+  const partnerShop = useMemo(
+    () => shop.filter((v) => v.voucherScope === "PARTNER" || v.partnerId != null),
+    [shop],
+  );
+  const activeShop = shopScope === "PARTNER" ? partnerShop : platformShop;
+  const shopTotalPages = Math.max(1, Math.ceil(activeShop.length / VOUCHER_PAGE_SIZE));
   const safeShopPage = Math.min(shopPage, shopTotalPages);
-  const visibleShop = shop.slice((safeShopPage - 1) * VOUCHER_PAGE_SIZE, safeShopPage * VOUCHER_PAGE_SIZE);
+  const visibleShop = activeShop.slice((safeShopPage - 1) * VOUCHER_PAGE_SIZE, safeShopPage * VOUCHER_PAGE_SIZE);
 
   const historyTotalPages = Math.max(1, Math.ceil(history.length / HISTORY_PAGE_SIZE));
   const safeHistoryPage = Math.min(historyPage, historyTotalPages);
@@ -277,7 +287,18 @@ export default function RewardsScreen() {
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p className="min-w-0 text-sm font-bold text-slate-900">{v.voucherTitle}</p>
+                              <div className="min-w-0">
+                                <span className={`mb-1 inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                                  v.voucherScope === "PARTNER" || v.partnerId != null
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-teal-200 bg-teal-50 text-teal-800"
+                                }`}>
+                                  {v.voucherScope === "PARTNER" || v.partnerId != null
+                                    ? t("account.rewards.scopePartnerBadge")
+                                    : t("account.rewards.scopePlatformBadge")}
+                                </span>
+                                <p className="text-sm font-bold text-slate-900">{v.voucherTitle}</p>
+                              </div>
                               <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-bold ${st.cls}`}>
                                 {t(st.labelKey)}
                               </span>
@@ -316,50 +337,104 @@ export default function RewardsScreen() {
 
               {shop.length > 0 && (
                 <section className="rounded-3xl border border-slate-200 bg-white p-5" aria-labelledby="shop-vouchers">
-                  <h2 id="shop-vouchers" className="flex items-center gap-2 font-extrabold text-slate-900">
-                    <Tag size={17} className="text-teal-700" />
-                    {t("account.rewards.redeemHeading")}
-                  </h2>
-                  <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {visibleShop.map((v) => {
-                      const need = Number(v.pointsRequired || 0);
-                      const can = balance >= need && v.active !== false && (v.remainingQuantity == null || v.remainingQuantity > 0);
-                      return (
-                        <li
-                          key={v.id}
-                          className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-300/90"
-                        >
-                          <p className="text-sm font-bold text-slate-900">{v.title}</p>
-                          {v.description && <p className="mt-1 text-xs leading-relaxed text-slate-600">{v.description}</p>}
-                          <p className="mt-2 text-sm font-extrabold text-orange-700">
-                            {discountLabel(v, t)}{v.maxDiscountAmount ? ` ${t("account.rewards.maxDiscount", { amount: vnd(v.maxDiscountAmount) })}` : ""}
-                          </p>
-                          <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 text-xs text-slate-500">
-                            <Coins size={12} className="text-amber-600" />
-                            <span className="font-bold text-slate-700">{need.toLocaleString(numLocale)} {t("account.points")}</span>
-                            {v.minOrderAmount ? ` · ${t("account.rewards.minOrder", { amount: vnd(v.minOrderAmount) })}` : ""}
-                            {v.validDays ? ` · ${t("account.rewards.validDays", { count: v.validDays })}` : ""}
-                          </p>
-                          <div className="mt-auto pt-3.5">
-                            <button
-                              type="button"
-                              onClick={() => redeem(v)}
-                              disabled={!can || Boolean(redeeming)}
-                              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="shop-vouchers" className="flex items-center gap-2 font-extrabold text-slate-900">
+                      <Tag size={17} className="text-teal-700" />
+                      {t("account.rewards.redeemHeading")}
+                    </h2>
+                    <div role="tablist" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      {[
+                        { key: "PLATFORM", label: t("account.rewards.scopePlatform"), count: platformShop.length },
+                        { key: "PARTNER", label: t("account.rewards.scopePartner"), count: partnerShop.length },
+                      ].map(({ key, label, count }) => {
+                        const active = shopScope === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => { setShopScope(key); setShopPage(1); }}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                              active
+                                ? "bg-teal-700 text-white shadow-xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            <span>{label}</span>
+                            <span className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
+                              active ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+                            }`}>
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="mt-2.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                    {shopScope === "PARTNER"
+                      ? t("account.rewards.scopePartnerHint")
+                      : t("account.rewards.scopePlatformHint")}
+                  </p>
+                  {visibleShop.length > 0 ? (
+                    <>
+                      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {visibleShop.map((v) => {
+                          const need = Number(v.pointsRequired || 0);
+                          const can = balance >= need && v.active !== false && (v.remainingQuantity == null || v.remainingQuantity > 0);
+                          const isPartner = v.voucherScope === "PARTNER" || v.partnerId != null;
+                          return (
+                            <li
+                              key={v.id}
+                              className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-300/90"
                             >
-                              {redeeming === v.id && <Loader2 size={14} className="animate-spin" />}
-                              {can
-                                ? t("account.rewards.redeemBtn")
-                                : balance < need
-                                  ? t("account.rewards.needMorePoints", { count: (need - balance).toLocaleString(numLocale) })
-                                  : t("account.rewards.outOfVouchers")}
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <Pager page={safeShopPage} totalPages={shopTotalPages} onChange={setShopPage} t={t} />
+                              <div className="mb-1.5 flex items-center gap-1.5">
+                                <span className={`inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                                  isPartner
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-teal-200 bg-teal-50 text-teal-800"
+                                }`}>
+                                  {isPartner
+                                    ? (v.partnerName || t("account.rewards.scopePartnerBadge"))
+                                    : t("account.rewards.scopePlatformBadge")}
+                                </span>
+                              </div>
+                              <p className="text-sm font-bold text-slate-900">{v.title}</p>
+                              {v.description && <p className="mt-1 text-xs leading-relaxed text-slate-600">{v.description}</p>}
+                              <p className="mt-2 text-sm font-extrabold text-orange-700">
+                                {discountLabel(v, t)}{v.maxDiscountAmount ? ` ${t("account.rewards.maxDiscount", { amount: vnd(v.maxDiscountAmount) })}` : ""}
+                              </p>
+                              <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                                <Coins size={12} className="text-amber-600" />
+                                <span className="font-bold text-slate-700">{need.toLocaleString(numLocale)} {t("account.points")}</span>
+                                {v.minOrderAmount ? ` · ${t("account.rewards.minOrder", { amount: vnd(v.minOrderAmount) })}` : ""}
+                                {v.validDays ? ` · ${t("account.rewards.validDays", { count: v.validDays })}` : ""}
+                              </p>
+                              <div className="mt-auto pt-3.5">
+                                <button
+                                  type="button"
+                                  onClick={() => redeem(v)}
+                                  disabled={!can || Boolean(redeeming)}
+                                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                                >
+                                  {redeeming === v.id && <Loader2 size={14} className="animate-spin" />}
+                                  {can
+                                    ? t("account.rewards.redeemBtn")
+                                    : balance < need
+                                      ? t("account.rewards.needMorePoints", { count: (need - balance).toLocaleString(numLocale) })
+                                      : t("account.rewards.outOfVouchers")}
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <Pager page={safeShopPage} totalPages={shopTotalPages} onChange={setShopPage} t={t} />
+                    </>
+                  ) : (
+                    <p className="mt-4 text-sm text-slate-500">{t("account.rewards.scopeEmpty")}</p>
+                  )}
                 </section>
               )}
             </div>
