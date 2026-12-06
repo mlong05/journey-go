@@ -15,7 +15,7 @@ import { touristService } from "../services/touristService";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { usePurchasedBooking } from "../hooks/usePurchasedBooking";
 import { PaymentCountdown, usePendingBooking } from "./PendingBooking";
-import { GUEST_TYPES, ageAt, durationLabel, longDate, vnd } from "../utils";
+import { GUEST_TYPES, ageAt, durationLabel, longDate, todayIso, vnd } from "../utils";
 import { LimitedField } from "@/components/ui/LimitedField";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useGuestTypes } from "@/lib/guestTypes";
@@ -38,7 +38,32 @@ function buildPassengers(params, user) {
   return list;
 }
 
+/** Dịch chuỗi yyyy-MM-dd thêm [years] năm và [days] ngày (dùng cho min/max ngày sinh). */
+function shiftIsoDate(iso, years, days = 0) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y + years, m - 1, d + days);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+/**
+ * Khoảng ngày sinh hợp lệ [min, max] theo ngày đi tour và nhóm tuổi (VD: Người lớn ≥ 12 tuổi).
+ * Luôn chặn ngày trong tương lai (> hôm nay).
+ */
+function birthDateBounds(experienceDate, meta) {
+  const today = todayIso();
+  const ref = /^\d{4}-\d{2}-\d{2}$/.test(experienceDate || "") ? experienceDate : today;
+  const minAge = Number(meta?.min || 0);
+  const maxAge = Math.min(Number(meta?.max ?? 120), 120);
+  const rawMax = shiftIsoDate(ref, -minAge);
+  const max = rawMax && rawMax < today ? rawMax : today;
+  const min = shiftIsoDate(ref, -(maxAge + 1), 1);
+  return { min, max };
+}
+
 function validate(passengers, date, guestTypes, t) {
+  const today = todayIso();
   const errors = passengers.map(() => ({}));
   const seen = new Map();
   passengers.forEach((p, i) => {
@@ -47,9 +72,11 @@ function validate(passengers, date, guestTypes, t) {
     if (!p.fullName.trim()) e.fullName = t("checkout.errFullName");
     if (!p.gender) e.gender = t("checkout.errGender");
     if (!p.birthDate) e.birthDate = t("checkout.errBirthDate");
-    else {
+    else if (p.birthDate > today) {
+      e.birthDate = t("checkout.errBirthDateInvalid");
+    } else {
       const age = ageAt(p.birthDate, date);
-      if (age === null || age < 0) e.birthDate = t("checkout.errBirthDateInvalid");
+      if (age === null || age < 0 || age > 120) e.birthDate = t("checkout.errBirthDateInvalid");
       else if (age < meta.min || age > meta.max) e.birthDate = t("checkout.errBirthDateAge", { label: meta.label, ageRange: meta.age, age });
     }
     // Chỉ người lớn có ô email; trẻ em/trẻ nhỏ/em bé không cần nên bỏ qua kiểm tra.
@@ -74,7 +101,20 @@ function CheckoutForm({ tourId }) {
   const date = params.get("date") || "";
   const [tour, setTour] = useState(null);
   const [loadError, setLoadError] = useState("");
-  const [passengers, setPassengers] = useState(() => buildPassengers(params, user));
+  const [rawPassengers, setPassengers] = useState(() => buildPassengers(params, user));
+  // Luôn lấy cố định họ tên & email người đặt từ thông tin cá nhân (tự đồng bộ khi session cập nhật).
+  const passengers = useMemo(
+    () => rawPassengers.map((p) => (
+      p.isBooker
+        ? {
+            ...p,
+            fullName: user?.fullName?.trim() ? user.fullName : p.fullName,
+            email: user?.email?.trim() ? user.email : p.email,
+          }
+        : p
+    )),
+    [rawPassengers, user]
+  );
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -145,27 +185,37 @@ function CheckoutForm({ tourId }) {
     return () => { alive = false; };
   }, [tourId]);
 
-  // Tải danh sách voucher khả dụng trong ví của du khách và lọc theo tour
+  // Tải danh sách voucher khả dụng trong ví của du khách
   useEffect(() => {
     let alive = true;
     touristService.myVouchers()
       .then((list) => {
         if (!alive) return;
-        const available = (list || []).filter((v) => {
-          if (v.status !== "AVAILABLE") return false;
-          // Nếu voucher thuộc phạm vi đối tác (PARTNER), chỉ gợi ý nếu tour thuộc đối tác đó
-          if (v.voucherScope === "PARTNER" && v.partnerId != null) {
-            if (!tour?.providerId || Number(tour.providerId) !== Number(v.partnerId)) {
-              return false;
-            }
-          }
-          return true;
-        });
+        const available = (list || []).filter((v) => v.status === "AVAILABLE");
         setMyVouchersList(available);
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, [tour?.providerId]);
+  }, [tour?.providerProfileId, tour?.providerId]);
+
+  // Phân nhóm voucher: nền tảng (áp dụng mọi tour) vs đối tác phát hành (đúng đối tác mới áp dụng được)
+  const isPartnerVoucher = (v) => v?.voucherScope === "PARTNER";
+  const matchesTourPartner = (v) => {
+    if (!isPartnerVoucher(v)) return true;
+    const matchesProfile =
+      v.partnerId != null &&
+      tour?.providerProfileId != null &&
+      Number(tour.providerProfileId) === Number(v.partnerId);
+    const matchesUser =
+      v.partnerUserId != null &&
+      tour?.providerId != null &&
+      Number(tour.providerId) === Number(v.partnerUserId);
+    return matchesProfile || matchesUser;
+  };
+  const platformVouchers = myVouchersList.filter((v) => !isPartnerVoucher(v));
+  const applicablePartnerVouchers = myVouchersList.filter((v) => isPartnerVoucher(v) && matchesTourPartner(v));
+  const otherPartnerVouchers = myVouchersList.filter((v) => isPartnerVoucher(v) && !matchesTourPartner(v));
+  const usableVoucherCount = platformVouchers.length + applicablePartnerVouchers.length;
 
   const priceOf = (type) => {
     const p = tour?.prices?.find((x) => x.guestType === type);
@@ -369,7 +419,12 @@ function CheckoutForm({ tourId }) {
             const meta = guestTypes.find((g) => g.type === p.guestType);
             typeIndex[p.guestType] = (typeIndex[p.guestType] || 0) + 1;
             const err = touched ? errors[i] : {};
+            const birthErr = (touched || Boolean(p.birthDate)) ? errors[i]?.birthDate : "";
+            const birthRange = birthDateBounds(date, meta);
             const id = (f) => `p${i}-${f}`;
+            const lockBookerName = Boolean(p.isBooker && user?.fullName?.trim());
+            const lockBookerEmail = Boolean(p.isBooker && user?.email?.trim());
+            const lockedInput = `${input} bg-slate-100/80 text-slate-600 cursor-not-allowed focus:border-slate-200 focus:ring-0`;
             return (
               <fieldset key={i} className="rounded-3xl border border-slate-200 bg-white p-5">
                 <legend className="sr-only">{t("checkout.passengerLegend", { index: i + 1 })}</legend>
@@ -379,16 +434,42 @@ function CheckoutForm({ tourId }) {
                   <span className="text-xs text-slate-500">· {meta.age}</span>
                   {p.isBooker && <span className="ml-auto rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold text-orange-700">{t("checkout.bookerBadge")}</span>}
                 </div>
+                {p.isBooker && (lockBookerName || lockBookerEmail) && (
+                  <p className="mb-3 flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                    <Lock size={12} className="shrink-0 text-slate-400" />
+                    <span>{t("checkout.bookerLockedNote")}</span>
+                  </p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <label htmlFor={id("name")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.fullName")}</label>
-                    <LimitedField as="input" limit={200} id={id("name")} className={input} value={p.fullName} onChange={(e) => set(i, { fullName: e.target.value })} aria-invalid={Boolean(err.fullName)} autoComplete={p.isBooker ? "name" : "off"} />
+                    <LimitedField
+                      as="input"
+                      limit={200}
+                      id={id("name")}
+                      className={lockBookerName ? lockedInput : input}
+                      value={p.fullName}
+                      disabled={lockBookerName}
+                      readOnly={lockBookerName}
+                      onChange={(e) => { if (!lockBookerName) set(i, { fullName: e.target.value }); }}
+                      aria-invalid={Boolean(err.fullName)}
+                      autoComplete={p.isBooker ? "name" : "off"}
+                    />
                     {err.fullName && <p className="mt-1 text-xs font-semibold text-rose-600">{err.fullName}</p>}
                   </div>
                   <div>
                     <label htmlFor={id("birth")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.birthDate")}</label>
-                    <input id={id("birth")} type="date" className={input} value={p.birthDate} max={date} onChange={(e) => set(i, { birthDate: e.target.value })} aria-invalid={Boolean(err.birthDate)} />
-                    {err.birthDate && <p className="mt-1 text-xs font-semibold text-rose-600">{err.birthDate}</p>}
+                    <input
+                      id={id("birth")}
+                      type="date"
+                      className={input}
+                      value={p.birthDate}
+                      min={birthRange.min}
+                      max={birthRange.max}
+                      onChange={(e) => set(i, { birthDate: e.target.value })}
+                      aria-invalid={Boolean(birthErr)}
+                    />
+                    {birthErr && <p className="mt-1 text-xs font-semibold text-rose-600">{birthErr}</p>}
                   </div>
                   <div>
                     <span id={id("gender")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.genderLabel")}</span>
@@ -404,7 +485,17 @@ function CheckoutForm({ tourId }) {
                   {p.guestType === "ADULT" && (
                     <div className="sm:col-span-2">
                       <label htmlFor={id("email")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.email")}</label>
-                      <input id={id("email")} type="email" className={input} value={p.email} onChange={(e) => set(i, { email: e.target.value })} aria-invalid={Boolean(err.email)} autoComplete={p.isBooker ? "email" : "off"} />
+                      <input
+                        id={id("email")}
+                        type="email"
+                        className={lockBookerEmail ? lockedInput : input}
+                        value={p.email}
+                        disabled={lockBookerEmail}
+                        readOnly={lockBookerEmail}
+                        onChange={(e) => { if (!lockBookerEmail) set(i, { email: e.target.value }); }}
+                        aria-invalid={Boolean(err.email)}
+                        autoComplete={p.isBooker ? "email" : "off"}
+                      />
                       {err.email && <p className="mt-1 text-xs font-semibold text-rose-600">{err.email}</p>}
                     </div>
                   )}
@@ -469,7 +560,7 @@ function CheckoutForm({ tourId }) {
                       }}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50"
                     >
-                      <span>{t("checkout.voucherAvailableCount", { count: myVouchersList.length })}</span>
+                      <span>{t("checkout.voucherAvailableCount", { count: usableVoucherCount })}</span>
                       <ChevronRight size={13} />
                     </button>
                   )}
@@ -522,7 +613,7 @@ function CheckoutForm({ tourId }) {
                         </span>
                         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-teal-700">
                           <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10.5px] font-bold text-white tabular-nums">
-                            {myVouchersList.length}
+                            {usableVoucherCount}
                           </span>
                           <ChevronRight size={15} />
                         </span>
@@ -646,7 +737,7 @@ function CheckoutForm({ tourId }) {
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">{t("checkout.voucherLabel")}</h3>
                   <p className="text-[11px] text-slate-500">
-                    {t("checkout.voucherAvailableCount", { count: myVouchersList.length })}
+                    {t("checkout.voucherAvailableCount", { count: usableVoucherCount })}
                   </p>
                 </div>
               </div>
@@ -668,55 +759,107 @@ function CheckoutForm({ tourId }) {
               </div>
             )}
 
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
-              {myVouchersList.map((v) => {
-                const isSelected = activeVoucher && (activeVoucher.voucherCode || voucherInput) === v.userVoucherCode;
-                const isPickingThis = validatingVoucher && pickingCode === v.userVoucherCode;
-                return (
-                  <button
-                    key={v.userVoucherCode}
-                    type="button"
-                    disabled={validatingVoucher}
-                    onClick={() => {
-                      setPickingCode(v.userVoucherCode);
-                      setVoucherInput(v.userVoucherCode);
-                      handleValidateVoucher(v.userVoucherCode);
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition disabled:opacity-60 ${
-                      isSelected
-                        ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30"
-                        : "border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/40"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-slate-900 leading-snug">
-                        {v.voucherTitle}
-                      </p>
-                      <p className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
-                        {v.userVoucherCode}
-                      </p>
-                      {v.expiresAt && (
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {longDate(v.expiresAt, locale)}
+            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {(() => {
+                const renderVoucherCard = (v, { eligible }) => {
+                  const isSelected = eligible && activeVoucher && (activeVoucher.voucherCode || voucherInput) === v.userVoucherCode;
+                  const isPickingThis = eligible && validatingVoucher && pickingCode === v.userVoucherCode;
+                  return (
+                    <button
+                      key={v.userVoucherCode}
+                      type="button"
+                      disabled={!eligible || validatingVoucher}
+                      onClick={() => {
+                        if (!eligible) return;
+                        setPickingCode(v.userVoucherCode);
+                        setVoucherInput(v.userVoucherCode);
+                        handleValidateVoucher(v.userVoucherCode);
+                      }}
+                      className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                        !eligible
+                          ? "cursor-not-allowed border-slate-200/80 bg-slate-50/90 opacity-65"
+                          : isSelected
+                            ? "cursor-pointer border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30 disabled:opacity-60"
+                            : "cursor-pointer border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/40 disabled:opacity-60"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-sm font-bold leading-snug ${eligible ? "text-slate-900" : "text-slate-600"}`}>
+                          {v.voucherTitle}
                         </p>
-                      )}
-                    </div>
-                    <div className="shrink-0">
-                      {isPickingThis ? (
-                        <Loader2 size={16} className="animate-spin text-teal-700" />
-                      ) : isSelected ? (
-                        <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-600 text-white">
-                          <Check size={14} />
-                        </span>
-                      ) : (
-                        <span className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white">
-                          {t("checkout.voucherApply")}
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                        <p className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                          {v.userVoucherCode}
+                        </p>
+                        {!eligible && (
+                          <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                            <AlertTriangle size={12} className="shrink-0" />
+                            <span>{t("checkout.voucherPartnerMismatch")}</span>
+                          </p>
+                        )}
+                        {(v.expiryDate || v.expiresAt) && (
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {longDate(v.expiryDate || v.expiresAt, locale)}
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0">
+                        {!eligible ? (
+                          <span className="rounded-lg bg-slate-200/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-500">
+                            {t("checkout.voucherNotApplicable")}
+                          </span>
+                        ) : isPickingThis ? (
+                          <Loader2 size={16} className="animate-spin text-teal-700" />
+                        ) : isSelected ? (
+                          <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-600 text-white">
+                            <Check size={14} />
+                          </span>
+                        ) : (
+                          <span className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white">
+                            {t("checkout.voucherApply")}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                };
+
+                return (
+                  <>
+                    {platformVouchers.length > 0 && (
+                      <section className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                            {t("checkout.voucherGroupPlatform")}
+                          </h4>
+                          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10.5px] font-semibold text-teal-700">
+                            {t("checkout.voucherGroupPlatformNote")}
+                          </span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {platformVouchers.map((v) => renderVoucherCard(v, { eligible: true }))}
+                        </div>
+                      </section>
+                    )}
+
+                    {(applicablePartnerVouchers.length > 0 || otherPartnerVouchers.length > 0) && (
+                      <section className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                            {t("checkout.voucherGroupPartner")}
+                          </h4>
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                            {t("checkout.voucherGroupPartnerNote")}
+                          </span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {applicablePartnerVouchers.map((v) => renderVoucherCard(v, { eligible: true }))}
+                          {otherPartnerVouchers.map((v) => renderVoucherCard(v, { eligible: false }))}
+                        </div>
+                      </section>
+                    )}
+                  </>
                 );
-              })}
+              })()}
             </div>
           </div>
         </div>

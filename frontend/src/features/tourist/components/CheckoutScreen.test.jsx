@@ -128,20 +128,19 @@ describe("CheckoutScreen — smoke", () => {
     expect(payBtn).toBeEnabled();
   });
 
-  it("KHÔNG gọi API tạo đơn khi hành khách thiếu thông tin bắt buộc", async () => {
+  it("khoá họ tên & email người đặt từ tài khoản và KHÔNG gọi API khi thiếu ngày sinh", async () => {
     const { user } = await renderCheckout();
 
-    await user.click(screen.getByLabelText(/mang theo/i));
-    // Xoá tên của người đặt ⇒ sai validate.
-    const nameInput = screen.getByLabelText(/họ và tên/i);
-    await user.clear(nameInput);
+    expect(screen.getByLabelText(/họ và tên/i)).toBeDisabled();
+    expect(screen.getByLabelText(/email/i)).toBeDisabled();
 
+    await user.click(screen.getByLabelText(/mang theo/i));
     await user.click(screen.getByRole("button", { name: /xác nhận và thanh toán/i }));
 
     await waitFor(() => {
       expect(touristService.createBooking).not.toHaveBeenCalled();
     });
-    expect(screen.getByText(/nhập họ và tên/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/ngày sinh/i)).toHaveAttribute("aria-invalid", "true");
   });
 
   it("gọi API tạo đơn rồi khởi tạo thanh toán khi dữ liệu hợp lệ", async () => {
