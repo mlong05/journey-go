@@ -2,12 +2,14 @@
 /* eslint-disable @next/next/no-img-element -- ảnh đại diện / ảnh bìa lưu trên Cloudinary, Google, Wikimedia */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Loader2, Camera, CheckCircle2, AlertTriangle, Eye, EyeOff, Lock, Award, ChevronDown, ChevronRight,
   Globe, UserRound, ImagePlus, X,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import AccountLayout, { refreshAccountSummary } from "./AccountLayout";
 import { touristService, getTourPreview } from "../services/touristService";
 import { patchSessionUser, todayIso } from "../utils";
@@ -35,6 +37,60 @@ function Toast({ kind, text }) {
     <p role={ok ? "status" : "alert"} className={`jg-fade-in flex items-start gap-1.5 text-sm font-semibold ${ok ? "text-emerald-700" : "text-rose-600"}`}>
       {ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="mt-0.5 shrink-0" />}{text}
     </p>
+  );
+}
+
+/** Popup thông báo đổi thông tin thành công có hiệu ứng pop-up bật nhẹ & vẽ dấu tích. */
+function SuccessPopup({ text, onClose }) {
+  const t = useT();
+  useEffect(() => {
+    if (!text) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [text, onClose]);
+
+  if (!text || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[3px] jg-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-success-title"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className="w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-100 p-6 text-center space-y-4 jg-popup-spring"
+      >
+        <div className="relative mx-auto w-16 h-16 flex items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-teal-400/40 jg-ring-pulse" aria-hidden="true" />
+          <div className="relative w-16 h-16 rounded-full bg-teal-700 ring-8 ring-teal-50 flex items-center justify-center shadow-lg shadow-teal-700/25">
+            <svg viewBox="0 0 24 24" className="w-8 h-8 text-white" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 13l4 4L19 7" className="jg-check-draw" />
+            </svg>
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <h2 id="profile-success-title" className="text-lg font-bold text-slate-900">
+            {t("account.profile.successTitle")}
+          </h2>
+          <p className="text-sm text-slate-600 leading-relaxed">{text}</p>
+        </div>
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full inline-flex items-center justify-center rounded-xl bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] cursor-pointer"
+          >
+            {t("account.profile.successClose")}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -210,7 +266,7 @@ function SettingsRow({ id, Icon, title, summary, open, onToggle, tone: toneKey =
 }
 
 /** Sửa họ tên, số điện thoại (email chỉ xem). Nút Lưu chỉ bật khi dữ liệu thay đổi. */
-function PersonalForm({ user, onSaved, onClose }) {
+function PersonalForm({ user, onSaved, onClose, confirm }) {
   const t = useT();
   const initialName = user?.fullName || "";
   const initialPhone = user?.phone || "";
@@ -228,6 +284,17 @@ function PersonalForm({ user, onSaved, onClose }) {
   const save = async (e) => {
     e.preventDefault();
     if (!isDirty || errors.fullName || errors.phone) return;
+    const summary = [form.fullName.trim(), phone || t("account.profile.noPhone")].filter(Boolean).join(" · ");
+    const ok = await confirm({
+      tone: "brand",
+      icon: "info",
+      title: t("account.profile.confirmSaveTitle"),
+      subject: summary,
+      description: t("account.profile.confirmSaveDesc"),
+      confirmLabel: t("account.profile.confirmSaveBtn"),
+      cancelLabel: t("account.profile.cancel"),
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -343,7 +410,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, invalid }) {
 }
 
 /** Đổi mật khẩu (tài khoản Google: đặt mật khẩu, không cần mật khẩu hiện tại). */
-function PasswordForm({ user, onDone, onClose }) {
+function PasswordForm({ user, onDone, onClose, confirm }) {
   const t = useT();
   const isGoogle = user?.authProvider === "GOOGLE";
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -357,6 +424,15 @@ function PasswordForm({ user, onDone, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     if (tooShort || mismatch || !form.newPassword) return;
+    const ok = await confirm({
+      tone: "warning",
+      icon: "warning",
+      title: t("account.profile.confirmPwTitle"),
+      description: t("account.profile.confirmPwDesc"),
+      confirmLabel: isGoogle ? t("account.profile.setPassword") : t("account.profile.changePassword"),
+      cancelLabel: t("account.profile.cancel"),
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -483,11 +559,10 @@ function CompletenessBanner({ user, stats, onAddPhone }) {
   );
 }
 
-function SettingsPanel({ user, stats, onSaved }) {
+function SettingsPanel({ user, stats, onSaved, confirm, onSuccess }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState("personal");
-  const [msg, setMsg] = useState({ kind: "", text: "" });
-  const toggle = (key) => { setMsg({ kind: "", text: "" }); setOpen((cur) => (cur === key ? null : key)); };
+  const toggle = (key) => { setOpen((cur) => (cur === key ? null : key)); };
   const isGoogle = user?.authProvider === "GOOGLE";
   const joined = user?.createdAt
     ? new Intl.DateTimeFormat(INTL_LOCALE[locale] || locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(user.createdAt))
@@ -505,7 +580,7 @@ function SettingsPanel({ user, stats, onSaved }) {
         </h2>
       </div>
 
-      <CompletenessBanner user={user} stats={stats} onAddPhone={() => { setMsg({ kind: "", text: "" }); setOpen("personal"); }} />
+      <CompletenessBanner user={user} stats={stats} onAddPhone={() => { setOpen("personal"); }} />
 
       <div className="divide-y divide-slate-100">
         <SettingsRow
@@ -519,8 +594,9 @@ function SettingsPanel({ user, stats, onSaved }) {
         >
           <PersonalForm
             user={user}
+            confirm={confirm}
             onClose={() => setOpen(null)}
-            onSaved={(u, text) => { onSaved(u); setMsg({ kind: "ok", text }); }}
+            onSaved={(u, text) => { onSaved(u); onSuccess(text); }}
           />
         </SettingsRow>
 
@@ -533,7 +609,7 @@ function SettingsPanel({ user, stats, onSaved }) {
           open={open === "security"}
           onToggle={() => toggle("security")}
         >
-          <PasswordForm user={user} onClose={() => setOpen(null)} onDone={(text) => { setOpen(null); setMsg({ kind: "ok", text }); }} />
+          <PasswordForm user={user} confirm={confirm} onClose={() => setOpen(null)} onDone={(text) => { setOpen(null); onSuccess(text); }} />
         </SettingsRow>
 
         <SettingsRow
@@ -548,12 +624,6 @@ function SettingsPanel({ user, stats, onSaved }) {
           <LanguagePicker />
         </SettingsRow>
       </div>
-
-      {msg.text && (
-        <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3.5 sm:px-6">
-          <Toast kind={msg.kind} text={msg.text} />
-        </div>
-      )}
     </section>
   );
 }
@@ -635,13 +705,15 @@ export default function AccountProfileScreen() {
 }
 
 function ProfileContent() {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const [user, setUser] = useState(null);
   const [error, setError] = useState("");
   const [data, setData] = useState({ bookings: null, badges: [], points: null });
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarMsg, setAvatarMsg] = useState({ kind: "", text: "" });
   const [coverBusy, setCoverBusy] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
+  const { confirm, confirmDialog } = useConfirm();
   const today = todayIso();
 
   useEffect(() => {
@@ -690,32 +762,64 @@ function ProfileContent() {
     if (!file) return;
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { setAvatarMsg({ kind: "err", text: translate(getLocale(), "account.profile.avatarTypeError") }); return; }
     if (file.size > 5 * 1024 * 1024) { setAvatarMsg({ kind: "err", text: translate(getLocale(), "account.profile.avatarSizeError") }); return; }
+    const ok = await confirm({
+      tone: "brand",
+      icon: "info",
+      title: t("account.profile.confirmAvatarTitle"),
+      subject: file.name,
+      description: t("account.profile.confirmAvatarDesc"),
+      confirmLabel: t("account.profile.confirmSaveBtn"),
+      cancelLabel: t("account.profile.cancel"),
+    });
+    if (!ok) return;
     setAvatarBusy(true); setAvatarMsg({ kind: "", text: "" });
-    try { saved(await touristService.uploadAvatar(file)); setAvatarMsg({ kind: "ok", text: translate(getLocale(), "account.profile.avatarUpdated") }); }
+    try { saved(await touristService.uploadAvatar(file)); setSuccessMsg(translate(getLocale(), "account.profile.avatarUpdated")); }
     catch (err) { setAvatarMsg({ kind: "err", text: err?.message || translate(getLocale(), "account.profile.avatarUploadError") }); }
     finally { setAvatarBusy(false); }
   };
 
-  /** Ảnh bìa: chọn từ máy ⇒ tải lên Cloudinary ⇒ lưu URL vào tài khoản. */
+  /** Ảnh bìa: chọn từ máy ⇒ xác nhận ⇒ tải lên Cloudinary ⇒ lưu URL vào tài khoản. */
   const onCover = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { setAvatarMsg({ kind: "err", text: translate(getLocale(), "account.profile.avatarTypeError") }); return; }
     if (file.size > 8 * 1024 * 1024) { setAvatarMsg({ kind: "err", text: translate(getLocale(), "account.profile.coverSizeError") }); return; }
+    const ok = await confirm({
+      tone: "brand",
+      icon: "info",
+      title: t("account.profile.confirmCoverTitle"),
+      subject: file.name,
+      description: t("account.profile.confirmCoverDesc"),
+      confirmLabel: t("account.profile.confirmSaveBtn"),
+      cancelLabel: t("account.profile.cancel"),
+    });
+    if (!ok) return;
     setCoverBusy(true); setAvatarMsg({ kind: "", text: "" });
     try {
       const url = await touristService.uploadImage(file, "journeygo/profile-covers");
       setUser(await touristService.updateProfile({ coverImageUrl: url }));
-      setAvatarMsg({ kind: "ok", text: translate(getLocale(), "account.profile.coverUpdated") });
+      setSuccessMsg(translate(getLocale(), "account.profile.coverUpdated"));
     } catch (err) { setAvatarMsg({ kind: "err", text: err?.message || translate(getLocale(), "account.profile.coverSaveError") }); }
     finally { setCoverBusy(false); }
   };
 
-  /** Bỏ ảnh bìa riêng ⇒ về ảnh mặc định (ảnh chuyến gần nhất / phong cảnh). */
+  /** Bỏ ảnh bìa riêng ⇒ xác nhận ⇒ về ảnh mặc định (ảnh chuyến gần nhất / phong cảnh). */
   const onCoverReset = async () => {
+    const ok = await confirm({
+      tone: "warning",
+      icon: "warning",
+      title: t("account.profile.confirmCoverResetTitle"),
+      description: t("account.profile.confirmCoverResetDesc"),
+      confirmLabel: t("account.profile.confirmSaveBtn"),
+      cancelLabel: t("account.profile.cancel"),
+    });
+    if (!ok) return;
     setCoverBusy(true); setAvatarMsg({ kind: "", text: "" });
-    try { setUser(await touristService.updateProfile({ coverImageUrl: "" })); }
+    try {
+      setUser(await touristService.updateProfile({ coverImageUrl: "" }));
+      setSuccessMsg(translate(getLocale(), "account.profile.coverResetDone"));
+    }
     catch (err) { setAvatarMsg({ kind: "err", text: err?.message || translate(getLocale(), "account.profile.coverSaveError") }); }
     finally { setCoverBusy(false); }
   };
@@ -733,6 +837,8 @@ function ProfileContent() {
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
+      <SuccessPopup text={successMsg} onClose={() => setSuccessMsg("")} />
       <PassportHero
         user={user}
         stats={stats}
@@ -744,7 +850,7 @@ function ProfileContent() {
         coverBusy={coverBusy}
       />
       {avatarMsg.text && <Toast kind={avatarMsg.kind} text={avatarMsg.text} />}
-      <SettingsPanel user={user} stats={stats} onSaved={saved} />
+      <SettingsPanel user={user} stats={stats} onSaved={saved} confirm={confirm} onSuccess={setSuccessMsg} />
       <StampStrip badges={data.badges} />
     </div>
   );
