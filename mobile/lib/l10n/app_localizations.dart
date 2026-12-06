@@ -283,7 +283,7 @@ abstract class AppLocalizations {
   /// No description provided for @heritageSubtitle.
   ///
   /// In vi, this message translates to:
-  /// **'Dấu ấn văn hoá bạn đã ghi lại'**
+  /// **'Dấu ấn văn hóa bạn đã ghi lại'**
   String get heritageSubtitle;
 
   /// No description provided for @achievementsTitle.
@@ -391,7 +391,7 @@ abstract class AppLocalizations {
   /// No description provided for @badgesUnlocked.
   ///
   /// In vi, this message translates to:
-  /// **'{count} đã mở khoá'**
+  /// **'{count} đã mở khóa'**
   String badgesUnlocked(int count);
 
   /// No description provided for @voucherTitle.
@@ -589,13 +589,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeGreeting.
   ///
   /// In vi, this message translates to:
-  /// **'Xin chào, {name} 👋'**
+  /// **'Xin chào, {name}'**
   String homeGreeting(String name);
 
   /// No description provided for @homeGreetingNoName.
   ///
   /// In vi, this message translates to:
-  /// **'Xin chào 👋'**
+  /// **'Xin chào'**
   String get homeGreetingNoName;
 
   /// No description provided for @homeHeadline.
@@ -1669,7 +1669,7 @@ abstract class AppLocalizations {
   /// No description provided for @tdCulturalStory.
   ///
   /// In vi, this message translates to:
-  /// **'Câu chuyện văn hoá'**
+  /// **'Câu chuyện văn hóa'**
   String get tdCulturalStory;
 
   /// No description provided for @tdCulturalContent.
@@ -1717,7 +1717,7 @@ abstract class AppLocalizations {
   /// No description provided for @tdCulturalQuiz.
   ///
   /// In vi, this message translates to:
-  /// **'Câu đố văn hoá'**
+  /// **'Câu đố văn hóa'**
   String get tdCulturalQuiz;
 
   /// No description provided for @tdQuizQuestions.
@@ -5748,7 +5748,7 @@ abstract class AppLocalizations {
   /// No description provided for @forumSubtitle.
   ///
   /// In vi, this message translates to:
-  /// **'Chia sẻ trải nghiệm văn hoá cùng cộng đồng'**
+  /// **'Chia sẻ trải nghiệm văn hóa cùng cộng đồng'**
   String get forumSubtitle;
 
   /// No description provided for @forumMyPosts.
