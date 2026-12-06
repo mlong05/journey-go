@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -39,10 +40,10 @@ function SaveIndicator({ saveState, lastSavedAt, saveError, onRetry }) {
 const AFTER_SUBMIT_HREF = "/provider/tours";
 
 /**
- * Hộp thông báo "gửi tour thành công" giữa màn hình (trang phía sau mờ đi).
- * Đối tác đọc xong và chủ động bấm "Về danh sách tour" (không tự chuyển trang bất ngờ).
+ * Hộp thông báo "gửi tour thành công" giữa màn hình (render qua Portal để luôn nổi trên toàn bộ giao diện).
+ * Có hiệu ứng pop-up bật nhẹ, vòng lan tỏa và nét vẽ dấu tích thành công.
  */
-function SubmittedNotice({ onDone }) {
+function SubmittedNotice({ tourTitle, onDone, onStay }) {
   const [navigating, setNavigating] = useState(false);
 
   const handleGo = () => {
@@ -51,29 +52,61 @@ function SubmittedNotice({ onDone }) {
     onDone();
   };
 
-  return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-[2px] animate-in fade-in duration-200">
-      <div role="status" aria-live="polite"
-        className="w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-100 p-6 text-center space-y-3.5 animate-in zoom-in-95 fade-in duration-300">
-        <div className="mx-auto w-14 h-14 rounded-full bg-emerald-600 ring-8 ring-emerald-50 flex items-center justify-center shadow-md shadow-emerald-600/20">
-          <svg viewBox="0 0 24 24" className="w-7 h-7 text-white" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M5 13l4 4L19 7" />
-          </svg>
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[3px] jg-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="submitted-tour-title"
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-100 p-6 sm:p-7 text-center space-y-4 jg-popup-spring"
+      >
+        <div className="relative mx-auto w-16 h-16 flex items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-emerald-400/40 jg-ring-pulse" aria-hidden="true" />
+          <div className="relative w-16 h-16 rounded-full bg-emerald-600 ring-8 ring-emerald-50 flex items-center justify-center shadow-lg shadow-emerald-600/25">
+            <svg viewBox="0 0 24 24" className="w-8 h-8 text-white" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 13l4 4L19 7" className="jg-check-draw" />
+            </svg>
+          </div>
         </div>
-        <h2 className="text-base font-bold text-slate-900">Gửi tour thành công</h2>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          Tour đã được gửi cho kiểm duyệt viên và chuyển sang <b>Chờ duyệt</b>. Bạn sẽ nhận thông báo và email khi có kết quả.
-        </p>
-        <div className="pt-1">
+
+        <div className="space-y-1.5">
+          <h2 id="submitted-tour-title" className="text-lg font-bold text-slate-900">
+            Gửi duyệt tour thành công!
+          </h2>
+          {tourTitle && (
+            <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-xl px-3 py-1.5 inline-block max-w-full truncate">
+              {tourTitle}
+            </p>
+          )}
+          <p className="text-sm text-slate-600 leading-relaxed pt-1">
+            Tour đã được gửi cho kiểm duyệt viên và chuyển sang trạng thái <b>Chờ duyệt</b>. Bạn sẽ nhận thông báo và email ngay khi có kết quả.
+          </p>
+        </div>
+
+        <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+          <button
+            type="button"
+            disabled={navigating}
+            onClick={onStay}
+            className="sm:flex-1 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition cursor-pointer disabled:opacity-50"
+          >
+            Xem lại tour
+          </button>
           <button
             type="button"
             disabled={navigating}
             onClick={handleGo}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-70 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition cursor-pointer disabled:cursor-wait"
+            className="sm:flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-70 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] cursor-pointer disabled:cursor-wait"
           >
             {navigating ? (
               <>
-                <Loader2 size={15} className="animate-spin" /> Đang chuyển trang…
+                <Loader2 size={15} className="animate-spin" /> Đang chuyển…
               </>
             ) : (
               <>
@@ -83,7 +116,8 @@ function SubmittedNotice({ onDone }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -344,7 +378,13 @@ export default function TourWizard({ tourId, initialStep }) {
   return (
     <div className="flex-1 min-h-0 h-full flex flex-col gap-4">
       {confirmDialog}
-      {submitted && <SubmittedNotice onDone={() => { router.push(AFTER_SUBMIT_HREF); }} />}
+      {submitted && (
+        <SubmittedNotice
+          tourTitle={tour.title}
+          onDone={() => { router.push(AFTER_SUBMIT_HREF); }}
+          onStay={() => setSubmitted(false)}
+        />
+      )}
       {/* Header */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

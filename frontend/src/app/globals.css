@@ -330,6 +330,23 @@ pre {
   from { opacity: 0; transform: translateY(8px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes jg-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes jg-popup-spring {
+  0% { opacity: 0; transform: translateY(18px) scale(0.84); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.025); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes jg-check-draw {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes jg-ring-pulse {
+  0% { opacity: 0.55; transform: scale(0.85); }
+  100% { opacity: 0; transform: scale(1.65); }
+}
 .jg-blink { animation: jg-blink 4s ease-in-out infinite; }
 .jg-bob { display: inline-block; animation: jg-bob 2.6s ease-in-out infinite; }
 .jg-robot-float { animation: jg-robot-float 3s ease-in-out infinite; }
@@ -338,8 +355,12 @@ pre {
 .jg-robot-wave { animation: jg-robot-wave 4.2s ease-in-out infinite; }
 .jg-antenna { animation: jg-antenna 1.6s ease-in-out infinite; }
 .jg-hint-pop { transform-origin: bottom right; animation: jg-hint-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.jg-backdrop-in { animation: jg-backdrop-in 220ms ease-out both; }
+.jg-popup-spring { animation: jg-popup-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.jg-check-draw { stroke-dasharray: 32; stroke-dashoffset: 32; animation: jg-check-draw 420ms 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.jg-ring-pulse { animation: jg-ring-pulse 900ms 120ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .jg-blink, .jg-bob, .jg-robot-float, .jg-robot-shadow, .jg-robot-head, .jg-robot-wave, .jg-antenna, .jg-hint-pop {
+  .jg-blink, .jg-bob, .jg-robot-float, .jg-robot-shadow, .jg-robot-head, .jg-robot-wave, .jg-antenna, .jg-hint-pop, .jg-backdrop-in, .jg-popup-spring, .jg-check-draw, .jg-ring-pulse {
     animation: none;
   }
 }
