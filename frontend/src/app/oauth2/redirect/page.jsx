@@ -1,12 +1,18 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { authService } from "@/features/auth/services/authService";
 import { persistAuthSession } from "@/features/auth/services/authSession";
 import { resolvePostLoginPath } from "@/services/authRedirect";
 import { ROUTES } from "@/constants/routes";
+
+const AuthScreen = dynamic(
+  () => import("@/features/auth").then((m) => m.AuthScreen),
+  { ssr: false, loading: () => null },
+);
 
 /**
  * Trang nhận kết quả đăng nhập OAuth2 (Google) qua luồng chuyển hướng.
@@ -17,10 +23,10 @@ import { ROUTES } from "@/constants/routes";
  * không bao giờ nằm trên URL (tránh rò rỉ qua lịch sử trình duyệt, header
  * `Referer`, log của proxy/CDN/analytics).
  *
- * Mã chỉ dùng được MỘT lần ⇒ trang này chỉ chạy trao đổi đúng một lần
- * (dùng ref để chặn React StrictMode double-invoke).
+ * Giữ giao diện trang đăng nhập phía sau lớp mờ, hiển thị popup xử lý / thành công
+ * ngay trên trang đăng nhập cho đến khi tải xong và chuyển vào trang đích.
  */
-function OAuth2RedirectContent() {
+function OAuth2RedirectOverlay() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("processing"); // processing | success | error
@@ -62,15 +68,19 @@ function OAuth2RedirectContent() {
           fallbackRole: roleStr,
         });
 
+        const targetPath = resolvePostLoginPath(roleStr);
+        router.prefetch?.(targetPath);
+
         setStatus("success");
         // Xoá mã khỏi thanh địa chỉ để không lưu lại trong history.
         if (typeof window !== "undefined") {
           window.history.replaceState({}, "", window.location.pathname);
         }
 
+        // Giữ popup trên trang đăng nhập trong lúc thanh tiến trình chạy và trang đích tải xong.
         setTimeout(() => {
-          router.replace(resolvePostLoginPath(roleStr));
-        }, 1200);
+          router.replace(targetPath);
+        }, 1250);
       } catch (err) {
         setStatus("error");
         setMessage(
@@ -83,51 +93,76 @@ function OAuth2RedirectContent() {
     run();
   }, [searchParams, router]);
 
-  if (status === "error") {
-    return (
-      <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-8 ring-rose-100">
-          <AlertTriangle size={28} />
-        </div>
-        <h1 className="text-lg font-bold text-slate-900">Đăng nhập thất bại</h1>
-        <p className="mt-2 text-sm text-slate-500">{message}</p>
-        <button
-          type="button"
-          onClick={() => router.replace(ROUTES.LOGIN)}
-          className="mt-6 inline-flex items-center justify-center rounded-xl border border-slate-200 px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
-        >
-          Về trang đăng nhập
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-teal-50 text-teal-600 ring-8 ring-teal-100">
-        {status === "success" ? (
-          <CheckCircle2 size={28} />
-        ) : (
-          <Loader2 size={28} className="animate-spin" />
-        )}
-      </div>
-      <h1 className="text-lg font-bold text-slate-900">
-        {status === "success" ? "Đăng nhập thành công!" : "Đang hoàn tất đăng nhập…"}
-      </h1>
-      <p className="mt-2 text-sm text-slate-500">
-        {status === "success"
-          ? "Đang chuyển tới trang của bạn..."
-          : "Vui lòng chờ trong giây lát."}
-      </p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm jg-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+    >
+      {status === "error" ? (
+        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-2xl jg-popup-spring">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-8 ring-rose-100">
+            <AlertTriangle size={28} />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">Đăng nhập thất bại</h1>
+          <p className="mt-2 text-sm text-slate-500">{message}</p>
+          <button
+            type="button"
+            onClick={() => router.replace(ROUTES.LOGIN)}
+            className="mt-6 inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            Về trang đăng nhập
+          </button>
+        </div>
+      ) : (
+        <div
+          role="status"
+          aria-live="polite"
+          className="w-full max-w-sm rounded-3xl border border-emerald-100 bg-white p-7 text-center shadow-2xl jg-popup-spring"
+        >
+          <div className="relative mx-auto mb-5 flex h-16 w-16 items-center justify-center">
+            {status === "success" && (
+              <span className="absolute inset-0 rounded-full bg-emerald-400/35 jg-ring-pulse" aria-hidden="true" />
+            )}
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-teal-50 text-teal-600 ring-8 ring-teal-100">
+              {status === "success" ? (
+                <CheckCircle2 size={30} />
+              ) : (
+                <Loader2 size={28} className="animate-spin" />
+              )}
+            </div>
+          </div>
+          <h1 className="text-lg font-extrabold text-slate-900">
+            {status === "success" ? "Đăng nhập thành công!" : "Đang hoàn tất đăng nhập…"}
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-500">
+            {status === "success"
+              ? "Đang chuyển tới trang của bạn..."
+              : "Vui lòng chờ trong giây lát."}
+          </p>
+          {status === "success" && (
+            <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full origin-left rounded-full bg-gradient-to-r from-emerald-600 to-teal-400"
+                style={{ animation: "jg-progress 1.25s ease-in-out forwards" }}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 export default function OAuth2RedirectPage() {
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+    <div className="relative min-h-screen">
+      {/* Giữ nguyên trang đăng nhập phía sau lớp mờ trong lúc hiện popup kết quả */}
+      <div className="pointer-events-none select-none" aria-hidden="true">
+        <AuthScreen initialTab="login" />
+      </div>
       <React.Suspense fallback={null}>
-        <OAuth2RedirectContent />
+        <OAuth2RedirectOverlay />
       </React.Suspense>
     </div>
   );

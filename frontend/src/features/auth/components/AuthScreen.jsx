@@ -226,6 +226,8 @@ export default function AuthScreen({ initialTab = "login" }) {
 
       setLoading(false);
 
+      router.prefetch?.(targetPath);
+
       setFeedbackModal({
         isOpen: true,
         type: "login",
@@ -236,8 +238,8 @@ export default function AuthScreen({ initialTab = "login" }) {
         redirectPath: targetPath,
       });
 
+      // Giữ popup mở ngay trên trang đăng nhập cho đến khi trang đích tải xong và thay thế màn hình.
       setTimeout(() => {
-        setFeedbackModal((prev) => ({ ...prev, isOpen: false }));
         router.push(targetPath);
       }, 1250);
     } catch (err) {
