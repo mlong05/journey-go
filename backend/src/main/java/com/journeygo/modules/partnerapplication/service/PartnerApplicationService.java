@@ -19,11 +19,13 @@ import com.journeygo.modules.partnerapplication.entity.PartnerVerificationToken;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationAction;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerType;
+import com.journeygo.modules.partnerapplication.entity.enums.RepresentativePosition;
 import com.journeygo.modules.partnerapplication.repository.PartnerActivationTokenRepository;
 import com.journeygo.modules.partnerapplication.repository.PartnerApplicationHistoryRepository;
 import com.journeygo.modules.partnerapplication.repository.PartnerApplicationOtpRepository;
 import com.journeygo.modules.partnerapplication.repository.PartnerApplicationRepository;
 import com.journeygo.modules.partnerapplication.repository.PartnerVerificationTokenRepository;
+import com.journeygo.modules.partnerapplication.support.PartnerValidationRules;
 import com.journeygo.modules.providerprofile.service.ProviderProfileService;
 import com.journeygo.modules.user.entity.AuthProvider;
 import com.journeygo.modules.user.entity.Role;
@@ -193,6 +195,13 @@ public class PartnerApplicationService {
     }
 
     /**
+     * Tải tài liệu hồ sơ đối tác qua backend proxy để xem trước trực tiếp (PDF/ảnh).
+     */
+    public CloudinaryService.DocumentContent fetchPartnerDocument(String url) {
+        return cloudinaryService.fetchPartnerDocument(url);
+    }
+
+    /**
      * Xác minh OTP email.
      *
      * <p>Chỉ khi OTP đúng mới tiết lộ email đã có tài khoản hay chưa — nhờ vậy kẻ gian nhập bừa
@@ -260,8 +269,13 @@ public class PartnerApplicationService {
                 && isEmailVerified(request.email(), request.verificationToken()));
 
         application.setPhone(trimToNull(request.phone()));
-        application.setRepresentativeName(trimToNull(request.representativeName()));
+        application.setRepresentativeName(
+                PartnerValidationRules.normalizeRepresentativeName(request.representativeName()));
         application.setRepresentativePosition(request.representativePosition());
+        application.setRepresentativePositionOther(
+                request.representativePosition() == RepresentativePosition.OTHER
+                        ? PartnerValidationRules.normalizePositionOther(request.representativePositionOther())
+                        : null);
 
         application.setBusinessName(trimToNull(request.businessName()));
         application.setPartnerType(request.partnerType());
@@ -310,8 +324,13 @@ public class PartnerApplicationService {
         application.setEmailVerified(Boolean.TRUE.equals(request.emailVerified())
                 && isEmailVerified(request.email(), request.verificationToken()));
         application.setPhone(trimToNull(request.phone()));
-        application.setRepresentativeName(trimToNull(request.representativeName()));
+        application.setRepresentativeName(
+                PartnerValidationRules.normalizeRepresentativeName(request.representativeName()));
         application.setRepresentativePosition(request.representativePosition());
+        application.setRepresentativePositionOther(
+                request.representativePosition() == RepresentativePosition.OTHER
+                        ? PartnerValidationRules.normalizePositionOther(request.representativePositionOther())
+                        : null);
         application.setBusinessName(trimToNull(request.businessName()));
         application.setPartnerType(request.partnerType());
         application.setTravelScope(request.partnerType() == PartnerType.TRAVEL_AGENCY ? request.travelScope() : null);
@@ -396,9 +415,17 @@ public class PartnerApplicationService {
         // 3. Thông tin người đại diện đầy đủ
         if (a.getRepresentativeName() == null || a.getRepresentativeName().isBlank()) {
             errors.put("representativeName", "Họ tên người đại diện không được để trống");
+        } else if (!PartnerValidationRules.isValidRepresentativeName(a.getRepresentativeName())) {
+            errors.put("representativeName", PartnerValidationRules.REPRESENTATIVE_NAME_INVALID_MESSAGE);
         }
         if (a.getRepresentativePosition() == null) {
             errors.put("representativePosition", "Chức vụ người đại diện không được để trống");
+        } else if (a.getRepresentativePosition() == RepresentativePosition.OTHER) {
+            if (a.getRepresentativePositionOther() == null || a.getRepresentativePositionOther().isBlank()) {
+                errors.put("representativePositionOther", "Vui lòng nhập tên chức vụ cụ thể");
+            } else if (!PartnerValidationRules.isValidPositionOther(a.getRepresentativePositionOther())) {
+                errors.put("representativePositionOther", PartnerValidationRules.POSITION_OTHER_INVALID_MESSAGE);
+            }
         }
 
         // 4. Loại hình đối tác hợp lệ

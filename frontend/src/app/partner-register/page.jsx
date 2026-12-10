@@ -67,6 +67,12 @@ import {
   getPrivacyPolicy,
 } from "@/features/partnerapplication/constants/legalDocuments";
 import { BANKS } from "@/constants/banks";
+import {
+  isValidPositionOther,
+  isValidRepresentativeName,
+  normalizePositionOther,
+  normalizeRepresentativeName,
+} from "@/features/partnerapplication/utils/nameValidation";
 import { useT } from "@/i18n";
 
 const STEPS = [
@@ -105,6 +111,7 @@ const EMPTY_FORM = {
   phone: "",
   representativeName: "",
   representativePosition: "",
+  representativePositionOther: "",
   businessName: "",
   partnerType: "",
   travelScope: "",
@@ -139,8 +146,16 @@ function validateStep(step, form, t) {
       errors.phone = t("home.pr.err.phoneInvalid");
     if (!form.representativeName.trim())
       errors.representativeName = t("home.pr.err.repNameRequired");
+    else if (!isValidRepresentativeName(form.representativeName))
+      errors.representativeName = t("home.pr.err.repNameInvalid");
     if (!form.representativePosition)
       errors.representativePosition = t("home.pr.err.repPosRequired");
+    else if (form.representativePosition === "OTHER") {
+      if (!form.representativePositionOther.trim())
+        errors.representativePositionOther = t("home.pr.err.repPosOtherRequired");
+      else if (!isValidPositionOther(form.representativePositionOther))
+        errors.representativePositionOther = t("home.pr.err.repPosOtherInvalid");
+    }
   }
 
   if (step === 2) {
@@ -258,6 +273,7 @@ export default function PartnerRegisterPage() {
   const [draftSaved, setDraftSaved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingField, setUploadingField] = useState("");
+  const [fileNames, setFileNames] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
   // ── Văn bản pháp lý ────────────────────────────────────────────────────────
@@ -308,8 +324,12 @@ export default function PartnerRegisterPage() {
       emailVerified: Boolean(verificationToken),
       verificationToken: verificationToken || null,
       phone: form.phone.trim(),
-      representativeName: form.representativeName.trim(),
+      representativeName: normalizeRepresentativeName(form.representativeName),
       representativePosition: form.representativePosition || null,
+      representativePositionOther:
+        form.representativePosition === "OTHER"
+          ? normalizePositionOther(form.representativePositionOther) || null
+          : null,
       businessName: form.businessName.trim(),
       partnerType: form.partnerType || null,
       travelScope: form.partnerType === "TRAVEL_AGENCY" ? form.travelScope || null : null,
@@ -447,6 +467,7 @@ export default function PartnerRegisterPage() {
       const url = await uploadDocument(file, form.email.trim(), verificationToken);
       if (!url) throw new Error(t("home.pr.err.uploadNoUrl"));
       setField(field, url);
+      setFileNames((prev) => ({ ...prev, [field]: file.name }));
       showToast("success", t("home.pr.toast.uploadSuccess"));
     } catch (err) {
       showToast("error", err?.message || t("home.pr.toast.uploadFailed"));
@@ -520,6 +541,13 @@ export default function PartnerRegisterPage() {
   const partnerTermsDoc = useMemo(() => getPartnerTerms(t), [t]);
   const privacyPolicyDoc = useMemo(() => getPrivacyPolicy(t), [t]);
   const selectedPartnerType = PARTNER_TYPES.find((item) => item.value === form.partnerType);
+  const selectedPositionMeta = POSITIONS.find((p) => p.value === form.representativePosition);
+  const displayPosition =
+    form.representativePosition === "OTHER"
+      ? normalizePositionOther(form.representativePositionOther) || t("home.pr.pos.OTHER")
+      : selectedPositionMeta
+      ? t(selectedPositionMeta.labelKey)
+      : "";
   const currentStepMeta = STEPS.find((s) => s.id === step) ?? STEPS[0];
 
   const fullAddress = [form.addressDetail, form.ward, form.province]
@@ -930,6 +958,25 @@ export default function PartnerRegisterPage() {
                             limit={150}
                             value={form.representativeName}
                             onChange={(e) => setField("representativeName", e.target.value)}
+                            onBlur={() => {
+                              const normalized = normalizeRepresentativeName(
+                                form.representativeName
+                              );
+                              if (normalized !== form.representativeName) {
+                                setField("representativeName", normalized);
+                              }
+                              if (!normalized) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  representativeName: t("home.pr.err.repNameRequired"),
+                                }));
+                              } else if (!isValidRepresentativeName(normalized)) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  representativeName: t("home.pr.err.repNameInvalid"),
+                                }));
+                              }
+                            }}
                             placeholder={t("home.pr.s1.repNamePlaceholder")}
                             error={errors.representativeName}
                             disabled={!verificationToken}
@@ -962,27 +1009,80 @@ export default function PartnerRegisterPage() {
                         </Field>
                       </div>
 
-                      <Field
-                        label={t("home.pr.s1.position")}
-                        required
-                        htmlFor="representativePosition"
-                        error={errors.representativePosition}
-                      >
-                        <Select
-                          id="representativePosition"
-                          value={form.representativePosition}
-                          onChange={(e) => setField("representativePosition", e.target.value)}
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <Field
+                          label={t("home.pr.s1.position")}
+                          required
+                          htmlFor="representativePosition"
                           error={errors.representativePosition}
-                          disabled={!verificationToken}
+                          className={form.representativePosition === "OTHER" ? "" : "sm:col-span-2"}
                         >
-                          <option value="">{t("home.pr.s1.positionPlaceholder")}</option>
-                          {POSITIONS.map((p) => (
-                            <option key={p.value} value={p.value}>
-                              {t(p.labelKey)}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
+                          <Select
+                            id="representativePosition"
+                            value={form.representativePosition}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setField("representativePosition", val);
+                              if (val !== "OTHER") {
+                                setField("representativePositionOther", "");
+                              }
+                            }}
+                            error={errors.representativePosition}
+                            disabled={!verificationToken}
+                          >
+                            <option value="">{t("home.pr.s1.positionPlaceholder")}</option>
+                            {POSITIONS.map((p) => (
+                              <option key={p.value} value={p.value}>
+                                {t(p.labelKey)}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+
+                        {form.representativePosition === "OTHER" && (
+                          <Field
+                            label={t("home.pr.s1.positionOther")}
+                            required
+                            htmlFor="representativePositionOther"
+                            error={errors.representativePositionOther}
+                          >
+                            <TextInput
+                              id="representativePositionOther"
+                              limit={100}
+                              value={form.representativePositionOther}
+                              onChange={(e) =>
+                                setField("representativePositionOther", e.target.value)
+                              }
+                              onBlur={() => {
+                                const normalized = normalizePositionOther(
+                                  form.representativePositionOther
+                                );
+                                if (normalized !== form.representativePositionOther) {
+                                  setField("representativePositionOther", normalized);
+                                }
+                                if (!normalized) {
+                                  setErrors((prev) => ({
+                                    ...prev,
+                                    representativePositionOther: t(
+                                      "home.pr.err.repPosOtherRequired"
+                                    ),
+                                  }));
+                                } else if (!isValidPositionOther(normalized)) {
+                                  setErrors((prev) => ({
+                                    ...prev,
+                                    representativePositionOther: t(
+                                      "home.pr.err.repPosOtherInvalid"
+                                    ),
+                                  }));
+                                }
+                              }}
+                              placeholder={t("home.pr.s1.positionOtherPlaceholder")}
+                              error={errors.representativePositionOther}
+                              disabled={!verificationToken}
+                            />
+                          </Field>
+                        )}
+                      </div>
                     </div>
                   </section>
                 )}
@@ -1123,13 +1223,17 @@ export default function PartnerRegisterPage() {
                           field="operationLicenseUrl"
                           value={form.operationLicenseUrl}
                           fileName={
-                            form.operationLicenseUrl
+                            fileNames.operationLicenseUrl ||
+                            (form.operationLicenseUrl
                               ? form.operationLicenseUrl.split("/").pop()
-                              : ""
+                              : "")
                           }
                           uploading={uploadingField === "operationLicenseUrl"}
                           onSelect={(file) => handleUpload("operationLicenseUrl", file)}
-                          onClear={() => setField("operationLicenseUrl", "")}
+                          onClear={() => {
+                            setField("operationLicenseUrl", "");
+                            setFileNames((prev) => ({ ...prev, operationLicenseUrl: "" }));
+                          }}
                           error={errors.operationLicenseUrl}
                         />
                         <FileField
@@ -1139,13 +1243,17 @@ export default function PartnerRegisterPage() {
                           field="businessRegistrationUrl"
                           value={form.businessRegistrationUrl}
                           fileName={
-                            form.businessRegistrationUrl
+                            fileNames.businessRegistrationUrl ||
+                            (form.businessRegistrationUrl
                               ? form.businessRegistrationUrl.split("/").pop()
-                              : ""
+                              : "")
                           }
                           uploading={uploadingField === "businessRegistrationUrl"}
                           onSelect={(file) => handleUpload("businessRegistrationUrl", file)}
-                          onClear={() => setField("businessRegistrationUrl", "")}
+                          onClear={() => {
+                            setField("businessRegistrationUrl", "");
+                            setFileNames((prev) => ({ ...prev, businessRegistrationUrl: "" }));
+                          }}
                           error={errors.businessRegistrationUrl}
                         />
                       </div>
@@ -1159,13 +1267,17 @@ export default function PartnerRegisterPage() {
                             field="travelLicenseUrl"
                             value={form.travelLicenseUrl}
                             fileName={
-                              form.travelLicenseUrl
+                              fileNames.travelLicenseUrl ||
+                              (form.travelLicenseUrl
                                 ? form.travelLicenseUrl.split("/").pop()
-                                : ""
+                                : "")
                             }
                             uploading={uploadingField === "travelLicenseUrl"}
                             onSelect={(file) => handleUpload("travelLicenseUrl", file)}
-                            onClear={() => setField("travelLicenseUrl", "")}
+                            onClear={() => {
+                              setField("travelLicenseUrl", "");
+                              setFileNames((prev) => ({ ...prev, travelLicenseUrl: "" }));
+                            }}
                             error={errors.travelLicenseUrl}
                           />
                           <FileField
@@ -1175,13 +1287,17 @@ export default function PartnerRegisterPage() {
                             field="signatureDocumentUrl"
                             value={form.signatureDocumentUrl}
                             fileName={
-                              form.signatureDocumentUrl
+                              fileNames.signatureDocumentUrl ||
+                              (form.signatureDocumentUrl
                                 ? form.signatureDocumentUrl.split("/").pop()
-                                : ""
+                                : "")
                             }
                             uploading={uploadingField === "signatureDocumentUrl"}
                             onSelect={(file) => handleUpload("signatureDocumentUrl", file)}
-                            onClear={() => setField("signatureDocumentUrl", "")}
+                            onClear={() => {
+                              setField("signatureDocumentUrl", "");
+                              setFileNames((prev) => ({ ...prev, signatureDocumentUrl: "" }));
+                            }}
                             error={errors.signatureDocumentUrl}
                           />
                         </div>
@@ -1330,6 +1446,7 @@ export default function PartnerRegisterPage() {
                         rows={[
                           [t("home.pr.s4.summary.email"), form.email],
                           [t("home.pr.s4.summary.rep"), form.representativeName],
+                          [t("home.pr.s1.position"), displayPosition],
                           [t("home.pr.s4.summary.phone"), form.phone],
                         ]}
                       />

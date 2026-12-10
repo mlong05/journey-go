@@ -67,7 +67,7 @@ public record PartnerApplicationResponse(
                 app.isEmailVerified(),
                 app.getPhone(),
                 app.getRepresentativeName(),
-                app.getRepresentativePosition() == null ? null : app.getRepresentativePosition().getLabel(),
+                app.getRepresentativePositionDisplay(),
                 app.getBusinessName(),
                 app.getPartnerType() == null ? null : app.getPartnerType().name(),
                 app.getTravelScope() == null ? null : app.getTravelScope().name(),

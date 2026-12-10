@@ -41,6 +41,12 @@ import {
 } from "@/features/partnerprofileupdate/services/partnerProfileUpdateService";
 import { formatDateTimeVN } from "@/lib/money";
 import { LimitedField } from "@/components/ui/LimitedField";
+import {
+  isValidPositionOther,
+  isValidRepresentativeName,
+  normalizePositionOther,
+  normalizeRepresentativeName,
+} from "@/features/partnerapplication/utils/nameValidation";
 
 /** Nhãn tiếng Việt ↔ mã enum của chức vụ người đại diện. */
 const POSITIONS = [
@@ -167,10 +173,18 @@ export default function ProviderPartnerInfoPage() {
   const canRequest = data?.canRequestEdit !== false && !pending;
 
   const openForm = () => {
+    const rawPos = profile.representativePosition ?? "";
+    const matchedPos = positionToValue(rawPos);
+    const isCustomPos = Boolean(rawPos && (!matchedPos || matchedPos === "OTHER"));
     setForm({
       phone: profile.phone ?? "",
       representativeName: profile.representativeName ?? "",
-      representativePosition: positionToValue(profile.representativePosition),
+      representativePosition: isCustomPos ? "OTHER" : matchedPos,
+      representativePositionOther: isCustomPos
+        ? matchedPos === "OTHER"
+          ? ""
+          : rawPos
+        : "",
       businessName: profile.businessName ?? "",
       taxCode: profile.taxCode ?? "",
       businessRegistrationInfo: profile.businessRegistrationInfo ?? "",
@@ -186,12 +200,65 @@ export default function ProviderPartnerInfoPage() {
     setFormOpen(true);
   };
 
-  const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const setField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setFormErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleRepresentativeNameBlur = () => {
+    const normalized = normalizeRepresentativeName(form.representativeName);
+    if (normalized !== form.representativeName) {
+      setField("representativeName", normalized);
+    }
+    if (normalized && !isValidRepresentativeName(normalized)) {
+      setFormErrors((prev) => ({
+        ...prev,
+        representativeName:
+          "Họ tên người đại diện không hợp lệ (không chứa số hoặc ký tự đặc biệt, tối thiểu 2 chữ cái)",
+      }));
+    }
+  };
+
+  const handlePositionOtherBlur = () => {
+    const normalized = normalizePositionOther(form.representativePositionOther);
+    if (normalized !== form.representativePositionOther) {
+      setField("representativePositionOther", normalized);
+    }
+    if (!normalized) {
+      setFormErrors((prev) => ({
+        ...prev,
+        representativePositionOther: "Vui lòng nhập tên chức vụ cụ thể",
+      }));
+    } else if (!isValidPositionOther(normalized)) {
+      setFormErrors((prev) => ({
+        ...prev,
+        representativePositionOther:
+          "Tên chức vụ không hợp lệ (tối thiểu 2 chữ cái, không chứa số hoặc ký tự đặc biệt, tối đa 100 ký tự)",
+      }));
+    }
+  };
 
   const validate = () => {
     const errs = {};
     if (form.phone && !/^0\d{9,10}$/.test(form.phone.trim())) {
       errs.phone = "Số điện thoại không hợp lệ (10-11 chữ số, bắt đầu bằng 0)";
+    }
+    if (form.representativeName.trim() && !isValidRepresentativeName(form.representativeName)) {
+      errs.representativeName =
+        "Họ tên người đại diện không hợp lệ (không chứa số hoặc ký tự đặc biệt, tối thiểu 2 chữ cái)";
+    }
+    if (form.representativePosition === "OTHER") {
+      if (!form.representativePositionOther?.trim()) {
+        errs.representativePositionOther = "Vui lòng nhập tên chức vụ cụ thể";
+      } else if (!isValidPositionOther(form.representativePositionOther)) {
+        errs.representativePositionOther =
+          "Tên chức vụ không hợp lệ (tối thiểu 2 chữ cái, không chứa số hoặc ký tự đặc biệt, tối đa 100 ký tự)";
+      }
     }
     if (form.taxCode && !/^\d{10}$/.test(form.taxCode.trim())) {
       errs.taxCode = "Mã số thuế phải gồm đúng 10 chữ số";
@@ -209,8 +276,11 @@ export default function ProviderPartnerInfoPage() {
     try {
       const payload = {
         phone: form.phone.trim() || null,
-        representativeName: form.representativeName.trim() || null,
-        representativePosition: form.representativePosition || null,
+        representativeName: normalizeRepresentativeName(form.representativeName) || null,
+        representativePosition:
+          form.representativePosition === "OTHER"
+            ? normalizePositionOther(form.representativePositionOther) || null
+            : form.representativePosition || null,
         businessName: form.businessName.trim() || null,
         taxCode: form.taxCode.trim() || null,
         businessRegistrationInfo: form.businessRegistrationInfo.trim() || null,
@@ -362,6 +432,8 @@ export default function ProviderPartnerInfoPage() {
           errors={formErrors}
           submitting={submitting}
           onChange={setField}
+          onRepresentativeNameBlur={handleRepresentativeNameBlur}
+          onPositionOtherBlur={handlePositionOtherBlur}
           onAddressChange={(next) =>
             setForm((prev) => ({
               ...prev,
@@ -486,6 +558,8 @@ function ProfileEditModal({
   errors,
   submitting,
   onChange,
+  onRepresentativeNameBlur,
+  onPositionOtherBlur,
   onAddressChange,
   onClose,
   onSubmit,
@@ -537,19 +611,26 @@ function ProfileEditModal({
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Họ tên người đại diện">
+                <Field label="Họ tên người đại diện" error={errors.representativeName}>
                   <LimitedField
                     as="input"
                     limit={150}
                     value={form.representativeName}
                     onChange={(e) => onChange("representativeName", e.target.value)}
+                    onBlur={onRepresentativeNameBlur}
                     className={inputCls}
                   />
                 </Field>
                 <Field label="Chức vụ">
                   <select
                     value={form.representativePosition}
-                    onChange={(e) => onChange("representativePosition", e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      onChange("representativePosition", val);
+                      if (val !== "OTHER") {
+                        onChange("representativePositionOther", "");
+                      }
+                    }}
                     className={inputCls}
                   >
                     <option value="">-- Chọn chức vụ --</option>
@@ -560,6 +641,25 @@ function ProfileEditModal({
                     ))}
                   </select>
                 </Field>
+                {form.representativePosition === "OTHER" && (
+                  <Field
+                    label="Tên chức vụ cụ thể"
+                    required
+                    error={errors.representativePositionOther}
+                  >
+                    <LimitedField
+                      as="input"
+                      limit={100}
+                      value={form.representativePositionOther ?? ""}
+                      onChange={(e) =>
+                        onChange("representativePositionOther", e.target.value)
+                      }
+                      onBlur={onPositionOtherBlur}
+                      placeholder="Ví dụ: Phó tổng giám đốc, Trưởng phòng..."
+                      className={inputCls}
+                    />
+                  </Field>
+                )}
               </div>
             </section>
 

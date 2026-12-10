@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  Eye,
   FileCheck2,
   Loader2,
   Search,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import Tooltip from "@/components/ui/Tooltip";
 import { LimitedField } from "@/components/ui/LimitedField";
+import DocumentPreviewModal from "@/features/partnerapplication/components/DocumentPreviewModal";
 import { translate } from "@/i18n";
 
 /* ── Nhãn & Màu nhấn ──────────────────────────────────────────────────── */
@@ -338,30 +340,42 @@ export function FileField({
   t,
 }) {
   const tr = t || ((key) => translate("vi", key));
+  const [previewOpen, setPreviewOpen] = useState(false);
+
   return (
     <Field label={label} required={required} error={error} htmlFor={field}>
       {value ? (
-        <div className="flex h-11 items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5">
-          <FileCheck2 size={17} className="shrink-0 text-emerald-600" />
-          <Tooltip content={fileName} className="min-w-0 flex-1">
-            <a
-              href={value}
-              target="_blank"
-              rel="noreferrer"
-              className="block truncate text-xs font-semibold text-emerald-800 underline decoration-emerald-400 underline-offset-2 hover:text-emerald-950"
+        <>
+          <div className="flex h-11 items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5">
+            <FileCheck2 size={17} className="shrink-0 text-emerald-600" />
+            <Tooltip content={fileName} className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="flex w-full cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-emerald-800 hover:text-emerald-950"
+              >
+                <span className="min-w-0 flex-1 truncate underline decoration-emerald-400 underline-offset-2">
+                  {fileName}
+                </span>
+                <Eye size={13} className="shrink-0 text-emerald-600" />
+              </button>
+            </Tooltip>
+            <button
+              type="button"
+              onClick={onClear}
+              className="shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+              aria-label={tr("home.pr.file.removeAria")}
             >
-              {fileName}
-            </a>
-          </Tooltip>
-          <button
-            type="button"
-            onClick={onClear}
-            className="shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-            aria-label={tr("home.pr.file.removeAria")}
-          >
-            <X size={15} />
-          </button>
-        </div>
+              <X size={15} />
+            </button>
+          </div>
+          <DocumentPreviewModal
+            open={previewOpen}
+            onClose={() => setPreviewOpen(false)}
+            title={label || fileName}
+            url={value}
+          />
+        </>
       ) : (
         <label
           className={`flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-dashed px-3.5 transition ${
