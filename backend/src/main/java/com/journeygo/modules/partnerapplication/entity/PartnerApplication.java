@@ -63,6 +63,22 @@ public class PartnerApplication {
     @Column(name = "representative_position", length = 50)
     private RepresentativePosition representativePosition;
 
+    /** Tên chức vụ cụ thể khi {@link #representativePosition} = OTHER. */
+    @Column(name = "representative_position_other", length = 100)
+    private String representativePositionOther;
+
+    public String getRepresentativePositionDisplay() {
+        if (representativePosition == null) {
+            return null;
+        }
+        if (representativePosition == RepresentativePosition.OTHER
+                && representativePositionOther != null
+                && !representativePositionOther.isBlank()) {
+            return representativePositionOther.trim();
+        }
+        return representativePosition.getLabel();
+    }
+
     // ── Giai đoạn 2: Xác minh hồ sơ doanh nghiệp ───────────────────────────────
 
     @Column(name = "business_name", length = 200)

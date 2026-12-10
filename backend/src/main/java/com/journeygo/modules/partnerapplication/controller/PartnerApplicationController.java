@@ -1,6 +1,7 @@
 package com.journeygo.modules.partnerapplication.controller;
 
 import com.journeygo.common.dto.ApiResponse;
+import com.journeygo.common.service.CloudinaryService;
 import com.journeygo.modules.partnerapplication.dto.request.ApprovePartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDraftRequest;
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
@@ -20,6 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,7 +32,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * API luồng "Đăng ký trở thành đối tác" (công khai) và "Admin quản lý đối tác".
@@ -84,6 +90,24 @@ public class PartnerApplicationController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Tải lên tài liệu thành công",
                 Map.of("url", url, "fileUrl", url)));
+    }
+
+    @GetMapping("/documents/preview")
+    @Operation(summary = "Xem trước tài liệu hồ sơ đối tác",
+            description = "Proxy tài liệu (PDF/ảnh) từ Cloudinary qua signed download URL để xem trực tiếp "
+                    + "trên trình duyệt mà không bị chặn quyền truy cập PDF công khai của Cloudinary")
+    public ResponseEntity<byte[]> previewDocument(@RequestParam("url") String url) {
+        CloudinaryService.DocumentContent doc = partnerApplicationService.fetchPartnerDocument(url);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(doc.contentType()));
+        headers.setContentDisposition(
+                ContentDisposition.inline()
+                        .filename(doc.filename(), StandardCharsets.UTF_8)
+                        .build()
+        );
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.setCacheControl(CacheControl.maxAge(300, TimeUnit.SECONDS).cachePrivate());
+        return new ResponseEntity<>(doc.bytes(), headers, HttpStatus.OK);
     }
 
     @GetMapping("/activate/check")

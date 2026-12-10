@@ -77,8 +77,7 @@ public final class PartnerProfileFields {
         }
         map.put(PHONE, app.getPhone());
         map.put(REPRESENTATIVE_NAME, app.getRepresentativeName());
-        map.put(REPRESENTATIVE_POSITION, app.getRepresentativePosition() == null
-                ? null : app.getRepresentativePosition().getLabel());
+        map.put(REPRESENTATIVE_POSITION, app.getRepresentativePositionDisplay());
         map.put(BUSINESS_NAME, app.getBusinessName());
         map.put(TAX_CODE, app.getTaxCode());
         map.put(BUSINESS_REGISTRATION_INFO, app.getBusinessRegistrationInfo());

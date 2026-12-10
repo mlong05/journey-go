@@ -12,8 +12,22 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -122,6 +136,221 @@ public class CloudinaryService {
         } catch (IOException e) {
             throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION, "Lỗi khi đọc file tài liệu: " + e.getMessage());
         }
+    }
+
+    private static final long MAX_PREVIEW_BYTES = 15L * 1024 * 1024;
+    private static final Pattern VERSION_SEGMENT = Pattern.compile("^v\\d+$");
+    private static final Pattern TRANSFORM_SEGMENT = Pattern.compile("^[a-z]{1,3}_.+");
+    private static final Set<String> PARTNER_DOCUMENT_PREFIXES = Set.of(
+            "journeygo/partner-applications/",
+            "journeygo/documents/"
+    );
+    private static final HttpClient DOCUMENT_HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    /**
+     * Nội dung tệp tài liệu tải qua backend proxy (dùng để xem trước PDF/ảnh).
+     */
+    public record DocumentContent(byte[] bytes, String contentType, String filename) {
+    }
+
+    record ParsedCloudinaryDocument(
+            String resourceType,
+            String deliveryType,
+            String publicId,
+            String format,
+            String filename
+    ) {
+    }
+
+    /**
+     * Tải tài liệu hồ sơ đối tác từ Cloudinary thông qua signed download URL.
+     *
+     * <p>Tài khoản Cloudinary miễn phí mặc định chặn truy cập trực tiếp tệp PDF (401 Unauthorized)
+     * trên URL public; dùng {@code privateDownload} có chữ ký API secret cho phép backend tải
+     * tệp an toàn và stream lại cho người dùng xem trước.
+     */
+    public DocumentContent fetchPartnerDocument(String cloudinaryUrl) {
+        if (!isConfigured()) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR,
+                    "Máy chủ chưa cấu hình Cloudinary để xem trước tài liệu");
+        }
+        ParsedCloudinaryDocument parsed = parsePartnerDocumentUrl(cloudinaryUrl, cloudName.trim());
+        String signedUrl;
+        try {
+            signedUrl = cloudinary.privateDownload(
+                    parsed.publicId(),
+                    parsed.format(),
+                    ObjectUtils.asMap(
+                            "resource_type", parsed.resourceType(),
+                            "type", parsed.deliveryType(),
+                            "expires_at", Instant.now().getEpochSecond() + 300
+                    )
+            );
+        } catch (Exception e) {
+            log.error("Failed to sign Cloudinary download URL: {}", e.getMessage(), e);
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION,
+                    "Không thể tạo liên kết xem trước tài liệu");
+        }
+
+        HttpResponse<InputStream> response = executeDocumentGet(signedUrl);
+        if (response == null || response.statusCode() < 200 || response.statusCode() >= 300) {
+            closeQuietly(response);
+            response = executeDocumentGet(cloudinaryUrl);
+        }
+        if (response == null || response.statusCode() < 200 || response.statusCode() >= 300) {
+            int status = response == null ? 0 : response.statusCode();
+            closeQuietly(response);
+            log.warn("Cloudinary document fetch failed: status={}, publicId={}", status, parsed.publicId());
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION,
+                    "Không thể tải tài liệu từ Cloudinary (HTTP " + status + ")");
+        }
+
+        byte[] bytes = readLimitedBytes(response);
+        String upstreamType = response.headers().firstValue("Content-Type").orElse(null);
+        String contentType = inferDocumentContentType(parsed.filename(), upstreamType);
+        return new DocumentContent(bytes, contentType, parsed.filename());
+    }
+
+    static ParsedCloudinaryDocument parsePartnerDocumentUrl(String cloudinaryUrl, String expectedCloudName) {
+        if (!StringUtils.hasText(cloudinaryUrl) || !StringUtils.hasText(expectedCloudName)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Liên kết tài liệu không hợp lệ");
+        }
+        URI uri;
+        try {
+            uri = URI.create(cloudinaryUrl.trim());
+        } catch (IllegalArgumentException e) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Liên kết tài liệu không hợp lệ");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"res.cloudinary.com".equalsIgnoreCase(uri.getHost())) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Liên kết tài liệu không thuộc Cloudinary");
+        }
+
+        String rawPath = uri.getRawPath();
+        if (!StringUtils.hasText(rawPath)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Đường dẫn tài liệu không hợp lệ");
+        }
+        List<String> segments = Arrays.stream(rawPath.split("/"))
+                .filter(StringUtils::hasText)
+                .toList();
+        if (segments.size() < 4 || !expectedCloudName.equals(segments.get(0))) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Liên kết tài liệu không khớp cấu hình hệ thống");
+        }
+
+        String resourceType = segments.get(1);
+        String deliveryType = segments.get(2);
+        if ((!"image".equals(resourceType) && !"raw".equals(resourceType))
+                || (!"upload".equals(deliveryType)
+                && !"authenticated".equals(deliveryType)
+                && !"private".equals(deliveryType))) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Loại tài nguyên tài liệu không hợp lệ");
+        }
+
+        int idx = 3;
+        if (idx < segments.size() && segments.get(idx).startsWith("s--") && segments.get(idx).endsWith("--")) {
+            idx++;
+        }
+        while (idx < segments.size() && isTransformationSegment(segments.get(idx))) {
+            idx++;
+        }
+        if (idx < segments.size() && VERSION_SEGMENT.matcher(segments.get(idx)).matches()) {
+            idx++;
+        }
+        if (idx >= segments.size()) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Không xác định được tệp tài liệu");
+        }
+
+        String assetPath = URLDecoder.decode(
+                String.join("/", segments.subList(idx, segments.size())),
+                StandardCharsets.UTF_8
+        );
+        if (!StringUtils.hasText(assetPath) || assetPath.contains("..") || assetPath.contains("\\")) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Đường dẫn tài liệu không hợp lệ");
+        }
+        boolean allowedPrefix = PARTNER_DOCUMENT_PREFIXES.stream().anyMatch(assetPath::startsWith);
+        if (!allowedPrefix) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Thư mục tài liệu không được phép truy cập");
+        }
+
+        int lastSlash = assetPath.lastIndexOf('/');
+        String filename = lastSlash >= 0 ? assetPath.substring(lastSlash + 1) : assetPath;
+        if (!StringUtils.hasText(filename)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Tên tệp tài liệu không hợp lệ");
+        }
+
+        String publicId = assetPath;
+        String format = "";
+        if ("image".equals(resourceType)) {
+            int dotIdx = filename.lastIndexOf('.');
+            if (dotIdx > 0 && dotIdx < filename.length() - 1) {
+                format = filename.substring(dotIdx + 1).toLowerCase(Locale.ROOT);
+                publicId = assetPath.substring(0, assetPath.length() - format.length() - 1);
+            }
+        }
+        return new ParsedCloudinaryDocument(resourceType, deliveryType, publicId, format, filename);
+    }
+
+    private static boolean isTransformationSegment(String segment) {
+        return segment.contains(",") || TRANSFORM_SEGMENT.matcher(segment).matches();
+    }
+
+    private HttpResponse<InputStream> executeDocumentGet(String targetUrl) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(targetUrl))
+                    .timeout(Duration.ofSeconds(20))
+                    .GET()
+                    .build();
+            return DOCUMENT_HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("Interrupted while fetching Cloudinary document: {}", e.getMessage());
+            return null;
+        } catch (IOException | IllegalArgumentException e) {
+            log.warn("Error fetching Cloudinary document: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private byte[] readLimitedBytes(HttpResponse<InputStream> response) {
+        try (InputStream in = response.body()) {
+            byte[] data = in.readNBytes((int) MAX_PREVIEW_BYTES + 1);
+            if (data.length > MAX_PREVIEW_BYTES) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "Dung lượng tài liệu vượt quá giới hạn xem trước (15MB)");
+            }
+            return data;
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION,
+                    "Lỗi khi đọc nội dung tài liệu: " + e.getMessage());
+        }
+    }
+
+    private void closeQuietly(HttpResponse<InputStream> response) {
+        if (response == null || response.body() == null) {
+            return;
+        }
+        try {
+            response.body().close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    private String inferDocumentContentType(String filename, String upstreamType) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".heic")) return "image/heic";
+        if (lower.endsWith(".heif")) return "image/heif";
+        if (StringUtils.hasText(upstreamType)) {
+            int semi = upstreamType.indexOf(';');
+            return (semi >= 0 ? upstreamType.substring(0, semi) : upstreamType).trim();
+        }
+        return "application/octet-stream";
     }
 
     /**

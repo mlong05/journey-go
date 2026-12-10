@@ -8,6 +8,7 @@ import com.journeygo.modules.notification.service.NotificationPublisher;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
 import com.journeygo.modules.partnerapplication.entity.enums.RepresentativePosition;
 import com.journeygo.modules.partnerapplication.repository.PartnerApplicationRepository;
+import com.journeygo.modules.partnerapplication.support.PartnerValidationRules;
 import com.journeygo.modules.partnerprofileupdate.dto.request.PartnerProfileUpdateDecisionRequest;
 import com.journeygo.modules.partnerprofileupdate.dto.request.PartnerProfileUpdateSubmitRequest;
 import com.journeygo.modules.partnerprofileupdate.dto.request.RejectPartnerProfileUpdateRequest;
@@ -142,6 +143,33 @@ public class PartnerProfileUpdateService {
 
         Map<String, String> oldData = PartnerProfileFields.fromApplication(application);
         Map<String, String> newData = PartnerProfileFields.fromSubmitRequest(request);
+
+        String rawRepName = newData.get(PartnerProfileFields.REPRESENTATIVE_NAME);
+        if (rawRepName != null && !rawRepName.isBlank()) {
+            if (!PartnerValidationRules.isValidRepresentativeName(rawRepName)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        PartnerValidationRules.REPRESENTATIVE_NAME_INVALID_MESSAGE);
+            }
+            newData.put(PartnerProfileFields.REPRESENTATIVE_NAME,
+                    PartnerValidationRules.normalizeRepresentativeName(rawRepName));
+        }
+
+        String rawPos = newData.get(PartnerProfileFields.REPRESENTATIVE_POSITION);
+        if (rawPos != null && !rawPos.isBlank()) {
+            RepresentativePosition resolvedPos = resolvePosition(rawPos);
+            if (resolvedPos == RepresentativePosition.OTHER) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Vui lòng nhập tên chức vụ cụ thể");
+            }
+            if (resolvedPos == null) {
+                if (!PartnerValidationRules.isValidPositionOther(rawPos)) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR,
+                            PartnerValidationRules.POSITION_OTHER_INVALID_MESSAGE);
+                }
+                newData.put(PartnerProfileFields.REPRESENTATIVE_POSITION,
+                        PartnerValidationRules.normalizePositionOther(rawPos));
+            }
+        }
 
         List<String> changed = PartnerProfileFields.changedFields(oldData, newData);
         if (changed.isEmpty()) {
@@ -344,7 +372,18 @@ public class PartnerProfileUpdateService {
             app.setRepresentativeName(newData.get(PartnerProfileFields.REPRESENTATIVE_NAME));
         }
         if (newData.containsKey(PartnerProfileFields.REPRESENTATIVE_POSITION)) {
-            app.setRepresentativePosition(resolvePosition(newData.get(PartnerProfileFields.REPRESENTATIVE_POSITION)));
+            String rawPos = newData.get(PartnerProfileFields.REPRESENTATIVE_POSITION);
+            RepresentativePosition resolvedPos = resolvePosition(rawPos);
+            if (resolvedPos != null) {
+                app.setRepresentativePosition(resolvedPos);
+                app.setRepresentativePositionOther(null);
+            } else if (rawPos != null && !rawPos.isBlank()) {
+                app.setRepresentativePosition(RepresentativePosition.OTHER);
+                app.setRepresentativePositionOther(PartnerValidationRules.normalizePositionOther(rawPos));
+            } else {
+                app.setRepresentativePosition(null);
+                app.setRepresentativePositionOther(null);
+            }
         }
         if (newData.containsKey(PartnerProfileFields.BUSINESS_NAME)) {
             app.setBusinessName(newData.get(PartnerProfileFields.BUSINESS_NAME));

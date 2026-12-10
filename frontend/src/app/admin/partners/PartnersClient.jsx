@@ -29,6 +29,7 @@ import {
 import PaginationBar from "@/components/ui/PaginationBar";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Tooltip } from "@/components/ui";
+import DocumentPreviewModal from "@/features/partnerapplication/components/DocumentPreviewModal";
 import {
   approveApplication,
   getById,
@@ -865,14 +866,6 @@ function DocLink({ label, url }) {
 /** Chip giấy tờ: bấm vào để xem ngay trong trang (ảnh hoặc PDF). */
 function DocPreview({ label, url }) {
   const [open, setOpen] = useState(false);
-  const isPdf = /\.pdf(\?|#|$)/i.test(url);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
 
   return (
     <>
@@ -889,50 +882,12 @@ function DocPreview({ label, url }) {
         </span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/70 p-4"
-          onClick={() => setOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={label}
-        >
-          <div
-            className="flex h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-              <h3 className="text-sm font-bold text-slate-900">{label}</h3>
-              <div className="flex items-center gap-2">
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                >
-                  Mở tab mới
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Đóng"
-                  className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto bg-slate-50">
-              {isPdf ? (
-                <iframe src={url} title={label} className="h-full w-full border-0" />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={url} alt={label} className="mx-auto max-h-full max-w-full object-contain" />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <DocumentPreviewModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={label}
+        url={url}
+      />
     </>
   );
 }

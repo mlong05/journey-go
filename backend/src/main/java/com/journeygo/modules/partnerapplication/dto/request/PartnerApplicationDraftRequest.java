@@ -48,6 +48,10 @@ public record PartnerApplicationDraftRequest(
         @Schema(description = "Chức vụ người đại diện")
         RepresentativePosition representativePosition,
 
+        @Schema(description = "Tên chức vụ cụ thể (khi chọn OTHER)")
+        @Size(max = 100, message = "Tên chức vụ không được vượt quá 100 ký tự")
+        String representativePositionOther,
+
         // ── Giai đoạn 2 ──────────────────────────────────────────────────────────
         @Schema(description = "Tên doanh nghiệp / cơ sở")
         @Size(max = 200, message = "Tên doanh nghiệp không được vượt quá 200 ký tự")
