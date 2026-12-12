@@ -7470,7 +7470,7 @@ abstract class AppLocalizations {
   /// No description provided for @jsCompleteAllHint.
   ///
   /// In vi, this message translates to:
-  /// **'Nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi. Bỏ qua trạm nào thì không có thưởng hoàn thành.'**
+  /// **'Hoàn thành tất cả các trạm để nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi.'**
   String get jsCompleteAllHint;
 
   /// No description provided for @jsSkippedNoBonus.
@@ -7526,6 +7526,126 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đọc câu chuyện'**
   String get jsReadStory;
+
+  /// No description provided for @jsReadAhead.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đọc trước'**
+  String get jsReadAhead;
+
+  /// No description provided for @jsStatusPartial.
+  ///
+  /// In vi, this message translates to:
+  /// **'Còn Câu đố'**
+  String get jsStatusPartial;
+
+  /// No description provided for @jsStatusMissed.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa check-in'**
+  String get jsStatusMissed;
+
+  /// No description provided for @jsStatusRecovered.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã check-in bù'**
+  String get jsStatusRecovered;
+
+  /// No description provided for @jsCheckInNow.
+  ///
+  /// In vi, this message translates to:
+  /// **'Check-in'**
+  String get jsCheckInNow;
+
+  /// No description provided for @jsRecoverCheckIn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Check-in bù'**
+  String get jsRecoverCheckIn;
+
+  /// No description provided for @jsRecoverTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Check-in bù tại {place}'**
+  String jsRecoverTitle(String place);
+
+  /// No description provided for @jsRecoverDesc.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chỉ mở Câu đố văn hóa với 70% điểm gốc. Trải nghiệm thực tế tại điểm này sẽ tự động bỏ qua.'**
+  String get jsRecoverDesc;
+
+  /// No description provided for @jsRecoverReasonLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chọn lý do'**
+  String get jsRecoverReasonLabel;
+
+  /// No description provided for @jsRecoverReasonForgot.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quên check-in'**
+  String get jsRecoverReasonForgot;
+
+  /// No description provided for @jsRecoverReasonNoSignal.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mất sóng 4G'**
+  String get jsRecoverReasonNoSignal;
+
+  /// No description provided for @jsRecoverReasonLowBattery.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hết pin'**
+  String get jsRecoverReasonLowBattery;
+
+  /// No description provided for @jsRecoverConfirm.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác nhận check-in bù'**
+  String get jsRecoverConfirm;
+
+  /// No description provided for @tkSecondsLeft.
+  ///
+  /// In vi, this message translates to:
+  /// **'{seconds}s'**
+  String tkSecondsLeft(int seconds);
+
+  /// No description provided for @tkTimeExpired.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hết giờ'**
+  String get tkTimeExpired;
+
+  /// No description provided for @tkSkipActivity.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bỏ qua hoạt động này'**
+  String get tkSkipActivity;
+
+  /// No description provided for @tkSkipActivityTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bỏ qua hoạt động thực tế?'**
+  String get tkSkipActivityTitle;
+
+  /// No description provided for @tkSkipActivityBody.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn sẽ không nhận điểm của hoạt động này, nhưng vẫn hoàn thành trạm bình thường khi xong Câu đố văn hóa.'**
+  String get tkSkipActivityBody;
+
+  /// No description provided for @tkActivitySkipped.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã bỏ qua'**
+  String get tkActivitySkipped;
+
+  /// No description provided for @tkQrFallbackStart.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quét QR / Nhập mã tại điểm'**
+  String get tkQrFallbackStart;
 
   /// No description provided for @jsUnlockedExperience.
   ///
@@ -7826,6 +7946,24 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Trả lời đúng tất cả câu hỏi để nhận trọn điểm thưởng (chỉ một lần).'**
   String get tkRuleAllCorrect;
+
+  /// No description provided for @tkRulePerQuestionPoints.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chấm điểm theo từng câu: trả lời đúng câu nào nhận ngay điểm của câu đó.'**
+  String get tkRulePerQuestionPoints;
+
+  /// No description provided for @tkRulePerQuestionOnce.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mỗi câu chỉ trả lời 1 lần — xem ngay đáp án và giải thích văn hóa sau khi chọn.'**
+  String get tkRulePerQuestionOnce;
+
+  /// No description provided for @tkRulePerQuestionResume.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tiến độ được lưu theo từng câu, bạn có thể tạm dừng và quay lại làm tiếp sau.'**
+  String get tkRulePerQuestionResume;
 
   /// No description provided for @tkRuleLocation.
   ///
@@ -8924,6 +9062,18 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Quay lại lộ trình'**
   String get scBackToRoute;
+
+  /// No description provided for @scCheckInToUnlockExp.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đến địa điểm và Check-in GPS (hoặc quét QR) để mở khóa Trải nghiệm thực tế và Câu đố văn hóa.'**
+  String get scCheckInToUnlockExp;
+
+  /// No description provided for @scOfflineCached.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang xem bản lưu ngoại tuyến'**
+  String get scOfflineCached;
 
   /// No description provided for @qrTitle.
   ///

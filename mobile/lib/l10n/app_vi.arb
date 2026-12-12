@@ -2848,6 +2848,40 @@
   "jsNextStop": "Trạm kế tiếp",
   "jsUnlockedCulture": "Đã mở khóa · Nội dung văn hóa",
   "jsReadStory": "Đọc câu chuyện",
+  "jsReadAhead": "Đọc trước",
+  "jsStatusPartial": "Còn Câu đố",
+  "jsStatusMissed": "Chưa check-in",
+  "jsStatusRecovered": "Đã check-in bù",
+  "jsCheckInNow": "Check-in",
+  "jsRecoverCheckIn": "Check-in bù",
+  "jsRecoverTitle": "Check-in bù tại {place}",
+  "@jsRecoverTitle": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "jsRecoverDesc": "Chỉ mở Câu đố văn hóa với 70% điểm gốc. Trải nghiệm thực tế tại điểm này sẽ tự động bỏ qua.",
+  "jsRecoverReasonLabel": "Chọn lý do",
+  "jsRecoverReasonForgot": "Quên check-in",
+  "jsRecoverReasonNoSignal": "Mất sóng 4G",
+  "jsRecoverReasonLowBattery": "Hết pin",
+  "jsRecoverConfirm": "Xác nhận check-in bù",
+  "tkSecondsLeft": "{seconds}s",
+  "@tkSecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "tkTimeExpired": "Hết giờ",
+  "tkSkipActivity": "Bỏ qua hoạt động này",
+  "tkSkipActivityTitle": "Bỏ qua hoạt động thực tế?",
+  "tkSkipActivityBody": "Bạn sẽ không nhận điểm của hoạt động này, nhưng vẫn hoàn thành trạm bình thường khi xong Câu đố văn hóa.",
+  "tkActivitySkipped": "Đã bỏ qua",
+  "tkQrFallbackStart": "Quét QR / Nhập mã tại điểm",
   "jsUnlockedExperience": "Đã mở khóa · Trải nghiệm",
   "jsChallengesWaiting": "{count} thử thách đang chờ",
   "@jsChallengesWaiting": {
@@ -3005,6 +3039,9 @@
   "tkAttemptsLabel": "lượt còn lại",
   "tkRules": "Thể lệ",
   "tkRuleAllCorrect": "Trả lời đúng tất cả câu hỏi để nhận trọn điểm thưởng (chỉ một lần).",
+  "tkRulePerQuestionPoints": "Chấm điểm theo từng câu: trả lời đúng câu nào nhận ngay điểm của câu đó.",
+  "tkRulePerQuestionOnce": "Mỗi câu chỉ trả lời 1 lần — xem ngay đáp án và giải thích văn hóa sau khi chọn.",
+  "tkRulePerQuestionResume": "Tiến độ được lưu theo từng câu, bạn có thể tạm dừng và quay lại làm tiếp sau.",
   "tkRuleLocation": "Mỗi câu hỏi gắn với một địa điểm. Bạn cần đứng trong bán kính của trạm để mở câu hỏi.",
   "tkRuleRestart": "Trả lời sai một câu, bạn sẽ phải làm lại từ câu đầu.",
   "tkRuleRetry": "Chưa đúng hết, bạn có thể làm lại nếu còn lượt (tối đa {max} lượt).",
@@ -3606,6 +3643,8 @@
   "scHasVideo": "Có video",
   "scToExperience": "Sang phần Trải nghiệm",
   "scBackToRoute": "Quay lại lộ trình",
+  "scCheckInToUnlockExp": "Đến địa điểm và Check-in GPS (hoặc quét QR) để mở khóa Trải nghiệm thực tế và Câu đố văn hóa.",
+  "scOfflineCached": "Đang xem bản lưu ngoại tuyến",
   "qrTitle": "Quét mã QR",
   "qrHint": "Đưa mã QR tại điểm đến vào khung",
   "qrNoPermission": "Ứng dụng chưa được cấp quyền camera. Hãy cấp quyền trong Cài đặt, hoặc nhập mã thủ công bên dưới.",

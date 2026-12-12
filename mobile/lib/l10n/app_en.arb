@@ -1371,6 +1371,40 @@
   "jsNextStop": "Next stop",
   "jsUnlockedCulture": "Unlocked · Cultural content",
   "jsReadStory": "Read story",
+  "jsReadAhead": "Read ahead",
+  "jsStatusPartial": "Quiz pending",
+  "jsStatusMissed": "Missed check-in",
+  "jsStatusRecovered": "Late check-in",
+  "jsCheckInNow": "Check in",
+  "jsRecoverCheckIn": "Late check-in",
+  "jsRecoverTitle": "Late check-in for {place}",
+  "@jsRecoverTitle": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "jsRecoverDesc": "Unlocks only the Cultural Quiz at 70% points. Real-world activities at this stop will be skipped.",
+  "jsRecoverReasonLabel": "Select a reason",
+  "jsRecoverReasonForgot": "Forgot to check in",
+  "jsRecoverReasonNoSignal": "No 4G signal",
+  "jsRecoverReasonLowBattery": "Low battery",
+  "jsRecoverConfirm": "Confirm late check-in",
+  "tkSecondsLeft": "{seconds}s",
+  "@tkSecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "tkTimeExpired": "Time's up",
+  "tkSkipActivity": "Skip this activity",
+  "tkSkipActivityTitle": "Skip real-world activity?",
+  "tkSkipActivityBody": "You won't earn points for this activity, but you can still complete the stop via the Cultural Quiz.",
+  "tkActivitySkipped": "Skipped",
+  "tkQrFallbackStart": "Scan QR / Enter on-site code",
   "jsUnlockedExperience": "Unlocked · Experiences",
   "jsChallengesWaiting": "{count, plural, =1{1 challenge waiting} other{{count} challenges waiting}}",
   "jsDirectionsTo": "Directions to {place}",
@@ -1421,6 +1455,9 @@
   "tkAttemptsLabel": "attempts left",
   "tkRules": "Rules",
   "tkRuleAllCorrect": "Answer every question correctly to earn the full reward (once only).",
+  "tkRulePerQuestionPoints": "Scored per question: every correct answer immediately earns its points.",
+  "tkRulePerQuestionOnce": "Each question is answered once — see the answer and cultural explanation right away.",
+  "tkRulePerQuestionResume": "Progress is saved after each question so you can pause and continue later.",
   "tkRuleLocation": "Each question is tied to a location. You need to be within the stop's radius to open it.",
   "tkRuleRestart": "One wrong answer and you'll start again from the first question.",
   "tkRuleRetry": "If you don't get them all right, you can retry while attempts remain (up to {max}).",
@@ -1637,6 +1674,8 @@
   "scHasVideo": "Has video",
   "scToExperience": "Go to experiences",
   "scBackToRoute": "Back to route",
+  "scCheckInToUnlockExp": "Arrive at the stop and check in via GPS (or QR) to unlock Real-World Experiences and the Cultural Quiz.",
+  "scOfflineCached": "Viewing offline saved copy",
   "qrTitle": "Scan QR code",
   "qrHint": "Fit the destination's QR code in the frame",
   "qrNoPermission": "The app doesn't have camera permission. Grant it in Settings, or enter the code manually below.",

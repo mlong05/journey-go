@@ -4309,6 +4309,72 @@ class AppLocalizationsVi extends AppLocalizations {
   String get jsReadStory => 'Đọc câu chuyện';
 
   @override
+  String get jsReadAhead => 'Đọc trước';
+
+  @override
+  String get jsStatusPartial => 'Còn Câu đố';
+
+  @override
+  String get jsStatusMissed => 'Chưa check-in';
+
+  @override
+  String get jsStatusRecovered => 'Đã check-in bù';
+
+  @override
+  String get jsCheckInNow => 'Check-in';
+
+  @override
+  String get jsRecoverCheckIn => 'Check-in bù';
+
+  @override
+  String jsRecoverTitle(String place) {
+    return 'Check-in bù tại $place';
+  }
+
+  @override
+  String get jsRecoverDesc =>
+      'Chỉ mở Câu đố văn hóa với 70% điểm gốc. Trải nghiệm thực tế tại điểm này sẽ tự động bỏ qua.';
+
+  @override
+  String get jsRecoverReasonLabel => 'Chọn lý do';
+
+  @override
+  String get jsRecoverReasonForgot => 'Quên check-in';
+
+  @override
+  String get jsRecoverReasonNoSignal => 'Mất sóng 4G';
+
+  @override
+  String get jsRecoverReasonLowBattery => 'Hết pin';
+
+  @override
+  String get jsRecoverConfirm => 'Xác nhận check-in bù';
+
+  @override
+  String tkSecondsLeft(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get tkTimeExpired => 'Hết giờ';
+
+  @override
+  String get tkSkipActivity => 'Bỏ qua hoạt động này';
+
+  @override
+  String get tkSkipActivityTitle => 'Bỏ qua hoạt động thực tế?';
+
+  @override
+  String get tkSkipActivityBody =>
+      'Bạn sẽ không nhận điểm của hoạt động này, nhưng vẫn hoàn thành trạm bình thường khi xong Câu đố văn hóa.';
+
+  @override
+  String get tkActivitySkipped => 'Đã bỏ qua';
+
+  @override
+  String get tkQrFallbackStart => 'Quét QR / Nhập mã tại điểm';
+
+  @override
   String get jsUnlockedExperience => 'Đã mở khóa · Trải nghiệm';
 
   @override
@@ -4488,6 +4554,18 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get tkRuleAllCorrect =>
       'Trả lời đúng tất cả câu hỏi để nhận trọn điểm thưởng (chỉ một lần).';
+
+  @override
+  String get tkRulePerQuestionPoints =>
+      'Chấm điểm theo từng câu: trả lời đúng câu nào nhận ngay điểm của câu đó.';
+
+  @override
+  String get tkRulePerQuestionOnce =>
+      'Mỗi câu chỉ trả lời 1 lần — xem ngay đáp án và giải thích văn hóa sau khi chọn.';
+
+  @override
+  String get tkRulePerQuestionResume =>
+      'Tiến độ được lưu theo từng câu, bạn có thể tạm dừng và quay lại làm tiếp sau.';
 
   @override
   String get tkRuleLocation =>
@@ -5150,6 +5228,13 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get scBackToRoute => 'Quay lại lộ trình';
+
+  @override
+  String get scCheckInToUnlockExp =>
+      'Đến địa điểm và Check-in GPS (hoặc quét QR) để mở khóa Trải nghiệm thực tế và Câu đố văn hóa.';
+
+  @override
+  String get scOfflineCached => 'Đang xem bản lưu ngoại tuyến';
 
   @override
   String get qrTitle => 'Quét mã QR';

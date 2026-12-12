@@ -1371,6 +1371,40 @@
   "jsNextStop": "次の地点",
   "jsUnlockedCulture": "解放済み・文化コンテンツ",
   "jsReadStory": "ストーリーを読む",
+  "jsReadAhead": "予習する",
+  "jsStatusPartial": "クイズ未完了",
+  "jsStatusMissed": "未チェックイン",
+  "jsStatusRecovered": "事後チェックイン",
+  "jsCheckInNow": "チェックイン",
+  "jsRecoverCheckIn": "事後チェックイン",
+  "jsRecoverTitle": "{place}の事後チェックイン",
+  "@jsRecoverTitle": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "jsRecoverDesc": "文化クイズのみ解放され、獲得ポイントは70%になります。現地体験は自動的にスキップされます。",
+  "jsRecoverReasonLabel": "理由を選択",
+  "jsRecoverReasonForgot": "チェックイン忘れ",
+  "jsRecoverReasonNoSignal": "電波なし",
+  "jsRecoverReasonLowBattery": "バッテリー切れ",
+  "jsRecoverConfirm": "事後チェックインを確定",
+  "tkSecondsLeft": "{seconds}秒",
+  "@tkSecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "tkTimeExpired": "時間切れ",
+  "tkSkipActivity": "この体験をスキップ",
+  "tkSkipActivityTitle": "現地体験をスキップしますか？",
+  "tkSkipActivityBody": "この体験のポイントは獲得できませんが、文化クイズを完了すればスポットをクリアできます。",
+  "tkActivitySkipped": "スキップ済み",
+  "tkQrFallbackStart": "QRスキャン / 現地コード入力",
   "jsUnlockedExperience": "解放済み・体験",
   "jsChallengesWaiting": "{count}件のチャレンジが待っています",
   "jsDirectionsTo": "{place}への道案内",
@@ -1421,6 +1455,9 @@
   "tkAttemptsLabel": "残り回数",
   "tkRules": "ルール",
   "tkRuleAllCorrect": "すべての質問に正解すると満額のポイントを獲得できます（1回のみ）。",
+  "tkRulePerQuestionPoints": "1問ごとに採点：正解した問題のポイントをその場で獲得できます。",
+  "tkRulePerQuestionOnce": "各問題の回答は1回のみ。回答後すぐに正解と解説を確認できます。",
+  "tkRulePerQuestionResume": "進捗は1問ごとに保存されるため、中断して後から再開できます。",
   "tkRuleLocation": "各質問は特定の場所に紐づいています。質問を開くには地点の半径内にいる必要があります。",
   "tkRuleRestart": "1問でも間違えると、最初の質問からやり直しになります。",
   "tkRuleRetry": "全問正解でなくても、回数が残っていればやり直せます（最大{max}回）。",
@@ -1637,6 +1674,8 @@
   "scHasVideo": "動画あり",
   "scToExperience": "体験へ進む",
   "scBackToRoute": "ルートに戻る",
+  "scCheckInToUnlockExp": "スポットに到着してGPS（またはQR）でチェックインすると、現地体験と文化クイズが解放されます。",
+  "scOfflineCached": "オフライン保存版を表示中",
   "qrTitle": "QRコードをスキャン",
   "qrHint": "目的地のQRコードを枠内に合わせてください",
   "qrNoPermission": "カメラの権限がありません。設定で許可するか、下でコードを手入力してください。",

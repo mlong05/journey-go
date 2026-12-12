@@ -4596,6 +4596,72 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jsReadStory => 'Read story';
 
   @override
+  String get jsReadAhead => 'Read ahead';
+
+  @override
+  String get jsStatusPartial => 'Quiz pending';
+
+  @override
+  String get jsStatusMissed => 'Missed check-in';
+
+  @override
+  String get jsStatusRecovered => 'Late check-in';
+
+  @override
+  String get jsCheckInNow => 'Check in';
+
+  @override
+  String get jsRecoverCheckIn => 'Late check-in';
+
+  @override
+  String jsRecoverTitle(String place) {
+    return 'Late check-in for $place';
+  }
+
+  @override
+  String get jsRecoverDesc =>
+      'Unlocks only the Cultural Quiz at 70% points. Real-world activities at this stop will be skipped.';
+
+  @override
+  String get jsRecoverReasonLabel => 'Select a reason';
+
+  @override
+  String get jsRecoverReasonForgot => 'Forgot to check in';
+
+  @override
+  String get jsRecoverReasonNoSignal => 'No 4G signal';
+
+  @override
+  String get jsRecoverReasonLowBattery => 'Low battery';
+
+  @override
+  String get jsRecoverConfirm => 'Confirm late check-in';
+
+  @override
+  String tkSecondsLeft(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get tkTimeExpired => 'Time\'s up';
+
+  @override
+  String get tkSkipActivity => 'Skip this activity';
+
+  @override
+  String get tkSkipActivityTitle => 'Skip real-world activity?';
+
+  @override
+  String get tkSkipActivityBody =>
+      'You won\'t earn points for this activity, but you can still complete the stop via the Cultural Quiz.';
+
+  @override
+  String get tkActivitySkipped => 'Skipped';
+
+  @override
+  String get tkQrFallbackStart => 'Scan QR / Enter on-site code';
+
+  @override
   String get jsUnlockedExperience => 'Unlocked · Experiences';
 
   @override
@@ -4788,6 +4854,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tkRuleAllCorrect =>
       'Answer every question correctly to earn the full reward (once only).';
+
+  @override
+  String get tkRulePerQuestionPoints =>
+      'Scored per question: every correct answer immediately earns its points.';
+
+  @override
+  String get tkRulePerQuestionOnce =>
+      'Each question is answered once — see the answer and cultural explanation right away.';
+
+  @override
+  String get tkRulePerQuestionResume =>
+      'Progress is saved after each question so you can pause and continue later.';
 
   @override
   String get tkRuleLocation =>
@@ -5495,6 +5573,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scBackToRoute => 'Back to route';
+
+  @override
+  String get scCheckInToUnlockExp =>
+      'Arrive at the stop and check in via GPS (or QR) to unlock Real-World Experiences and the Cultural Quiz.';
+
+  @override
+  String get scOfflineCached => 'Viewing offline saved copy';
 
   @override
   String get qrTitle => 'Scan QR code';

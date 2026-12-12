@@ -4135,8 +4135,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get jsCompleteAllHint =>
-      'すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。';
+  String get jsCompleteAllHint => 'すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。';
 
   @override
   String jsSkippedNoBonus(int count) {
@@ -4168,6 +4167,71 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get jsReadStory => 'ストーリーを読む';
+
+  @override
+  String get jsReadAhead => '予習する';
+
+  @override
+  String get jsStatusPartial => 'クイズ未完了';
+
+  @override
+  String get jsStatusMissed => '未チェックイン';
+
+  @override
+  String get jsStatusRecovered => '事後チェックイン';
+
+  @override
+  String get jsCheckInNow => 'チェックイン';
+
+  @override
+  String get jsRecoverCheckIn => '事後チェックイン';
+
+  @override
+  String jsRecoverTitle(String place) {
+    return '$placeの事後チェックイン';
+  }
+
+  @override
+  String get jsRecoverDesc => '文化クイズのみ解放され、獲得ポイントは70%になります。現地体験は自動的にスキップされます。';
+
+  @override
+  String get jsRecoverReasonLabel => '理由を選択';
+
+  @override
+  String get jsRecoverReasonForgot => 'チェックイン忘れ';
+
+  @override
+  String get jsRecoverReasonNoSignal => '電波なし';
+
+  @override
+  String get jsRecoverReasonLowBattery => 'バッテリー切れ';
+
+  @override
+  String get jsRecoverConfirm => '事後チェックインを確定';
+
+  @override
+  String tkSecondsLeft(int seconds) {
+    return '$seconds秒';
+  }
+
+  @override
+  String get tkTimeExpired => '時間切れ';
+
+  @override
+  String get tkSkipActivity => 'この体験をスキップ';
+
+  @override
+  String get tkSkipActivityTitle => '現地体験をスキップしますか？';
+
+  @override
+  String get tkSkipActivityBody =>
+      'この体験のポイントは獲得できませんが、文化クイズを完了すればスポットをクリアできます。';
+
+  @override
+  String get tkActivitySkipped => 'スキップ済み';
+
+  @override
+  String get tkQrFallbackStart => 'QRスキャン / 現地コード入力';
 
   @override
   String get jsUnlockedExperience => '解放済み・体験';
@@ -4347,6 +4411,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tkRuleAllCorrect => 'すべての質問に正解すると満額のポイントを獲得できます（1回のみ）。';
+
+  @override
+  String get tkRulePerQuestionPoints => '1問ごとに採点：正解した問題のポイントをその場で獲得できます。';
+
+  @override
+  String get tkRulePerQuestionOnce => '各問題の回答は1回のみ。回答後すぐに正解と解説を確認できます。';
+
+  @override
+  String get tkRulePerQuestionResume => '進捗は1問ごとに保存されるため、中断して後から再開できます。';
 
   @override
   String get tkRuleLocation => '各質問は特定の場所に紐づいています。質問を開くには地点の半径内にいる必要があります。';
@@ -4994,6 +5067,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get scBackToRoute => 'ルートに戻る';
+
+  @override
+  String get scCheckInToUnlockExp =>
+      'スポットに到着してGPS（またはQR）でチェックインすると、現地体験と文化クイズが解放されます。';
+
+  @override
+  String get scOfflineCached => 'オフライン保存版を表示中';
 
   @override
   String get qrTitle => 'QRコードをスキャン';
