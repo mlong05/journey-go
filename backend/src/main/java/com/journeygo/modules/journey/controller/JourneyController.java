@@ -78,6 +78,21 @@ public class JourneyController {
         return ResponseEntity.ok(ApiResponse.success(result.message(), result));
     }
 
+    @PostMapping("/{id}/destinations/{destinationId}/recover-checkin")
+    @Operation(summary = "Check-in bù cho điểm đến bị quên check-in",
+            description = "Cơ chế ngoại lệ không dùng GPS/QR (trước 23:59 ngày cuối tour, đã check-in thật ≥ 1 điểm khác, "
+                    + "tối đa 1–2 điểm/tour). Chỉ mở Câu đố văn hóa với 70% điểm; Trải nghiệm thực tế tự chuyển SKIPPED.")
+    public ResponseEntity<ApiResponse<CheckInResultResponse>> recoverCheckIn(
+            @PathVariable Long id,
+            @PathVariable Long destinationId,
+            @RequestBody(required = false) RecoverCheckInRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        String reason = request != null ? request.reason() : null;
+        CheckInResultResponse result = journeyService.recoverCheckIn(id, destinationId, reason, userPrincipal.getId());
+        return ResponseEntity.ok(ApiResponse.success(result.message(), result));
+    }
+
     @GetMapping("/{id}/destinations/{destinationId}/checkpoints")
     @Operation(summary = "Bản đồ checkpoint của trạm",
             description = "Vùng check-in của trạm và vị trí các hoạt động thực địa (không kèm mã QR / đáp án). Chỉ mở sau khi check-in trạm")
@@ -150,6 +165,46 @@ public class JourneyController {
             msg = "Chưa chính xác, hãy thử lại nhé!";
         }
         return ResponseEntity.ok(ApiResponse.success(msg, response));
+    }
+
+    @PostMapping("/{id}/tasks/{taskId}/questions/{questionId}/start")
+    @Operation(summary = "Bắt đầu đếm ngược một câu của câu đố",
+            description = "Ghi nhận mốc giờ server (idempotent, thoát app không reset được) để kiểm tra giới hạn 20s/30s/40s.")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> startQuestion(
+            @PathVariable Long id,
+            @PathVariable Long taskId,
+            @PathVariable Long questionId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        return ResponseEntity.ok(ApiResponse.success("Đã bắt đầu đếm ngược câu hỏi",
+                journeyService.startQuestion(id, taskId, questionId, userPrincipal.getId())));
+    }
+
+    @PostMapping("/{id}/tasks/{taskId}/start-activity")
+    @Operation(summary = "Bắt đầu đếm ngược hoạt động thực địa",
+            description = "Xác thực GPS hoặc QR/mã chữ ngắn tại checkpoint và lưu mốc activityStartedAt ở server.")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> startActivity(
+            @PathVariable Long id,
+            @PathVariable Long taskId,
+            @RequestParam(required = false) BigDecimal latitude,
+            @RequestParam(required = false) BigDecimal longitude,
+            @RequestParam(required = false) String qrValue,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        return ResponseEntity.ok(ApiResponse.success("Đã bắt đầu hoạt động thực địa",
+                journeyService.startActivity(id, taskId, latitude, longitude, qrValue, userPrincipal.getId())));
+    }
+
+    @PostMapping("/{id}/tasks/{taskId}/skip")
+    @Operation(summary = "Bỏ qua riêng một hoạt động thực địa tùy chọn",
+            description = "Chỉ cho phép với hoạt động tùy chọn (required = false); không kéo tụt cả điểm đến.")
+    public ResponseEntity<ApiResponse<JourneyTaskProgressResponse>> skipTask(
+            @PathVariable Long id,
+            @PathVariable Long taskId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        return ResponseEntity.ok(ApiResponse.success("Đã bỏ qua hoạt động này",
+                journeyService.skipTask(id, taskId, userPrincipal.getId())));
     }
 
     @PostMapping("/{id}/tasks/{taskId}/questions/{questionId}/answer")
