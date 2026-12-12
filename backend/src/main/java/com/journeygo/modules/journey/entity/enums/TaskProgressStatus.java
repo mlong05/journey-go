@@ -6,5 +6,7 @@ public enum TaskProgressStatus {
     COMPLETED,
     /** Hết số lần làm cho phép mà chưa trả lời đúng hết câu hỏi: không nhận điểm. */
     FAILED,
-    SKIPPED
+    SKIPPED,
+    /** Miễn do thời tiết / bất khả kháng. */
+    EXEMPTED
 }
