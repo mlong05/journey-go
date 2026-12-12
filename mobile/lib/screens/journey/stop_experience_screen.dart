@@ -415,6 +415,8 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
         ? (appL10n.jsCompletedBadge, AppInk.accent, Icons.check_circle_rounded)
         : task.isCompleted
         ? (appL10n.sePartial, AppCultureColors.amberDark, Icons.timelapse_rounded)
+        : task.isSkipped
+        ? (appL10n.tkActivitySkipped, AppInk.muted, Icons.skip_next_rounded)
         : task.isFailed
         ? (appL10n.seNoAttempts, AppCultureColors.error, Icons.cancel_outlined)
         // Hoạt động thực địa đang đếm ngược cục bộ trên máy ⇒ hiện đồng hồ trực tiếp / chờ quét QR

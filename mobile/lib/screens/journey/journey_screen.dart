@@ -282,6 +282,150 @@ class _JourneyScreenState extends State<JourneyScreen> {
     }
   }
 
+  /// Check-in bù cho điểm bị quên check-in (mở Câu đố văn hóa nhận 70% điểm; Trải nghiệm thực tế tự bỏ qua).
+  Future<void> _recoverCheckIn(JourneyDestination dest) async {
+    if (_blockRepeatCheckIn(dest)) return;
+    final journey = _journey!;
+    final reason = await _showRecoverCheckInSheet(dest);
+    if (reason == null || !mounted) return;
+    setState(() => _busyDestinationId = dest.destinationId);
+    try {
+      final result = await _service.recoverCheckIn(
+        journeyId: journey.id,
+        destinationId: dest.destinationId,
+        reason: reason,
+      );
+      await _load(silent: true);
+      if (!mounted) return;
+      ExperienceFeedback.instance.onCheckIn();
+      setState(() => _expanded.add(dest.destinationId));
+      _snack(result.message.isEmpty ? appL10n.jsStatusRecovered : result.message);
+    } on ApiException catch (e) {
+      if (mounted) await _showCheckInProblem(e.message);
+    } finally {
+      if (mounted) setState(() => _busyDestinationId = null);
+    }
+  }
+
+  /// Bảng trượt chọn lý do Check-in bù (giao diện đồng bộ phong cách di sản, không tràn chữ).
+  Future<String?> _showRecoverCheckInSheet(JourneyDestination dest) {
+    final reasons = <(String code, IconData icon, String label)>[
+      ('FORGOT', Icons.history_toggle_off_rounded, appL10n.jsRecoverReasonForgot),
+      ('NO_SIGNAL', Icons.signal_cellular_off_rounded, appL10n.jsRecoverReasonNoSignal),
+      ('LOW_BATTERY', Icons.battery_alert_rounded, appL10n.jsRecoverReasonLowBattery),
+    ];
+    var selected = 'FORGOT';
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppInk.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: AppInk.line, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppCultureColors.brass100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.restore_rounded, color: AppCultureColors.amberDark, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        appL10n.jsRecoverTitle(dest.name),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          height: 1.3,
+                          fontWeight: FontWeight.w800,
+                          color: AppInk.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+                  decoration: BoxDecoration(
+                    color: AppInk.soft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: const Border(left: BorderSide(color: AppInk.brass, width: 3)),
+                  ),
+                  child: Text(
+                    appL10n.jsRecoverDesc,
+                    style: const TextStyle(fontSize: 13, height: 1.45, color: AppInk.ink),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  appL10n.jsRecoverReasonLabel,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppInk.muted),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final r in reasons)
+                      ChoiceChip(
+                        avatar: Icon(
+                          r.$2,
+                          size: 16,
+                          color: selected == r.$1 ? AppCultureColors.amberDark : AppInk.muted,
+                        ),
+                        label: Text(r.$3),
+                        selected: selected == r.$1,
+                        onSelected: (_) => setModalState(() => selected = r.$1),
+                        selectedColor: AppCultureColors.brass100,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: selected == r.$1 ? AppCultureColors.amberDark : AppInk.border,
+                        ),
+                        labelStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: selected == r.$1 ? AppCultureColors.amberDark : AppInk.ink,
+                        ),
+                        shape: const StadiumBorder(),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(ctx).pop(selected),
+                  style: _filledStyle(),
+                  icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
+                  label: Text(appL10n.jsRecoverConfirm),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _afterCheckIn(CheckInResult result, JourneyDestination dest) async {
     if (_navDestination?.destinationId == dest.destinationId) _endNavigation();
     await _load(silent: true);
@@ -311,7 +455,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
 
   Future<void> _loadCultureRead(TourJourney journey) async {
     final read = <int>{};
-    for (final d in journey.destinations.where((d) => d.checkedIn)) {
+    for (final d in journey.destinations) {
       if (await CultureReadStore.isRead(journey.id, d.destinationId)) read.add(d.destinationId);
     }
     if (mounted) {
@@ -321,7 +465,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
     }
   }
 
-  /// Mở phần Nội dung văn hóa của trạm (đã check-in); bấm "Sang phần Trải nghiệm" thì mở tiếp phần đó.
+  /// Mở phần Nội dung văn hóa của trạm (mở sẵn theo Booking cho tour 5 bước);
+  /// bấm "Sang phần Trải nghiệm" (khi đã check-in) thì mở tiếp phần đó.
   Future<void> _openCulture(JourneyDestination dest) async {
     final result = await StopCultureScreen.open(
       context,
@@ -332,11 +477,12 @@ class _JourneyScreenState extends State<JourneyScreen> {
         name: dest.name,
         wizard: _isWizard,
         hasExperience: dest.tasks.isNotEmpty,
+        checkedIn: dest.checkedIn,
       ),
     );
     if (!mounted) return;
     setState(() => _cultureRead.add(dest.destinationId));
-    if (result == goToExperience) await _openExperience(dest);
+    if (result == goToExperience && dest.checkedIn) await _openExperience(dest);
   }
 
   /// Mở phần Trải nghiệm của trạm (đã check-in): danh sách thử thách.
@@ -1345,19 +1491,32 @@ class _JourneyScreenState extends State<JourneyScreen> {
 
   Widget _stopCompact(JourneyDestination dest) {
     final skipped = dest.status == ProgressStatus.skipped;
+    final partial = dest.isPartial;
+    final missed = dest.isMissed;
+    final recovered = dest.isRecovered;
     final points = dest.tasks.fold(0, (s, t) => s + t.pointsEarned);
     final sub = skipped
         ? appL10n.jsNoPointsStop
+        : partial
+        ? appL10n.jsChallengeProgress(dest.tasks.where((t) => !t.isOpen).length, dest.tasks.length, points)
+        : missed
+        ? appL10n.jsStatusMissed
         : dest.isDone
         ? appL10n.jsDoneReview(points)
         : dest.orderIndex > 1
         ? '${appL10n.jsUnlockAfter(dest.orderIndex - 1)}${dest.totalTasks > 0 ? ' · ${appL10n.jsChallengeCount(dest.totalTasks)}' : ''}'
         : appL10n.jsLocked;
     final stop = _stopOf(dest);
+    final canReadAhead = _isWizard && !dest.isDone;
+    final canCheckInHere = !dest.checkedIn && !dest.isDone && !(_journey?.isCompleted ?? false);
+    final canRecoverHere = _journey?.canRecover(dest) ?? false;
+    final read = _cultureRead.contains(dest.destinationId);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: dest.isDone && !skipped
+      onTap: (dest.isDone && !skipped) || partial
           ? () => setState(() => _expanded.add(dest.destinationId))
+          : canReadAhead
+          ? () => _openCulture(dest)
           : stop != null
           ? () => showStopPreview(context, stop)
           : null,
@@ -1373,14 +1532,39 @@ class _JourneyScreenState extends State<JourneyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (skipped) ...[
+                if (skipped || partial || missed || recovered) ...[
                   Container(
                     margin: const EdgeInsets.only(bottom: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(color: AppInk.soft, borderRadius: BorderRadius.circular(6)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: partial
+                          ? AppCultureColors.brass100
+                          : missed
+                              ? AppCultureColors.lacquer100
+                              : recovered
+                                  ? AppCultureColors.jadeLight
+                                  : AppInk.soft,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
                     child: Text(
-                      appL10n.jsCaptionSkipped,
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppInk.muted),
+                      partial
+                          ? appL10n.jsStatusPartial
+                          : missed
+                              ? appL10n.jsStatusMissed
+                              : recovered
+                                  ? appL10n.jsStatusRecovered
+                                  : appL10n.jsCaptionSkipped,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: partial
+                            ? AppCultureColors.amberDark
+                            : missed
+                                ? AppCultureColors.error
+                                : recovered
+                                    ? AppCultureColors.jadeDark
+                                    : AppInk.muted,
+                      ),
                     ),
                   ),
                 ],
@@ -1391,7 +1575,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: dest.isLocked || skipped ? AppInk.muted : AppInk.ink,
+                    color: (dest.isLocked && !canReadAhead) || skipped ? AppInk.muted : AppInk.ink,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1399,10 +1583,113 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   sub,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: dest.isDone && !skipped ? FontWeight.w600 : FontWeight.w400,
-                    color: dest.isDone && !skipped ? AppCultureColors.jadeDark : AppInk.muted,
+                    fontWeight: (dest.isDone && !skipped) || partial ? FontWeight.w600 : FontWeight.w400,
+                    color: dest.isDone && !skipped
+                        ? AppCultureColors.jadeDark
+                        : partial
+                            ? AppCultureColors.amberDark
+                            : AppInk.muted,
                   ),
                 ),
+                if (canReadAhead || canCheckInHere) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (canReadAhead)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => _openCulture(dest),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: read ? AppInk.soft : AppInk.lacquer.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: read ? AppInk.border : AppInk.lacquer.withValues(alpha: 0.28),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  read ? Icons.check_circle_outline_rounded : Icons.auto_stories_outlined,
+                                  size: 13.5,
+                                  color: read ? AppInk.muted : AppInk.lacquer,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  read ? appL10n.jsRead : appL10n.jsReadAhead,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: read ? AppInk.muted : AppInk.lacquer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (canCheckInHere)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _busyDestinationId == dest.destinationId ? null : () => _checkIn(dest),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppCultureColors.jadeLight,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppInk.accent.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.where_to_vote_outlined, size: 13.5, color: AppCultureColors.jadeDark),
+                                const SizedBox(width: 4),
+                                Text(
+                                  appL10n.jsCheckInNow,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppCultureColors.jadeDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (canRecoverHere)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _busyDestinationId == dest.destinationId ? null : () => _recoverCheckIn(dest),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppCultureColors.brass100,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppCultureColors.amberDark.withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.restore_rounded, size: 13.5, color: AppCultureColors.amberDark),
+                                const SizedBox(width: 4),
+                                Text(
+                                  appL10n.jsRecoverCheckIn,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppCultureColors.amberDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1518,12 +1805,13 @@ class _JourneyScreenState extends State<JourneyScreen> {
     );
   }
 
-  /// Hai phần mở khóa khi check-in: Nội dung văn hóa và Trải nghiệm, hiển thị riêng biệt.
+  /// Hai phần của trạm: Nội dung văn hóa (mở sẵn theo Booking cho tour 5 bước) và Trải nghiệm (mở sau check-in).
   Widget _unlockTiles(JourneyDestination dest) {
     final stop = _stopOf(dest);
-    final unlocked = dest.checkedIn;
+    final cultureUnlocked = _isWizard || dest.checkedIn;
+    final expUnlocked = dest.checkedIn;
 
-    // Nội dung văn hoá: giới thiệu trước số lượng (nội dung thật chỉ tải sau check-in)
+    // Nội dung văn hoá: giới thiệu trước số lượng
     final totalCulturePhotos = (stop?.culturalImageTotal ?? 0) + (stop?.imageUrl != null ? 1 : 0);
     final cultureParts = <String>[
       if (stop?.hasCulturalStory ?? !_isWizard) appL10n.jsStory,
@@ -1537,7 +1825,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
     final doneTasks = tasks.where((t) => !t.isOpen).length;
     final total = tasks.isNotEmpty ? tasks.length : (stop?.challengeCount ?? dest.totalTasks);
     final earned = tasks.fold(0, (s, t) => s + t.pointsEarned);
-    final experienceInfo = unlocked
+    final experienceInfo = expUnlocked
         ? (total == 0 ? appL10n.jsNoChallenges : appL10n.jsChallengeProgress(doneTasks, total, earned))
         : [
             if ((stop?.quizCount ?? 0) > 0) appL10n.jsQuizQuestions(stop!.quizCount),
@@ -1556,11 +1844,15 @@ class _JourneyScreenState extends State<JourneyScreen> {
               // Đền chùa / di sản — tách hẳn khỏi biểu tượng ✦ của AI
               icon: Icons.temple_buddhist_outlined,
               info: cultureParts.isEmpty ? appL10n.jsCultureFallback : cultureParts.join(' · '),
-              unlocked: unlocked,
-              badge: unlocked ? (read ? appL10n.jsRead : appL10n.jsNew) : null,
-              badgeHighlight: unlocked && !read,
+              unlocked: cultureUnlocked,
+              badge: cultureUnlocked
+                  ? (read
+                        ? appL10n.jsRead
+                        : (dest.checkedIn ? appL10n.jsNew : appL10n.jsReadAhead))
+                  : null,
+              badgeHighlight: cultureUnlocked && !read,
               tone: AppInk.lacquer,
-              onTap: unlocked ? () => _openCulture(dest) : null,
+              onTap: cultureUnlocked ? () => _openCulture(dest) : null,
             ),
           ),
           const SizedBox(width: 10),
@@ -1570,11 +1862,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
               // Cúp — thử thách & điểm thưởng (không dùng la bàn, dễ lẫn với biểu tượng AI)
               icon: Icons.emoji_events_outlined,
               info: experienceInfo.isEmpty ? appL10n.jsExperienceFallback : experienceInfo,
-              unlocked: unlocked,
-              progress: unlocked && total > 0 ? doneTasks / total : null,
-              badge: unlocked && total > 0 && doneTasks == total ? appL10n.jsCompletedBadge : null,
+              unlocked: expUnlocked,
+              progress: expUnlocked && total > 0 ? doneTasks / total : null,
+              badge: expUnlocked && total > 0 && doneTasks == total ? appL10n.jsCompletedBadge : null,
               tone: AppInk.accent,
-              onTap: unlocked ? () => _openExperience(dest) : null,
+              onTap: expUnlocked ? () => _openExperience(dest) : null,
             ),
           ),
         ],
