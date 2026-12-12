@@ -42,4 +42,7 @@ public interface JourneyRepository extends JpaRepository<Journey, Long> {
 
     @Query("SELECT j FROM Journey j LEFT JOIN FETCH j.destinations WHERE j.id = :id AND j.userId = :userId")
     Optional<Journey> findByIdAndUserIdWithDestinations(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Query("SELECT DISTINCT j FROM Journey j LEFT JOIN FETCH j.destinations WHERE j.status = :status")
+    List<Journey> findByStatusWithDestinations(@Param("status") JourneyStatus status);
 }

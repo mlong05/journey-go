@@ -82,6 +82,14 @@ public class JourneyTaskProgress {
     @Column(name = "started_at")
     private Instant startedAt;
 
+    /** Mốc server ghi nhận bắt đầu trả lời câu đố hiện tại (dùng kiểm tra giới hạn 20s/30s/40s). */
+    @Column(name = "question_started_at")
+    private Instant questionStartedAt;
+
+    /** Mốc server ghi nhận bắt đầu hoạt động thực địa (dùng kiểm tra thời lượng tối thiểu, chống chỉnh giờ máy). */
+    @Column(name = "activity_started_at")
+    private Instant activityStartedAt;
+
     @Column(name = "completed_at")
     private Instant completedAt;
 }

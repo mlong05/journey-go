@@ -55,6 +55,14 @@ public class JourneyDestinationProgress {
     @Column(name = "checked_in_at")
     private Instant checkedInAt;
 
+    /** true nếu điểm đến được khôi phục qua luồng check-in bù (chỉ mở Quiz 70% điểm). */
+    @Column(name = "checked_in_late", nullable = false)
+    @Builder.Default
+    private boolean checkedInLate = false;
+
+    @Column(name = "recovery_reason", length = 200)
+    private String recoveryReason;
+
     @Column(name = "check_in_record_id")
     private Long checkInRecordId;
 

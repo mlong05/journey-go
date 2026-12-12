@@ -79,19 +79,36 @@ public class Journey {
                 .anyMatch(d -> d.getStatus() == DestinationProgressStatus.SKIPPED);
     }
 
-    /** Điểm thưởng hoàn thành của hành trình này: chỉ có khi đã xong và không bỏ qua điểm đến nào. */
+    /** Có ít nhất một điểm đến đã được du khách check-in (gồm cả check-in bù). */
+    public boolean hasAnyCheckedInDestination() {
+        return destinations.stream().anyMatch(JourneyDestinationProgress::isCheckedIn);
+    }
+
+    /** Có ít nhất một điểm đến đã được du khách check-in GPS/QR thật (không tính check-in bù). */
+    public boolean hasAnyRealCheckIn() {
+        return destinations.stream().anyMatch(d -> d.isCheckedIn() && !d.isCheckedInLate());
+    }
+
+    /** Có điểm đến nào dùng check-in bù không (dùng check-in bù thì không đạt hạng PERFECT). */
+    public boolean hasLateCheckIn() {
+        return destinations.stream().anyMatch(JourneyDestinationProgress::isCheckedInLate);
+    }
+
+    /** Điểm thưởng hoàn thành của hành trình này: chỉ có khi đã xong, có check-in thật và không bỏ qua điểm đến nào. */
     public int completionBonusPoints() {
-        return status == JourneyStatus.COMPLETED && !hasSkippedDestination() ? COMPLETION_BONUS_POINTS : 0;
+        return status == JourneyStatus.COMPLETED && hasAnyRealCheckIn() && !hasSkippedDestination()
+                ? COMPLETION_BONUS_POINTS : 0;
     }
 
     /**
      * Mức hoàn thành khi hành trình đã xong (null nếu chưa xong):
-     * PERFECT — mọi nhiệm vụ đều đúng hết; COMPLETED — đi đủ điểm đến nhưng có nhiệm vụ hết lượt
-     * hoặc câu đố trả lời sai; PARTIAL — có điểm đến bị bỏ qua.
+     * PERFECT — mọi nhiệm vụ đều đúng hết và không dùng check-in bù; COMPLETED — đi đủ điểm đến nhưng có nhiệm vụ
+     * hết lượt, câu đố trả lời sai hoặc có điểm check-in bù; PARTIAL — có điểm đến bị bỏ qua.
      */
     public String completionRank() {
         if (status != JourneyStatus.COMPLETED) return null;
         if (hasSkippedDestination()) return "PARTIAL";
+        if (hasLateCheckIn()) return "COMPLETED";
         // Câu đố chấm theo câu vẫn COMPLETED khi sai, nên xét thêm isCorrect (null = nhiệm vụ không chấm đúng/sai).
         boolean allPassed = destinations.stream()
                 .flatMap(d -> d.getTasks().stream())
