@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,13 +35,39 @@ class CultureReadStore {
   }
 }
 
+/// Lưu tạm nội dung văn hoá của trạm trên máy (theo ngôn ngữ) để đọc ngoại tuyến khi vào khu di tích mất sóng 4G.
+class StopCultureCache {
+  static String _key(int journeyId, int destinationId, String lang) =>
+      'jg_culture_cache_${journeyId}_${destinationId}_$lang';
+
+  static Future<void> save(int journeyId, int destinationId, String lang, StopCulture culture) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key(journeyId, destinationId, lang), jsonEncode(culture.toJson()));
+    } catch (_) {}
+  }
+
+  static Future<StopCulture?> load(int journeyId, int destinationId, String lang) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key(journeyId, destinationId, lang));
+      if (raw == null || raw.isEmpty) return null;
+      final map = jsonDecode(raw);
+      if (map is! Map<String, dynamic>) return null;
+      return StopCulture.fromJson(map);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 /// Kết quả khi rời màn văn hoá: du khách bấm "Sang phần Trải nghiệm".
 const String goToExperience = 'experience';
 
-/// Phần "Nội dung văn hóa" của một trạm, mở sau khi check-in: trình bày như một trang tạp chí di sản.
+/// Phần "Nội dung văn hóa" của một trạm: trình bày như một trang tạp chí di sản.
 ///
-/// Tour 5 bước lấy nội dung từ `GET /journeys/{id}/destinations/{stopId}/culture` (backend chỉ trả khi đã
-/// check-in); tour luồng cũ dùng các câu chuyện văn hoá của điểm đến.
+/// Tour 5 bước lấy nội dung từ `GET /journeys/{id}/destinations/{stopId}/culture` (mở sẵn theo Booking
+/// đã thanh toán để du khách đọc trước trên đường tới điểm); tour luồng cũ dùng các câu chuyện văn hoá của điểm đến.
 class StopCultureScreen extends StatefulWidget {
   final int journeyId;
   final int destinationId;
@@ -48,6 +75,10 @@ class StopCultureScreen extends StatefulWidget {
   final String name;
   final bool wizard;
   final bool hasExperience;
+
+  /// Du khách đã check-in tại điểm này hay chưa. Nếu chưa check-in (đọc trước trên xe), phần chân trang
+  /// hiển thị nhắc check-in GPS/QR để mở Trải nghiệm thực tế & Câu đố văn hóa.
+  final bool checkedIn;
 
   const StopCultureScreen({
     super.key,
@@ -57,6 +88,7 @@ class StopCultureScreen extends StatefulWidget {
     required this.name,
     required this.wizard,
     required this.hasExperience,
+    this.checkedIn = true,
   });
 
   static Future<String?> open(BuildContext context, StopCultureScreen screen) =>
@@ -101,6 +133,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
 
   StopCulture? _culture;
   bool _loading = true;
+  bool _fromCache = false;
   String? _error;
 
   double _readProgress = 0;
@@ -498,16 +531,39 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _fromCache = false;
     });
+    final lang = appL10n.localeName;
     try {
       final culture = await JourneyService().getCulture(
         journeyId: widget.journeyId,
         destinationId: widget.destinationId,
       );
+      await StopCultureCache.save(widget.journeyId, widget.destinationId, lang, culture);
       if (!mounted) return;
-      setState(() => _culture = culture);
+      setState(() {
+        _culture = culture;
+        _fromCache = false;
+      });
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final cached = await StopCultureCache.load(widget.journeyId, widget.destinationId, lang);
+      if (!mounted) return;
+      if (cached != null) {
+        setState(() {
+          _culture = cached;
+          _fromCache = true;
+        });
+      } else {
+        setState(() => _error = e.message);
+      }
+    } catch (_) {
+      final cached = await StopCultureCache.load(widget.journeyId, widget.destinationId, lang);
+      if (mounted && cached != null) {
+        setState(() {
+          _culture = cached;
+          _fromCache = true;
+        });
+      }
     } finally {
       CultureReadStore.markRead(widget.journeyId, widget.destinationId);
       if (mounted) setState(() => _loading = false);
@@ -690,6 +746,29 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_fromCache)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppInk.soft,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppInk.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.offline_pin_outlined, size: 15, color: AppInk.muted),
+                    const SizedBox(width: 6),
+                    Text(
+                      appL10n.scOfflineCached,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppInk.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (c.shortDescription != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -1622,7 +1701,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
       children: [
         const _Ornament(),
         const SizedBox(height: 20),
-        if (widget.hasExperience)
+        if (widget.hasExperience && widget.checkedIn)
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pop(goToExperience),
             style: FilledButton.styleFrom(
@@ -1635,7 +1714,31 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             icon: const Icon(Icons.explore_outlined),
             label: Text(appL10n.scToExperience),
           )
-        else
+        else ...[
+          if (widget.hasExperience && !widget.checkedIn) ...[
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: AppInk.soft,
+                borderRadius: BorderRadius.circular(14),
+                border: const Border(left: BorderSide(color: AppInk.brass, width: 3)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.my_location_rounded, size: 18, color: AppInk.brass),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      appL10n.scCheckInToUnlockExp,
+                      style: const TextStyle(fontSize: 13, height: 1.45, color: AppInk.ink, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           OutlinedButton(
             onPressed: () => Navigator.of(context).maybePop(),
             style: OutlinedButton.styleFrom(
@@ -1646,6 +1749,7 @@ class _StopCultureScreenState extends State<StopCultureScreen> {
             ),
             child: Text(appL10n.scBackToRoute),
           ),
+        ],
       ],
     );
   }
