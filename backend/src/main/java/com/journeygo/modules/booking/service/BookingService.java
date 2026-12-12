@@ -39,6 +39,7 @@ import com.journeygo.modules.tour.repository.TourRepository;
 import com.journeygo.modules.tour.repository.TourSlotRepository;
 import com.journeygo.modules.tourmerge.entity.TourMerge;
 import com.journeygo.modules.tourmerge.repository.TourMergeRepository;
+import com.journeygo.modules.tourmerge.support.DepartureTimeParser;
 import com.journeygo.modules.user.entity.User;
 import com.journeygo.modules.user.repository.UserRepository;
 import com.journeygo.modules.voucher.dto.request.ValidateVoucherRequest;
@@ -1087,6 +1088,24 @@ public class BookingService {
                             + java.time.temporal.ChronoUnit.DAYS.between(today, booking.getExperienceDate())
                             + " ngày nữa");
         }
+        // Ràng buộc giờ khởi hành (nới trước 30 phút) trong ngày đầu trải nghiệm khi tạo hành trình mới.
+        if (enforceEndDate
+                && booking.getExperienceDate() != null
+                && booking.getExperienceDate().equals(today)
+                && booking.getTour() != null) {
+            var departureOpt = DepartureTimeParser.parse(booking.getTour().getDepartureTime());
+            if (departureOpt.isPresent()) {
+                java.time.LocalTime departure = departureOpt.get();
+                java.time.LocalTime openFrom = departure.isBefore(java.time.LocalTime.of(0, 30))
+                        ? java.time.LocalTime.MIN
+                        : departure.minusMinutes(30);
+                java.time.LocalTime nowTime = java.time.LocalTime.now(VIETNAM_ZONE);
+                if (nowTime.isBefore(openFrom)) {
+                    throw new AppException(ErrorCode.BOOKING_TOUR_LOCKED,
+                            "Tour chỉ mở từ " + openFrom + " (trước giờ khởi hành " + departure + " 30 phút)");
+                }
+            }
+        }
         // Chỉ được BẮT ĐẦU trong thời gian tour diễn ra (ngày khởi hành → ngày cuối của tour).
         // Hành trình đã bắt đầu trong hạn vẫn mở lại được (enforceEndDate = false).
         LocalDate endDate = booking.experienceEndDate();
@@ -1104,6 +1123,12 @@ public class BookingService {
     @Transactional(readOnly = true)
     public LocalDate experienceDateOf(Long bookingId) {
         return findOrThrow(bookingId).getExperienceDate();
+    }
+
+    /** Ngày cuối cùng của tour trên booking (hỗ trợ cả tour trong ngày và tour nhiều ngày đêm). */
+    @Transactional(readOnly = true)
+    public LocalDate experienceEndDateOf(Long bookingId) {
+        return findOrThrow(bookingId).experienceEndDate();
     }
 
     /**

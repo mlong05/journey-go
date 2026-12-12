@@ -332,7 +332,8 @@ public class JourneyTranslationService {
                         opts,
                         orig.numberMin(),
                         orig.numberMax(),
-                        matchOpts));
+                        matchOpts,
+                        orig.timeLimitSeconds()));
             }
             questions = nextQs;
         }
@@ -359,6 +360,11 @@ public class JourneyTranslationService {
                 .durationSeconds(resp.durationSeconds())
                 .qrRequired(resp.qrRequired())
                 .perQuestionPoints(resp.perQuestionPoints())
+                .correctCount(resp.correctCount())
+                .pointsSoFar(resp.pointsSoFar())
+                .activityStartedAt(resp.activityStartedAt())
+                .questionStartedAt(resp.questionStartedAt())
+                .optional(resp.optional())
                 .build();
     }
 
