@@ -69,6 +69,23 @@ class JourneyService {
     return CheckInResult.fromJson(data);
   }
 
+  /// POST /journeys/{id}/destinations/{destId}/recover-checkin — Check-in bù (chỉ mở Quiz 70% điểm).
+  Future<CheckInResult> recoverCheckIn({
+    required int journeyId,
+    required int destinationId,
+    required String reason,
+  }) async {
+    final data = await ApiClient.request(
+      'POST',
+      '/journeys/$journeyId/destinations/$destinationId/recover-checkin',
+      body: {'reason': reason},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw ApiException(appL10n.jsvcCheckInInvalid);
+    }
+    return CheckInResult.fromJson(data);
+  }
+
   /// GET /journeys/{id}/destinations/{stopId}/checkpoints: vùng check-in của trạm và vị trí các hoạt động
   /// thực địa (không kèm mã QR / đáp án). Backend chỉ trả khi đã check-in trạm.
   Future<StopCheckpoints> getCheckpoints({required int journeyId, required int destinationId}) async {
@@ -133,6 +150,64 @@ class JourneyService {
       'longitude': ?longitude,
       'qrValue': ?qrValue,
     });
+    if (data is! Map<String, dynamic>) {
+      throw ApiException(appL10n.jsvcSubmitInvalid);
+    }
+    return TaskSubmitResult.fromJson(data);
+  }
+
+  /// POST /journeys/{id}/tasks/{taskId}/questions/{questionId}/start — ghi mốc giờ server cho câu đố 20s/30s/40s.
+  Future<({DateTime? startedAt, int timeLimitSeconds})> startQuestion({
+    required int journeyId,
+    required int taskId,
+    required int questionId,
+  }) async {
+    final data = await ApiClient.request(
+      'POST',
+      '/journeys/$journeyId/tasks/$taskId/questions/$questionId/start',
+    );
+    if (data is Map<String, dynamic>) {
+      return (
+        startedAt: DateTime.tryParse(data['questionStartedAt']?.toString() ?? '')?.toLocal(),
+        timeLimitSeconds: (data['timeLimitSeconds'] is num)
+            ? (data['timeLimitSeconds'] as num).toInt()
+            : 20,
+      );
+    }
+    return (startedAt: null, timeLimitSeconds: 20);
+  }
+
+  /// POST /journeys/{id}/tasks/{taskId}/start-activity — lưu mốc bắt đầu hoạt động thực địa ở server.
+  Future<({DateTime? startedAt, int durationSeconds})> startActivity({
+    required int journeyId,
+    required int taskId,
+    double? latitude,
+    double? longitude,
+    String? qrValue,
+  }) async {
+    final params = <String>[
+      if (latitude != null && longitude != null) 'latitude=$latitude&longitude=$longitude',
+      if (qrValue != null && qrValue.isNotEmpty) 'qrValue=${Uri.encodeQueryComponent(qrValue)}',
+    ];
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    final data = await ApiClient.request(
+      'POST',
+      '/journeys/$journeyId/tasks/$taskId/start-activity$query',
+    );
+    if (data is Map<String, dynamic>) {
+      return (
+        startedAt: DateTime.tryParse(data['activityStartedAt']?.toString() ?? '')?.toLocal(),
+        durationSeconds: (data['durationSeconds'] is num)
+            ? (data['durationSeconds'] as num).toInt()
+            : 0,
+      );
+    }
+    return (startedAt: null, durationSeconds: 0);
+  }
+
+  /// POST /journeys/{id}/tasks/{taskId}/skip — bỏ qua riêng một hoạt động thực địa tùy chọn.
+  Future<TaskSubmitResult> skipTask({required int journeyId, required int taskId}) async {
+    final data = await ApiClient.request('POST', '/journeys/$journeyId/tasks/$taskId/skip');
     if (data is! Map<String, dynamic>) {
       throw ApiException(appL10n.jsvcSubmitInvalid);
     }
