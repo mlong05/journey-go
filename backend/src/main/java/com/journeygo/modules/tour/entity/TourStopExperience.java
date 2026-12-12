@@ -72,6 +72,11 @@ public class TourStopExperience {
     @Column(name = "points_reward")
     private Integer pointsReward;
 
+    /** Hoạt động thực địa có bắt buộc để hoàn thành trạm hay không (mặc định false = tùy chọn). */
+    @Column(name = "required", nullable = false)
+    @Builder.Default
+    private boolean required = false;
+
     /** Câu hỏi sau trải nghiệm (đúng 1 câu; dùng List để cascade / orphanRemoval ổn định). */
     @OneToMany(mappedBy = "experience", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sequenceOrder ASC")

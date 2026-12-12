@@ -86,6 +86,24 @@ public class TourStopQuestion {
     @Column(name = "points_reward")
     private Integer pointsReward;
 
+    /** Giới hạn thời gian trả lời câu đố (giây); null ⇒ dùng mặc định theo dạng câu (20s / 30s / 40s). */
+    @Column(name = "time_limit_seconds")
+    private Integer timeLimitSeconds;
+
+    public int effectiveTimeLimitSeconds() {
+        if (timeLimitSeconds != null && timeLimitSeconds > 0) return timeLimitSeconds;
+        return defaultTimeLimitFor(questionType == null ? null : questionType.name());
+    }
+
+    public static int defaultTimeLimitFor(String questionType) {
+        if (questionType == null) return 20;
+        return switch (questionType.toUpperCase()) {
+            case "TEXT", "NUMBER" -> 30;
+            case "ORDERING", "MATCHING" -> 40;
+            default -> 20;
+        };
+    }
+
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sequenceOrder ASC")
     @Builder.Default
