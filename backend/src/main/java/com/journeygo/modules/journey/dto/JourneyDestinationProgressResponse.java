@@ -18,6 +18,7 @@ public record JourneyDestinationProgressResponse(
         DestinationProgressStatus status,
         boolean checkedIn,
         Instant checkedInAt,
+        boolean checkedInLate,
         boolean badgeAwarded,
         Long badgeId,
         Integer tasksCompleted,
@@ -40,6 +41,7 @@ public record JourneyDestinationProgressResponse(
                 .status(entity.getStatus())
                 .checkedIn(entity.isCheckedIn())
                 .checkedInAt(entity.getCheckedInAt())
+                .checkedInLate(entity.isCheckedInLate())
                 .badgeAwarded(entity.isBadgeAwarded())
                 .badgeId(entity.getBadgeId())
                 .tasksCompleted(entity.getTasksCompleted())

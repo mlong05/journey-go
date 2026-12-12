@@ -150,7 +150,7 @@ public class RealTourInfoProvider implements TourInfoProvider {
                 tasks.add(new TourInfo.TourTaskInfo(
                         -stop.getId(), "Câu đố tại " + stop.getName(), "QUIZ", taskOrder++, total, 1,
                         "Trả lời các câu hỏi về " + stop.getName() + ". Đúng câu nào được cộng điểm câu đó.",
-                        false, questions, null, false, true));
+                        false, questions, null, false, true, true));
             }
 
             for (TourStopExperience e : experiences) {
@@ -163,7 +163,7 @@ public class RealTourInfoProvider implements TourInfoProvider {
                         e.getPointsReward() != null ? e.getPointsReward() : defaultExperiencePoints,
                         EXPERIENCE_MAX_ATTEMPTS,
                         "Đến điểm hoạt động, thực hiện trong thời gian quy định rồi quét mã QR tại chỗ để trả lời câu hỏi.",
-                        true, questions, e.getDurationSeconds(), true, false));
+                        true, questions, e.getDurationSeconds(), true, false, e.isRequired()));
             }
 
             // Vị trí check-in trạm do đối tác chọn; tour cũ chưa có thì mượn checkpoint đầu tiên (bán kính 300 m).
@@ -205,7 +205,7 @@ public class RealTourInfoProvider implements TourInfoProvider {
                 station == null ? null : station.getRadiusMeters(),
                 station == null ? null : station.getQrToken(),
                 answers, points, true, q.getExplanation(), number,
-                q.getReferenceAnswerEn(), q.getReferenceAnswerJa());
+                q.getReferenceAnswerEn(), q.getReferenceAnswerJa(), q.effectiveTimeLimitSeconds());
     }
 
     private List<TourInfo.TourTaskInfo> loadTasks(Long experienceId) {

@@ -4,6 +4,7 @@ import com.journeygo.modules.journey.entity.enums.TaskProgressStatus;
 import lombok.Builder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -42,19 +43,31 @@ public record TaskQuestionsResponse(
         // Câu đố trả lời từng câu đang làm dở: số câu đã đúng + điểm tạm tính tới câu đã trả lời
         // (app hiện "Đã trả lời 2/3 câu · đúng 2 · +20 điểm" và nút "Tiếp tục từ câu 3")
         Integer correctCount,
-        Integer pointsSoFar
+        Integer pointsSoFar,
+        // Mốc giờ server của hoạt động thực địa (nếu đang đếm) & câu đố hiện tại (nếu đang đếm 20s/30s/40s)
+        Instant activityStartedAt,
+        Instant questionStartedAt,
+        // true với hoạt động thực địa tùy chọn (du khách có thể bấm "Bỏ qua hoạt động này")
+        boolean optional
 ) {
     public record Station(String name, BigDecimal latitude, BigDecimal longitude, Integer radiusMeters) {}
 
     /**
-     * @param numberMin    câu NUMBER: giá trị nhỏ nhất của thanh trượt (không bao giờ kèm đáp án đúng)
-     * @param matchOptions câu MATCHING: các mục cột B đã xáo trộn, mỗi mục có key riêng (không lộ cặp đúng);
-     *                     {@code options} là cột A theo thứ tự đối tác nhập
+     * @param numberMin        câu NUMBER: giá trị nhỏ nhất của thanh trượt (không bao giờ kèm đáp án đúng)
+     * @param matchOptions     câu MATCHING: các mục cột B đã xáo trộn, mỗi mục có key riêng (không lộ cặp đúng);
+     *                         {@code options} là cột A theo thứ tự đối tác nhập
+     * @param timeLimitSeconds giới hạn thời gian trả lời câu đố (giây: 20s / 30s / 40s), null với câu không giới hạn
      */
     public record Question(Long id, String content, String questionType, Integer orderIndex, List<Option> options,
-                           Integer numberMin, Integer numberMax, List<MatchOption> matchOptions) {
+                           Integer numberMin, Integer numberMax, List<MatchOption> matchOptions,
+                           Integer timeLimitSeconds) {
         public Question(Long id, String content, String questionType, Integer orderIndex, List<Option> options) {
-            this(id, content, questionType, orderIndex, options, null, null, null);
+            this(id, content, questionType, orderIndex, options, null, null, null, null);
+        }
+
+        public Question(Long id, String content, String questionType, Integer orderIndex, List<Option> options,
+                        Integer numberMin, Integer numberMax, List<MatchOption> matchOptions) {
+            this(id, content, questionType, orderIndex, options, numberMin, numberMax, matchOptions, null);
         }
     }
 
