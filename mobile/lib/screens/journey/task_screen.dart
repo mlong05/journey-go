@@ -133,6 +133,82 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   bool get _perQuestionMode =>
       _content != null && _task.perQuestionPoints && !_task.sequential && !_task.requiresLocation;
 
+  // Câu đố văn hóa đếm ngược từng câu (20s / 30s / 40s), đồng bộ mốc giờ từ server.
+  Timer? _questionTimer;
+  DateTime? _questionEndsAt;
+  int _questionTimeLimit = 20;
+  bool _autoSubmittingTimeout = false;
+
+  int get _questionSecondsLeft {
+    final end = _questionEndsAt;
+    if (end == null) return _questionTimeLimit;
+    final ms = end.difference(DateTime.now()).inMilliseconds;
+    return ms <= 0 ? 0 : (ms / 1000).ceil();
+  }
+
+  void _stopQuestionTimer() {
+    _questionTimer?.cancel();
+    _questionTimer = null;
+  }
+
+  Future<void> _beginQuestionTimer(TaskQuestion q) async {
+    _stopQuestionTimer();
+    if (!_perQuestionMode || _reveal != null) return;
+    final limit = q.timeLimitSeconds ?? 20;
+    final serverStart = _content?.questionStartedAt;
+    final baseEnd = (serverStart != null && _index == (_content?.questionIndex ?? -1))
+        ? serverStart.add(Duration(seconds: limit))
+        : DateTime.now().add(Duration(seconds: limit));
+    if (mounted) {
+      setState(() {
+        _questionTimeLimit = limit;
+        _questionEndsAt = baseEnd;
+      });
+    }
+    _questionTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || _phase != _Phase.quiz || _reveal != null) {
+        _stopQuestionTimer();
+        return;
+      }
+      setState(() {});
+      if (_questionSecondsLeft <= 0) {
+        _onQuestionTimeout(q);
+      }
+    });
+    try {
+      final synced = await _service.startQuestion(
+        journeyId: widget.journeyId,
+        taskId: widget.taskId,
+        questionId: q.id,
+      );
+      if (!mounted || _phase != _Phase.quiz || _reveal != null) return;
+      final serverLimit = synced.timeLimitSeconds > 0 ? synced.timeLimitSeconds : limit;
+      final syncedEnd = synced.startedAt != null
+          ? synced.startedAt!.add(Duration(seconds: serverLimit))
+          : DateTime.now().add(Duration(seconds: serverLimit));
+      setState(() {
+        _questionTimeLimit = serverLimit;
+        _questionEndsAt = syncedEnd;
+      });
+      if (_questionSecondsLeft <= 0) {
+        _onQuestionTimeout(q);
+      }
+    } catch (_) {
+      // Mất mạng tạm thời: giữ đồng hồ cục bộ, server vẫn kiểm tra khi nộp.
+    }
+  }
+
+  Future<void> _onQuestionTimeout(TaskQuestion q) async {
+    if (_autoSubmittingTimeout || _busy || _reveal != null) return;
+    _stopQuestionTimer();
+    _autoSubmittingTimeout = true;
+    try {
+      await _answerCurrent(q);
+    } finally {
+      _autoSubmittingTimeout = false;
+    }
+  }
+
   // Hoạt động thực địa: đếm ngược trước khi được quét QR.
   // Tính theo mốc kết thúc (không trừ dần từng giây) để ẩn app / thoát ra vào lại vẫn đúng giờ.
   Timer? _activityTimer;
@@ -174,6 +250,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     final open = ActiveActivityTimer.instance.openTaskId;
     if (open.value == widget.taskId) open.value = null;
+    _questionTimer?.cancel();
     _activityTimer?.cancel();
     _positionSub?.cancel();
     _compassSub?.cancel();
@@ -525,16 +602,42 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Bắt đầu hoạt động tại checkpoint: đếm ngược theo thời gian quy định, hết giờ mới được quét QR.
-  /// Chỉ gọi được sau khi đã [_checkIn] (trạm có tọa độ).
-  void _startActivity() {
-    final seconds = _task.durationSeconds ?? 0;
+  /// Bắt đầu hoạt động tại checkpoint: đồng bộ mốc `activityStartedAt` ở server, đếm ngược rồi mới quét QR.
+  /// Chấp nhận GPS trong bán kính (sau `_checkIn`) HOẶC mã QR/mã chữ ngắn tại chỗ (dự phòng khi GPS trong nhà yếu).
+  Future<void> _startActivity({String? qr}) async {
+    var seconds = _task.durationSeconds ?? 0;
+    DateTime? serverStart;
+    if (qr != null || _lat != null || _lng != null) {
+      setState(() => _busy = true);
+      try {
+        final started = await _service.startActivity(
+          journeyId: widget.journeyId,
+          taskId: widget.taskId,
+          latitude: qr == null ? _lat : null,
+          longitude: qr == null ? _lng : null,
+          qrValue: qr,
+        );
+        serverStart = started.startedAt;
+        if (started.durationSeconds > 0) seconds = started.durationSeconds;
+      } on ApiException catch (e) {
+        if (mounted) {
+          setState(() => _busy = false);
+          _snack(e.message);
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+    if (!mounted) return;
     _activityTimer?.cancel();
-    final endsAt = seconds > 0 ? DateTime.now().add(Duration(seconds: seconds)) : null;
+    final base = serverStart ?? DateTime.now();
+    final endsAt = seconds > 0 ? base.add(Duration(seconds: seconds)) : null;
     setState(() {
+      _checkedIn = true;
       _phase = _Phase.activity;
       _activityEndsAt = endsAt;
-      _activityDone = endsAt == null;
+      _activityDone = endsAt == null || _secondsLeft == 0;
     });
     _syncTracking();
     if (endsAt == null) return;
@@ -545,10 +648,54 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       endsAt: endsAt,
     );
     _publishActivity(endsAt);
-    _scheduleTimeUpReminder(endsAt);
+    if (!_activityDone) _scheduleTimeUpReminder(endsAt);
     _runActivityTimer();
-    // Lần đầu: xin quyền hiện ô đồng hồ nổi trên màn hình chính khi rời app
     ActiveActivityTimer.instance.askOverlayPermissionOnce(context);
+  }
+
+  /// Quét QR / nhập mã chữ ngắn tại điểm hoạt động để bắt đầu đếm ngược khi GPS trong nhà bị lệch.
+  Future<void> _scanQrToStartActivity() async {
+    final value = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => QrScanScreen(
+          title: appL10n.tkQrFallbackStart,
+          hint: _task.station != null
+              ? appL10n.tkQrAtPlace(_task.station!.name)
+              : appL10n.tkQrNextStop,
+        ),
+      ),
+    );
+    if (value != null && mounted) {
+      await _startActivity(qr: value);
+    }
+  }
+
+  /// Bỏ qua riêng một hoạt động thực địa tùy chọn (không kéo tụt cả trạm).
+  Future<void> _skipOptionalActivity() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(appL10n.tkSkipActivityTitle),
+        content: Text(appL10n.tkSkipActivityBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(appL10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(appL10n.tkSkipActivity)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _service.skipTask(journeyId: widget.journeyId, taskId: widget.taskId);
+      if (!mounted) return;
+      _clearActivity();
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (mounted) _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// Báo cho bong bóng đồng hồ nổi: rời màn này vẫn thấy thời gian còn lại, chạm để quay lại.
@@ -617,6 +764,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       return null;
     }
     if (!content.qrRequired || content.unlocked || (content.durationSeconds ?? 0) <= 0) return null;
+    // Ưu tiên mốc server (đồng bộ khi đổi điện thoại hoặc xóa cache)
+    if (content.activityStartedAt != null) {
+      return content.activityStartedAt!.add(Duration(seconds: content.durationSeconds!));
+    }
     final saved = await ActivityTimerStore.load(
       journeyId: widget.journeyId,
       taskId: widget.taskId,
@@ -653,14 +804,18 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       _locateAndOpen();
     } else {
       final count = _task.questions.length;
+      final startIdx = _perQuestionMode && count > 0 ? _task.questionIndex.clamp(0, count - 1) : 0;
       setState(() {
         _phase = _Phase.quiz;
         _reveal = null;
         _answeredReviews.clear();
         // Câu đố trả lời từng câu: mở lại thì làm tiếp từ câu đang dở.
-        _index = _perQuestionMode && count > 0 ? _task.questionIndex.clamp(0, count - 1) : 0;
-        _resumedFrom = _index;
+        _index = startIdx;
+        _resumedFrom = startIdx;
       });
+      if (_perQuestionMode && count > 0) {
+        _beginQuestionTimer(_task.questions[startIdx]);
+      }
     }
   }
 
@@ -702,8 +857,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     _wrongRetryResult = null;
   }
 
-  /// Trả lời câu hiện tại (chế độ từng câu): hiện ngay đúng/sai + đáp án + giải thích.
+  /// Trả lời câu hiện tại (chế độ từng câu): dừng đồng hồ, hiện ngay đúng/sai + đáp án + giải thích.
   Future<void> _answerCurrent(TaskQuestion q) async {
+    _stopQuestionTimer();
     setState(() => _busy = true);
     try {
       final result = await _service.answerQuestion(
@@ -729,15 +885,19 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Sau khi xem đáp án: sang câu tiếp, hoặc màn tổng kết khi đã trả lời câu cuối.
+  /// Sau khi xem đáp án: sang câu tiếp (và bắt đầu đồng hồ 20s/30s/40s mới), hoặc màn tổng kết.
   void _afterReveal() {
     final r = _reveal;
     if (r == null) return;
     if (!r.completed) {
+      final nextIndex = _index + 1;
       setState(() {
         _reveal = null;
-        _index += 1;
+        _index = nextIndex;
       });
+      if (_perQuestionMode && nextIndex < _task.questions.length) {
+        _beginQuestionTimer(_task.questions[nextIndex]);
+      }
       return;
     }
     setState(() {
@@ -1021,20 +1181,22 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   ],
                 ),
                 actions: [
-                  TextButton.icon(
-                    onPressed: () => AiGuideChatScreen.showSheet(
-                      context,
-                      destinationId: widget.destinationId,
-                      destinationName: widget.destinationName,
-                      taskId: widget.taskId,
-                      taskName: _content?.name ?? widget.fallbackName,
+                  // Ẩn nút Gợi ý AI trong lúc đồng hồ Câu đố văn hóa đang đếm ngược (chống tra cứu giữa giờ).
+                  if (!(_phase == _Phase.quiz && _perQuestionMode && _reveal == null))
+                    TextButton.icon(
+                      onPressed: () => AiGuideChatScreen.showSheet(
+                        context,
+                        destinationId: widget.destinationId,
+                        destinationName: widget.destinationName,
+                        taskId: widget.taskId,
+                        taskName: _content?.name ?? widget.fallbackName,
+                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 17, color: AppCultureColors.gold),
+                      label: Text(
+                        context.l10n.aiHintButton,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppCultureColors.amberDark),
+                      ),
                     ),
-                    icon: const Icon(Icons.auto_awesome_rounded, size: 17, color: AppCultureColors.gold),
-                    label: Text(
-                      context.l10n.aiHintButton,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppCultureColors.amberDark),
-                    ),
-                  ),
                 ],
               ),
         body: AnimatedSwitcher(
@@ -1299,24 +1461,39 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
               ),
               const SizedBox(height: 10),
-              _rule(
-                Icons.check_circle_outline_rounded,
-                appL10n.tkRuleAllCorrect,
-              ),
-              if (task.requiresLocation) ...[
+              if (_perQuestionMode) ...[
                 _rule(
-                  Icons.place_outlined,
-                  appL10n.tkRuleLocation,
+                  Icons.stars_outlined,
+                  appL10n.tkRulePerQuestionPoints,
                 ),
                 _rule(
-                  Icons.refresh_rounded,
-                  appL10n.tkRuleRestart,
+                  Icons.bolt_rounded,
+                  appL10n.tkRulePerQuestionOnce,
                 ),
-              ] else
                 _rule(
-                  Icons.refresh_rounded,
-                  appL10n.tkRuleRetry(task.maxAttempts),
+                  Icons.bookmark_added_outlined,
+                  appL10n.tkRulePerQuestionResume,
                 ),
+              ] else ...[
+                _rule(
+                  Icons.check_circle_outline_rounded,
+                  appL10n.tkRuleAllCorrect,
+                ),
+                if (task.requiresLocation) ...[
+                  _rule(
+                    Icons.place_outlined,
+                    appL10n.tkRuleLocation,
+                  ),
+                  _rule(
+                    Icons.refresh_rounded,
+                    appL10n.tkRuleRestart,
+                  ),
+                ] else
+                  _rule(
+                    Icons.refresh_rounded,
+                    appL10n.tkRuleRetry(task.maxAttempts),
+                  ),
+              ],
             ],
           ),
         ),
@@ -1388,6 +1565,22 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               ],
             ],
           ),
+          if (!task.isFinished && task.optional && !task.isSkipped) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: TextButton.icon(
+                onPressed: _busy ? null : _skipOptionalActivity,
+                icon: const Icon(Icons.skip_next_rounded, size: 18),
+                label: Text(
+                  appL10n.tkSkipActivity,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppCultureColors.textMuted,
+                ),
+              ),
+            ),
+          ],
       ],
     );
   }
@@ -2080,6 +2273,26 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ),
+              if (task.qrRequired && !_checkedIn && !arrived) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _scanQrToStartActivity,
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: Text(
+                      appL10n.tkQrFallbackStart,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppCultureColors.textDark,
+                      side: const BorderSide(color: AppCultureColors.border, width: 1.4),
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -2455,6 +2668,50 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const Spacer(),
+                  if (_perQuestionMode && _reveal == null) ...[
+                    Builder(
+                      builder: (_) {
+                        final left = _questionSecondsLeft;
+                        final urgent = left <= 5;
+                        final warn = left <= 10 && !urgent;
+                        final bg = urgent
+                            ? AppCultureColors.lacquer100
+                            : warn
+                                ? AppCultureColors.brass100
+                                : AppCultureColors.jadeLight;
+                        final fg = urgent
+                            ? AppCultureColors.error
+                            : warn
+                                ? AppCultureColors.amberDark
+                                : AppCultureColors.jadeDark;
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.timer_outlined, size: 15, color: fg),
+                              const SizedBox(width: 4),
+                              Text(
+                                left > 0 ? appL10n.tkSecondsLeft(left) : appL10n.tkTimeExpired,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                  color: fg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   InfoChip(
                     icon: Icons.stars_rounded,
                     text: _perQuestionMode
@@ -2485,6 +2742,24 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                     ),
                 ],
               ),
+              if (_perQuestionMode && _reveal == null && _questionTimeLimit > 0) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: (_questionSecondsLeft / _questionTimeLimit).clamp(0.0, 1.0),
+                    minHeight: 4,
+                    backgroundColor: AppCultureColors.surfaceSubtle,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _questionSecondsLeft <= 5
+                          ? AppCultureColors.error
+                          : _questionSecondsLeft <= 10
+                              ? AppCultureColors.amberDark
+                              : AppCultureColors.heritageJade,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
