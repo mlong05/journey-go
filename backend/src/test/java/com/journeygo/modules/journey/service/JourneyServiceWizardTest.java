@@ -1,5 +1,7 @@
 package com.journeygo.modules.journey.service;
 
+import com.journeygo.modules.achievement.event.CulturalContentExploredEvent;
+import com.journeygo.modules.booking.service.BookingService;
 import com.journeygo.modules.experience.entity.enums.CheckInVerificationMethod;
 import com.journeygo.modules.experience.exception.BusinessException;
 import com.journeygo.modules.gamification.service.GamificationService;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -54,7 +57,9 @@ class JourneyServiceWizardTest {
     @Mock private JourneyTaskProgressRepository taskProgressRepository;
     @Mock private TourInfoProvider tourInfoProvider;
     @Mock private GamificationService gamificationService;
+    @Mock private BookingService bookingService;
     @Mock private TourService tourService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private JourneyService journeyService;
 
@@ -124,13 +129,15 @@ class JourneyServiceWizardTest {
     // ── Nội dung văn hoá ──────────────────────────────────────────────────────
 
     @Test
-    void culture_lockedUntilCheckIn() {
+    void culture_openBeforeCheckIn_forBookingOwner() {
+        var culture = new StopCultureResponse(7L, 1, "Văn Miếu", null, null, null, null,
+                "Câu chuyện", List.of(), List.of(), List.of());
         when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
         when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
+        when(tourService.getStopCulture(1L, 7L)).thenReturn(culture);
 
-        var ex = assertThrows(BusinessException.class, () -> journeyService.getDestinationCulture(50L, 7L, 10L));
-        assertTrue(ex.getMessage().contains("check-in"));
-        verifyNoInteractions(tourService);
+        assertSame(culture, journeyService.getDestinationCulture(50L, 7L, 10L));
+        verify(eventPublisher).publishEvent(new CulturalContentExploredEvent(10L, 7L, 7L));
     }
 
     @Test
@@ -143,6 +150,7 @@ class JourneyServiceWizardTest {
         when(tourService.getStopCulture(1L, 7L)).thenReturn(culture);
 
         assertSame(culture, journeyService.getDestinationCulture(50L, 7L, 10L));
+        verify(eventPublisher).publishEvent(new CulturalContentExploredEvent(10L, 7L, 7L));
     }
 
     @Test
@@ -390,7 +398,22 @@ class JourneyServiceWizardTest {
     }
 
     @Test
-    void skipLastDestination_ShouldCompleteJourneyWithoutBonus() {
+    void skipAllDestinationsWithoutCheckIn_ShouldExpireJourneyAndNotCompleteBooking() {
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
+
+        journeyService.skipDestination(50L, 7L, 10L);
+
+        assertEquals(JourneyStatus.EXPIRED, journey.getStatus());
+        assertNull(journey.completionRank());
+        assertEquals(0, journey.completionBonusPoints());
+        verify(gamificationService, never()).awardPoints(anyLong(), anyInt(), any(), anyString(), anyString());
+        verify(bookingService, never()).completeBooking(anyLong(), any());
+    }
+
+    @Test
+    void skipLastDestination_WhenEarlierStopCheckedIn_ShouldCompleteJourneyWithoutBonus() {
+        stop.setCheckedIn(true);
         when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
         when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
 
@@ -400,5 +423,155 @@ class JourneyServiceWizardTest {
         assertEquals("PARTIAL", journey.completionRank());
         assertEquals(0, journey.completionBonusPoints());
         verify(gamificationService, never()).awardPoints(anyLong(), anyInt(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void submitTask_WhenDestinationSkipped_ShouldBeRejected() {
+        stop.setCheckedIn(true);
+        stop.setStatus(DestinationProgressStatus.SKIPPED);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+
+        var req = new SubmitTaskRequest(List.of(), null, null, null);
+        var ex = assertThrows(BusinessException.class,
+                () -> journeyService.submitTask(50L, -7L, req, 10L));
+        assertEquals("DEST-SKIPPED", ex.getCode());
+    }
+
+    @Test
+    void startAndAnswerQuestion_WhenTimedOut_ShouldScoreZeroAndAdvance() {
+        stop.setCheckedIn(true);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo(LAT, LNG));
+
+        // Bắt đầu câu 1 rồi giả lập đã trôi quá 20s + 3s bù mạng (30s)
+        var started = journeyService.startQuestion(50L, -7L, 1L, 10L);
+        assertEquals(20, started.get("timeLimitSeconds"));
+        quizProgress.setQuestionStartedAt(java.time.Instant.now().minusSeconds(30));
+
+        // Kể cả gửi đáp án đúng (11L), quá hạn vẫn tính 0 điểm và qua câu tiếp
+        var req = new SubmitTaskRequest(List.of(new SubmitTaskRequest.QuestionAnswer(1L, 11L, null)), null, null, null);
+        JourneyTaskProgressResponse res = journeyService.answerQuestion(50L, -7L, 1L, req, 10L);
+
+        assertEquals(Boolean.FALSE, res.lastAnswerCorrect());
+        assertEquals(0, res.pointsEarned());
+        assertEquals(1, res.questionIndex());
+        assertNull(quizProgress.getQuestionStartedAt());
+    }
+
+    @Test
+    void skipTask_OptionalRealWorld_ShouldSucceedAndCompleteStopWhenQuizDone() {
+        stop.setCheckedIn(true);
+        quizProgress.setStatus(TaskProgressStatus.COMPLETED);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo(LAT, LNG));
+
+        var res = journeyService.skipTask(50L, 5L, 10L);
+
+        assertEquals(TaskProgressStatus.SKIPPED, res.status());
+        assertEquals(DestinationProgressStatus.COMPLETED, stop.getStatus());
+        assertEquals(JourneyStatus.COMPLETED, journey.getStatus());
+    }
+
+    @Test
+    void skipTask_RequiredQuiz_ShouldBeRejected() {
+        stop.setCheckedIn(true);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo(LAT, LNG));
+
+        var ex = assertThrows(BusinessException.class, () -> journeyService.skipTask(50L, -7L, 10L));
+        assertEquals("TASK-REQUIRED", ex.getCode());
+    }
+
+    @Test
+    void startActivity_WithShortQrCode_ShouldStartServerTimer() {
+        stop.setCheckedIn(true);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo(LAT, LNG));
+
+        // Dùng 6 ký tự cuối của QR (mã chữ ngắn dự phòng khi GPS trong nhà yếu)
+        String shortCode = QR.substring(QR.length() - 6);
+        var res = journeyService.startActivity(50L, 5L, null, null, shortCode, 10L);
+
+        assertNotNull(res.get("activityStartedAt"));
+        assertEquals(300, res.get("durationSeconds"));
+        assertEquals(TaskProgressStatus.IN_PROGRESS, activityProgress.getStatus());
+    }
+
+    @Test
+    void recoverCheckIn_WhenHasRealCheckInAndMissedStop_ShouldRecoverSkipRealWorldAndScore70PercentQuiz() {
+        // Điểm 1 (stop) bị MISSED; Điểm 2 đã Check-in GPS thật
+        stop.setStatus(DestinationProgressStatus.MISSED);
+        JourneyDestinationProgress stop2 = JourneyDestinationProgress.builder()
+                .id(101L).journey(journey).destinationId(8L).destinationName("Hoàng Thành")
+                .orderIndex(2).status(DestinationProgressStatus.IN_PROGRESS)
+                .checkedIn(true).checkedInLate(false).tasks(new ArrayList<>()).build();
+        journey.getDestinations().add(stop2);
+        journey.setTotalDestinations(2);
+        journey.setBookingId(99L);
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
+        when(bookingService.experienceEndDateOf(99L)).thenReturn(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo(LAT, LNG));
+
+        CheckInResultResponse res = journeyService.recoverCheckIn(50L, 7L, "FORGOT", 10L);
+
+        assertTrue(res.success());
+        assertTrue(stop.isCheckedIn());
+        assertTrue(stop.isCheckedInLate());
+        assertEquals(DestinationProgressStatus.RECOVERED, stop.getStatus());
+        assertEquals(TaskProgressStatus.SKIPPED, activityProgress.getStatus());
+
+        // Làm câu 1 (10đ gốc) ⇒ nhận 70% = 7 điểm
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(quizProgress, activityProgress));
+        var ansReq = new SubmitTaskRequest(List.of(new SubmitTaskRequest.QuestionAnswer(1L, 11L, null)), null, null, null);
+        JourneyTaskProgressResponse ansRes = journeyService.answerQuestion(50L, -7L, 1L, ansReq, 10L);
+        assertEquals(Boolean.TRUE, ansRes.lastAnswerCorrect());
+        assertEquals(7, ansRes.pointsEarned());
+    }
+
+    @Test
+    void recoverCheckIn_WhenNoRealCheckIn_ShouldBeRejected() {
+        stop.setStatus(DestinationProgressStatus.MISSED);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
+
+        var ex = assertThrows(BusinessException.class,
+                () -> journeyService.recoverCheckIn(50L, 7L, "FORGOT", 10L));
+        assertEquals("RECOVERY-NO-REAL-CHECKIN", ex.getCode());
+    }
+
+    @Test
+    void recoverCheckIn_WhenPastEndDate_ShouldBeRejected() {
+        stop.setStatus(DestinationProgressStatus.MISSED);
+        journey.setBookingId(99L);
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(journey));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 7L)).thenReturn(Optional.of(stop));
+        when(bookingService.experienceEndDateOf(99L))
+                .thenReturn(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1));
+
+        var ex = assertThrows(BusinessException.class,
+                () -> journeyService.recoverCheckIn(50L, 7L, "FORGOT", 10L));
+        assertEquals("RECOVERY-EXPIRED", ex.getCode());
+    }
+
+    @Test
+    void closeExpiredJourneys_ShouldExpireNoShowAndCompleteRealCheckIn() {
+        // Hành trình 50: 0 check-in thật (No-show) ⇒ EXPIRED
+        journey.setBookingId(99L);
+        when(journeyRepository.findByStatusWithDestinations(JourneyStatus.IN_PROGRESS)).thenReturn(List.of(journey));
+        when(bookingService.experienceEndDateOf(99L))
+                .thenReturn(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1));
+
+        int closed = journeyService.closeExpiredJourneys();
+
+        assertEquals(1, closed);
+        assertEquals(JourneyStatus.EXPIRED, journey.getStatus());
+        verify(bookingService, never()).completeBooking(anyLong(), any());
     }
 }

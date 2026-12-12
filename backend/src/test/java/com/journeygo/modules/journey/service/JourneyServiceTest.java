@@ -356,12 +356,20 @@ class JourneyServiceTest {
     }
 
     @Test
-    void checkInDestination_WhenDestinationIsNotCurrent_ShouldBeRejected() {
-        // Điểm đến thứ 3 trong khi hành trình đang mở điểm thứ 1 ⇒ không được check-in trước.
+    void checkInDestination_WhenCheckingInLaterStop_ShouldMarkEarlierUncheckedStopAsMissed() {
+        // Phase 3: Check-in điểm sau thành công ⇒ điểm trước chưa check-in tự chuyển sang MISSED (không chặn cứng).
         JourneyDestinationProgress later = JourneyDestinationProgress.builder()
                 .id(201L).journey(sampleJourney).destinationId(103L).destinationName("Lăng Tự Đức")
-                .orderIndex(3).status(DestinationProgressStatus.NOT_STARTED)
+                .orderIndex(2).status(DestinationProgressStatus.NOT_STARTED)
                 .checkedIn(false).tasksCompleted(0).totalTasks(0).tasks(new ArrayList<>()).build();
+        sampleJourney.getDestinations().add(later);
+        sampleJourney.setTotalDestinations(2);
+
+        TourInfo.TourDestinationInfo d1 = new TourInfo.TourDestinationInfo(
+                101L, "Chùa Thiên Mụ", 1, null, new BigDecimal("16.4530000"), new BigDecimal("107.5450000"), 100, null, List.of());
+        TourInfo.TourDestinationInfo d2 = new TourInfo.TourDestinationInfo(
+                103L, "Lăng Tự Đức", 2, null, new BigDecimal("16.4526000"), new BigDecimal("107.5458000"), 100, null, List.of());
+        TourInfo tourInfo = new TourInfo(1L, "Tour Huế", List.of(d1, d2));
 
         CheckInJourneyRequest req = new CheckInJourneyRequest(
                 CheckInVerificationMethod.GPS,
@@ -373,12 +381,15 @@ class JourneyServiceTest {
         when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
         when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 103L))
                 .thenReturn(Optional.of(later));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(tourInfo);
 
-        BusinessException ex = assertThrows(BusinessException.class, () ->
-                journeyService.checkInDestination(50L, 103L, req, 10L));
+        CheckInResultResponse res = journeyService.checkInDestination(50L, 103L, req, 10L);
 
-        assertEquals("DEST-OUT-OF-ORDER", ex.getCode());
-        assertFalse(later.isCheckedIn());
+        assertTrue(res.success());
+        assertTrue(later.isCheckedIn());
+        assertEquals(DestinationProgressStatus.COMPLETED, later.getStatus());
+        assertEquals(DestinationProgressStatus.MISSED, sampleDestProgress.getStatus());
+        assertEquals(3, sampleJourney.getCurrentDestinationOrder());
     }
 
     @Test
