@@ -1,5 +1,6 @@
 package com.journeygo.modules.journey.service;
 
+import com.journeygo.modules.achievement.event.CulturalContentExploredEvent;
 import com.journeygo.modules.achievement.event.DestinationCheckedInEvent;
 import com.journeygo.modules.achievement.event.TaskCompletedEvent;
 import com.journeygo.modules.achievement.event.TourCompletedEvent;
@@ -210,19 +211,21 @@ public class JourneyService {
     }
 
     /**
-     * Nội dung văn hoá của điểm dừng: chỉ mở khi du khách đã check-in tại điểm đó trong hành trình của mình.
+     * Nội dung văn hoá của điểm dừng: mở sẵn cho du khách đã sở hữu hành trình (Booking đã thanh toán),
+     * không bắt buộc phải check-in trước để du khách đọc/nghe bối cảnh trên đường tới điểm.
+     * Đồng thời phát {@link CulturalContentExploredEvent} để đồng bộ thành tựu khám phá văn hóa.
      */
     @Transactional(readOnly = true)
     public StopCultureResponse getDestinationCulture(Long journeyId, Long destinationId, Long userId) {
         Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
-        JourneyDestinationProgress destProgress = destinationProgressRepository
+        destinationProgressRepository
                 .findByJourneyIdAndDestinationId(journeyId, destinationId)
                 .orElseThrow(() -> new ResourceNotFoundException("JourneyDestinationProgress", destinationId));
-        if (!destProgress.isCheckedIn()) {
-            throw new BusinessException("CULTURE-LOCKED",
-                    "Hãy check-in tại " + destProgress.getDestinationName() + " để mở khóa nội dung văn hóa");
+        StopCultureResponse culture = tourService.getStopCulture(journey.getTourId(), destinationId);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new CulturalContentExploredEvent(userId, destinationId, destinationId));
         }
-        return tourService.getStopCulture(journey.getTourId(), destinationId);
+        return culture;
     }
 
     /**
@@ -314,14 +317,10 @@ public class JourneyService {
                     "Phương thức xác thực không hợp lệ — chỉ chấp nhận GPS hoặc quét mã QR");
         }
 
-        // ⚠️ Thứ tự điểm đến: chỉ check-in được điểm đang mở (orderIndex = currentDestinationOrder).
-        // Không có bước này, du khách check-in trạm 3 trước trạm 1 rồi tự ý "mở khoá" trải nghiệm.
+        // Cho phép check-in linh hoạt (trạm hiện tại, trạm kế tiếp, hoặc quay lại trạm MISSED khi đảo thứ tự).
+        // Nếu check-in trạm sau thì các trạm trước đó tự chuyển sang MISSED / PARTIAL (và tự SKIPPED hoạt động tùy chọn).
         int currentOrder = journey.getCurrentDestinationOrder() != null ? journey.getCurrentDestinationOrder() : 1;
         int destOrder = destProgress.getOrderIndex() != null ? destProgress.getOrderIndex() : 1;
-        if (destOrder != currentOrder) {
-            throw new BusinessException("DEST-OUT-OF-ORDER",
-                    "Bạn cần hoàn thành điểm đến trước đó trước khi check-in điểm này");
-        }
 
         TourInfo tourInfo = tourInfoProvider.getTourInfo(journey.getTourId());
         if (tourInfo == null || tourInfo.destinations() == null) {
@@ -361,7 +360,7 @@ public class JourneyService {
             if (currentDestInfo.qrToken() == null) {
                 throw new BusinessException("QR-NOT-CONFIGURED", "Điểm đến này chưa có mã QR, vui lòng check-in bằng GPS");
             }
-            if (!request.qrValue().trim().equalsIgnoreCase(currentDestInfo.qrToken())) {
+            if (!matchesQrToken(request.qrValue(), currentDestInfo.qrToken())) {
                 throw new BusinessException("QR-INVALID", "Mã QR không khớp với điểm đến này");
             }
         }
@@ -370,6 +369,14 @@ public class JourneyService {
         destProgress.setCheckedInAt(Instant.now());
         destProgress.setStatus(DestinationProgressStatus.IN_PROGRESS);
         syncMissingTasks(destProgress, currentDestInfo);
+
+        // Chuyển trạng thái tự động cho các điểm trước đó khi khách đã check-in tại điểm sau:
+        // - Chưa check-in ⇒ MISSED (vẫn có thể quay lại check-in thật 100% hoặc check-in bù)
+        // - Đã check-in ⇒ tự SKIPPED hoạt động thực địa tùy chọn chưa làm; xong Quiz thì COMPLETED, chưa xong thì PARTIAL
+        transitionEarlierStopsOnAdvance(journey, destOrder, tourInfo);
+        if (destOrder > currentOrder) {
+            journey.setCurrentDestinationOrder(destOrder);
+        }
 
         // Huy hiệu check-in gắn với điểm đến chung; điểm dừng riêng của tour 5 bước chưa có huy hiệu.
         UserBadge awardedBadge = tourInfo.wizard() ? null : gamificationService.awardCheckInBadge(
@@ -413,6 +420,212 @@ public class JourneyService {
                 .badgeIconUrl(awardedBadge != null ? awardedBadge.getBadge().getIconUrl() : null)
                 .checkedInAt(destProgress.getCheckedInAt())
                 .build();
+    }
+
+    /**
+     * Check-in bù tự động (Phase 4): cơ chế ngoại lệ không dùng GPS/QR cho du khách đi tour thật nhưng
+     * lỡ quên check-in tại 1 điểm. Chỉ mở Câu đố văn hóa với 70% điểm; Trải nghiệm thực tế tự chuyển SKIPPED.
+     *
+     * <p>5 điều kiện cứng:
+     * <ol>
+     *   <li>Hành trình đang {@code IN_PROGRESS}.</li>
+     *   <li>Còn trước 23:59 ngày cuối tour ({@code experienceEndDate}).</li>
+     *   <li>Điểm cần bù chưa check-in, và phải là {@code MISSED} HOẶC đang ở ngày cuối tour (chặn bấm bù trước
+     *       cho điểm của ngày mai trong tour nhiều ngày đêm).</li>
+     *   <li>Đã check-in GPS/QR thật ở ít nhất 1 điểm bất kỳ trong cùng tour (chặn 100% người ngồi nhà).</li>
+     *   <li>Chưa vượt giới hạn: tối đa 1 điểm (tour 2–3 điểm) hoặc 2 điểm (tour ≥ 4 điểm).</li>
+     * </ol>
+     */
+    @Transactional
+    public CheckInResultResponse recoverCheckIn(Long journeyId, Long destinationId, String reason, Long userId) {
+        Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
+        JourneyDestinationProgress destProgress = destinationProgressRepository
+                .findByJourneyIdAndDestinationId(journeyId, destinationId)
+                .orElseThrow(() -> new ResourceNotFoundException("JourneyDestinationProgress", destinationId));
+
+        if (destProgress.isCheckedIn()) {
+            return CheckInResultResponse.builder()
+                    .journeyId(journeyId)
+                    .destinationId(destinationId)
+                    .success(true)
+                    .alreadyCheckedIn(true)
+                    .message("Bạn đã check-in điểm đến này rồi")
+                    .checkedInAt(destProgress.getCheckedInAt())
+                    .build();
+        }
+        if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
+            throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
+        }
+        if (destProgress.getStatus() == DestinationProgressStatus.COMPLETED
+                || destProgress.getStatus() == DestinationProgressStatus.SKIPPED
+                || destProgress.getStatus() == DestinationProgressStatus.EXEMPTED) {
+            throw new BusinessException("RECOVERY-NOT-ELIGIBLE", "Điểm đến này đã đóng, không thể check-in bù");
+        }
+
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        java.time.LocalDate endDate = journey.getBookingId() != null
+                ? bookingService.experienceEndDateOf(journey.getBookingId()) : null;
+        if (endDate != null && today.isAfter(endDate)) {
+            throw new BusinessException("RECOVERY-EXPIRED",
+                    "Đã quá 23:59 ngày cuối tour — không thể check-in bù");
+        }
+        boolean isLastDay = endDate == null || today.equals(endDate);
+        if (destProgress.getStatus() != DestinationProgressStatus.MISSED && !isLastDay) {
+            throw new BusinessException("RECOVERY-NOT-ELIGIBLE",
+                    "Chỉ hỗ trợ check-in bù cho điểm đã đi qua hoặc vào ngày cuối tour");
+        }
+
+        long realCheckIns = journey.getDestinations().stream()
+                .filter(d -> d.isCheckedIn() && !d.isCheckedInLate())
+                .count();
+        if (realCheckIns == 0) {
+            throw new BusinessException("RECOVERY-NO-REAL-CHECKIN",
+                    "Cần check-in GPS hoặc QR thật tại ít nhất 1 điểm trong tour mới có thể check-in bù");
+        }
+
+        int totalStops = journey.getDestinations().size();
+        int maxRecover = totalStops >= 4 ? 2 : 1;
+        long alreadyLate = journey.getDestinations().stream()
+                .filter(JourneyDestinationProgress::isCheckedInLate)
+                .count();
+        if (alreadyLate >= maxRecover) {
+            throw new BusinessException("RECOVERY-LIMIT-REACHED",
+                    "Bạn đã dùng hết số lượt check-in bù của hành trình này");
+        }
+
+        TourInfo tourInfo = tourInfoProvider.getTourInfo(journey.getTourId());
+        TourInfo.TourDestinationInfo destInfo = tourInfo == null || tourInfo.destinations() == null ? null
+                : tourInfo.destinations().stream()
+                .filter(d -> d.destinationId().equals(destinationId))
+                .findFirst().orElse(null);
+
+        destProgress.setCheckedIn(true);
+        destProgress.setCheckedInLate(true);
+        destProgress.setCheckedInAt(Instant.now());
+        String cleanReason = reason == null || reason.isBlank() ? "FORGOT" : reason.trim();
+        if (cleanReason.length() > 200) cleanReason = cleanReason.substring(0, 200);
+        destProgress.setRecoveryReason(cleanReason);
+        destProgress.setStatus(DestinationProgressStatus.RECOVERED);
+        if (destInfo != null) {
+            syncMissingTasks(destProgress, destInfo);
+        }
+
+        // Check-in bù không mở Trải nghiệm thực tế (vì đã rời điểm): tự chốt SKIPPED cho REAL_WORLD
+        for (JourneyTaskProgress task : destProgress.getTasks()) {
+            if (task.getTaskType() != null && task.getTaskType().toUpperCase().contains("REAL_WORLD")
+                    && task.getStatus() != TaskProgressStatus.COMPLETED
+                    && task.getStatus() != TaskProgressStatus.FAILED
+                    && task.getStatus() != TaskProgressStatus.EXEMPTED) {
+                task.setStatus(TaskProgressStatus.SKIPPED);
+                task.setPointsEarned(0);
+                task.setCompletedAt(Instant.now());
+                taskProgressRepository.save(task);
+            }
+        }
+
+        destinationProgressRepository.save(destProgress);
+        finishDestinationIfDone(journey, destProgress, userId);
+        journeyRepository.save(journey);
+        log.info("Check-in bù thành công: user={}, journey={}, dest={}, reason={}",
+                userId, journeyId, destinationId, cleanReason);
+
+        return CheckInResultResponse.builder()
+                .journeyId(journeyId)
+                .destinationId(destinationId)
+                .success(true)
+                .message("Check-in bù thành công! Bạn đã mở Câu đố văn hóa (tính 70% điểm).")
+                .checkedInAt(destProgress.getCheckedInAt())
+                .build();
+    }
+
+    /** Điểm câu đố cho trạm check-in bù nhận 70% điểm gốc (làm tròn nguyên). */
+    private static int applyLateMultiplier(int basePoints, JourneyDestinationProgress destProgress) {
+        if (basePoints <= 0) return 0;
+        return destProgress != null && destProgress.isCheckedInLate()
+                ? Math.round(basePoints * 0.7f)
+                : basePoints;
+    }
+
+    /**
+     * Job tự động chốt các hành trình đã quá 23:59 ngày cuối tour ({@code experienceEndDate < today}):
+     * - 0 điểm Check-in thật ⇒ chốt {@code EXPIRED} (No-show, không mở Verified Review).
+     * - ≥ 1 điểm Check-in thật ⇒ chốt các điểm chưa check-in thành {@code SKIPPED}, bảo lưu điểm câu đố
+     *   đã làm ở điểm {@code PARTIAL}, hoàn thành hành trình và đóng booking để tất toán Đối tác.
+     */
+    @Transactional
+    public int closeExpiredJourneys() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        List<Journey> active = journeyRepository.findByStatusWithDestinations(JourneyStatus.IN_PROGRESS);
+        int closed = 0;
+        for (Journey journey : active) {
+            if (journey.getBookingId() == null) continue;
+            java.time.LocalDate endDate;
+            try {
+                endDate = bookingService.experienceEndDateOf(journey.getBookingId());
+            } catch (RuntimeException e) {
+                log.warn("Bỏ qua chốt hành trình {} vì không đọc được booking {}: {}",
+                        journey.getId(), journey.getBookingId(), e.getMessage());
+                continue;
+            }
+            if (endDate == null || !today.isAfter(endDate)) continue;
+
+            if (!journey.hasAnyRealCheckIn()) {
+                journey.setStatus(JourneyStatus.EXPIRED);
+                journey.setCompletedAt(Instant.now());
+                journeyRepository.save(journey);
+                closed++;
+                log.info("Tự động chốt EXPIRED (No-show) hành trình {} (user={})", journey.getId(), journey.getUserId());
+                continue;
+            }
+
+            for (JourneyDestinationProgress dest : journey.getDestinations()) {
+                if (dest.getStatus() == DestinationProgressStatus.COMPLETED
+                        || dest.getStatus() == DestinationProgressStatus.SKIPPED
+                        || dest.getStatus() == DestinationProgressStatus.EXEMPTED) {
+                    continue;
+                }
+                if (!dest.isCheckedIn()) {
+                    dest.setStatus(DestinationProgressStatus.SKIPPED);
+                    dest.setCompletedAt(Instant.now());
+                    destinationProgressRepository.save(dest);
+                    continue;
+                }
+                // Điểm đã check-in (PARTIAL / IN_PROGRESS / RECOVERED): chốt các nhiệm vụ đang dở
+                for (JourneyTaskProgress task : dest.getTasks()) {
+                    if (task.getStatus() == TaskProgressStatus.COMPLETED
+                            || task.getStatus() == TaskProgressStatus.FAILED
+                            || task.getStatus() == TaskProgressStatus.SKIPPED
+                            || task.getStatus() == TaskProgressStatus.EXEMPTED) {
+                        continue;
+                    }
+                    int partialPts = task.getPartialPoints() == null ? 0 : task.getPartialPoints();
+                    if (partialPts > 0) {
+                        task.setStatus(TaskProgressStatus.COMPLETED);
+                        task.setPointsEarned(partialPts);
+                        task.setCompletedAt(Instant.now());
+                        gamificationService.awardPoints(
+                                journey.getUserId(),
+                                partialPts,
+                                PointTransactionType.EARNED_TASK,
+                                "TASK_" + task.getTaskId() + "_J_" + journey.getId(),
+                                "Chốt điểm nhiệm vụ: " + task.getTaskName()
+                        );
+                    } else {
+                        task.setStatus(TaskProgressStatus.SKIPPED);
+                        task.setPointsEarned(0);
+                        task.setCompletedAt(Instant.now());
+                    }
+                    taskProgressRepository.save(task);
+                }
+                dest.setStatus(DestinationProgressStatus.COMPLETED);
+                dest.setCompletedAt(Instant.now());
+                destinationProgressRepository.save(dest);
+            }
+            completeJourney(journey, journey.getUserId());
+            journeyRepository.save(journey);
+            closed++;
+        }
+        return closed;
     }
 
     // ── NHIỆM VỤ: CÂU HỎI VÀ NỘP BÀI ───────────────────────────────────────────────
@@ -473,8 +686,13 @@ public class JourneyService {
         TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
         int max = task.maxAttempts() != null ? task.maxAttempts() : 3;
         int total = task.questions() == null ? 0 : task.questions().size();
+        boolean reopenableSkipped = task.requiresLocation() && !task.required()
+                && taskProgress.getStatus() == TaskProgressStatus.SKIPPED
+                && journey.getStatus() == JourneyStatus.IN_PROGRESS;
         boolean finished = taskProgress.getStatus() == TaskProgressStatus.COMPLETED
-                || taskProgress.getStatus() == TaskProgressStatus.FAILED;
+                || taskProgress.getStatus() == TaskProgressStatus.FAILED
+                || (taskProgress.getStatus() == TaskProgressStatus.SKIPPED && !reopenableSkipped)
+                || taskProgress.getStatus() == TaskProgressStatus.EXEMPTED;
 
         TaskQuestionsResponse.TaskQuestionsResponseBuilder base = TaskQuestionsResponse.builder()
                 .taskId(taskId)
@@ -491,11 +709,14 @@ public class JourneyService {
                 .durationSeconds(task.durationSeconds())
                 .qrRequired(task.qrRequired())
                 .perQuestionPoints(task.perQuestionPoints())
-                .totalQuestions(total);
+                .totalQuestions(total)
+                .activityStartedAt(taskProgress.getActivityStartedAt())
+                .questionStartedAt(taskProgress.getQuestionStartedAt())
+                .optional(!task.required());
 
         if (!task.requiresLocation()) {
             List<TaskQuestionsResponse.Question> questions = finished ? null : task.questions().stream()
-                    .map(this::toTouristQuestion).toList();
+                    .map(q -> toTouristQuestion(q, task.perQuestionPoints())).toList();
             // Câu đố trả lời từng câu: questionIndex = câu đang làm dở (mở lại thì làm tiếp, không làm lại từ đầu)
             int resumeAt = task.perQuestionPoints() && taskProgress.getCurrentQuestionIndex() != null
                     ? Math.min(taskProgress.getCurrentQuestionIndex(), total) : 0;
@@ -516,12 +737,12 @@ public class JourneyService {
         }
 
         TourInfo.QuestionInfo current = task.questions().get(index);
-        LocationCheck location = checkLocation(task, current, latitude, longitude, qrValue);
+        LocationCheck location = checkLocation(task, current, latitude, longitude, qrValue, taskProgress.getActivityStartedAt());
         return base
                 .unlocked(location.unlocked())
                 .distanceMeters(location.distanceMeters())
                 .station(toStation(current))
-                .questions(location.unlocked() ? List.of(toTouristQuestion(current)) : null)
+                .questions(location.unlocked() ? List.of(toTouristQuestion(current, false)) : null)
                 .build();
     }
 
@@ -531,6 +752,9 @@ public class JourneyService {
 
         JourneyTaskProgress taskProgress = findTaskProgress(journeyId, taskId);
         JourneyDestinationProgress destProgress = taskProgress.getDestinationProgress();
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-SKIPPED", "Điểm đến này đã bị bỏ qua, không thể nộp bài");
+        }
         if (!destProgress.isCheckedIn()) {
             throw new BusinessException("DEST-NOT-CHECKED-IN", "Bạn cần check-in tại điểm đến trước khi làm nhiệm vụ");
         }
@@ -570,7 +794,8 @@ public class JourneyService {
             if (given == null) {
                 throw new BusinessException("ANSWER-MISSING", "Vui lòng trả lời câu hỏi hiện tại của nhiệm vụ");
             }
-            LocationCheck location = checkLocation(task, current, request.latitude(), request.longitude(), request.qrValue());
+            LocationCheck location = checkLocation(task, current, request.latitude(), request.longitude(), request.qrValue(),
+                    taskProgress.getActivityStartedAt());
             if (!location.unlocked()) {
                 throw new BusinessException(location.failureCode(), location.failureMessage());
             }
@@ -604,7 +829,8 @@ public class JourneyService {
             lastAnswerCorrect = grade.passed();
             taskProgress.setIsCorrect(grade.passed());
             taskProgress.setAttempts(taskProgress.getAttempts() + 1);
-            completeTask(task, taskProgress, destProgress, userId, journeyId, grade.points());
+            int earnedPoints = applyLateMultiplier(grade.points(), destProgress);
+            completeTask(task, taskProgress, destProgress, userId, journeyId, earnedPoints);
             reviewed = task.questions(); // nộp một lần là xong: xem lại mọi câu
         } else {
             // ── Nộp bài cả nhiệm vụ một lần ──
@@ -688,6 +914,9 @@ public class JourneyService {
         Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
         JourneyTaskProgress taskProgress = findTaskProgress(journeyId, taskId);
         JourneyDestinationProgress destProgress = taskProgress.getDestinationProgress();
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-SKIPPED", "Điểm đến này đã bị bỏ qua, không thể nộp bài");
+        }
         if (!destProgress.isCheckedIn()) {
             throw new BusinessException("DEST-NOT-CHECKED-IN", "Bạn cần check-in tại điểm đến trước khi làm nhiệm vụ");
         }
@@ -714,7 +943,15 @@ public class JourneyService {
             throw new BusinessException("QUESTION-OUT-OF-ORDER", "Hãy trả lời câu hỏi hiện tại của nhiệm vụ");
         }
 
-        boolean correct = isAnswerCorrect(current, findAnswerFor(request, questionId));
+        int limitSec = effectiveTimeLimit(current);
+        boolean timedOut = false;
+        if (taskProgress.getQuestionStartedAt() != null) {
+            long elapsedSec = java.time.Duration.between(taskProgress.getQuestionStartedAt(), Instant.now()).getSeconds();
+            if (elapsedSec > limitSec + 3L) {
+                timedOut = true;
+            }
+        }
+        boolean correct = !timedOut && isAnswerCorrect(current, findAnswerFor(request, questionId));
         if (taskProgress.getStartedAt() == null) taskProgress.setStartedAt(Instant.now());
         taskProgress.setStatus(TaskProgressStatus.IN_PROGRESS);
         String answered = describeSubmission(request);
@@ -724,11 +961,15 @@ public class JourneyService {
         }
         int correctCount = (index == 0 || taskProgress.getCorrectCount() == null ? 0 : taskProgress.getCorrectCount())
                 + (correct ? 1 : 0);
+        int questionPts = correct && current.points() != null
+                ? applyLateMultiplier(current.points(), destProgress) : 0;
         int points = (index == 0 || taskProgress.getPartialPoints() == null ? 0 : taskProgress.getPartialPoints())
-                + (correct && current.points() != null ? current.points() : 0);
+                + questionPts;
         taskProgress.setCorrectCount(correctCount);
         taskProgress.setPartialPoints(points);
         taskProgress.setCurrentQuestionIndex(index + 1);
+        // Xóa mốc giờ câu vừa xong để câu kế tiếp bắt đầu đồng hồ mới khi du khách bấm "Câu tiếp theo"
+        taskProgress.setQuestionStartedAt(null);
 
         if (index + 1 >= total) {
             taskProgress.setIsCorrect(correctCount == total);
@@ -752,6 +993,211 @@ public class JourneyService {
                 .lastAnswerCorrect(correct)
                 .review(buildReview(List.of(current), request))
                 .build();
+    }
+
+    /**
+     * Ghi nhận mốc server bắt đầu trả lời câu đố hiện tại (20s / 30s / 40s).
+     * Chỉ ghi 1 lần cho mỗi câu (idempotent): thoát app mở lại không reset được đồng hồ.
+     */
+    @Transactional
+    public Map<String, Object> startQuestion(Long journeyId, Long taskId, Long questionId, Long userId) {
+        Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
+        JourneyTaskProgress taskProgress = findTaskProgress(journeyId, taskId);
+        JourneyDestinationProgress destProgress = taskProgress.getDestinationProgress();
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-SKIPPED", "Điểm đến này đã bị bỏ qua, không thể làm câu đố");
+        }
+        if (!destProgress.isCheckedIn()) {
+            throw new BusinessException("DEST-NOT-CHECKED-IN", "Bạn cần check-in tại điểm đến trước khi làm câu đố");
+        }
+        if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
+            throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
+        }
+        if (taskProgress.getStatus() == TaskProgressStatus.COMPLETED
+                || taskProgress.getStatus() == TaskProgressStatus.FAILED) {
+            throw new BusinessException("TASK-ALREADY-DONE", "Bạn đã làm xong nhiệm vụ này");
+        }
+        TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
+        if (!task.perQuestionPoints() || task.requiresLocation()) {
+            throw new BusinessException("TASK-NOT-PER-QUESTION", "Nhiệm vụ này không hỗ trợ đếm ngược từng câu");
+        }
+        List<TourInfo.QuestionInfo> questions = task.questions() == null ? List.of() : task.questions();
+        int index = taskProgress.getCurrentQuestionIndex() == null ? 0 : taskProgress.getCurrentQuestionIndex();
+        if (index >= questions.size()) {
+            throw new BusinessException("TASK-ALREADY-DONE", "Bạn đã trả lời hết câu hỏi của nhiệm vụ này");
+        }
+        TourInfo.QuestionInfo current = questions.get(index);
+        if (!current.questionId().equals(questionId)) {
+            throw new BusinessException("QUESTION-OUT-OF-ORDER", "Hãy bắt đầu đúng câu hỏi hiện tại của nhiệm vụ");
+        }
+        if (taskProgress.getQuestionStartedAt() == null) {
+            taskProgress.setQuestionStartedAt(Instant.now());
+            if (taskProgress.getStartedAt() == null) taskProgress.setStartedAt(Instant.now());
+            taskProgress.setStatus(TaskProgressStatus.IN_PROGRESS);
+            taskProgressRepository.save(taskProgress);
+        }
+        Map<String, Object> res = new HashMap<>();
+        res.put("questionId", questionId);
+        res.put("questionStartedAt", taskProgress.getQuestionStartedAt());
+        res.put("timeLimitSeconds", effectiveTimeLimit(current));
+        return res;
+    }
+
+    /**
+     * Bắt đầu đếm ngược hoạt động thực địa (`REAL_WORLD`): xác thực hiện diện bằng GPS trong bán kính
+     * HOẶC quét QR / nhập mã chữ ngắn tại điểm (tránh kẹt GPS trong nhà), rồi lưu mốc {@code activityStartedAt}
+     * ở server để chống chỉnh giờ máy và đồng bộ khi đổi thiết bị.
+     */
+    @Transactional
+    public Map<String, Object> startActivity(Long journeyId, Long taskId, BigDecimal latitude,
+                                             BigDecimal longitude, String qrValue, Long userId) {
+        Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
+        JourneyTaskProgress taskProgress = findTaskProgress(journeyId, taskId);
+        JourneyDestinationProgress destProgress = taskProgress.getDestinationProgress();
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-SKIPPED", "Điểm đến này đã bị bỏ qua");
+        }
+        if (!destProgress.isCheckedIn()) {
+            throw new BusinessException("DEST-NOT-CHECKED-IN", "Bạn cần check-in tại điểm đến trước khi bắt đầu hoạt động");
+        }
+        if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
+            throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
+        }
+        TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
+        if (taskProgress.getStatus() == TaskProgressStatus.COMPLETED
+                || taskProgress.getStatus() == TaskProgressStatus.FAILED) {
+            throw new BusinessException("TASK-ALREADY-DONE", "Bạn đã hoàn thành hoạt động này");
+        }
+        if (taskProgress.getStatus() == TaskProgressStatus.SKIPPED && task.required()) {
+            throw new BusinessException("TASK-ALREADY-DONE", "Hoạt động này đã đóng");
+        }
+
+        TourInfo.QuestionInfo current = currentQuestion(task, taskProgress);
+        if (current != null && !skipLocationCheck) {
+            boolean qrOk = matchesQrToken(qrValue, current.stationQrToken());
+            boolean hasCoords = current.stationLatitude() != null && current.stationLongitude() != null;
+            if (!qrOk && hasCoords) {
+                if (latitude == null || longitude == null) {
+                    throw new BusinessException("GPS-REQUIRED",
+                            "Hãy bật GPS hoặc quét mã QR tại điểm hoạt động để bắt đầu");
+                }
+                int dist = GeoUtils.haversineMeters(latitude, longitude,
+                        current.stationLatitude(), current.stationLongitude()).intValue();
+                int allowed = current.stationRadiusMeters() != null ? current.stationRadiusMeters() : 50;
+                if (dist > allowed) {
+                    throw new BusinessException("GPS-OUT-OF-PUZZLE-ZONE",
+                            String.format("Bạn đang cách điểm hoạt động %d m (bán kính %d m). Hãy đến gần hơn hoặc quét mã QR tại chỗ",
+                                    dist, allowed));
+                }
+            }
+        }
+
+        if (taskProgress.getActivityStartedAt() == null) {
+            taskProgress.setActivityStartedAt(Instant.now());
+        }
+        if (taskProgress.getStartedAt() == null) {
+            taskProgress.setStartedAt(Instant.now());
+        }
+        taskProgress.setStatus(TaskProgressStatus.IN_PROGRESS);
+        taskProgressRepository.save(taskProgress);
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("taskId", taskId);
+        res.put("activityStartedAt", taskProgress.getActivityStartedAt());
+        res.put("durationSeconds", task.durationSeconds() == null ? 0 : task.durationSeconds());
+        return res;
+    }
+
+    /**
+     * Bỏ qua riêng một hoạt động thực địa tùy chọn (`required = false`), không kéo tụt cả trạm.
+     */
+    @Transactional
+    public JourneyTaskProgressResponse skipTask(Long journeyId, Long taskId, Long userId) {
+        Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
+        JourneyTaskProgress taskProgress = findTaskProgress(journeyId, taskId);
+        JourneyDestinationProgress destProgress = taskProgress.getDestinationProgress();
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-SKIPPED", "Điểm đến này đã bị bỏ qua");
+        }
+        if (!destProgress.isCheckedIn()) {
+            throw new BusinessException("DEST-NOT-CHECKED-IN", "Bạn cần check-in tại điểm đến trước");
+        }
+        if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
+            throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
+        }
+        if (taskProgress.getStatus() == TaskProgressStatus.COMPLETED
+                || taskProgress.getStatus() == TaskProgressStatus.FAILED
+                || taskProgress.getStatus() == TaskProgressStatus.SKIPPED) {
+            return JourneyTaskProgressResponse.fromEntity(taskProgress);
+        }
+        TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
+        if (task.required()) {
+            throw new BusinessException("TASK-REQUIRED", "Nhiệm vụ này là bắt buộc, không thể bỏ qua riêng");
+        }
+        taskProgress.setStatus(TaskProgressStatus.SKIPPED);
+        taskProgress.setPointsEarned(0);
+        taskProgress.setCompletedAt(Instant.now());
+        taskProgressRepository.save(taskProgress);
+        destinationProgressRepository.save(destProgress);
+        finishDestinationIfDone(journey, destProgress, userId);
+        journeyRepository.save(journey);
+        return JourneyTaskProgressResponse.fromEntity(taskProgress);
+    }
+
+    /**
+     * Khi khách check-in tại điểm đến sau ({@code newOrder}), tự động cập nhật trạng thái các điểm trước đó:
+     * chưa check-in ⇒ {@code MISSED}; đã check-in ⇒ tự chuyển hoạt động thực địa tùy chọn chưa làm thành {@code SKIPPED},
+     * rồi lên {@code COMPLETED} nếu xong hết hoặc {@code PARTIAL} nếu còn Câu đố làm dở.
+     */
+    private void transitionEarlierStopsOnAdvance(Journey journey, int newOrder, TourInfo tourInfo) {
+        if (journey.getDestinations() == null) return;
+        Map<Long, Boolean> requiredByTask = new HashMap<>();
+        if (tourInfo != null && tourInfo.destinations() != null) {
+            for (TourInfo.TourDestinationInfo d : tourInfo.destinations()) {
+                if (d.tasks() == null) continue;
+                for (TourInfo.TourTaskInfo t : d.tasks()) {
+                    requiredByTask.put(t.taskId(), t.required());
+                }
+            }
+        }
+        for (JourneyDestinationProgress prev : journey.getDestinations()) {
+            if (prev.getOrderIndex() == null || prev.getOrderIndex() >= newOrder) continue;
+            DestinationProgressStatus st = prev.getStatus();
+            if (st == DestinationProgressStatus.COMPLETED
+                    || st == DestinationProgressStatus.SKIPPED
+                    || st == DestinationProgressStatus.EXEMPTED) {
+                continue;
+            }
+            if (!prev.isCheckedIn()) {
+                if (st != DestinationProgressStatus.MISSED) {
+                    prev.setStatus(DestinationProgressStatus.MISSED);
+                    destinationProgressRepository.save(prev);
+                }
+                continue;
+            }
+            // Đã check-in: tự SKIPPED hoạt động thực địa tùy chọn chưa bắt đầu (không bắt khách bấm tay)
+            for (JourneyTaskProgress t : prev.getTasks()) {
+                boolean required = requiredByTask.getOrDefault(t.getTaskId(), !t.getTaskType().toUpperCase().contains("REAL_WORLD"));
+                if (!required && t.getStatus() == TaskProgressStatus.NOT_STARTED) {
+                    t.setStatus(TaskProgressStatus.SKIPPED);
+                    t.setPointsEarned(0);
+                    t.setCompletedAt(Instant.now());
+                    taskProgressRepository.save(t);
+                }
+            }
+            boolean allDone = prev.getTasks().stream().allMatch(t ->
+                    t.getStatus() == TaskProgressStatus.COMPLETED
+                            || t.getStatus() == TaskProgressStatus.FAILED
+                            || t.getStatus() == TaskProgressStatus.SKIPPED
+                            || t.getStatus() == TaskProgressStatus.EXEMPTED);
+            if (allDone) {
+                prev.setStatus(DestinationProgressStatus.COMPLETED);
+                prev.setCompletedAt(Instant.now());
+            } else {
+                prev.setStatus(DestinationProgressStatus.PARTIAL);
+            }
+            destinationProgressRepository.save(prev);
+        }
     }
 
     /** Đúng hết: nhận trọn điểm nhiệm vụ, cộng một lần. */
@@ -838,38 +1284,45 @@ public class JourneyService {
         destProgress.setTotalTasks(destProgress.getTasks().size());
     }
 
-    /** Điểm đến xong khi mọi nhiệm vụ đã có kết quả (hoàn thành hoặc hết lượt); sau đó mở điểm kế tiếp. */
+    /** Điểm đến xong khi mọi nhiệm vụ đã có kết quả (hoàn thành, hết lượt, bỏ qua hoặc miễn); sau đó mở điểm kế tiếp. */
     private void finishDestinationIfDone(Journey journey, JourneyDestinationProgress destProgress, Long userId) {
         if (!destProgress.isCheckedIn()
                 || destProgress.getStatus() == DestinationProgressStatus.COMPLETED
-                || destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+                || destProgress.getStatus() == DestinationProgressStatus.SKIPPED
+                || destProgress.getStatus() == DestinationProgressStatus.EXEMPTED) {
             return;
         }
         boolean allFinished = destProgress.getTasks().stream().allMatch(t ->
                 t.getStatus() == TaskProgressStatus.COMPLETED
                         || t.getStatus() == TaskProgressStatus.FAILED
-                        || t.getStatus() == TaskProgressStatus.SKIPPED);
+                        || t.getStatus() == TaskProgressStatus.SKIPPED
+                        || t.getStatus() == TaskProgressStatus.EXEMPTED);
         if (!allFinished) return;
 
         destProgress.setStatus(DestinationProgressStatus.COMPLETED);
         destProgress.setCompletedAt(Instant.now());
         log.info("Hoàn thành toàn bộ nhiệm vụ tại điểm đến {}", destProgress.getDestinationName());
 
-        int nextOrder = destProgress.getOrderIndex() + 1;
+        int currentOrder = journey.getCurrentDestinationOrder() != null ? journey.getCurrentDestinationOrder() : 1;
+        int nextOrder = Math.max(currentOrder, destProgress.getOrderIndex() + 1);
         journey.setCurrentDestinationOrder(nextOrder);
 
-        destinationProgressRepository.findByJourneyIdAndOrderIndex(journey.getId(), nextOrder)
+        destinationProgressRepository.findByJourneyIdAndOrderIndex(journey.getId(), destProgress.getOrderIndex() + 1)
                 .ifPresent(nextDest -> {
-                    nextDest.setStatus(DestinationProgressStatus.IN_PROGRESS);
-                    destinationProgressRepository.save(nextDest);
+                    if (nextDest.getStatus() == DestinationProgressStatus.NOT_STARTED) {
+                        nextDest.setStatus(DestinationProgressStatus.IN_PROGRESS);
+                        destinationProgressRepository.save(nextDest);
+                    }
                 });
         destinationProgressRepository.save(destProgress);
 
-        long completedDests = journey.getDestinations().stream()
-                .filter(d -> d.getStatus() == DestinationProgressStatus.COMPLETED || d.getStatus() == DestinationProgressStatus.SKIPPED)
+        long finishedDests = journey.getDestinations().stream()
+                .filter(d -> d.getStatus() == DestinationProgressStatus.COMPLETED
+                        || d.getStatus() == DestinationProgressStatus.SKIPPED
+                        || d.getStatus() == DestinationProgressStatus.EXEMPTED)
                 .count();
 
-        if (completedDests >= journey.getTotalDestinations()) {
+        if (finishedDests >= journey.getTotalDestinations()) {
             completeJourney(journey, userId);
         }
     }
@@ -879,6 +1332,16 @@ public class JourneyService {
      * và cộng thưởng hoàn thành — chỉ khi du khách không bỏ qua điểm đến nào.
      */
     private void completeJourney(Journey journey, Long userId) {
+        // Case 14 (No-show / 0 điểm Check-in thật): không đánh dấu COMPLETED, không mở quyền Verified Review,
+        // không thưởng điểm hoàn thành và không hoàn tất booking qua luồng trải nghiệm.
+        if (!journey.hasAnyRealCheckIn()) {
+            journey.setStatus(JourneyStatus.EXPIRED);
+            journey.setCompletedAt(Instant.now());
+            log.info("Hành trình {} kết thúc nhưng du khách {} chưa check-in điểm nào (No-show) — chốt EXPIRED",
+                    journey.getId(), userId);
+            return;
+        }
+
         journey.setStatus(JourneyStatus.COMPLETED);
         journey.setCompletedAt(Instant.now());
         log.info("Du khách {} đã đi hết hành trình Tour {} (mức {})", userId, journey.getTourName(), journey.completionRank());
@@ -1013,12 +1476,29 @@ public class JourneyService {
         }
     }
 
+    private static boolean matchesQrToken(String input, String expectedToken) {
+        if (input == null || input.isBlank() || expectedToken == null || expectedToken.isBlank()) return false;
+        String cleaned = input.trim();
+        String target = expectedToken.trim();
+        if (cleaned.equalsIgnoreCase(target)) return true;
+        // Hỗ trợ nhập mã chữ ngắn dự phòng (6 ký tự cuối của mã QR khi camera không quét được)
+        return cleaned.length() >= 6 && target.length() >= 6
+                && cleaned.equalsIgnoreCase(target.substring(target.length() - 6));
+    }
+
+    private static int effectiveTimeLimit(TourInfo.QuestionInfo q) {
+        if (q.timeLimitSeconds() != null && q.timeLimitSeconds() > 0) return q.timeLimitSeconds();
+        return com.journeygo.modules.tour.entity.TourStopQuestion.defaultTimeLimitFor(q.questionType());
+    }
+
     /**
      * Mở khóa bằng một trong hai cách: quét đúng mã QR của địa điểm, hoặc đứng trong bán kính của địa điểm.
-     * Nhiệm vụ {@code qrRequired} (hoạt động thực địa của tour 5 bước) chỉ mở bằng QR; GPS chỉ để báo khoảng cách.
+     * Nhiệm vụ {@code qrRequired} (hoạt động thực địa của tour 5 bước) chỉ mở bằng QR (hoặc 6 ký tự cuối)
+     * và kiểm tra đủ thời lượng {@code durationSeconds} tính từ {@code activityStartedAt} ở server.
      */
     private LocationCheck checkLocation(TourInfo.TourTaskInfo task, TourInfo.QuestionInfo q,
-                                        BigDecimal latitude, BigDecimal longitude, String qrValue) {
+                                        BigDecimal latitude, BigDecimal longitude, String qrValue,
+                                        Instant activityStartedAt) {
         boolean hasCoords = q.stationLatitude() != null && q.stationLongitude() != null;
         boolean hasQr = q.stationQrToken() != null && !q.stationQrToken().isBlank();
         if (!hasCoords && !hasQr) return LocationCheck.ok(null); // câu hỏi chưa gắn địa điểm: không có gì để kiểm tra
@@ -1031,13 +1511,23 @@ public class JourneyService {
                 return LocationCheck.fail(distance, "QR-REQUIRED",
                         "Hoàn thành hoạt động rồi quét mã QR tại điểm để mở câu hỏi");
             }
-            return qrValue.trim().equalsIgnoreCase(q.stationQrToken().trim())
-                    ? LocationCheck.ok(distance)
-                    : LocationCheck.fail(distance, "QR-INVALID", "Mã QR không khớp với điểm hoạt động này");
+            if (!matchesQrToken(qrValue, q.stationQrToken())) {
+                return LocationCheck.fail(distance, "QR-INVALID", "Mã QR không khớp với điểm hoạt động này");
+            }
+            if (task.durationSeconds() != null && task.durationSeconds() > 0
+                    && activityStartedAt != null && !skipLocationCheck) {
+                long elapsed = java.time.Duration.between(activityStartedAt, Instant.now()).getSeconds();
+                if (elapsed < task.durationSeconds() - 2L) {
+                    long left = task.durationSeconds() - elapsed;
+                    return LocationCheck.fail(distance, "ACTIVITY-TOO-EARLY",
+                            String.format("Còn %d giây nữa mới hoàn thành thời lượng trải nghiệm", left));
+                }
+            }
+            return LocationCheck.ok(distance);
         }
 
         if (qrValue != null && !qrValue.isBlank()) {
-            if (hasQr && qrValue.trim().equalsIgnoreCase(q.stationQrToken().trim())) {
+            if (hasQr && matchesQrToken(qrValue, q.stationQrToken())) {
                 return LocationCheck.ok(null);
             }
             return LocationCheck.fail(null, "QR-INVALID", "Mã QR không khớp với địa điểm của câu hỏi này");
@@ -1063,7 +1553,7 @@ public class JourneyService {
 
     // ── Chuyển đổi dữ liệu trả về (không bao giờ kèm đáp án đúng hay mã QR) ─────
 
-    private TaskQuestionsResponse.Question toTouristQuestion(TourInfo.QuestionInfo q) {
+    private TaskQuestionsResponse.Question toTouristQuestion(TourInfo.QuestionInfo q, boolean withTimer) {
         String type = q.questionType();
         List<TaskQuestionsResponse.Option> options;
         if ("TEXT".equals(type) || "NUMBER".equals(type) || q.answers() == null) {
@@ -1091,7 +1581,8 @@ public class JourneyService {
                 q.questionId(), q.content(), type, q.orderIndex(), options,
                 number == null ? null : number.min(),
                 number == null ? null : number.max(),
-                matchOptions);
+                matchOptions,
+                withTimer ? effectiveTimeLimit(q) : null);
     }
 
     /**
