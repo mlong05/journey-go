@@ -22,10 +22,15 @@ List<Map<String, dynamic>> _maps(dynamic v) =>
 class ProgressStatus {
   static const notStarted = 'NOT_STARTED';
   static const inProgress = 'IN_PROGRESS';
+  static const partial = 'PARTIAL';
+  static const missed = 'MISSED';
+  static const recovered = 'RECOVERED';
+  static const exempted = 'EXEMPTED';
   static const completed = 'COMPLETED';
   static const failed = 'FAILED';
   static const skipped = 'SKIPPED';
   static const noShow = 'NO_SHOW';
+  static const expired = 'EXPIRED';
 }
 
 class JourneyTask {
@@ -77,7 +82,9 @@ class JourneyTask {
 
   bool get isCompleted => status == ProgressStatus.completed;
   bool get isFailed => status == ProgressStatus.failed;
-  bool get isOpen => !isCompleted && !isFailed && status != ProgressStatus.skipped;
+  bool get isSkipped => status == ProgressStatus.skipped;
+  bool get isExempted => status == ProgressStatus.exempted;
+  bool get isOpen => !isCompleted && !isFailed && !isSkipped && !isExempted;
 
   /// Câu đố trả lời từng câu đang làm dở ⇒ danh sách nhiệm vụ hiện "2/3 câu".
   bool get isQuizInProgress {
@@ -97,6 +104,7 @@ class JourneyDestination {
   final String status;
   final bool checkedIn;
   final DateTime? checkedInAt;
+  final bool checkedInLate;
   final bool badgeAwarded;
   final int tasksCompleted;
   final int totalTasks;
@@ -110,6 +118,7 @@ class JourneyDestination {
     required this.status,
     required this.checkedIn,
     required this.checkedInAt,
+    this.checkedInLate = false,
     required this.badgeAwarded,
     required this.tasksCompleted,
     required this.totalTasks,
@@ -127,6 +136,7 @@ class JourneyDestination {
       status: _str(j['status'], ProgressStatus.notStarted),
       checkedIn: j['checkedIn'] == true,
       checkedInAt: DateTime.tryParse(_str(j['checkedInAt']))?.toLocal(),
+      checkedInLate: j['checkedInLate'] == true,
       badgeAwarded: j['badgeAwarded'] == true,
       tasksCompleted: _int(j['tasksCompleted']),
       totalTasks: _int(j['totalTasks'], tasks.length),
@@ -134,8 +144,14 @@ class JourneyDestination {
     );
   }
 
-  bool get isDone => status == ProgressStatus.completed || status == ProgressStatus.skipped;
+  bool get isDone =>
+      status == ProgressStatus.completed ||
+      status == ProgressStatus.skipped ||
+      status == ProgressStatus.exempted;
   bool get isCurrent => status == ProgressStatus.inProgress;
+  bool get isPartial => status == ProgressStatus.partial;
+  bool get isMissed => status == ProgressStatus.missed;
+  bool get isRecovered => status == ProgressStatus.recovered;
   bool get isLocked => status == ProgressStatus.notStarted;
 }
 
@@ -194,6 +210,19 @@ class TourJourney {
   }
 
   bool get isCompleted => status == ProgressStatus.completed;
+  bool get isExpired => status == ProgressStatus.expired;
+  int get realCheckedInCount => destinations.where((d) => d.checkedIn && !d.checkedInLate).length;
+  int get lateCheckedInCount => destinations.where((d) => d.checkedInLate).length;
+  int get maxRecoverableStops => destinations.length >= 4 ? 2 : 1;
+
+  /// Điểm có đủ điều kiện hiện nút "Check-in bù" hay không:
+  /// chưa check-in, đã có ≥ 1 điểm check-in thật trong tour, còn lượt bù, và là điểm MISSED hoặc điểm cuối tour.
+  bool canRecover(JourneyDestination d) {
+    if (isCompleted || isExpired || d.checkedIn || d.isDone) return false;
+    if (realCheckedInCount == 0 || lateCheckedInCount >= maxRecoverableStops) return false;
+    final isLastStop = destinations.isNotEmpty && destinations.last.destinationId == d.destinationId;
+    return d.isMissed || isLastStop;
+  }
   int get doneCount => destinations.where((d) => d.isDone).length;
   int get skippedCount => destinations.where((d) => d.status == ProgressStatus.skipped).length;
   double get progress => totalDestinations == 0 ? 0 : doneCount / totalDestinations;
@@ -323,6 +352,9 @@ class TaskQuestion {
   /// Câu nối cột: các mục cột B đã xáo trộn.
   final List<MatchOption> matchOptions;
 
+  /// Giới hạn thời gian trả lời câu đố (giây: 20s / 30s / 40s); null = không giới hạn.
+  final int? timeLimitSeconds;
+
   const TaskQuestion({
     required this.id,
     required this.content,
@@ -331,6 +363,7 @@ class TaskQuestion {
     this.numberMin,
     this.numberMax,
     this.matchOptions = const [],
+    this.timeLimitSeconds,
   });
 
   factory TaskQuestion.fromJson(Map<String, dynamic> j) {
@@ -345,6 +378,7 @@ class TaskQuestion {
       numberMin: _intOrNull(j['numberMin']),
       numberMax: _intOrNull(j['numberMax']),
       matchOptions: _maps(j['matchOptions']).map(MatchOption.fromJson).toList(),
+      timeLimitSeconds: _intOrNull(j['timeLimitSeconds']),
     );
   }
 
@@ -418,6 +452,13 @@ class TaskContent {
   final int? correctCount;
   final int? pointsSoFar;
 
+  /// Mốc server bắt đầu đếm ngược hoạt động thực địa / câu đố hiện tại.
+  final DateTime? activityStartedAt;
+  final DateTime? questionStartedAt;
+
+  /// true với hoạt động thực địa tùy chọn (cho phép bấm "Bỏ qua hoạt động này").
+  final bool optional;
+
   const TaskContent({
     required this.taskId,
     required this.name,
@@ -442,6 +483,9 @@ class TaskContent {
     this.perQuestionPoints = false,
     this.correctCount,
     this.pointsSoFar,
+    this.activityStartedAt,
+    this.questionStartedAt,
+    this.optional = false,
   });
 
   factory TaskContent.fromJson(Map<String, dynamic> j) {
@@ -470,11 +514,15 @@ class TaskContent {
       perQuestionPoints: j['perQuestionPoints'] == true,
       correctCount: _intOrNull(j['correctCount']),
       pointsSoFar: _intOrNull(j['pointsSoFar']),
+      activityStartedAt: DateTime.tryParse(_str(j['activityStartedAt']))?.toLocal(),
+      questionStartedAt: DateTime.tryParse(_str(j['questionStartedAt']))?.toLocal(),
+      optional: j['optional'] == true,
     );
   }
 
   bool get isCompleted => status == ProgressStatus.completed;
   bool get isFailed => status == ProgressStatus.failed;
+  bool get isSkipped => status == ProgressStatus.skipped;
   bool get isFinished => isCompleted || isFailed;
 
   TaskContent withProgress({
@@ -506,6 +554,9 @@ class TaskContent {
         perQuestionPoints: perQuestionPoints,
         correctCount: correctCount,
         pointsSoFar: pointsSoFar,
+        activityStartedAt: activityStartedAt,
+        questionStartedAt: questionStartedAt,
+        optional: optional,
       );
 
   /// Câu đố trả lời từng câu: đã trả lời ít nhất 1 câu và chưa xong ⇒ "Tiếp tục từ câu N".

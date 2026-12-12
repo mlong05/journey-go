@@ -120,9 +120,16 @@ class TourArtifact {
         shortDescription: _text(json['shortDescription']),
         videoUrl: _url(json['videoUrl']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        if (imageUrl != null) 'imageUrl': imageUrl,
+        if (shortDescription != null) 'shortDescription': shortDescription,
+        if (videoUrl != null) 'videoUrl': videoUrl,
+      };
 }
 
-/// Nội dung văn hoá của điểm dừng, chỉ có sau khi check-in: `GET /journeys/{id}/destinations/{stopId}/culture`.
+/// Nội dung văn hoá của điểm dừng: `GET /journeys/{id}/destinations/{stopId}/culture`.
 class CulturalTimelineItem {
   final String? period;
   final String? event;
@@ -133,6 +140,11 @@ class CulturalTimelineItem {
         period: _text(json['period']),
         event: _text(json['event']),
       );
+
+  Map<String, dynamic> toJson() => {
+        if (period != null) 'period': period,
+        if (event != null) 'event': event,
+      };
 }
 
 class CulturalGlossaryItem {
@@ -145,6 +157,11 @@ class CulturalGlossaryItem {
         term: _text(json['term']),
         meaning: _text(json['meaning']),
       );
+
+  Map<String, dynamic> toJson() => {
+        if (term != null) 'term': term,
+        if (meaning != null) 'meaning': meaning,
+      };
 }
 
 class StopCulture {
@@ -190,6 +207,21 @@ class StopCulture {
         timeline: _maps(json['timeline']).map(CulturalTimelineItem.fromJson).toList(),
         glossary: _maps(json['glossary']).map(CulturalGlossaryItem.fromJson).toList(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'stopId': stopId,
+        'sequenceOrder': sequenceOrder,
+        'name': name,
+        if (shortDescription != null) 'shortDescription': shortDescription,
+        if (imageUrl != null) 'imageUrl': imageUrl,
+        if (videoUrl != null) 'videoUrl': videoUrl,
+        if (culturalContent != null) 'culturalContent': culturalContent,
+        'culturalImages': culturalImages,
+        'artifacts': [for (final a in artifacts) a.toJson()],
+        if (funFact != null) 'funFact': funFact,
+        'timeline': [for (final t in timeline) t.toJson()],
+        'glossary': [for (final g in glossary) g.toJson()],
+      };
 
   bool get isEmpty =>
       culturalContent == null &&
