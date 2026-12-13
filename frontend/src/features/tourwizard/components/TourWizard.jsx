@@ -256,9 +256,16 @@ export default function TourWizard({ tourId, initialStep }) {
       }
       const blocked = WIZARD_STEPS.slice(0, target).find((s) => countStepIssues(fresh, s.key) > 0);
       if (blocked) {
+        const blockedMessages = issuesForStep(fresh, blocked.key)
+          .filter((i) => blocked.key !== "REVIEW" || i.field !== "contentRightsConfirmed")
+          .map((i) => i.message)
+          .filter(Boolean);
         setAttemptedSteps((prev) => new Set(prev).add(blocked.key));
         if (blocked.key !== step) await goTo(blocked.key);
-        setGateNotice(`Vui lòng điền đầy đủ các trường còn thiếu ở bước "${blocked.label}" trước khi tiếp tục.`);
+        setGateNotice({
+          title: `Vui lòng điền đầy đủ các trường còn thiếu ở bước "${blocked.label}" trước khi tiếp tục.`,
+          details: [...new Set(blockedMessages)],
+        });
         contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
@@ -490,10 +497,19 @@ export default function TourWizard({ tourId, initialStep }) {
               </div>
             </div>
             {gateNotice && (
-              <p className="mb-5 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 flex items-center gap-2">
-                <AlertCircle size={15} className="shrink-0" />
-                {gateNotice}
-              </p>
+              <div className="mb-5 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-700 space-y-1">
+                <p className="font-bold flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0" />
+                  {typeof gateNotice === "string" ? gateNotice : gateNotice.title}
+                </p>
+                {typeof gateNotice !== "string" && gateNotice.details?.length > 0 && (
+                  <ul className="list-disc pl-6 space-y-0.5 font-medium text-rose-700/90">
+                    {gateNotice.details.map((msg, idx) => (
+                      <li key={idx}>{msg}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
             <div key={step} className="jg-page-enter">
               {step === "BASIC_INFO" && (

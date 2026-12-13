@@ -30,6 +30,8 @@ public record TourPublicDetailResponse(
         Integer durationMinutes,
         Integer durationDays,
         Integer durationNights,
+        Boolean accommodationIncluded,
+        @Schema(description = "Loại hình lưu trú (chỉ hiển thị khi tour nhiều ngày và đã bao gồm lưu trú)") String accommodation,
         TourDetailResponse.Ref region,
         TourDetailResponse.Ref theme,
         String providerName,
@@ -105,6 +107,10 @@ public record TourPublicDetailResponse(
                 .durationMinutes(d.durationMinutes())
                 .durationDays(d.durationDays())
                 .durationNights(d.durationNights())
+                .accommodationIncluded(d.tourFormat() == TourFormat.MULTI_DAY && d.durationDays() != null && d.durationDays() >= 2
+                        ? d.accommodationIncluded() : null)
+                .accommodation(d.tourFormat() == TourFormat.MULTI_DAY && d.durationDays() != null && d.durationDays() >= 2
+                        && Boolean.TRUE.equals(d.accommodationIncluded()) ? d.accommodation() : null)
                 .region(d.region())
                 .theme(d.theme())
                 .providerName(d.createdByName())

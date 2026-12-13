@@ -59,6 +59,8 @@ public final class TourWizardRequests {
             Integer durationMinutes,
             @Min(value = 1, message = "Số ngày phải lớn hơn 0") @Max(value = 60) Integer durationDays,
             @Min(value = 0, message = "Số đêm không được âm") @Max(value = 60) Integer durationNights,
+            @Schema(description = "Tour nhiều ngày có bao gồm lưu trú qua đêm hay không") Boolean accommodationIncluded,
+            @Schema(description = "Loại hình lưu trú (khi accommodationIncluded = true)") @Size(max = 200) String accommodation,
             @Schema(description = "ID khu vực (Admin quản lý)") Long regionId,
             @Schema(description = "ID chủ đề (Admin quản lý)") Long themeId,
             @Size(max = 10000) String description,
@@ -87,7 +89,7 @@ public final class TourWizardRequests {
                          List<ItineraryDayItem> itinerary, String priceIncludes, String priceExcludes,
                          String forceMajeure, String refundPolicy, String contactInfo) {
             this(title, TourVisibility.ALL, null, null, tourFormat, durationMinutes, durationDays,
-                    durationNights, regionId, themeId, description, highlights, images, coverImageUrl,
+                    durationNights, null, null, regionId, themeId, description, highlights, images, coverImageUrl,
                     itinerary, priceIncludes, priceExcludes, forceMajeure, refundPolicy, contactInfo);
         }
     }

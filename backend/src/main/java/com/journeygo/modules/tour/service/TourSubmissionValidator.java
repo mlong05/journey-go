@@ -133,14 +133,14 @@ public class TourSubmissionValidator {
         if (tour.getTourFormat() == null) {
             issues.add(TourValidationIssue.of(step, "tourFormat", "Vui lòng chọn hình thức tour"));
         } else if (tour.getTourFormat() == TourFormat.DAY_TRIP) {
-            if (tour.getDurationMinutes() == null || tour.getDurationMinutes() <= 0) {
-                issues.add(TourValidationIssue.of(step, "durationMinutes", "Vui lòng nhập thời lượng tour"));
-            } else if (tour.getDurationMinutes() < DAY_TRIP_MIN_MINUTES) {
-                issues.add(TourValidationIssue.of(step, "durationMinutes",
-                        "Tour trong ngày cần thời lượng ít nhất " + DAY_TRIP_MIN_MINUTES + " phút"));
-            } else if (tour.getDurationMinutes() >= DAY_TRIP_MAX_MINUTES) {
-                issues.add(TourValidationIssue.of(step, "durationMinutes",
-                        "Tour trong ngày phải dưới 24 giờ — tour dài hơn hãy chọn \"Nhiều ngày\""));
+            if (tour.getDurationMinutes() != null) {
+                if (tour.getDurationMinutes() < DAY_TRIP_MIN_MINUTES) {
+                    issues.add(TourValidationIssue.of(step, "durationMinutes",
+                            "Tour trong ngày cần thời lượng ít nhất " + DAY_TRIP_MIN_MINUTES + " phút"));
+                } else if (tour.getDurationMinutes() >= DAY_TRIP_MAX_MINUTES) {
+                    issues.add(TourValidationIssue.of(step, "durationMinutes",
+                            "Tour trong ngày phải dưới 24 giờ — tour dài hơn hãy chọn \"Nhiều ngày\""));
+                }
             }
         } else {
             Integer days = tour.getDurationDays() > 0 ? tour.getDurationDays() : null;
@@ -149,8 +149,19 @@ public class TourSubmissionValidator {
             }
             if (tour.getDurationNights() == null || tour.getDurationNights() < 0) {
                 issues.add(TourValidationIssue.of(step, "durationNights", "Vui lòng nhập số đêm"));
-            } else if (days != null && tour.getDurationNights() > days) {
-                issues.add(TourValidationIssue.of(step, "durationNights", "Số đêm không được lớn hơn số ngày"));
+            } else if (days != null && days >= 2
+                    && (tour.getDurationNights() < days - 1 || tour.getDurationNights() > days)) {
+                issues.add(TourValidationIssue.of(step, "durationNights",
+                        "Tour " + days + " ngày phải có " + (days - 1) + " hoặc " + days + " đêm"));
+            }
+            if (days != null && days >= 2) {
+                if (tour.getAccommodationIncluded() == null) {
+                    issues.add(TourValidationIssue.of(step, "accommodationIncluded",
+                            "Vui lòng chọn tour nhiều ngày có bao gồm lưu trú hay không"));
+                } else if (Boolean.TRUE.equals(tour.getAccommodationIncluded()) && isBlank(tour.getAccommodation())) {
+                    issues.add(TourValidationIssue.of(step, "accommodation",
+                            "Vui lòng chọn loại hình lưu trú cho tour nhiều ngày"));
+                }
             }
         }
 

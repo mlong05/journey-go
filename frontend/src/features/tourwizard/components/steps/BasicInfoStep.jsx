@@ -3,13 +3,24 @@
 import React, { useState } from "react";
 import {
   Plus, Trash2, Sun, CalendarRange, Globe, Lock, Mail,
-  FileText, ImageIcon, Info, ChevronDown, SlidersHorizontal,
+  FileText, ImageIcon, Info, ChevronDown, SlidersHorizontal, BedDouble, Ban,
 } from "lucide-react";
 import { Field, TextInput, TextArea, Select, NumberInput, ImageGallery, SingleImage } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { LIMITS, BANNED_TITLE_WORDS, NOTICE_SECTIONS } from "../../constants";
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const ACC_OPTIONS = [
+  "Khách sạn 3 sao hoặc tương đương (2 khách/phòng, lẻ ghép phòng 3)",
+  "Khách sạn 4 sao hoặc tương đương (2 khách/phòng, lẻ ghép phòng 3)",
+  "Khách sạn 5 sao hoặc tương đương (2 khách/phòng, lẻ ghép phòng 3)",
+  "Homestay địa phương (phòng theo đoàn / 2–4 khách/phòng)",
+  "Resort nghỉ dưỡng (2 khách/phòng)",
+];
+
+const isInvalidNights = (days, nights) =>
+  days != null && days >= 2 && nights != null && (nights < days - 1 || nights > days);
 
 /** Lỗi tên tour phía client — khớp TourSubmissionValidator.titleError ở backend. */
 export function titleError(title) {
@@ -42,6 +53,8 @@ const fromTour = (tour) => ({
   durationMinutes: tour.durationMinutes ?? null,
   durationDays: tour.durationDays ?? null,
   durationNights: tour.durationNights ?? null,
+  accommodationIncluded: tour.accommodationIncluded ?? null,
+  accommodation: tour.accommodation || "",
   regionId: tour.region?.id ?? "",
   themeId: tour.theme?.id ?? "",
   description: tour.description || "",
@@ -58,9 +71,13 @@ const toBody = (f) => ({
   specificUserEmail: f.visibility === "SPECIFIC_USER" ? (f.specificUserEmail?.trim() || null) : null,
   tourRequestId: f.tourRequestId ? Number(f.tourRequestId) : null,
   tourFormat: f.tourFormat,
-  durationMinutes: f.tourFormat === "DAY_TRIP" ? f.durationMinutes : null,
+  durationMinutes: f.tourFormat === "DAY_TRIP" ? (f.durationMinutes ?? null) : null,
   durationDays: f.tourFormat === "MULTI_DAY" ? f.durationDays : null,
   durationNights: f.tourFormat === "MULTI_DAY" ? f.durationNights : null,
+  accommodationIncluded: f.tourFormat === "MULTI_DAY" && f.durationDays >= 2 ? f.accommodationIncluded : null,
+  accommodation: f.tourFormat === "MULTI_DAY" && f.durationDays >= 2 && f.accommodationIncluded === true
+    ? (f.accommodation?.trim() || null)
+    : null,
   regionId: f.regionId === "" ? null : Number(f.regionId),
   themeId: f.themeId === "" ? null : Number(f.themeId),
   description: f.description,
@@ -108,8 +125,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
       });
     }
     if (readOnly) return;
-    const invalidNights = next.tourFormat === "MULTI_DAY" && next.durationNights != null
-      && next.durationDays != null && next.durationNights > next.durationDays;
+    const invalidNights = next.tourFormat === "MULTI_DAY" && isInvalidNights(next.durationDays, next.durationNights);
     if (invalidNights) return; // backend sẽ từ chối — chờ sửa xong mới lưu
     const body = toBody(next);
     // Chỉ bỏ qua khi vượt quá giới hạn @Size(max = 80) của DTO; tên ngắn/sai quy tắc vẫn lưu nháp để backend validate chính xác.
@@ -122,30 +138,27 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
   const shouldShow = (field) => showErrors || Boolean(touched[field]);
   const err = (field) => (shouldShow(field) ? issueFor(issues, "BASIC_INFO", field) : null);
 
+  const isMultiDay = form.tourFormat === "MULTI_DAY";
   const localTitleError = shouldShow("title") ? titleError(form.title) : null;
   const localEmailError = shouldShow("specificUserEmail") ? specificEmailError(form.visibility, form.specificUserEmail) : null;
-  const localDurationError = shouldShow("durationMinutes") && form.tourFormat === "DAY_TRIP"
-    && form.durationMinutes != null && form.durationMinutes > 0 && form.durationMinutes < LIMITS.DAY_TRIP_MIN_MINUTES
-    ? `Tour trong ngày cần thời lượng ít nhất ${LIMITS.DAY_TRIP_MIN_MINUTES} phút`
-    : null;
   const localDescError = shouldShow("description") && form.description.trim().length > 0
     && form.description.trim().length < LIMITS.DESCRIPTION_MIN
     ? `Mô tả tour cần ít nhất ${LIMITS.DESCRIPTION_MIN} ký tự (hiện có ${form.description.trim().length})`
     : null;
 
-  const hours = form.durationMinutes != null ? Math.floor(form.durationMinutes / 60) : null;
-  const minutes = form.durationMinutes != null ? form.durationMinutes % 60 : null;
-  const setDuration = (h, m) => {
-    const total = (h || 0) * 60 + (m || 0);
-    update({ durationMinutes: total > 0 ? total : null }, ["durationMinutes"]);
-  };
-
   const nightsError =
-    form.tourFormat === "MULTI_DAY" && form.durationNights != null && form.durationDays != null && form.durationNights > form.durationDays
-      ? "Số đêm không được lớn hơn số ngày"
+    isMultiDay && isInvalidNights(form.durationDays, form.durationNights)
+      ? `Tour ${form.durationDays} ngày phải có ${form.durationDays - 1} hoặc ${form.durationDays} đêm`
       : null;
 
   const filledNoticesCount = NOTICE_SECTIONS.filter((s) => form[s.key]?.trim()).length;
+  const hasMultiDays = isMultiDay && form.durationDays != null && form.durationDays >= 2;
+  const localAccChoiceError = hasMultiDays && shouldShow("accommodationIncluded") && form.accommodationIncluded == null
+    ? "Vui lòng chọn tour nhiều ngày có bao gồm lưu trú hay không"
+    : null;
+  const localAccTypeError = hasMultiDays && form.accommodationIncluded === true && shouldShow("accommodation") && !form.accommodation?.trim()
+    ? "Vui lòng chọn loại hình lưu trú cho tour nhiều ngày"
+    : null;
 
   return (
     <div className="space-y-5">
@@ -257,7 +270,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         <Field label="Hình thức tour" required error={err("tourFormat")}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
-              { key: "DAY_TRIP", label: "Trong ngày", desc: "Từ 30 phút đến dưới 24 giờ", Icon: Sun },
+              { key: "DAY_TRIP", label: "Trong ngày", desc: "Diễn ra và kết thúc trong cùng 1 ngày", Icon: Sun },
               { key: "MULTI_DAY", label: "Nhiều ngày", desc: "Từ 2 ngày trở lên, nhập số ngày & số đêm", Icon: CalendarRange },
             ].map(({ key, label, desc, Icon }) => {
               const active = form.tourFormat === key;
@@ -284,69 +297,101 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
           </div>
         </Field>
 
-        {form.tourFormat === "DAY_TRIP" ? (
-          <Field
-            label="Thời lượng"
-            required
-            error={localDurationError || err("durationMinutes")}
-            hint={`Tour trong ngày: từ ${LIMITS.DAY_TRIP_MIN_MINUTES} phút đến 23 giờ 59 phút. Tour dài hơn hãy chọn "Nhiều ngày".`}
-          >
+        {isMultiDay && (
+          <div className="space-y-1.5">
             <div className="grid grid-cols-2 gap-2.5 max-w-sm">
-              <NumberInput
-                value={hours}
-                min={0}
-                max={23}
-                suffix="giờ"
-                disabled={readOnly}
-                error={localDurationError || err("durationMinutes")}
-                onBlur={() => markTouched("durationMinutes")}
-                onChange={(h) => setDuration(h, minutes)}
-              />
-              <NumberInput
-                value={minutes}
-                min={0}
-                max={59}
-                suffix="phút"
-                disabled={readOnly}
-                error={localDurationError || err("durationMinutes")}
-                onBlur={() => markTouched("durationMinutes")}
-                onChange={(m) => setDuration(hours, m)}
-              />
+              <Field label="Số ngày" required error={err("durationDays")}>
+                <NumberInput
+                  value={form.durationDays}
+                  min={2}
+                  max={60}
+                  suffix="ngày"
+                  disabled={readOnly}
+                  error={err("durationDays")}
+                  onBlur={() => markTouched("durationDays")}
+                  onChange={(v) => {
+                    const patch = { durationDays: v };
+                    // Tự đồng bộ số đêm = số ngày - 1 khi chưa nhập hoặc nằm ngoài [D-1, D].
+                    if (v != null && v >= 2 && (form.durationNights == null || form.durationNights < v - 1 || form.durationNights > v)) {
+                      patch.durationNights = v - 1;
+                    }
+                    update(patch, ["durationDays"]);
+                  }}
+                />
+              </Field>
+              <Field label="Số đêm" required error={nightsError || err("durationNights")}>
+                <NumberInput
+                  value={form.durationNights}
+                  min={form.durationDays >= 2 ? form.durationDays - 1 : 1}
+                  max={form.durationDays || 60}
+                  suffix="đêm"
+                  disabled={readOnly}
+                  error={nightsError || err("durationNights")}
+                  onBlur={() => markTouched("durationNights")}
+                  onChange={(v) => update({ durationNights: v }, ["durationNights"])}
+                />
+              </Field>
             </div>
-          </Field>
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5 max-w-sm">
-            <Field label="Số ngày" required error={err("durationDays")}>
-              <NumberInput
-                value={form.durationDays}
-                min={2}
-                max={60}
-                suffix="ngày"
-                disabled={readOnly}
-                error={err("durationDays")}
-                onBlur={() => markTouched("durationDays")}
-                onChange={(v) => {
-                  const patch = { durationDays: v };
-                  // Tự gợi ý số đêm = số ngày - 1 khi người dùng chưa nhập số đêm.
-                  if (v != null && v >= 2 && form.durationNights == null) {
-                    patch.durationNights = v - 1;
-                  }
-                  update(patch, ["durationDays"]);
-                }}
-              />
+            <p className="text-[11px] text-slate-500">
+              Số đêm hợp lệ bằng <b>số ngày − 1</b> (vd: 4N3Đ) hoặc bằng <b>số ngày</b> (nếu có đêm di chuyển trước ngày 1).
+            </p>
+          </div>
+        )}
+
+        {/* Lưu trú qua đêm — chỉ hiển thị khi tour Nhiều ngày đã nhập số ngày (>= 2) */}
+        {hasMultiDays && (
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 space-y-3">
+            <Field
+              label="Lưu trú qua đêm"
+              required
+              hint="Bắt buộc xác nhận tour có bao gồm chỗ ở qua đêm hay khách tự túc. Chỉ hiển thị trên trang tour khi đã bao gồm lưu trú."
+              error={localAccChoiceError || err("accommodationIncluded")}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {[
+                  { key: true, label: "Đã bao gồm lưu trú", desc: "Hiển thị mục Lưu trú riêng trên trang chi tiết tour", Icon: BedDouble },
+                  { key: false, label: "Không bao gồm (khách tự túc)", desc: "Ẩn mục Lưu trú trên trang chi tiết tour", Icon: Ban },
+                ].map(({ key, label, desc, Icon }) => {
+                  const active = form.accommodationIncluded === key;
+                  return (
+                    <button
+                      key={String(key)}
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() => update({ accommodationIncluded: key, ...(key ? {} : { accommodation: "" }) }, ["accommodationIncluded"])}
+                      className={`p-2.5 rounded-xl border text-left flex items-start gap-2 cursor-pointer disabled:cursor-default transition active:scale-[0.99] ${
+                        active
+                          ? "border-emerald-600 bg-white ring-2 ring-emerald-600/15"
+                          : "border-slate-200 bg-white/80 hover:bg-white"
+                      }`}
+                    >
+                      <Icon size={16} className={active ? "text-emerald-700 mt-0.5 shrink-0" : "text-slate-400 mt-0.5 shrink-0"} />
+                      <span>
+                        <span className="block text-xs font-bold text-slate-800">{label}</span>
+                        <span className="block text-[11px] text-slate-500 mt-0.5 leading-snug">{desc}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </Field>
-            <Field label="Số đêm" required error={nightsError || err("durationNights")}>
-              <NumberInput
-                value={form.durationNights}
-                min={0}
-                max={form.durationDays || 60}
-                suffix="đêm"
-                disabled={readOnly}
-                error={nightsError || err("durationNights")}
-                onBlur={() => markTouched("durationNights")}
-                onChange={(v) => update({ durationNights: v }, ["durationNights"])}
-              />
-            </Field>
+
+            {form.accommodationIncluded === true && (
+              <Field label="Loại hình lưu trú" required error={localAccTypeError || err("accommodation")}>
+                <Select
+                  value={ACC_OPTIONS.includes(form.accommodation) ? form.accommodation : ""}
+                  disabled={readOnly}
+                  error={localAccTypeError || err("accommodation")}
+                  onBlur={() => markTouched("accommodation")}
+                  onChange={(e) => update({ accommodation: e.target.value }, ["accommodation"])}
+                >
+                  <option value="">— Chọn loại khách sạn / lưu trú —</option>
+                  {ACC_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
           </div>
         )}
 

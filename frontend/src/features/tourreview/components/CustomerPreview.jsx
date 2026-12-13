@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Signal, Wifi, BatteryFull, Smartphone, MapPin, Clock, Route, BadgeCheck,
   Flag, Star, CheckCircle2, Images, Users, Headset, PlusCircle, MinusCircle, CalendarX, Banknote, CloudLightning,
   UtensilsCrossed, Umbrella, Mountain, Landmark, Church, Hammer, Leaf, PartyPopper, Library, Compass, X, Info,
-  HelpCircle, Footprints, PlayCircle, Archive,
+  HelpCircle, Footprints, PlayCircle, Archive, BedDouble,
 } from "lucide-react";
 
 const HIDE_SCROLLBAR = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
@@ -53,18 +53,12 @@ function ExpandableText({ text }) {
   );
 }
 
-/** Cùng cách ghi thời lượng với app (formatTourDuration): "10 giờ", "4 giờ 30 phút", "3N2Đ". */
+/** Thời lượng đồng bộ theo ngày: "Trong ngày", "3N2Đ", "2 ngày". */
 function appDuration(tour) {
-  const m = tour.durationMinutes;
-  if (tour.tourFormat === "DAY_TRIP" && m > 0) {
-    const h = Math.floor(m / 60);
-    if (!h) return `${m % 60} phút`;
-    return m % 60 ? `${h} giờ ${m % 60} phút` : `${h} giờ`;
-  }
   const days = tour.durationDays || 0;
   if (tour.tourFormat === "MULTI_DAY" && days > 0) return tour.durationNights > 0 ? `${days}N${tour.durationNights}Đ` : `${days} ngày`;
-  if (tour.tourFormat === "DAY_TRIP") return "Trong ngày";
-  return days <= 1 ? "1 ngày" : `${days} ngày`;
+  if (tour.tourFormat === "DAY_TRIP" || days <= 1) return "Trong ngày";
+  return `${days} ngày`;
 }
 
 const money = (v) => `${Math.round(Number(v)).toLocaleString("vi-VN")} đ`;
@@ -311,6 +305,9 @@ export default function CustomerPreview({ tour }) {
                 {tour.region?.name && <Pill Icon={MapPin}>{tour.region.name}</Pill>}
                 {tour.theme?.name && <Pill Icon={ThemeIcon}>{tour.theme.name}</Pill>}
                 <Pill Icon={Clock}>{appDuration(tour)}</Pill>
+                {tour.tourFormat === "MULTI_DAY" && tour.durationDays >= 2 && tour.accommodationIncluded && tour.accommodation && (
+                  <Pill Icon={BedDouble}>{tour.accommodation}</Pill>
+                )}
                 {stops.length > 0 && <Pill Icon={Route}>{stops.length} điểm dừng</Pill>}
               </div>
               {tour.createdByName && (

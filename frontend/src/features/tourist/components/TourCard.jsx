@@ -49,8 +49,8 @@ export default function TourCard({ tour, badge }) {
     e.preventDefault();
     transitionNavigate(router, href, { type: "forward", morphEl: imgRef.current, morphName: tourCoverTransition(tour.tourId) });
   };
-  // Ô trên ảnh: thời lượng + số điểm dừng (vd. "5 giờ · 3 điểm dừng").
-  const durationLine = tour.stopCount > 0 ? `${durationLabel(t, tour)} · ${t("tourCard.stops", { count: tour.stopCount })}` : durationLabel(t, tour);
+  // Ô trên ảnh: thời lượng đồng bộ theo ngày (vd. "Trong ngày", "2 ngày 1 đêm").
+  const durationLine = durationLabel(t, tour);
 
   return (
     <article className="group grid h-full min-w-0 grid-cols-[112px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 ease-out hover:-translate-y-1 hover:border-slate-300 hover:shadow-[0_14px_34px_rgba(16,32,29,0.12)] active:translate-y-0 active:scale-[0.99] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex sm:flex-col">

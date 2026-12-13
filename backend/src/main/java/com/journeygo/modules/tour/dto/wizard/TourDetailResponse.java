@@ -42,6 +42,8 @@ public record TourDetailResponse(
         Integer durationMinutes,
         Integer durationDays,
         Integer durationNights,
+        @Schema(description = "Tour nhiều ngày có bao gồm lưu trú qua đêm hay không") Boolean accommodationIncluded,
+        @Schema(description = "Loại hình lưu trú (chỉ có khi tour nhiều ngày và đã bao gồm lưu trú)") String accommodation,
         Ref region,
         Ref theme,
         String description,

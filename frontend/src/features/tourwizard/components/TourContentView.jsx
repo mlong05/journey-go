@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import {
   Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, CheckCircle2, MapPin, Timer, Film, Clock,
-  CalendarDays, Users, BookOpen, Lock, Globe, QrCode, HelpCircle, Compass, Map as MapIcon, Flag, Layers, Lightbulb,
+  CalendarDays, Users, BookOpen, Lock, Globe, QrCode, HelpCircle, Compass, Map as MapIcon, Flag, Layers, Lightbulb, BedDouble,
 } from "lucide-react";
 import NoticeAccordion from "./NoticeAccordion";
 import ItineraryView from "./ItineraryView";
@@ -22,10 +22,7 @@ const fmtDate = (s) => formatLocalDate(s) || s;
 
 export function durationText(tour) {
   if (tour.tourFormat === "MULTI_DAY") return `${tour.durationDays || "?"} ngày ${tour.durationNights ?? "?"} đêm`;
-  const m = tour.durationMinutes;
-  if (!m) return "Trong ngày (chưa nhập thời lượng)";
-  const h = Math.floor(m / 60);
-  return `Trong ngày · ${h ? `${h} giờ ` : ""}${m % 60 ? `${m % 60} phút` : ""}`.trim();
+  return "Trong ngày";
 }
 
 /** Khối mặc định — Moderator thay bằng khối có nút gắn cờ qua prop `Block`. */
@@ -379,6 +376,14 @@ export default function TourContentView({
                 {adultPrice != null ? money(adultPrice) : "—"} · {tour.maxGuestsPerSlot ?? "—"} chỗ
               </dd>
             </div>
+            {tour.tourFormat === "MULTI_DAY" && tour.durationDays >= 2 && tour.accommodationIncluded && tour.accommodation && (
+              <div className="col-span-2 sm:col-span-4 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2">
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
+                  <BedDouble size={12} className="text-emerald-600" /> Lưu trú
+                </dt>
+                <dd className="mt-0.5 text-xs font-extrabold text-slate-900">{tour.accommodation}</dd>
+              </div>
+            )}
           </dl>
         </Block>
         <Block anchor={{ step: "BASIC_INFO", field: "description" }} label="Mô tả và điểm nổi bật">

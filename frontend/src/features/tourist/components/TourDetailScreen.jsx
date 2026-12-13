@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Clock, MapPin, Tag, Store, Check, X, Minus, Plus, CalendarDays, Loader2, AlertTriangle, ListChecks,
-  Footprints, Info, ShieldCheck, Sparkles, MessageCircle, Heart, MessagesSquare, CheckCircle2, Lock, Timer,
+  Footprints, Info, ShieldCheck, Sparkles, MessageCircle, Heart, MessagesSquare, CheckCircle2, Lock, Timer, BedDouble,
 } from "lucide-react";
 import { PaymentCountdown, usePendingBooking } from "./PendingBooking";
 import { ROUTES } from "@/constants/routes";
@@ -20,6 +20,7 @@ import { TourReviewsSection } from "@/features/tourreviews";
 import { useTouristSession } from "../hooks/useTouristSession";
 import { usePurchasedBooking } from "../hooks/usePurchasedBooking";
 import { dateTime, durationLabel, shortDate, longDate, tomorrowIso, vnd } from "../utils";
+import { parseItineraryLines } from "@/features/tourwizard/itineraryFormat";
 import { useT, useI18n, translate, getLocale } from "@/i18n";
 
 /** Render Markdown inline nhẹ (`**đậm**`, `*nghiêng*`) để không hiện thô ký tự `**...**`. */
@@ -45,9 +46,9 @@ function renderInlineMarkdown(text) {
   return parts;
 }
 
-/** "**08:00** Đón khách" → giờ in đậm + nội dung (hỗ trợ `**đậm**` bên trong câu). */
+/** "**08:00** Đón khách" → giờ in đậm + nội dung (hỗ trợ `**đậm**` bên trong câu, tự gộp dòng xuống nhầm). */
 function ItineraryContent({ text }) {
-  const lines = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = parseItineraryLines(text);
   return (
     <ol className="relative space-y-3 border-l-2 border-teal-100 pl-5">
       {lines.map((line, i) => {
@@ -67,6 +68,58 @@ function ItineraryContent({ text }) {
         );
       })}
     </ol>
+  );
+}
+
+/** Khối lịch trình trên trang chi tiết tour: 1 ngày hiển thị thẳng, nhiều ngày dùng Tab chọn ngày gọn gàng. */
+function ItinerarySection({ itinerary }) {
+  const t = useT();
+  const [selectedDay, setSelectedDay] = useState(0);
+  const multiDay = itinerary.length > 1;
+  const activeIdx = Math.min(selectedDay, itinerary.length - 1);
+  const activeDay = itinerary[activeIdx];
+
+  return (
+    <Section title={t("tour.itinerary")} icon={ListChecks}>
+      {multiDay && (
+        <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist">
+          {itinerary.map((d, idx) => {
+            const active = idx === activeIdx;
+            return (
+              <button
+                key={d.dayNumber}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedDay(idx)}
+                className={`shrink-0 cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  active
+                    ? "bg-teal-700 text-white shadow-xs"
+                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-300 hover:text-teal-800"
+                }`}
+              >
+                {t("tour.dayPrefix", { day: d.dayNumber }).replace(/[:\s–-]+$/, "")}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {activeDay && (
+        <div className="space-y-3">
+          {(multiDay || activeDay.title) && (
+            <p className="text-sm font-bold text-slate-900">
+              {multiDay ? t("tour.dayPrefix", { day: activeDay.dayNumber }) : ""}{activeDay.title}
+            </p>
+          )}
+          {activeDay.mainActivity && (
+            <p className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2 text-xs font-semibold text-amber-900">
+              {renderInlineMarkdown(activeDay.mainActivity)}
+            </p>
+          )}
+          <ItineraryContent text={activeDay.content} />
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -487,6 +540,9 @@ export default function TourDetailScreen({ tourId }) {
           <h1 className="text-[clamp(24px,3vw,34px)] font-extrabold leading-tight tracking-tight text-slate-900 text-balance">{tour.title}</h1>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-slate-600">
             <span className="inline-flex items-center gap-1"><Clock size={15} />{durationLabel(t, tour)}</span>
+            {tour.tourFormat === "MULTI_DAY" && tour.durationDays >= 2 && tour.accommodationIncluded && tour.accommodation && (
+              <span className="inline-flex items-center gap-1 font-medium text-teal-800"><BedDouble size={15} className="text-teal-700" />{tour.accommodation}</span>
+            )}
             {tour.region?.name && <span className="inline-flex items-center gap-1"><MapPin size={15} />{tour.region.name}</span>}
             {tour.theme?.name && <span className="inline-flex items-center gap-1"><Tag size={15} />{tour.theme.name}</span>}
             {tour.providerName && <span className="inline-flex items-center gap-1"><Store size={15} />{tour.providerName}</span>}
@@ -508,20 +564,7 @@ export default function TourDetailScreen({ tourId }) {
 
             <DepartureSchedule tour={tour} dates={dates} date={date} onDateChange={setDate} />
 
-            {tour.itinerary?.length > 0 && (
-              <Section title={t("tour.itinerary")} icon={ListChecks}>
-                <div className="space-y-5">
-                  {tour.itinerary.map((d) => (
-                    <div key={d.dayNumber}>
-                      {(tour.itinerary.length > 1 || d.title) && (
-                        <p className="mb-3 text-sm font-bold text-slate-800">{tour.itinerary.length > 1 ? t("tour.dayPrefix", { day: d.dayNumber }) : ""}{d.title}</p>
-                      )}
-                      <ItineraryContent text={d.content} />
-                    </div>
-                  ))}
-                </div>
-              </Section>
-            )}
+            {tour.itinerary?.length > 0 && <ItinerarySection itinerary={tour.itinerary} />}
 
             {tour.stops?.length > 0 && (
               <Section title={t("tour.stopsTitle", { count: tour.stops.length })} icon={Footprints}>

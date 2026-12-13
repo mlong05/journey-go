@@ -5,7 +5,8 @@ import { INTL_LOCALE } from "@/i18n/core";
 export const vnd = (n) => `${Number(n || 0).toLocaleString("vi-VN")}đ`;
 
 /**
- * Thời lượng tour: trong ngày theo giờ/phút, nhiều ngày theo ngày/đêm.
+ * Thời lượng tour: đồng bộ theo ngày — tour nhiều ngày theo ngày/đêm,
+ * tour trong ngày luôn hiển thị "Trong ngày" (khớp bộ lọc Thời lượng).
  * [t] là hàm dịch từ useT() (bắt buộc truyền để chữ đổi theo ngôn ngữ).
  */
 export function durationLabel(t, tour) {
@@ -14,12 +15,7 @@ export function durationLabel(t, tour) {
     const n = tour.durationNights ?? Math.max(0, d - 1);
     return t("duration.daysNights", { days: d, nights: n });
   }
-  const m = Number(tour?.durationMinutes || 0);
-  if (!m) return t("duration.dayTrip");
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  if (!h) return t("duration.minutes", { count: r });
-  return r ? t("duration.hoursMinutes", { hours: h, minutes: r }) : t("duration.hours", { count: h });
+  return t("duration.dayTrip");
 }
 
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];

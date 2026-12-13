@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, X, MapPin } from "lucide-react";
+import { parseItineraryLines } from "../itineraryFormat";
 
 /** "Đón khách **tại sân bay**" → ["Đón khách ", <strong>tại sân bay</strong>] */
 export function renderBold(text) {
@@ -11,9 +12,8 @@ export function renderBold(text) {
       : <React.Fragment key={i}>{part}</React.Fragment>);
 }
 
-/** Mỗi dòng nội dung là một ý (bỏ "-", "•" ở đầu dòng nếu đối tác tự gõ). */
-export const contentLines = (content) =>
-  String(content || "").split("\n").map((l) => l.replace(/^\s*[-•*]\s+/, "").trim()).filter(Boolean);
+/** Mỗi dòng nội dung là một ý (tự gộp dòng bị lỡ bấm Enter giữa câu). */
+export const contentLines = (content) => parseItineraryLines(content);
 
 /** Bỏ dấu ** khi hiển thị 1 dòng tóm tắt. */
 const plain = (text) => String(text || "").replace(/\*\*/g, "");

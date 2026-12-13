@@ -77,6 +77,11 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
           Loại khách và độ tuổi do nền tảng quy định. Nhập 0đ nếu loại khách đó được miễn phí; tích
           &ldquo;Tính slot&rdquo; nếu loại khách đó chiếm 1 chỗ.
         </p>
+        {tour?.tourFormat === "MULTI_DAY" && tour?.durationDays >= 2 && tour?.accommodationIncluded && tour?.accommodation && (
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-900">
+            <b>Tour nhiều ngày (có lưu trú):</b> Giá vé là <b>giá trọn gói/khách</b> đã bao gồm <b>{tour.accommodation}</b>.
+          </div>
+        )}
         <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
           <div className="hidden sm:grid grid-cols-12 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500 uppercase tracking-wide">
             <span className="col-span-3">Loại khách</span>

@@ -99,14 +99,58 @@ class TourSubmissionValidatorTest {
     }
 
     @Test
-    @DisplayName("Tour nhiều ngày: số đêm không lớn hơn số ngày")
-    void nightsCannotExceedDays() {
-        Tour tour = validTour();
-        tour.setTourFormat(TourFormat.MULTI_DAY);
-        tour.setDurationMinutes(null);
-        tour.setDurationDays(2);
-        tour.setDurationNights(3);
-        assertTrue(hasIssue(validator.validate(tour), "BASIC_INFO", "durationNights"));
+    @DisplayName("Tour nhiều ngày: số đêm hợp lệ và ràng buộc chọn lưu trú")
+    void multiDayNightsAndAccommodationRules() {
+        Tour tooMany = validTour();
+        tooMany.setTourFormat(TourFormat.MULTI_DAY);
+        tooMany.setDurationMinutes(null);
+        tooMany.setDurationDays(2);
+        tooMany.setDurationNights(3);
+        tooMany.setAccommodationIncluded(false);
+        assertTrue(hasIssue(validator.validate(tooMany), "BASIC_INFO", "durationNights"));
+
+        Tour tooFew = validTour();
+        tooFew.setTourFormat(TourFormat.MULTI_DAY);
+        tooFew.setDurationMinutes(null);
+        tooFew.setDurationDays(4);
+        tooFew.setDurationNights(1);
+        tooFew.setAccommodationIncluded(false);
+        assertTrue(hasIssue(validator.validate(tooFew), "BASIC_INFO", "durationNights"));
+
+        Tour missingChoice = validTour();
+        missingChoice.setTourFormat(TourFormat.MULTI_DAY);
+        missingChoice.setDurationMinutes(null);
+        missingChoice.setDurationDays(4);
+        missingChoice.setDurationNights(3);
+        missingChoice.setAccommodationIncluded(null);
+        assertTrue(hasIssue(validator.validate(missingChoice), "BASIC_INFO", "accommodationIncluded"));
+
+        Tour missingType = validTour();
+        missingType.setTourFormat(TourFormat.MULTI_DAY);
+        missingType.setDurationMinutes(null);
+        missingType.setDurationDays(4);
+        missingType.setDurationNights(3);
+        missingType.setAccommodationIncluded(true);
+        missingType.setAccommodation(" ");
+        assertTrue(hasIssue(validator.validate(missingType), "BASIC_INFO", "accommodation"));
+
+        Tour validExcluded = validTour();
+        validExcluded.setTourFormat(TourFormat.MULTI_DAY);
+        validExcluded.setDurationMinutes(null);
+        validExcluded.setDurationDays(4);
+        validExcluded.setDurationNights(3);
+        validExcluded.setAccommodationIncluded(false);
+        validExcluded.setAccommodation(null);
+        assertTrue(validator.validate(validExcluded).isEmpty());
+
+        Tour validIncluded = validTour();
+        validIncluded.setTourFormat(TourFormat.MULTI_DAY);
+        validIncluded.setDurationMinutes(null);
+        validIncluded.setDurationDays(4);
+        validIncluded.setDurationNights(3);
+        validIncluded.setAccommodationIncluded(true);
+        validIncluded.setAccommodation("Khách sạn 5 sao hoặc tương đương (2 khách/phòng, lẻ ghép phòng 3)");
+        assertTrue(validator.validate(validIncluded).isEmpty());
     }
 
     @Test

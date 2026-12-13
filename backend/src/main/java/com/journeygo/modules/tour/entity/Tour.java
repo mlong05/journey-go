@@ -114,9 +114,17 @@ public class Tour {
     @Column(name = "duration_minutes")
     private Integer durationMinutes;
 
-    /** Bước 1 — số đêm của tour nhiều ngày (không lớn hơn số ngày). */
+    /** Bước 1 — số đêm của tour nhiều ngày (bằng số ngày - 1 hoặc bằng số ngày). */
     @Column(name = "duration_nights")
     private Integer durationNights;
+
+    /** Bước 1 — tour nhiều ngày có bao gồm lưu trú qua đêm hay không. */
+    @Column(name = "accommodation_included")
+    private Boolean accommodationIncluded;
+
+    /** Bước 1 — loại hình lưu trú (chỉ có khi tour nhiều ngày và accommodationIncluded = true). */
+    @Column(name = "accommodation", length = 200)
+    private String accommodation;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "region_id")

@@ -187,15 +187,26 @@ public class TourDraftService {
             tour.setDurationMinutes(request.durationMinutes());
             tour.setDurationDays(1);
             tour.setDurationNights(null);
+            tour.setAccommodationIncluded(null);
+            tour.setAccommodation(null);
         } else {
             Integer days = request.durationDays();
             Integer nights = request.durationNights();
-            if (days != null && nights != null && nights > days) {
-                throw new AppException(ErrorCode.VALIDATION_ERROR, "Số đêm không được lớn hơn số ngày");
+            if (days != null && days >= 2 && nights != null && (nights < days - 1 || nights > days)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Tour " + days + " ngày phải có " + (days - 1) + " hoặc " + days + " đêm");
             }
             tour.setDurationMinutes(null);
             tour.setDurationDays(days == null ? 0 : days);
             tour.setDurationNights(nights);
+            if (days == null || days < 2) {
+                tour.setAccommodationIncluded(null);
+                tour.setAccommodation(null);
+            } else {
+                tour.setAccommodationIncluded(request.accommodationIncluded());
+                tour.setAccommodation(Boolean.TRUE.equals(request.accommodationIncluded())
+                        ? trimToNull(request.accommodation()) : null);
+            }
         }
         tour.setRegion(request.regionId() == null ? null : findRegion(request.regionId()));
         tour.setTheme(request.themeId() == null ? null : findTheme(request.themeId()));

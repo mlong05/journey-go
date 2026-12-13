@@ -78,6 +78,11 @@ public class TourDetailMapper {
                 .durationMinutes(tour.getDurationMinutes())
                 .durationDays(tour.getTourFormat() == TourFormat.MULTI_DAY ? tour.getDurationDays() : null)
                 .durationNights(tour.getDurationNights())
+                .accommodationIncluded(tour.getTourFormat() == TourFormat.MULTI_DAY ? tour.getAccommodationIncluded() : null)
+                .accommodation(tour.getTourFormat() == TourFormat.MULTI_DAY
+                        && tour.getDurationDays() >= 2
+                        && Boolean.TRUE.equals(tour.getAccommodationIncluded())
+                        ? tour.getAccommodation() : null)
                 .region(tour.getRegion() == null ? null
                         : new TourDetailResponse.Ref(tour.getRegion().getId(), tour.getRegion().getName()))
                 .theme(tour.getTheme() == null ? null

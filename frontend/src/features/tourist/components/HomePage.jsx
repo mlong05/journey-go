@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search, MapPin, CalendarDays, Clock, SlidersHorizontal, ChevronLeft, ChevronRight, ChevronDown,
-  LayoutGrid, List, Route, Ticket, Tag, AlertTriangle, ImageOff, Flag, Users, ArrowRight, X,
+  LayoutGrid, List, Route, Ticket, Tag, AlertTriangle, ImageOff, Users, ArrowRight, X,
 } from "lucide-react";
 import TouristShell from "./TouristShell";
 import TourCard, { TourCardSkeleton, tourCoverTransition } from "./TourCard";
@@ -183,13 +183,6 @@ function TourRow({ tour, today }) {
           ? <img ref={imgRef} src={cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05] motion-reduce:transition-none" />
           : <span className="absolute inset-0 grid place-items-center text-slate-300"><ImageOff size={30} /></span>}
         {tour.themeName && <span className="absolute left-3 top-3 max-w-[70%] truncate rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-orange-700">{tour.themeName}</span>}
-        {(tour.stopCount > 0 || tour.taskCount > 0) && (
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-slate-900/75 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
-            {tour.stopCount > 0 && <><Flag size={12} />{t("tourCard.stops", { count: tour.stopCount })}</>}
-            {tour.stopCount > 0 && tour.taskCount > 0 && <span aria-hidden="true">·</span>}
-            {tour.taskCount > 0 && <>{t("home.tour.tasks", { count: tour.taskCount })}</>}
-          </span>
-        )}
       </Link>
 
       <div className="flex min-w-0 flex-col gap-2.5 p-4 pb-16 sm:pb-4">
