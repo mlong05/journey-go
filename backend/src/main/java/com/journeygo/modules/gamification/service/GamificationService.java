@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ import java.util.function.Supplier;
 public class GamificationService {
 
     private static final String PLACEHOLDER_ICON_HOST = "https://assets.journeygo.com/";
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     /** ⚠️ BUG-CON-01 — số lần thử lại khi gặp xung đột phiên bản trên `user_points`. */
     static final int POINT_OPERATION_MAX_ATTEMPTS = 3;
@@ -295,7 +297,7 @@ public class GamificationService {
             throw new BusinessException("VOUCHER-OUT-OF-STOCK", "Voucher này đã hết lượt quy đổi");
         }
 
-        LocalDate now = LocalDate.now();
+        LocalDate now = LocalDate.now(VIETNAM_ZONE);
         if (voucher.getStartDate() != null && voucher.getStartDate().isAfter(now)) {
             throw new BusinessException("VOUCHER-NOT-STARTED", "Chương trình quy đổi voucher này chưa bắt đầu");
         }

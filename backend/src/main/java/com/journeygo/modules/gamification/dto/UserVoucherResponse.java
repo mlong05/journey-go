@@ -17,6 +17,7 @@ public record UserVoucherResponse(
         com.journeygo.modules.voucher.entity.enums.VoucherScope voucherScope,
         Long partnerId,
         Long partnerUserId,
+        String partnerName,
         String userVoucherCode,
         Integer pointsSpent,
         UserVoucherStatus status,
@@ -30,6 +31,9 @@ public record UserVoucherResponse(
         Long pUserId = (voucher != null && voucher.getPartner() != null && voucher.getPartner().getUser() != null)
                 ? voucher.getPartner().getUser().getId()
                 : null;
+        String pName = (voucher != null && voucher.getPartner() != null)
+                ? voucher.getPartner().getProviderName()
+                : null;
         return UserVoucherResponse.builder()
                 .id(entity.getId())
                 .userId(entity.getUserId())
@@ -39,6 +43,7 @@ public record UserVoucherResponse(
                 .voucherScope(voucher != null ? voucher.getVoucherScope() : null)
                 .partnerId(pId)
                 .partnerUserId(pUserId)
+                .partnerName(pName)
                 .userVoucherCode(entity.getUserVoucherCode())
                 .pointsSpent(entity.getPointsSpent())
                 .status(entity.getStatus())
