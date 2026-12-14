@@ -544,6 +544,7 @@ function DeparturePassengersPanel({ departure, phase, reloadKey, onAttendanceSta
       return (
         String(r.fullName || "").toLowerCase().includes(q) ||
         String(r.email || "").toLowerCase().includes(q) ||
+        String(r.identityNumber || "").toLowerCase().includes(q) ||
         String(r.bookingCode || "").toLowerCase().includes(q) ||
         String(r.touristName || "").toLowerCase().includes(q)
       );
@@ -654,7 +655,7 @@ function DeparturePassengersPanel({ departure, phase, reloadKey, onAttendanceSta
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên khách, email, mã đơn..."
+                placeholder="Tìm tên khách, CCCD/hộ chiếu, email, mã đơn..."
                 className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-emerald-500"
               />
             </div>
@@ -751,6 +752,14 @@ function DeparturePassengersPanel({ departure, phase, reloadKey, onAttendanceSta
                         <p className="mt-0.5 text-[11px] text-slate-500">
                           {p.guestTypeLabel ?? GUEST_LABELS[p.guestType] ?? p.guestType}
                           {p.ageAtExperience != null ? ` · ${p.ageAtExperience} tuổi` : ""}
+                          {p.identityNumber && (
+                            <>
+                              {" · "}
+                              <span className="font-mono font-semibold text-slate-700">
+                                CCCD/HC: {p.identityNumber}
+                              </span>
+                            </>
+                          )}
                           {p.email ? ` · ${p.email}` : ""}
                         </p>
                       </td>
