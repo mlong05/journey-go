@@ -122,6 +122,16 @@ public class RefundService {
             RefundStatus.REFUND_PROCESSING,
             RefundStatus.REFUNDED);
 
+    /** Bao gồm cả REJECTED để áp dụng đúng chính sách chặn/giới hạn gửi lại sau khi bị từ chối. */
+    private static final List<RefundStatus> OPEN_OR_REJECTED_STATUSES = List.of(
+            RefundStatus.PENDING_REVIEW,
+            RefundStatus.APPROVED,
+            RefundStatus.VNPAY_PROCESSING,
+            RefundStatus.MANUAL_TRANSFER_PENDING,
+            RefundStatus.REFUND_PROCESSING,
+            RefundStatus.REFUNDED,
+            RefundStatus.REJECTED);
+
     private final RefundRequestRepository refundRepository;
     private final RefundAuditLogRepository auditLogRepository;
     private final PaymentRepository paymentRepository;
@@ -150,7 +160,9 @@ public class RefundService {
      */
     @Transactional
     public RefundResponse createRefund(CreateRefundRequest request, Long touristId) {
-        Payment payment = paymentRepository.findById(request.paymentId())
+        // Khoá bi quan dòng Payment để chặn race condition tạo trùng 2 yêu cầu hoàn tiền song song.
+        Payment payment = paymentRepository.findByIdForUpdate(request.paymentId())
+                .or(() -> paymentRepository.findById(request.paymentId()))
                 .orElseThrow(() -> new AppException(ErrorCode.REFUND_NOT_FOUND,
                         "Không tìm thấy giao dịch thanh toán"));
 
@@ -170,21 +182,27 @@ public class RefundService {
         }
 
         // 3. Tour chưa bắt đầu và chưa hoàn thành trải nghiệm
+        // (Ngoại lệ: giao dịch thanh toán trùng lặp hoặc thanh toán muộn khi booking đã EXPIRED
+        // luôn được phép tạo yêu cầu hoàn tiền để trả lại khoản tiền chưa được áp dụng cho khách).
         Booking booking = payment.getBooking();
         if (booking == null || booking.getExperienceDate() == null) {
             throw new AppException(ErrorCode.REFUND_NOT_FOUND,
                     "Không tìm thấy thông tin lịch trình của đơn hàng");
         }
+        boolean isDuplicatePayment = payment.isDuplicatePayment();
+        boolean isExpiredLatePayment = booking.getStatus() == BookingStatus.EXPIRED;
         LocalDate experienceDate = booking.getExperienceDate();
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
-        if (!experienceDate.isAfter(today)) {
-            throw new AppException(ErrorCode.REFUND_TOUR_ALREADY_STARTED,
-                    "Ngày trải nghiệm là " + experienceDate
-                            + " — yêu cầu hoàn tiền chỉ được gửi trước ngày khởi hành.");
-        }
-        if (booking.getStatus() == BookingStatus.COMPLETED) {
-            throw new AppException(ErrorCode.REFUND_TOUR_ALREADY_STARTED,
-                    "Tour đã hoàn thành trải nghiệm — không thể gửi yêu cầu hoàn tiền.");
+        if (!isDuplicatePayment && !isExpiredLatePayment) {
+            if (!experienceDate.isAfter(today)) {
+                throw new AppException(ErrorCode.REFUND_TOUR_ALREADY_STARTED,
+                        "Ngày trải nghiệm là " + experienceDate
+                                + " — yêu cầu hoàn tiền chỉ được gửi trước ngày khởi hành.");
+            }
+            if (booking.getStatus() == BookingStatus.COMPLETED) {
+                throw new AppException(ErrorCode.REFUND_TOUR_ALREADY_STARTED,
+                        "Tour đã hoàn thành trải nghiệm — không thể gửi yêu cầu hoàn tiền.");
+            }
         }
 
         // 3b. Thời điểm thanh toán đã được xác minh — bắt buộc để tính tỷ lệ no-show
@@ -201,30 +219,33 @@ public class RefundService {
         // GIÁ (khách vẫn đi tour) ⇒ khách vẫn phải có quyền hủy tour (hoàn
         // toàn bộ) nếu sau đó họ đổi ý. Vì vậy CHỈ xét các yêu cầu do KHÁCH
         // TỰ GỬI (refundSource rỗng) mới chặn trùng.
-        List<RefundRequest> existing = refundRepository.findOpenOrCompletedByPayment(payment.getId(), OPEN_STATUSES)
+        List<RefundRequest> existing = refundRepository
+                .findOpenOrCompletedByPayment(payment.getId(), OPEN_OR_REJECTED_STATUSES)
                 .stream()
                 .filter(r -> !isPassengerChangeRefund(r))
                 .toList();
         if (!existing.isEmpty()) {
-            RefundRequest current = existing.get(0);
-            if (current.getStatus() == RefundStatus.REJECTED) {
-                // Yêu cầu trước bị từ chối → chỉ cho gửi lại nếu còn trong thời hạn và
-                // chính sách cho phép (mặc định KHÔNG cho).
-                if (financeProperties.effectiveRefundResubmitHoursBeforeStart() <= 0) {
-                    throw new AppException(ErrorCode.REFUND_ALREADY_EXISTS,
-                            "Yêu cầu hoàn tiền trước đó đã bị từ chối. Vui lòng liên hệ hỗ trợ.");
-                }
-                Instant resubmitDeadline = experienceDate.atStartOfDay(VIETNAM_ZONE)
-                        .minusHours(financeProperties.effectiveRefundResubmitHoursBeforeStart())
-                        .toInstant();
-                if (Instant.now().isAfter(resubmitDeadline)) {
-                    throw new AppException(ErrorCode.REFUND_ALREADY_EXISTS,
-                            "Đã quá thời hạn gửi lại yêu cầu hoàn tiền");
-                }
-            } else {
+            // Ưu tiên kiểm tra yêu cầu đang mở/đã hoàn trước yêu cầu đã bị từ chối.
+            RefundRequest blocking = existing.stream()
+                    .filter(r -> r.getStatus() != RefundStatus.REJECTED)
+                    .findFirst()
+                    .orElse(null);
+            if (blocking != null) {
                 throw new AppException(ErrorCode.REFUND_ALREADY_EXISTS,
                         "Giao dịch này đã có yêu cầu hoàn tiền đang xử lý hoặc đã hoàn tất (mã "
-                                + current.getRefundCode() + ")");
+                                + blocking.getRefundCode() + ")");
+            }
+            // Trước đó có yêu cầu bị từ chối → chỉ cho gửi lại nếu cấu hình cho phép và còn trong hạn.
+            if (financeProperties.effectiveRefundResubmitHoursBeforeStart() <= 0) {
+                throw new AppException(ErrorCode.REFUND_ALREADY_EXISTS,
+                        "Yêu cầu hoàn tiền trước đó đã bị từ chối. Vui lòng liên hệ hỗ trợ.");
+            }
+            Instant resubmitDeadline = experienceDate.atStartOfDay(VIETNAM_ZONE)
+                    .minusHours(financeProperties.effectiveRefundResubmitHoursBeforeStart())
+                    .toInstant();
+            if (Instant.now().isAfter(resubmitDeadline)) {
+                throw new AppException(ErrorCode.REFUND_ALREADY_EXISTS,
+                        "Đã quá thời hạn gửi lại yêu cầu hoàn tiền");
             }
         }
 
@@ -261,13 +282,19 @@ public class RefundService {
         }
 
         // 7. Tính số tiền đề xuất — hệ thống tự tính, Tourist không tự nhập.
-        //    Mốc so sánh các bậc chính sách là THỜI ĐIỂM KHÁCH GỬI YÊU CẦU (now).
-        //
-        //    ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ chưa biết tỷ lệ hoàn ⇒ số tiền đề
-        //    xuất = 0 và ADMIN quyết định sau (xem `reviewRefund`).
-        BigDecimal proposed = group == null
-                ? BigDecimal.ZERO
-                : calculateRefundAmount(payment.getAmount(), group, experienceDate, Instant.now());
+        //    Với giao dịch thanh toán trùng / thanh toán muộn hết chỗ ⇒ gắn đúng `refundSource`
+        //    và đề xuất hoàn 100% (`PLATFORM_FAULT`) để listener KHÔNG hủy nhầm booking hợp lệ.
+        String manualRefundSource = isDuplicatePayment
+                ? "DUPLICATE_PAYMENT"
+                : (isExpiredLatePayment ? "LATE_PAYMENT_NO_CAPACITY" : null);
+        RefundReason effectiveDeclaredReason = manualRefundSource != null
+                ? RefundReason.PLATFORM_FAULT
+                : group;
+        BigDecimal proposed = manualRefundSource != null
+                ? (payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO)
+                : (group == null
+                        ? BigDecimal.ZERO
+                        : calculateRefundAmount(payment.getAmount(), group, experienceDate, Instant.now()));
 
         User tourist = userRepository.findById(touristId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
@@ -277,8 +304,9 @@ public class RefundService {
                 .payment(payment)
                 .tourist(tourist)
                 .status(RefundStatus.PENDING_REVIEW)
-                .declaredReason(group)
+                .declaredReason(effectiveDeclaredReason)
                 .declaredReasonCode(reasonCode != null ? reasonCode.getCode() : null)
+                .refundSource(manualRefundSource)
                 .reasonSummary(request.reasonSummary() != null ? request.reasonSummary().trim() : null)
                 .reasonDetail(request.reasonDetail())
                 .evidence(request.evidence())
@@ -480,7 +508,49 @@ public class RefundService {
         if (base != null && base.compareTo(BigDecimal.ZERO) > 0) {
             return base;
         }
-        return refund.getPayment() != null ? refund.getPayment().getAmount() : BigDecimal.ZERO;
+        Payment payment = refund.getPayment();
+        BigDecimal paymentAmount = (payment != null && payment.getAmount() != null)
+                ? payment.getAmount()
+                : BigDecimal.ZERO;
+        // Chỉ trừ các khoản hoàn do ĐỔI HÀNH KHÁCH (PASSENGER_CHANGE — đã hoàn hoặc đang mở)
+        // khỏi gốc tính chính sách cho yêu cầu hủy tour, để khách không bị deadlock sau khi đổi
+        // hành khách. Không trừ các yêu cầu hủy tour trùng lặp để kiểm tra trần UC-06 vẫn chặn
+        // REFUND_EXCEEDS_PAYMENT_AMOUNT chính xác.
+        if (payment != null && payment.getId() != null && refund.getStatus() != RefundStatus.REFUNDED) {
+            BigDecimal passengerChangeReserved = refundRepository
+                    .findByPayment_IdOrderByCreatedAtDesc(payment.getId()).stream()
+                    .filter(r -> r != null
+                            && !r.getId().equals(refund.getId())
+                            && isPassengerChangeRefund(r)
+                            && OPEN_STATUSES.contains(r.getStatus()))
+                    .map(r -> {
+                        if (r.getStatus() == RefundStatus.REFUNDED) {
+                            return r.getRefundedAmount() != null ? r.getRefundedAmount() : BigDecimal.ZERO;
+                        }
+                        if (r.getApprovedAmount() != null && r.getApprovedAmount().compareTo(BigDecimal.ZERO) > 0) {
+                            return r.getApprovedAmount();
+                        }
+                        return r.getProposedAmount() != null ? r.getProposedAmount() : BigDecimal.ZERO;
+                    })
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (passengerChangeReserved.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal remaining = paymentAmount.subtract(passengerChangeReserved);
+                return remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : BigDecimal.ZERO;
+            }
+        }
+        return paymentAmount;
+    }
+
+    /** Yêu cầu hoàn hệ thống (thanh toán trùng hoặc thanh toán muộn hết chỗ) ⇒ luôn hoàn 100%. */
+    private boolean isSystemFullRefund(RefundRequest refund) {
+        if (refund == null) {
+            return false;
+        }
+        String src = refund.getRefundSource();
+        if ("DUPLICATE_PAYMENT".equalsIgnoreCase(src) || "LATE_PAYMENT_NO_CAPACITY".equalsIgnoreCase(src)) {
+            return true;
+        }
+        return refund.getPayment() != null && refund.getPayment().isDuplicatePayment();
     }
 
     /**
@@ -625,6 +695,7 @@ public class RefundService {
         // thời gian 80%/50%/0% của nhóm PERSONAL sẽ khiến khách mất tiền (thậm chí
         // hoàn 0%). Admin bắt buộc chọn nhóm chỉ để "cho có" ⇒ dễ chọn nhầm.
         boolean passengerChange = isPassengerChangeRefund(refund);
+        boolean systemFullRefund = !passengerChange && isSystemFullRefund(refund);
 
         RefundReason approvedReason = request.reason() != null ? request.reason() : refund.getDeclaredReason();
         if (passengerChange) {
@@ -633,6 +704,12 @@ public class RefundService {
                         refund.getRefundCode(), approvedReason);
             }
             approvedReason = RefundReason.PROVIDER_FAULT;
+        } else if (systemFullRefund) {
+            if (approvedReason != RefundReason.PLATFORM_FAULT) {
+                log.info("[Refund] Yêu cầu hoàn hệ thống {} ({}) ⇒ ép nhóm lý do {} → PLATFORM_FAULT (hoàn 100%)",
+                        refund.getRefundCode(), refund.getRefundSource(), approvedReason);
+            }
+            approvedReason = RefundReason.PLATFORM_FAULT;
         } else if (approvedReason == null) {
             throw new AppException(ErrorCode.VALIDATION_ERROR,
                     "Vui lòng xác định nhóm lý do hoàn tiền trước khi phê duyệt.");
@@ -643,9 +720,7 @@ public class RefundService {
                 ? request.reasonCode().trim()
                 : refund.getDeclaredReasonCode();
 
-        if (passengerChange) {
-            // ⚠️ Mã lý do khai báo sẵn có thể thuộc nhóm cũ (PERSONAL) ⇒ KHÔNG dùng.
-            // Đổi hành khách không có mã lý do chi tiết do khách chọn ⇒ để trống.
+        if (passengerChange || systemFullRefund) {
             approvedReasonCode = null;
         }
         if (approvedReasonCode != null && !approvedReasonCode.isBlank()) {
@@ -680,12 +755,13 @@ public class RefundService {
         LocalDate experienceDate = refund.getPayment().getBooking() != null
                 ? refund.getPayment().getBooking().getExperienceDate()
                 : null;
-        // ⚠️ (BUG-REF-01) Yêu cầu do đổi hành khách ⇒ hoàn 100% phần chênh lệch
-        // (KHÔNG áp bậc thời gian 80%/50%/0% — khách không hủy tour, vẫn đi tour).
+        // ⚠️ (BUG-REF-01) Yêu cầu do đổi hành khách hoặc hoàn hệ thống (trùng / hết chỗ) ⇒ hoàn 100%
         BigDecimal policyAmount = passengerChange
                 ? calculatePassengerChangeRefundAmount(refund)
-                : calculateRefundAmount(policyBaseAmount, approvedReason,
-                        experienceDate, policyRequestTime);
+                : systemFullRefund
+                        ? policyBaseAmount
+                        : calculateRefundAmount(policyBaseAmount, approvedReason,
+                                experienceDate, policyRequestTime);
 
         if (request.amount() != null && request.amount().compareTo(policyAmount) != 0) {
             throw new AppException(ErrorCode.REFUND_AMOUNT_MISMATCH,
@@ -1094,6 +1170,15 @@ public class RefundService {
                             + "Hãy dùng thao tác “Chuyển thủ công” trước.");
         }
 
+        // Hoàn tiền thủ công BẮT BUỘC phải có bằng chứng xác minh (ảnh ủy nhiệm chi / sao kê).
+        // Kiểm tra TRƯỚC khi lưu & ghi audit log để tránh ghi nhầm "đã thực hiện chuyển khoản thủ công"
+        // khi trạng thái vẫn chưa chuyển sang REFUNDED.
+        boolean hasEvidence = request.transferEvidence() != null && !request.transferEvidence().isBlank();
+        if (!hasEvidence) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR,
+                    "Vui lòng đính kèm bằng chứng chuyển khoản để xác nhận hoàn tiền thủ công");
+        }
+
         User admin = userRepository.findById(adminId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
@@ -1110,14 +1195,6 @@ public class RefundService {
                 request.transferReference(),
                 "Quản trị viên đã thực hiện chuyển khoản thủ công. Mã tham chiếu: "
                         + request.transferReference() + ".");
-
-        // Hoàn tiền thủ công chỉ được coi là thành công khi có bằng chứng xác minh.
-        // Bằng chứng = mã tham chiếu (bắt buộc) + mô tả/URL bằng chứng.
-        boolean hasEvidence = request.transferEvidence() != null && !request.transferEvidence().isBlank();
-        if (!hasEvidence) {
-            log.warn("[Refund] Chuyển khoản thủ công id={} chưa có bằng chứng — giữ MANUAL_TRANSFER_PENDING", refundId);
-            return toResponse(refund);
-        }
 
         Instant resolvedAt = Instant.now();
         refund.markRefunded(refund.getApprovedAmount(), resolvedAt);
@@ -1208,14 +1285,25 @@ public class RefundService {
         refund.markManualTransferPending();
         refundRepository.save(refund);
 
+        boolean missingBankInfo = refund.getBankAccountNumber() == null || refund.getBankAccountNumber().isBlank();
+        String missingBankWarning = missingBankInfo
+                ? " Lưu ý: khách hàng chưa cung cấp số tài khoản ngân hàng — cần liên hệ khách để nhận thông tin trước khi chuyển khoản."
+                : "";
+
         audit(refund, RefundAuditLog.Action.MANUAL_TRANSFER_RECORDED, fromStatus,
                 RefundStatus.MANUAL_TRANSFER_PENDING, admin, refund.getApprovedAmount(), null,
                 "Cổng thanh toán không hỗ trợ yêu cầu hoàn tiền tự động. "
                         + "Chuyển sang phương thức chuyển khoản ngân hàng thủ công — "
-                        + "quản trị viên thực hiện chuyển khoản rồi nhập mã tham chiếu và bằng chứng.");
+                        + "quản trị viên thực hiện chuyển khoản rồi nhập mã tham chiếu và bằng chứng."
+                        + missingBankWarning);
 
-        log.info("[Refund] Chuyển yêu cầu hoàn id={} sang chuyển khoản thủ công (VNPay không hỗ trợ)",
-                refundId);
+        if (missingBankInfo) {
+            log.warn("[Refund] Chuyển yêu cầu hoàn id={} sang chuyển khoản thủ công nhưng khách chưa cung cấp STK",
+                    refundId);
+        } else {
+            log.info("[Refund] Chuyển yêu cầu hoàn id={} sang chuyển khoản thủ công (VNPay không hỗ trợ)",
+                    refundId);
+        }
 
         return toResponse(refund);
     }
@@ -1426,6 +1514,7 @@ public class RefundService {
      */
     @Transactional(readOnly = true)
     public List<RefundResponse> getByBooking(Long bookingId, Long callerId, boolean isAdmin) {
+        boolean isGuestView = false;
         if (!isAdmin) {
             Booking booking = bookingRepository.findById(bookingId)
                     .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
@@ -1437,20 +1526,41 @@ public class RefundService {
             boolean isGuest = !isOwner && passengerRepository
                     .findByLinkedUserIdAndBooking_StatusIn(
                             callerId,
-                            List.of(BookingStatus.CONFIRMED, BookingStatus.COMPLETED))
+                            List.of(BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.CANCELLED))
                     .stream()
                     .anyMatch(p -> p.getBooking() != null
                             && bookingId.equals(p.getBooking().getId()));
             if (!isOwner && !isGuest) {
                 throw new AppException(ErrorCode.UNAUTHORIZED, "Bạn không có quyền truy cập đơn hàng này");
             }
+            isGuestView = isGuest;
         }
         List<RefundRequest> refunds = refundRepository
                 .findByBooking_IdOrderByCreatedAtDesc(bookingId);
-        Map<Long, List<RefundResponse.RefundAuditLogResponse>> logs = loadAuditLogs(refunds);
+        Map<Long, List<RefundResponse.RefundAuditLogResponse>> logs = isGuestView
+                ? Map.of()
+                : loadAuditLogs(refunds);
+        final boolean redactSensitive = isGuestView;
         return refunds.stream()
                 .map(r -> {
                     RefundResponse response = toResponse(r);
+                    if (redactSensitive) {
+                        // Che toàn bộ thông tin tài khoản ngân hàng, liên hệ và chứng từ của chủ đơn
+                        // khi trả về cho hành khách được mời.
+                        return response.toBuilder()
+                                .bankAccountNumber(null)
+                                .bankAccountName(null)
+                                .bankName(null)
+                                .contactPhone(null)
+                                .contactEmail(null)
+                                .evidenceAttachments(List.of())
+                                .transferReference(null)
+                                .transferEvidence(null)
+                                .transferNote(null)
+                                .paymentBankTranNo(null)
+                                .auditLogs(List.of())
+                                .build();
+                    }
                     return response.toBuilder()
                             .auditLogs(logs.getOrDefault(r.getId(), List.of()))
                             .build();
@@ -1506,7 +1616,7 @@ public class RefundService {
     @Transactional(readOnly = true)
     public RefundStatsResponse getStats() {
         long total = refundRepository.count();
-        long refunded = refundRepository.countByStatusIn(List.of(RefundStatus.REFUNDED));
+        long refunded = refundRepository.countRefundedWithPositiveAmount();
         long rejected = refundRepository.countByStatusIn(List.of(RefundStatus.REJECTED));
         // ⚠️ "Đang chờ xử lý" = các trạng thái Admin còn phải hành động
         // (chờ duyệt / đã duyệt đang hoàn / chờ VNPay / chờ chuyển khoản thủ công).
@@ -1595,15 +1705,18 @@ public class RefundService {
                 refund.getRefundedAmount(),
                 resolvedAt));
 
-        // Một điểm chung cho cả VNPay xác nhận, chuyển khoản thủ công và RefundStatusScheduler
-        notifications.send(NotificationType.REFUND_COMPLETED)
-                .to(refund.getTourist() == null ? null : refund.getTourist().getId())
-                .title("Đã hoàn tiền thành công")
-                .body(NotificationPublisher.money(refund.getRefundedAmount()) + " của yêu cầu " + refund.getRefundCode()
-                        + " đã được hoàn. Thời gian tiền về tài khoản tùy theo ngân hàng của bạn.")
-                .ref("REFUND", refund.getId())
-                .queue(NotificationPublisher.Queue.REFUNDS)
-                .publish();
+        // Chỉ gửi thông báo "Đã hoàn tiền thành công — X đ ... chờ tiền về ngân hàng" khi số tiền > 0.
+        // Trường hợp chính sách 0% đã gửi thông báo "xử lý theo chính sách không hoàn tiền" riêng trước đó.
+        if (refund.getRefundedAmount() != null && refund.getRefundedAmount().compareTo(BigDecimal.ZERO) > 0) {
+            notifications.send(NotificationType.REFUND_COMPLETED)
+                    .to(refund.getTourist() == null ? null : refund.getTourist().getId())
+                    .title("Đã hoàn tiền thành công")
+                    .body(NotificationPublisher.money(refund.getRefundedAmount()) + " của yêu cầu " + refund.getRefundCode()
+                            + " đã được hoàn. Thời gian tiền về tài khoản tùy theo ngân hàng của bạn.")
+                    .ref("REFUND", refund.getId())
+                    .queue(NotificationPublisher.Queue.REFUNDS)
+                    .publish();
+        }
         notifications.queueChanged(Role.ADMIN, NotificationPublisher.Queue.REFUND_REVIEW);
     }
 
@@ -1650,7 +1763,13 @@ public class RefundService {
             return null;
         }
         RefundResponse response = RefundResponse.fromEntity(refund);
+        BigDecimal effectiveBase = response.policyBaseAmount();
+        if (effectiveBase == null && !isPassengerChangeRefund(refund)
+                && refund.getStatus() == RefundStatus.PENDING_REVIEW) {
+            effectiveBase = resolvePolicyBaseAmount(refund);
+        }
         return response.toBuilder()
+                .policyBaseAmount(effectiveBase)
                 .declaredReasonName(
                         response.declaredReason() != null
                                 ? reasonConfig.groupName(response.declaredReason().name())
@@ -1736,7 +1855,7 @@ public class RefundService {
         if (amount == null) {
             return "—";
         }
-        return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
+        return NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }
 
     private String generateRefundCode() {

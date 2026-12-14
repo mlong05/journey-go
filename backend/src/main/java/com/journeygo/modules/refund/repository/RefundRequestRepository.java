@@ -214,6 +214,14 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
     @Query("SELECT COUNT(r) FROM RefundRequest r WHERE r.status IN :statuses")
     long countByStatusIn(@Param("statuses") List<RefundStatus> statuses);
 
+    /** Đếm các yêu cầu đã hoàn tiền THỰC SỰ (refundedAmount > 0), không gộp yêu cầu hoàn 0%. */
+    @Query("""
+            SELECT COUNT(r) FROM RefundRequest r
+            WHERE r.status = com.journeygo.modules.refund.entity.enums.RefundStatus.REFUNDED
+              AND r.refundedAmount > 0
+            """)
+    long countRefundedWithPositiveAmount();
+
     /**
      * Tìm yêu cầu Refund đang mở (đang xử lý hoặc đã hoàn tất) của một Payment.
      *
@@ -242,7 +250,7 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
             SELECT DISTINCT r.payment.booking.id
             FROM RefundRequest r
             WHERE r.status IN :statuses
-              AND (r.refundSource IS NULL OR r.refundSource <> 'PASSENGER_CHANGE')
+              AND (r.refundSource IS NULL OR r.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               AND r.payment.booking.tour.createdBy.id = :providerId
             """)
     List<Long> findRefundedBookingIds(@Param("providerId") Long providerId,
@@ -337,6 +345,8 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
      * Tìm các Refund đang chờ xác minh kết quả cuối cùng từ VNPay.
      */
     List<RefundRequest> findByStatusAndMethod(RefundStatus status, com.journeygo.modules.refund.entity.enums.RefundMethod method);
+
+    List<RefundRequest> findByStatusInAndMethod(List<RefundStatus> statuses, com.journeygo.modules.refund.entity.enums.RefundMethod method);
 
     /**
      * Đếm số yêu cầu hoàn tiền đã dùng một mã lý do chi tiết — dùng để chặn
