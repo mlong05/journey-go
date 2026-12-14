@@ -170,7 +170,7 @@ function Gallery({ cover, album = [], title, tourId }) {
   );
 }
 
-function BookingPanel({ tour, dates, date }) {
+function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailability }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
@@ -182,11 +182,39 @@ function BookingPanel({ tour, dates, date }) {
   const { pending, clear: clearPending } = usePendingBooking(tour.tourId);
   const open = dates.filter((d) => d.available && (d.remaining ?? 0) > 0);
   // Đối tác khai báo giá cho cả 4 loại khách (0đ = miễn phí).
-  const prices = (tour.prices || []).filter((p) => p.price != null);
+  const prices = useMemo(() => (tour.prices || []).filter((p) => p.price != null), [tour.prices]);
   const [counts, setCounts] = useState({ ADULT: 1 });
   const [needLogin, setNeedLogin] = useState(false);
   const chosen = date || open[0]?.date || "";
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
+
+  // Hàm thuần điều chỉnh (clamp) số khách theo số chỗ còn lại của ngày đã chọn.
+  const clampCountsToRemaining = (raw, cap) => {
+    if (!chosen || cap <= 0) return raw;
+    const next = { ...raw };
+    const slotTypes = prices.filter((p) => p.countsTowardSlot).map((p) => p.guestType);
+    const nonSlotTypes = prices.filter((p) => !p.countsTowardSlot).map((p) => p.guestType);
+    if ((next.ADULT || 0) < 1 && cap >= 1) next.ADULT = 1;
+    let used = slotTypes.reduce((sum, k) => sum + (next[k] || 0), 0);
+    if (used > cap) {
+      let excess = used - cap;
+      for (const k of [...slotTypes.filter((t) => t !== "ADULT"), "ADULT"]) {
+        if (excess <= 0) break;
+        const minKeep = k === "ADULT" ? 1 : 0;
+        const cur = next[k] || 0;
+        const drop = Math.min(Math.max(0, cur - minKeep), excess);
+        if (drop > 0) {
+          next[k] = cur - drop;
+          excess -= drop;
+        }
+      }
+    }
+    const maxInfants = next.ADULT || 0;
+    for (const k of nonSlotTypes) {
+      if ((next[k] || 0) > maxInfants) next[k] = maxInfants;
+    }
+    return next;
+  };
 
   // ── ĐÃ MUA TOUR ⇒ khoá ngày + số khách, nút "Đã thanh toán" ──────────────
   // ⚠️ BUG-BIZ-06: `preview` (người được mời CHƯA xác nhận) cũng khoá khung đặt tour
@@ -215,21 +243,47 @@ function BookingPanel({ tour, dates, date }) {
 
   const effectiveCounts = paid
     ? prices.reduce((acc, p) => ({ ...acc, [p.guestType]: bookedCounts[p.guestType] || 0 }), {})
-    : counts;
+    : clampCountsToRemaining(counts, remaining);
 
   const seats = prices.reduce((s, p) => s + (p.countsTowardSlot ? effectiveCounts[p.guestType] || 0 : 0), 0);
   const total = prices.reduce((s, p) => s + Number(p.price || 0) * (effectiveCounts[p.guestType] || 0), 0);
   const guests = Object.values(effectiveCounts).reduce((a, b) => a + b, 0);
   const problem = paid ? "" : !open.length ? t("tour.noAvailableDates")
-    : (counts.ADULT || 0) < 1 ? t("tour.minOneAdult")
+    : (effectiveCounts.ADULT || 0) < 1 ? t("tour.minOneAdult")
     : seats > remaining ? t("tour.onlySeatsLeft", { date: shortDate(chosen, locale), count: remaining }) : "";
 
   const change = (type, delta) => {
     if (paid) return;
-    setCounts((c) => ({ ...c, [type]: Math.max(0, Math.min(20, (c[type] || 0) + delta)) }));
+    const priceItem = prices.find((x) => x.guestType === type);
+    const countsSlot = priceItem?.countsTowardSlot ?? true;
+    const nonSlotTypes = prices.filter((x) => !x.countsTowardSlot).map((x) => x.guestType);
+    setCounts((raw) => {
+      const c = clampCountsToRemaining(raw, remaining);
+      const cur = c[type] || 0;
+      if (delta > 0) {
+        if (countsSlot) {
+          const curSeats = prices.reduce((s, x) => s + (x.countsTowardSlot ? c[x.guestType] || 0 : 0), 0);
+          if (remaining <= 0 || curSeats >= remaining) return c;
+        } else {
+          // Khách không tính chỗ (VD Em bé) đi kèm tối đa 1:1 theo số Người lớn.
+          const adults = c.ADULT || 0;
+          if (cur >= adults) return c;
+        }
+      }
+      const minVal = type === "ADULT" ? 1 : 0;
+      const nextVal = Math.max(minVal, cur + delta);
+      if (nextVal === cur) return c;
+      const next = { ...c, [type]: nextVal };
+      if (type === "ADULT") {
+        for (const k of nonSlotTypes) {
+          if ((next[k] || 0) > nextVal) next[k] = nextVal;
+        }
+      }
+      return next;
+    });
   };
   const p = new URLSearchParams({ date: chosen });
-  Object.entries(counts).forEach(([k, v]) => v > 0 && p.set(k.toLowerCase(), String(v)));
+  Object.entries(effectiveCounts).forEach(([k, v]) => v > 0 && p.set(k.toLowerCase(), String(v)));
   const target = `${ROUTES.CHECKOUT(tour.tourId)}?${p}`;
   // Chưa đăng nhập: hỏi xác nhận trước, khách đồng ý mới sang trang đăng nhập (quay lại thẳng trang thanh toán).
   const book = () => (isLoggedIn ? router.push(target) : setNeedLogin(true));
@@ -281,7 +335,16 @@ function BookingPanel({ tour, dates, date }) {
             </a>
           )}
         </div>
-        {effectiveDate ? (
+        {availabilityError ? (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-rose-600">{availabilityError}</p>
+            {onRetryAvailability && (
+              <button type="button" onClick={onRetryAvailability} className="shrink-0 cursor-pointer text-xs font-bold text-teal-700 underline">
+                {t("common.retry") || "Thử lại"}
+              </button>
+            )}
+          </div>
+        ) : effectiveDate ? (
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
             <p className="text-sm font-extrabold text-slate-900">{shortDate(effectiveDate, locale)}</p>
             <span className="rounded-full bg-white border border-teal-200/80 px-2 py-0.5 text-[11px] font-bold text-teal-700">
@@ -315,11 +378,24 @@ function BookingPanel({ tour, dates, date }) {
               <p className="text-xs text-slate-500">{`${Number(p.price) > 0 ? vnd(p.price) : t("common.free")}${p.countsTowardSlot ? "" : t("tour.notCountedTowardSlot")}`}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => change(p.guestType, -1)} disabled={paid || !effectiveCounts[p.guestType]} aria-label={t("tour.decreaseGuest", { label: p.label })}
-                className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer"><Minus size={14} /></button>
-              <span className="w-5 text-center font-bold tabular-nums" aria-live="polite">{effectiveCounts[p.guestType] || 0}</span>
-              <button type="button" onClick={() => change(p.guestType, 1)} disabled={paid} aria-label={t("tour.increaseGuest", { label: p.label })}
-                className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"><Plus size={14} /></button>
+              {(() => {
+                const val = effectiveCounts[p.guestType] || 0;
+                const decDisabled = paid || (p.guestType === "ADULT" ? val <= 1 : val <= 0);
+                const incDisabled = paid || !chosen || remaining <= 0 || (
+                  p.countsTowardSlot
+                    ? seats >= remaining
+                    : val >= (effectiveCounts.ADULT || 0)
+                );
+                return (
+                  <>
+                    <button type="button" onClick={() => change(p.guestType, -1)} disabled={decDisabled} aria-label={t("tour.decreaseGuest", { label: p.label })}
+                      className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"><Minus size={14} /></button>
+                    <span className="w-6 text-center font-bold tabular-nums" aria-live="polite">{val}</span>
+                    <button type="button" onClick={() => change(p.guestType, 1)} disabled={incDisabled} aria-label={t("tour.increaseGuest", { label: p.label })}
+                      className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"><Plus size={14} /></button>
+                  </>
+                );
+              })()}
             </div>
           </div>
         ))}
@@ -474,17 +550,35 @@ export default function TourDetailScreen({ tourId }) {
   // Ngày khởi hành đang chọn — dùng chung cho thẻ "Lịch khởi hành" và khung đặt tour.
   const [date, setDate] = useState("");
   const [error, setError] = useState("");
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilityTick, setAvailabilityTick] = useState(0);
   // Tóm tắt tour đã thấy ở danh sách (ảnh bìa, tên) ⇒ hiện ngay khi chuyển trang.
   const [preview] = useState(() => getTourPreview(tourId));
 
   useEffect(() => {
     let alive = true;
-    Promise.all([touristService.tourDetail(tourId), touristService.availability(tourId).catch(() => [])])
+    Promise.all([
+      touristService.tourDetail(tourId),
+      touristService.availability(tourId).then(
+        (d) => ({ ok: true, data: d }),
+        (err) => ({ ok: false, error: err?.message || "Không tải được lịch khởi hành." })
+      ),
+    ])
       // Chỉ mở đặt từ ngày mai: bỏ ngày hôm nay (và ngày đã qua) khỏi danh sách chọn.
-      .then(([detail, d]) => { if (alive) { setTour(detail); setDates(d.filter((x) => x.date >= tomorrowIso())); } })
+      .then(([detail, avail]) => {
+        if (!alive) return;
+        setTour(detail);
+        if (avail.ok) {
+          setAvailabilityError("");
+          setDates((avail.data || []).filter((x) => x.date >= tomorrowIso()));
+        } else {
+          setDates([]);
+          setAvailabilityError(avail.error);
+        }
+      })
       .catch((err) => alive && setError(err?.message || translate(getLocale(), "tour.notFound")));
     return () => { alive = false; };
-  }, [tourId, locale]);
+  }, [tourId, locale, availabilityTick]);
 
   // Ảnh bìa riêng + ảnh tour (máy chủ ghép ảnh bìa vào đầu `images` ⇒ bỏ ra khỏi album).
   const album = useMemo(() => [...new Set((tour?.images || []).filter((u) => u && u !== tour?.coverImageUrl))], [tour]);
@@ -636,7 +730,13 @@ export default function TourDetailScreen({ tourId }) {
           </div>
 
           <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pb-1 [scrollbar-width:thin]">
-            <BookingPanel tour={tour} dates={dates} date={date} setDate={setDate} />
+            <BookingPanel
+              tour={tour}
+              dates={dates}
+              date={date}
+              availabilityError={availabilityError}
+              onRetryAvailability={() => setAvailabilityTick((k) => k + 1)}
+            />
             <AskProvider tour={tour} />
           </aside>
         </div>

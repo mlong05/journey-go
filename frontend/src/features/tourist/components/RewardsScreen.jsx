@@ -8,7 +8,7 @@ import {
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import AccountLayout, { refreshAccountSummary } from "./AccountLayout";
 import { touristService } from "../services/touristService";
-import { dateTime, longDate, vnd } from "../utils";
+import { dateTime, longDate, todayIso, vnd } from "../utils";
 import { useI18n, translate, getLocale, INTL_LOCALE } from "@/i18n";
 
 const VOUCHER_STATUS = {
@@ -88,8 +88,15 @@ export default function RewardsScreen() {
   const { loading, points, history, mine, shop } = data;
   const balance = Number(points?.currentBalance ?? 0);
 
+  const effectiveVoucherStatus = (v) => {
+    if (v.status === "AVAILABLE" && v.expiryDate && String(v.expiryDate).slice(0, 10) < todayIso()) {
+      return "EXPIRED";
+    }
+    return v.status;
+  };
+
   const filteredMine = useMemo(
-    () => (voucherFilter === "ALL" ? mine : mine.filter((v) => v.status === voucherFilter)),
+    () => (voucherFilter === "ALL" ? mine : mine.filter((v) => effectiveVoucherStatus(v) === voucherFilter)),
     [mine, voucherFilter],
   );
   const mineTotalPages = Math.max(1, Math.ceil(filteredMine.length / VOUCHER_PAGE_SIZE));
@@ -274,9 +281,11 @@ export default function RewardsScreen() {
                   <>
                     <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {visibleMine.map((v) => {
-                        const st = VOUCHER_STATUS[v.status] || VOUCHER_STATUS.EXPIRED;
-                        const available = v.status === "AVAILABLE";
+                        const effStatus = effectiveVoucherStatus(v);
+                        const st = VOUCHER_STATUS[effStatus] || VOUCHER_STATUS.EXPIRED;
+                        const available = effStatus === "AVAILABLE";
                         const copied = copiedCode === v.userVoucherCode;
+                        const isPartner = v.voucherScope === "PARTNER" || v.partnerId != null;
                         return (
                           <li
                             key={v.id}
@@ -289,12 +298,12 @@ export default function RewardsScreen() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <span className={`mb-1 inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                                  v.voucherScope === "PARTNER" || v.partnerId != null
+                                  isPartner
                                     ? "border-amber-200 bg-amber-50 text-amber-800"
                                     : "border-teal-200 bg-teal-50 text-teal-800"
                                 }`}>
-                                  {v.voucherScope === "PARTNER" || v.partnerId != null
-                                    ? t("account.rewards.scopePartnerBadge")
+                                  {isPartner
+                                    ? (v.partnerName || t("account.rewards.scopePartnerBadge"))
                                     : t("account.rewards.scopePlatformBadge")}
                                 </span>
                                 <p className="text-sm font-bold text-slate-900">{v.voucherTitle}</p>
