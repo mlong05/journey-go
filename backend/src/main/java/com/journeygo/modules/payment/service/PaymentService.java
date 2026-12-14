@@ -6,6 +6,7 @@ import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.modules.booking.entity.Booking;
 import com.journeygo.modules.booking.entity.enums.BookingStatus;
 import com.journeygo.modules.booking.repository.BookingRepository;
+import com.journeygo.modules.booking.service.BookingInvitationService;
 import com.journeygo.modules.booking.service.BookingService;
 import com.journeygo.modules.booking.dto.response.BookingResponse;
 import com.journeygo.modules.finance.config.FinanceProperties;
@@ -24,7 +25,11 @@ import com.journeygo.modules.payment.entity.enums.PaymentOutcome;
 import com.journeygo.modules.payment.entity.enums.PaymentStatus;
 import com.journeygo.modules.payment.repository.PaymentRepository;
 import com.journeygo.modules.refund.dto.response.RefundResponse;
+import com.journeygo.modules.refund.entity.RefundRequest;
+import com.journeygo.modules.refund.entity.enums.RefundReason;
+import com.journeygo.modules.refund.entity.enums.RefundStatus;
 import com.journeygo.modules.refund.repository.RefundRequestRepository;
+import com.journeygo.modules.tourmerge.repository.TourMergeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -95,6 +100,8 @@ public class PaymentService {
     private final RefundRequestRepository refundRepository;
     private final BookingRepository bookingRepository;
     private final BookingService bookingService;
+    private final BookingInvitationService invitationService;
+    private final TourMergeRepository tourMergeRepository;
     private final NotificationPublisher notifications;
     private final VnPayClient vnPayClient;
     private final VnPayProperties vnPayProperties;
@@ -144,20 +151,24 @@ public class PaymentService {
     @Transactional
     public PaymentInitResponse initiatePayment(Long bookingId, Long touristId, String clientIp,
                                                 String bankCode, boolean appRedirect) {
-        Booking booking = bookingService.findOrThrow(bookingId);
-        checkOwnership(booking, touristId);
+        // Bước 1 (KHÔNG giữ row lock): đọc Booking để kiểm tra quyền, trạng thái và hết hạn.
+        // ⚠️ Không gọi `findByIdForUpdate` trước `expireIfNeededInCurrentTransaction` (REQUIRES_NEW)
+        // hay trước HTTP QueryDR tới VNPay — tránh self-deadlock và tránh giữ DB lock qua network I/O.
+        Booking preCheck = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        checkOwnership(preCheck, touristId);
 
-        if (booking.getStatus() == BookingStatus.CONFIRMED || booking.getStatus() == BookingStatus.COMPLETED) {
+        if (preCheck.getStatus() == BookingStatus.CONFIRMED || preCheck.getStatus() == BookingStatus.COMPLETED) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_SUCCEEDED,
                     "Booking đã được thanh toán thành công — không cần tạo giao dịch mới");
         }
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+        if (preCheck.getStatus() != BookingStatus.PENDING_PAYMENT) {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
-                    "Booking đang ở trạng thái " + booking.getStatus() + " — không thể thanh toán");
+                    "Booking đang ở trạng thái " + preCheck.getStatus() + " — không thể thanh toán");
         }
 
-        // UC-01: nếu đã quá hạn thì chuyển EXPIRED + giải phóng slot, không cho tạo attempt mới.
-        if (booking.isDeadlinePassed(Instant.now())) {
+        // UC-01: nếu đã quá hạn thì chuyển EXPIRED + giải phóng slot trong REQUIRES_NEW (an toàn, không giữ lock ngoài).
+        if (preCheck.isDeadlinePassed(Instant.now())) {
             bookingService.expireIfNeededInCurrentTransaction(bookingId);
             throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
                     "Booking đã hết hạn thanh toán (10 phút) — không thể tạo giao dịch mới");
@@ -169,7 +180,7 @@ public class PaymentService {
                     "Booking đã có giao dịch thanh toán thành công");
         }
 
-        // UC-03: nếu lần thử trước chưa rõ kết quả → QueryDR trước khi cho tạo attempt mới.
+        // Bước 2 (KHÔNG giữ Booking lock): UC-03 — nếu lần thử trước chưa rõ kết quả → QueryDR trước.
         List<Payment> previous = paymentRepository.findByBooking_IdOrderByCreatedAtDesc(bookingId);
         for (Payment attempt : previous) {
             if (attempt.getStatus() == PaymentStatus.PENDING || attempt.getStatus() == PaymentStatus.PROCESSING) {
@@ -179,26 +190,6 @@ public class PaymentService {
                             "Giao dịch trước đã được xác minh thành công — không thể tạo giao dịch mới");
                 }
                 if (outcome == PaymentOutcome.UNKNOWN) {
-                    // ── UC-03: lần thử trước chưa rõ kết quả ──────────────────
-                    // KHÔNG chặn vô điều kiện: QueryDR trên VNPay Sandbox luôn trả
-                    // `vnp_ResponseCode=99` ("Unexpected error") ⇒ nếu chặn, khách
-                    // KHÔNG BAO GIỜ thử lại được dù booking vẫn còn trong hạn 10 phút
-                    // (dead-end). Đây chính là lỗi "bấm thanh toán lại bị báo
-                    // PAYMENT_NOT_RETRYABLE" mà khách gặp phải.
-                    //
-                    // Vì sao vẫn AN TOÀN khi cho tạo attempt mới?
-                    //  • Mỗi attempt có `txnRef` RIÊNG ⇒ nếu khách thanh toán cả hai
-                    //    lần, ta nhận ra 2 giao dịch khác nhau ở VNPay.
-                    //  • Giao dịch cũ vẫn ở PENDING/PROCESSING ⇒ khi callback/IPN/
-                    //    Return về sau, nó sẽ được áp dụng bình thường.
-                    //  • Nếu giao dịch cũ thực sự THÀNH CÔNG, `applyVnPayResult` →
-                    //    `confirmBookingAfterVerifiedPayment` đánh dấu DUPLICATE cho
-                    //    giao dịch dư ⇒ không xác nhận Booking 2 lần, không ghi nhận
-                    //    doanh thu 2 lần (UC-04). Khoản tiền dư chuyển sang quy trình
-                    //    hoàn tiền/đối soát ⇒ KHÔNG mất tiền của khách.
-                    //
-                    // ⇒ Vẫn QueryDR trước (để bắt được case đã thành công mà chưa
-                    //   có callback), nhưng UNKNOWN chỉ mang tính cảnh báo, KHÔNG chặn.
                     log.warn("[Payment][UC-03] txnRef={} chưa xác minh được kết quả (QueryDR trả 99 trên Sandbox). "
                                     + "Vẫn cho tạo lần thử mới — booking còn trong hạn, giao dịch cũ sẽ được đối soát khi có callback.",
                             attempt.getTxnRef());
@@ -209,17 +200,40 @@ public class PaymentService {
             }
         }
 
-        // ── Đóng các giao dịch cũ đã bị BỎ RƠI ────────────────────────────────
-        // Giao dịch #1 (mở trình duyệt VNPay rồi quay lại app) bị bỏ rơi ở
-        // PENDING/PROCESSING. Khi khách bấm "Thanh toán" LẦN 2, giao dịch #1
-        // không còn ý nghĩa (khách đã quyết định thanh toán bằng giao dịch mới)
-        // ⇒ đánh dấu SUPERSEDED để không treo vô thời hạn.
-        //
-        // ⚠️ Giao dịch cũ vẫn có thể "thành công" ở VNPay nếu khách hoàn tất ở
-        // cửa sổ trình duyệt cũ ⇒ callback về sau sẽ được `applyVnPayResult`
-        // xử lý ⇒ `confirmBookingAfterVerifiedPayment` đánh dấu DUPLICATE
-        // (khoản tiền dư) ⇒ không xác nhận Booking 2 lần. KHÔNG mất tiền khách.
-        supersedeStrandedAttempts(bookingId, previous);
+        // Bước 3: khoá theo ĐÚNG THỨ TỰ chuẩn `Payment (theo id ASC) → Booking` khớp 100% với
+        // `processIpn` / `processReturn` / `queryAndResolve` để loại bỏ hoàn toàn AB-BA deadlock.
+        List<Long> openAttemptIds = paymentRepository.findByBooking_IdOrderByCreatedAtDesc(bookingId).stream()
+                .filter(p -> p.getStatus() == PaymentStatus.PENDING || p.getStatus() == PaymentStatus.PROCESSING)
+                .map(Payment::getId)
+                .sorted()
+                .toList();
+        List<Payment> lockedAttempts = new java.util.ArrayList<>(openAttemptIds.size());
+        for (Long attemptId : openAttemptIds) {
+            paymentRepository.findByIdForUpdate(attemptId).ifPresent(lockedAttempts::add);
+        }
+
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        if (booking.getStatus() == BookingStatus.CONFIRMED || booking.getStatus() == BookingStatus.COMPLETED) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_SUCCEEDED,
+                    "Booking đã được thanh toán thành công — không cần tạo giao dịch mới");
+        }
+        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+            throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
+                    "Booking đang ở trạng thái " + booking.getStatus() + " — không thể thanh toán");
+        }
+        if (booking.isDeadlinePassed(Instant.now())) {
+            throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
+                    "Booking đã hết hạn thanh toán (10 phút) — không thể tạo giao dịch mới");
+        }
+        if (lockedAttempts.stream().anyMatch(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                || paymentRepository.existsByBooking_IdAndStatus(bookingId, PaymentStatus.SUCCESS)) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_SUCCEEDED,
+                    "Booking đã có giao dịch thanh toán thành công");
+        }
+
+        // Đóng các giao dịch cũ đã bị bỏ rơi (đã khoá ở bước trên ⇒ không gây race với IPN).
+        supersedeStrandedAttempts(bookingId, lockedAttempts);
 
         // ── Tạo Payment attempt mới ───────────────────────────────────────────
         Instant now = Instant.now();
@@ -309,23 +323,34 @@ public class PaymentService {
 
         String txnRef = params.get("vnp_TxnRef");
         if (txnRef == null || txnRef.isBlank()) {
-            return ipnResponse("99", "Missing vnp_TxnRef");
+            return ipnResponse("01", "Order not found");
         }
 
         Payment payment = paymentRepository.findByTxnRefForUpdate(txnRef).orElse(null);
         if (payment == null) {
             log.warn("[Payment][IPN] Không tìm thấy payment với txnRef={}", txnRef);
-            return ipnResponse("99", "Transaction not found");
+            return ipnResponse("01", "Order not found");
         }
 
+        // Bắt buộc kiểm tra số tiền khớp với đơn hàng theo chuẩn VNPay 2.1.0 (trả RspCode 04 khi lệch).
+        try {
+            verifyAmountMatchesBooking(payment, params, true);
+        } catch (AppException ex) {
+            log.warn("[Payment][IPN] txnRef={} lệch số tiền: {}", txnRef, ex.getMessage());
+            return ipnResponse("04", "Invalid amount");
+        }
+
+        boolean alreadyConfirmed = payment.getStatus() == PaymentStatus.SUCCESS;
         payment.setIpnCount(payment.getIpnCount() + 1);
         paymentRepository.save(payment);
 
         PaymentOutcome outcome = applyVnPayResult(payment, params, "IPN");
         log.info("[Payment][IPN] txnRef={} kết quả={} ipnCount={}", txnRef, outcome, payment.getIpnCount());
 
-        // IPN trả "00" (Success) khi đã cập nhật thành công — kể cả khi là callback trùng,
-        // vì trạng thái đã đúng và VNPay cần biết là đã nhận.
+        // Callback trùng cho cùng txnRef đã xác nhận trước đó → trả mã 02 theo chuẩn VNPay 2.1.0.
+        if (alreadyConfirmed && outcome == PaymentOutcome.DUPLICATE) {
+            return ipnResponse("02", "Order already confirmed");
+        }
         return ipnResponse("00", "Confirm Success");
     }
 
@@ -393,21 +418,12 @@ public class PaymentService {
             checkOwnership(payment.getBooking(), touristId);
         }
 
-        // ── Kiểm tra số tiền khớp với đơn hàng ───────────────────────────────
-        // Chữ ký hợp lệ KHÔNG đủ: kết quả trả về có thể là của một giao dịch khác
-        // (VD khách mở nhiều tab VNPay). Nếu số tiền không khớp với đơn thì KHÔNG
-        // được xác nhận Booking — trả về lỗi rõ ràng cho khách.
-        verifyAmountMatchesBooking(payment, params);
-
-        // Return URL ĐÃ ĐƯỢC VNPay KÝ ⇒ là nguồn xác minh ĐÁNG TIN CẬY.
-        // Nếu nó nói rõ "thành công" thì phải ÁP DỤNG kết quả đó, bất kể trạng
-        // thái hiện tại của giao dịch trong DB — nếu không, khách đã trả tiền
-        // vẫn thấy "đang chờ thanh toán" (đúng triệu chứng đã gặp).
-        //
-        // ⚠️ `SUCCESS` là trạng thái cuối, áp dụng lại là idempotent (callback
-        // trùng) ⇒ vẫn trả về luôn, không cần đi qua `applyVnPayResult`.
         boolean signedSuccess = VNPAY_RESPONSE_SUCCESS.equals(params.get("vnp_ResponseCode"))
                 && VNPAY_STATUS_SUCCESS.equals(params.get("vnp_TransactionStatus"));
+
+        // ── Kiểm tra số tiền khớp với đơn hàng ───────────────────────────────
+        // Khi Return URL báo thành công (00/00), bắt buộc phải có vnp_Amount hợp lệ và khớp đơn hàng.
+        verifyAmountMatchesBooking(payment, params, signedSuccess);
 
         // Nếu đã có kết quả rõ ràng → trả về luôn, không cần truy vấn lại.
         //
@@ -425,9 +441,7 @@ public class PaymentService {
         if (payment.getStatus().isFinal()
                 && payment.getStatus() != PaymentStatus.SUPERSEDED
                 && !staleButSignedSuccess) {
-            return toVerificationResponse(payment, payment.isSuccess()
-                    ? "Thanh toán thành công"
-                    : "Thanh toán không thành công: " + (payment.getVnpMessage() != null ? payment.getVnpMessage() : ""));
+            return toVerificationResponse(payment, resolveVerificationMessage(payment));
         }
 
         // ── Kết quả trong Return URL đã được VNPay ký ⇒ áp dụng TRỰC TIẾP ──
@@ -435,9 +449,7 @@ public class PaymentService {
         if (outcome != PaymentOutcome.UNKNOWN) {
             log.info("[Payment][Return] txnRef={} kết quả={} status={}",
                     payment.getTxnRef(), outcome, payment.getStatus());
-            return toVerificationResponse(payment, payment.isSuccess()
-                    ? "Thanh toán thành công"
-                    : "Thanh toán không thành công: " + (payment.getVnpMessage() != null ? payment.getVnpMessage() : ""));
+            return toVerificationResponse(payment, resolveVerificationMessage(payment));
         }
 
         // Return URL không mang kết quả rõ ràng (VD khách bấm "Hủy" ở trang VNPay,
@@ -451,9 +463,7 @@ public class PaymentService {
             return toVerificationResponse(payment, "Chưa xác minh được kết quả thanh toán. Vui lòng kiểm tra lại sau.");
         }
 
-        return toVerificationResponse(payment, payment.isSuccess()
-                ? "Thanh toán thành công"
-                : "Thanh toán không thành công: " + (payment.getVnpMessage() != null ? payment.getVnpMessage() : ""));
+        return toVerificationResponse(payment, resolveVerificationMessage(payment));
     }
 
     // ── Timeout / expiry ──────────────────────────────────────────────────────
@@ -763,6 +773,11 @@ public class PaymentService {
         // thất bại, KHÔNG phải "chưa rõ" — nếu coi là chưa rõ thì giao dịch kẹt
         // ở PROCESSING vô thời hạn và khách không bao giờ được thử lại.
         if (VNPAY_RESPONSE_CANCELLED.equals(responseCode)) {
+            if (payment.getStatus() == PaymentStatus.SUCCESS) {
+                log.warn("[Payment][{}] txnRef={} đã SUCCESS trước đó — bỏ qua callback CANCELLED (ResponseCode={}).",
+                        source, payment.getTxnRef(), responseCode);
+                return PaymentOutcome.SUCCESS;
+            }
             payment.setVnpResponseCode(responseCode);
             payment.setVnpTransactionStatus(transactionStatus);
             payment.markCancelled(responseCode, transactionStatus, message != null && !message.isBlank()
@@ -789,6 +804,11 @@ public class PaymentService {
         }
 
         if (!txSuccess) {
+            if (payment.getStatus() == PaymentStatus.SUCCESS) {
+                log.warn("[Payment][{}] txnRef={} đã SUCCESS trước đó — bỏ qua callback non-success (status={}).",
+                        source, payment.getTxnRef(), transactionStatus);
+                return PaymentOutcome.SUCCESS;
+            }
             // Trạng thái giao dịch rõ ràng: thất bại / đang xử lý / bị nghi ngờ gian lận.
             boolean definitiveFailure = VNPAY_STATUS_FAILED.equals(transactionStatus)
                     || VNPAY_STATUS_SUSPECTED_FRAUD.equals(transactionStatus)
@@ -858,6 +878,14 @@ public class PaymentService {
             payment.setNote("Thanh toán trùng: Booking đã được giao dịch khác thanh toán thành công. "
                     + "Khoản tiền này được giữ lại để chuyển sang quy trình hoàn tiền/đối soát.");
             paymentRepository.save(payment);
+            createSystemRefundIfAbsent(
+                    booking,
+                    payment,
+                    "DUPLICATE_PAYMENT",
+                    "Hoàn tiền giao dịch thanh toán trùng lặp",
+                    "Hệ thống tự động ghi nhận giao dịch thanh toán trùng " + payment.getTxnRef()
+                            + " cho đơn " + booking.getBookingCode() + " (đơn đã được xác nhận bởi giao dịch trước)."
+            );
             log.warn("[Payment] txnRef={} là khoản tiền DƯ — booking {} đã được thanh toán bởi giao dịch khác.",
                     payment.getTxnRef(), booking.getId());
             return PaymentOutcome.DUPLICATE;
@@ -882,6 +910,7 @@ public class PaymentService {
 
         // Ghi nhận doanh thu ProviderProfile — CHỈ ghi nhận một lần cho giao dịch này.
         recordProviderRevenue(booking, payment);
+        triggerAutoInvitations(booking);
         notifyBookingConfirmed(booking, payment);
 
         log.info("[Payment] Đã xác nhận booking {} sau khi xác minh thanh toán (txnRef={}, paidAt={}).",
@@ -1058,6 +1087,7 @@ public class PaymentService {
             booking.confirm(paidAt);
             bookingRepository.save(booking);
             recordProviderRevenue(booking, payment);
+            triggerAutoInvitations(booking);
             notifyBookingConfirmed(booking, payment);
             payment.setNote("Thanh toán đến muộn nhưng vẫn còn chỗ — đã xác nhận lại Booking.");
             paymentRepository.save(payment);
@@ -1066,10 +1096,18 @@ public class PaymentService {
             return PaymentOutcome.SUCCESS;
         }
 
-        // Không còn chỗ → chuyển sang quy trình tài chính / hoàn tiền.
+        // Không còn chỗ → chuyển sang quy trình tài chính / hoàn tiền & tự tạo yêu cầu hoàn cho Admin.
         payment.setNote("Thanh toán đến muộn: Booking đã hết hạn và không còn sức chứa để giữ lại slot. "
                 + "Khoản tiền được ghi nhận và chuyển sang quy trình hoàn tiền/đối soát.");
         paymentRepository.save(payment);
+        createSystemRefundIfAbsent(
+                booking,
+                payment,
+                "LATE_PAYMENT_NO_CAPACITY",
+                "Hoàn tiền do thanh toán sau hạn giữ chỗ và tour đã hết chỗ",
+                "Hệ thống tự động tạo yêu cầu hoàn tiền cho giao dịch " + payment.getTxnRef()
+                        + " của đơn " + booking.getBookingCode() + " do thanh toán đến sau hạn 10 phút và không còn đủ chỗ."
+        );
         log.warn("[Payment] Thanh toán đến muộn và không còn sức chứa — booking {} chuyển sang quy trình hoàn tiền.",
                 booking.getId());
         notifications.send(NotificationType.PAYMENT_SUCCESS)
@@ -1148,9 +1186,20 @@ public class PaymentService {
                 if (tourSlot.getCapacity() == null || tourSlot.getBookedCount() == null) {
                     return false;
                 }
-                // bookedCount đã bao gồm chỗ của booking này ⇒ sức chứa còn trống
-                // là capacity - bookedCount + count (phần của chính booking đang giữ).
-                if (tourSlot.getCapacity() - tourSlot.getBookedCount() + count < count) {
+                // Nếu slot đã ghép đoàn (APPROVED), kiểm tra theo tổng sức chứa mergedCapacity.
+                var approvedMerge = tourMergeRepository.findApprovedBySlotId(tourSlot.getId()).orElse(null);
+                if (approvedMerge != null && approvedMerge.getMergedCapacity() != null) {
+                    int hostBooked = approvedMerge.getHostSlot() != null && approvedMerge.getHostSlot().getBookedCount() != null
+                            ? approvedMerge.getHostSlot().getBookedCount() : 0;
+                    int guestBooked = approvedMerge.getGuestSlot() != null && approvedMerge.getGuestSlot().getBookedCount() != null
+                            ? approvedMerge.getGuestSlot().getBookedCount() : 0;
+                    if (hostBooked + guestBooked > approvedMerge.getMergedCapacity()) {
+                        return false;
+                    }
+                    continue;
+                }
+                // hold chưa được release ⇒ bookedCount đã bao gồm count của booking này.
+                if (tourSlot.getBookedCount() > tourSlot.getCapacity()) {
                     return false;
                 }
                 continue;
@@ -1160,8 +1209,9 @@ public class PaymentService {
             if (slot == null) {
                 return false;
             }
+            // hold chưa được release ⇒ bookedTourCount đã bao gồm chính booking này.
             if (slot.getMaxTourPerDay() == null || slot.getBookedTourCount() == null
-                    || slot.getBookedTourCount() >= slot.getMaxTourPerDay()) {
+                    || slot.getBookedTourCount() > slot.getMaxTourPerDay()) {
                 return false;
             }
         }
@@ -1384,9 +1434,13 @@ public class PaymentService {
      *
      * @throws AppException {@link ErrorCode#PAYMENT_AMOUNT_MISMATCH} khi không khớp
      */
-    private void verifyAmountMatchesBooking(Payment payment, Map<String, String> params) {
+    private void verifyAmountMatchesBooking(Payment payment, Map<String, String> params, boolean requirePresent) {
         String rawAmount = params.get("vnp_Amount");
         if (rawAmount == null || rawAmount.isBlank()) {
+            if (requirePresent) {
+                throw new AppException(ErrorCode.PAYMENT_AMOUNT_MISMATCH,
+                        "Thiếu thông tin số tiền (vnp_Amount) trong phản hồi từ VNPay");
+            }
             return;
         }
         long vnpAmount;
@@ -1400,12 +1454,96 @@ public class PaymentService {
         BigDecimal expected = payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO;
         long expectedX100 = VnPayProperties.toVnPayAmount(expected);
         if (vnpAmount != expectedX100) {
-            log.warn("[Payment][Return] txnRef={} SỐ TIỀN KHÔNG KHỚP: VNPay={} đơn hàng={} (x100).",
+            log.warn("[Payment] txnRef={} SỐ TIỀN KHÔNG KHỚP: VNPay={} đơn hàng={} (x100).",
                     payment.getTxnRef(), vnpAmount, expectedX100);
             throw new AppException(ErrorCode.PAYMENT_AMOUNT_MISMATCH,
                     "Số tiền thanh toán không khớp với đơn hàng (VNPay: "
                             + expected.toPlainString() + " " + payment.getCurrency() + ")");
         }
+    }
+
+    /** Gửi lời mời tự động cho hành khách người lớn SAU KHI Booking đã xác nhận thanh toán thành công. */
+    private void triggerAutoInvitations(Booking booking) {
+        if (booking == null || booking.getId() == null || booking.getTourist() == null) {
+            return;
+        }
+        try {
+            invitationService.autoInviteForNewBooking(booking, booking.getTourist().getId());
+        } catch (Exception ex) {
+            log.warn("[Payment] Không gửi được lời mời tự động cho booking {}: {}",
+                    booking.getId(), ex.getMessage());
+        }
+    }
+
+    /**
+     * Tự động tạo yêu cầu hoàn tiền cho các trường hợp hệ thống thu thừa / thanh toán muộn hết chỗ
+     * để Admin thấy ngay trong hàng đợi xử lý, tránh thất lạc tiền của khách.
+     */
+    private void createSystemRefundIfAbsent(Booking booking, Payment payment, String refundSource,
+                                            String reasonSummary, String reasonDetail) {
+        if (booking == null || payment == null || booking.getTourist() == null || payment.getAmount() == null) {
+            return;
+        }
+        try {
+            List<RefundRequest> existing = refundRepository.findByPayment_IdOrderByCreatedAtDesc(payment.getId());
+            boolean hasActive = existing.stream().anyMatch(r -> r.getStatus() != RefundStatus.REJECTED
+                    && r.getStatus() != RefundStatus.CANCELLED);
+            if (hasActive) {
+                return;
+            }
+            String refundCode = "RF" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
+            RefundRequest req = RefundRequest.builder()
+                    .refundCode(refundCode)
+                    .payment(payment)
+                    .tourist(booking.getTourist())
+                    .status(RefundStatus.PENDING_REVIEW)
+                    .declaredReason(RefundReason.PLATFORM_FAULT)
+                    .reasonSummary(reasonSummary)
+                    .reasonDetail(reasonDetail)
+                    .refundSource(refundSource)
+                    .proposedAmount(payment.getAmount())
+                    .policyBaseAmount(payment.getAmount())
+                    .policyRequestTime(Instant.now())
+                    .currency(payment.getCurrency() != null ? payment.getCurrency() : "VND")
+                    .contactEmail(booking.getTourist().getEmail())
+                    .build();
+            refundRepository.save(req);
+            notifications.queueChanged(Role.ADMIN, NotificationPublisher.Queue.REFUND_REVIEW);
+            log.info("[Payment] Đã tự động tạo yêu cầu hoàn tiền {} (source={}) cho payment {}",
+                    refundCode, refundSource, payment.getId());
+        } catch (Exception ex) {
+            log.error("[Payment] Không thể tự động tạo yêu cầu hoàn tiền cho payment {}: {}",
+                    payment.getId(), ex.getMessage(), ex);
+        }
+    }
+
+    private boolean requiresRefundAfterSuccess(Payment payment) {
+        if (payment == null || !payment.isSuccess()) {
+            return false;
+        }
+        if (payment.isDuplicatePayment()) {
+            return true;
+        }
+        Booking booking = payment.getBooking();
+        return booking != null
+                && booking.getStatus() != BookingStatus.CONFIRMED
+                && booking.getStatus() != BookingStatus.COMPLETED;
+    }
+
+    private String resolveVerificationMessage(Payment payment) {
+        if (!payment.isSuccess()) {
+            return "Thanh toán không thành công: " + (payment.getVnpMessage() != null ? payment.getVnpMessage() : "");
+        }
+        if (payment.isDuplicatePayment()) {
+            return "Giao dịch thanh toán trùng lặp: đơn hàng đã được xác nhận từ giao dịch trước. Hệ thống đã ghi nhận chuyển hoàn khoản tiền này.";
+        }
+        Booking booking = payment.getBooking();
+        if (booking != null
+                && booking.getStatus() != BookingStatus.CONFIRMED
+                && booking.getStatus() != BookingStatus.COMPLETED) {
+            return "Đã nhận khoản thanh toán nhưng đơn đã hết hạn giữ chỗ và không còn đủ chỗ trống. Hệ thống đã tạo yêu cầu hoàn tiền cho bạn.";
+        }
+        return "Thanh toán thành công";
     }
 
     private String buildOrderInfo(Booking booking) {
@@ -1451,6 +1589,8 @@ public class PaymentService {
                 .amount(payment.getAmount())
                 .vnpTransactionNo(payment.getVnpTransactionNo())
                 .bookingStatus(booking != null && booking.getStatus() != null ? booking.getStatus().name() : null)
+                .duplicatePayment(payment.isDuplicatePayment())
+                .requiresRefund(requiresRefundAfterSuccess(payment))
                 .message(message)
                 .build();
     }

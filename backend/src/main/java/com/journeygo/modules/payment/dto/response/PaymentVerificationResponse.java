@@ -18,5 +18,9 @@ public record PaymentVerificationResponse(
         @Schema(description = "Số tiền (VND)") BigDecimal amount,
         @Schema(description = "Mã giao dịch VNPay") String vnpTransactionNo,
         @Schema(description = "Trạng thái booking sau khi xử lý") String bookingStatus,
+        @Schema(description = "Giao dịch trùng lặp (booking đã được thanh toán bởi giao dịch khác)")
+        Boolean duplicatePayment,
+        @Schema(description = "Tiền đã nhận nhưng cần chuyển sang quy trình hoàn tiền/đối soát (hết chỗ hoặc thanh toán trùng)")
+        Boolean requiresRefund,
         @Schema(description = "Thông điệp") String message
 ) {}
