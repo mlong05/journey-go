@@ -102,7 +102,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             GROUP BY b.tour.tourId, b.experienceDate, b.status
             """)
@@ -127,11 +127,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             FROM Booking b
             WHERE b.tour.createdBy.id = :providerId
               AND b.experienceDate BETWEEN :from AND :to
+              AND b.status <> com.journeygo.modules.booking.entity.enums.BookingStatus.CANCELLED
               AND EXISTS (
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             GROUP BY b.tour.tourId, b.experienceDate
             """)
@@ -143,6 +144,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     List<Booking> findByTour_TourIdOrderByCreatedAtDesc(Long tourId);
 
     List<Booking> findByStatus(BookingStatus status);
+
+    Page<Booking> findByStatus(BookingStatus status, Pageable pageable);
 
     /**
      * Lấy Booking kèm khóa pessimistic write — dùng khi cần đảm bảo tính nguyên tử khi

@@ -115,6 +115,7 @@ class BookingServiceCancelExpiredTest {
         Booking booking = expiredBooking();
         booking.setPaymentDeadline(Instant.now().plus(5, ChronoUnit.MINUTES));
         when(bookingRepository.findByIdWithRelations(999L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(999L)).thenReturn(Optional.of(booking));
 
         bookingService.cancelBooking(999L, 100L, false, "Hủy");
 

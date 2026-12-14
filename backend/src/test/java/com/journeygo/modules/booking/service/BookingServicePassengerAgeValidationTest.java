@@ -142,10 +142,10 @@ class BookingServicePassengerAgeValidationTest {
         CreateBookingRequest req = requestWith(List.of(
                 new CreateBookingRequest.PassengerRequest(
                         "Khach lon", LocalDate.of(1996, 1, 1), "MALE",
-                        "adult@test.com", GuestType.ADULT),
+                        "adult@test.com", GuestType.ADULT, "079196000001"),
                 new CreateBookingRequest.PassengerRequest(
                         "Be nho lam tre em", LocalDate.of(1996, 1, 1), "MALE",
-                        null, GuestType.CHILD)
+                        null, GuestType.CHILD, "079196000002")
         ));
 
         AppException ex = assertThrows(AppException.class,
@@ -188,7 +188,7 @@ class BookingServicePassengerAgeValidationTest {
         CreateBookingRequest req = requestWith(List.of(
                 new CreateBookingRequest.PassengerRequest(
                         "Khach lon", LocalDate.of(1992, 1, 1), "MALE",
-                        "adult@test.com", GuestType.ADULT),
+                        "adult@test.com", GuestType.ADULT, "079192000001"),
                 new CreateBookingRequest.PassengerRequest(
                         "Be", childBirth, "MALE", null, GuestType.CHILD)
         ));
@@ -223,7 +223,7 @@ class BookingServicePassengerAgeValidationTest {
         CreateBookingRequest req = requestWith(List.of(
                 new CreateBookingRequest.PassengerRequest(
                         "Khach lon", LocalDate.of(1992, 1, 1), "MALE",
-                        "adult@test.com", GuestType.ADULT),
+                        "adult@test.com", GuestType.ADULT, "079192000002"),
                 new CreateBookingRequest.PassengerRequest(
                         "Be", childBirth, "MALE", null, null)
         ));
