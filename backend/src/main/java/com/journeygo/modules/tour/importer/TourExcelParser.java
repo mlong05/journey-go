@@ -181,6 +181,8 @@ final class TourExcelParser {
         }
 
         Integer durationMinutes = null, durationDays = null, durationNights = null;
+        Boolean accommodationIncluded = null;
+        String accommodation = null;
         if (format == TourFormat.DAY_TRIP) {
             durationMinutes = readDayTripMinutes(general, fieldRows);
         } else if (format == TourFormat.MULTI_DAY) {
@@ -189,6 +191,13 @@ final class TourExcelParser {
             if (durationDays != null && durationNights != null && durationNights > durationDays) {
                 fieldError(fieldRows, Field.NIGHTS, "Số đêm không được lớn hơn số ngày");
             }
+            locate(fieldRows, Field.ACCOMMODATION_INCLUDED, "basic.accommodationIncluded");
+            accommodationIncluded = toYesNo(
+                    valueCell(general, fieldRows, Field.ACCOMMODATION_INCLUDED),
+                    SHEET_GENERAL,
+                    fieldRows.get(Field.ACCOMMODATION_INCLUDED),
+                    Field.ACCOMMODATION_INCLUDED.label);
+            accommodation = readText(general, fieldRows, Field.ACCOMMODATION, "basic.accommodation");
         }
 
         result.basicInfo = new TourWizardRequests.BasicInfo(
@@ -200,6 +209,8 @@ final class TourExcelParser {
                 durationMinutes,
                 durationDays,
                 durationNights,
+                accommodationIncluded,
+                accommodation,
                 readCatalog(general, fieldRows, Field.REGION, "basic.regionId", regionIds, "Khu vực"),
                 readCatalog(general, fieldRows, Field.THEME, "basic.themeId", themeIds, "Chủ đề"),
                 readText(general, fieldRows, Field.DESCRIPTION, "basic.description"),
@@ -784,7 +795,7 @@ final class TourExcelParser {
         return null;
     }
 
-    private Boolean toYesNo(Cell cell, String sheet, int r, String column) {
+    private Boolean toYesNo(Cell cell, String sheet, Integer r, String column) {
         String text = cellText(cell);
         if (text == null) return null;
         String key = normalize(text);

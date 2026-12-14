@@ -531,6 +531,8 @@ public class TourDraftService {
                 .durationMinutes(source.getDurationMinutes())
                 .durationDays(source.getDurationDays())
                 .durationNights(source.getDurationNights())
+                .accommodationIncluded(source.getAccommodationIncluded())
+                .accommodation(source.getAccommodation())
                 .region(source.getRegion())
                 .theme(source.getTheme())
                 .description(source.getDescription())

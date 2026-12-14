@@ -173,6 +173,20 @@ class TourExcelParserTest {
             // Tour nhiều ngày giữ toàn bộ lịch trình, không cảnh báo
             assertTrue(r.warnings.isEmpty());
         }
+
+        try (XSSFWorkbook wb = template(true)) {
+            Sheet general = wb.getSheet(SHEET_GENERAL);
+            set(general, generalRow(Field.FORMAT), 1, FORMAT_MULTI_DAY);
+            set(general, generalRow(Field.DAYS), 1, "2");
+            set(general, generalRow(Field.NIGHTS), 1, "1");
+            set(general, generalRow(Field.ACCOMMODATION_INCLUDED), 1, YES);
+            set(general, generalRow(Field.ACCOMMODATION), 1, "Khách sạn 3 sao");
+
+            TourExcelParser.Result r = parse(wb);
+            assertTrue(r.errors.isEmpty(), () -> "Không mong có lỗi: " + r.errors);
+            assertEquals(Boolean.TRUE, r.basicInfo.accommodationIncluded());
+            assertEquals("Khách sạn 3 sao", r.basicInfo.accommodation());
+        }
     }
 
     @Test
