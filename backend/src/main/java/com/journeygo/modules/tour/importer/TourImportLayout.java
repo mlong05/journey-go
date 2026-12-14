@@ -53,6 +53,8 @@ final class TourImportLayout {
         DURATION_MINUTES("Thời lượng (phút)", "Tour trong ngày: số phút lẻ, ví dụ 30 → 4 giờ 30 phút."),
         DAYS("Số ngày", "Tour nhiều ngày: từ 2 ngày trở lên."),
         NIGHTS("Số đêm", "Tour nhiều ngày: không lớn hơn số ngày."),
+        ACCOMMODATION_INCLUDED("Bao gồm lưu trú", "Tour nhiều ngày: chọn Có / Không."),
+        ACCOMMODATION("Loại hình lưu trú", "Bắt buộc khi Bao gồm lưu trú = Có. Ví dụ: Khách sạn 3 sao hoặc tương đương."),
         REGION("Khu vực", "Chọn trong danh sách."),
         THEME("Chủ đề", "Chọn trong danh sách."),
         DESCRIPTION("Mô tả tour", "Giới thiệu tổng quan về tour."),

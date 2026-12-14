@@ -182,6 +182,7 @@ final class TourImportTemplateBuilder {
             switch (field) {
                 case VISIBILITY -> explicitDropdown(sheet, r, r, 1, VISIBILITY_ALL, VISIBILITY_SPECIFIC);
                 case FORMAT -> explicitDropdown(sheet, r, r, 1, FORMAT_DAY_TRIP, FORMAT_MULTI_DAY);
+                case ACCOMMODATION_INCLUDED -> explicitDropdown(sheet, r, r, 1, YES, NO);
                 case REGION -> listDropdown(sheet, r, 1, 0, regions.size());
                 case THEME -> listDropdown(sheet, r, 1, 1, themes.size());
                 default -> { }

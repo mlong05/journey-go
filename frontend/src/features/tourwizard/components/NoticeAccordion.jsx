@@ -54,9 +54,9 @@ export default function NoticeAccordion({ tour, compact = false, title = "Nhữn
                   <st.Icon size={compact ? 14 : 16} />
                 </span>
                 <span className={`flex-1 font-semibold text-slate-800 ${compact ? "text-xs" : "text-sm"}`}>{s.label}</span>
-                {empty
-                  ? <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-400">Chưa nhập</span>
-                  : <span className="shrink-0 text-[11px] font-semibold text-slate-400">{lines.length} ý</span>}
+                {empty && (
+                  <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-400">Chưa nhập</span>
+                )}
                 <ChevronDown size={compact ? 14 : 16} className={`shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
               </button>
               {/* grid-rows 0fr → 1fr: trượt mở/đóng mượt, không cần đo chiều cao */}
