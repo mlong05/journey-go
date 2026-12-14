@@ -93,6 +93,7 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
   // ── 5. Tài khoản nhận tiền ────────────────────────────────────────────────
   final TextEditingController _accountController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _otherBankController = TextEditingController();
   String _bankName = '';
 
   // ── 6. Thông tin liên hệ & xác nhận ───────────────────────────────────────
@@ -124,6 +125,7 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
     _detailController.dispose();
     _accountController.dispose();
     _nameController.dispose();
+    _otherBankController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
     super.dispose();
@@ -190,25 +192,32 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
 
   // ── Validate ──────────────────────────────────────────────────────────────
 
+  static final RegExp _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final RegExp _phoneRe = RegExp(r'^(0|\+84)\d{8,10}$');
+  static final RegExp _accountRe = RegExp(r'^\d{6,34}$');
+
+  String get _resolvedBankName => _bankName == kOtherBankOption.value
+      ? _otherBankController.text.trim()
+      : _bankName.trim();
+
   bool get _canSubmit {
     if (_summaryController.text.trim().isEmpty) return false;
-    if (_detailController.text.trim().isEmpty) return false;
-    if (_accountController.text.trim().isEmpty) return false;
-    if (_nameController.text.trim().isEmpty) return false;
-    if (_bankName.isEmpty) return false;
-    if (_phoneController.text.trim().isEmpty) return false;
-    if (_emailController.text.trim().isEmpty) return false;
+    if (_detailController.text.trim().length < 10) return false;
+    final accDigits = _accountController.text.replaceAll(RegExp(r'\s+'), '');
+    if (!_accountRe.hasMatch(accDigits)) return false;
+    if (_nameController.text.trim().length < 2) return false;
+    if (_resolvedBankName.isEmpty) return false;
+    final phoneDigits = _phoneController.text.replaceAll(RegExp(r'[\s.\-]'), '');
+    if (!_phoneRe.hasMatch(phoneDigits)) return false;
+    if (!_emailRe.hasMatch(_emailController.text.trim())) return false;
     if (!_hasReceiptImage) return false;
     if (!_agreed) return false;
     return true;
   }
 
   /// Đã đính kèm ít nhất MỘT ẢNH biên lai giao dịch thành công hay chưa.
-  ///
-  /// ⚠️ Bắt buộc: khách phải tải lên ảnh chụp biên lai giao dịch thành công
-  /// (không tính video) để quản trị viên đối chiếu được số tiền.
-  bool get _hasReceiptImage =>
-      _files.any((f) => !f.isVideo && !f.failed);
+  /// Không loại trừ file đang bị `failed` để khách có thể bấm gửi lại (re-upload) sau lỗi mạng tạm thời.
+  bool get _hasReceiptImage => _files.any((f) => !f.isVideo);
 
   // ── Bằng chứng ─────────────────────────────────────────────────────────────
 
@@ -253,11 +262,19 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
   }
 
   /// Tải bằng chứng lên Cloudinary trước khi gửi yêu cầu.
+  /// Bỏ qua các file đã có `remoteUrl` để tránh tải trùng khi người dùng bấm thử lại.
   Future<List<String>> _uploadFiles() async {
     final urls = <String>[];
     for (var i = 0; i < _files.length; i++) {
       final file = _files[i];
-      setState(() => file.uploading = true);
+      if (file.remoteUrl != null && file.remoteUrl!.isNotEmpty) {
+        urls.add(file.remoteUrl!);
+        continue;
+      }
+      setState(() {
+        file.uploading = true;
+        file.failed = false;
+      });
       try {
         final url = file.isVideo
             ? await ApiClient.uploadVideo(file.localPath)
@@ -317,10 +334,10 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
         reasonSummary: _summaryController.text.trim(),
         reasonDetail: _detailController.text.trim(),
         evidenceAttachments: urls,
-        bankAccountNumber: _accountController.text.trim(),
+        bankAccountNumber: _accountController.text.replaceAll(RegExp(r'\s+'), ''),
         bankAccountName: _nameController.text.trim(),
-        bankName: _bankName,
-        contactPhone: _phoneController.text.trim(),
+        bankName: _resolvedBankName,
+        contactPhone: _phoneController.text.replaceAll(RegExp(r'[\s.\-]'), ''),
         contactEmail: _emailController.text.trim(),
       );
 
@@ -345,17 +362,24 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
     if (_summaryController.text.trim().isEmpty) {
       return context.l10n.rfErrSummary;
     }
-    if (_detailController.text.trim().isEmpty) {
-      return context.l10n.rfErrDetail;
+    if (_detailController.text.trim().length < 10) {
+      return _detailController.text.trim().isEmpty
+          ? context.l10n.rfErrDetail
+          : 'Vui lòng mô tả chi tiết lý do hoàn tiền ít nhất 10 ký tự';
     }
-    if (_accountController.text.trim().isEmpty ||
-        _nameController.text.trim().isEmpty ||
-        _bankName.isEmpty) {
+    final accDigits = _accountController.text.replaceAll(RegExp(r'\s+'), '');
+    if (!_accountRe.hasMatch(accDigits)) {
+      return 'Số tài khoản ngân hàng phải gồm 6–34 chữ số';
+    }
+    if (_nameController.text.trim().length < 2 || _resolvedBankName.isEmpty) {
       return context.l10n.rfErrBank;
     }
-    if (_phoneController.text.trim().isEmpty ||
-        _emailController.text.trim().isEmpty) {
-      return context.l10n.rfErrContact;
+    final phoneDigits = _phoneController.text.replaceAll(RegExp(r'[\s.\-]'), '');
+    if (!_phoneRe.hasMatch(phoneDigits)) {
+      return 'Vui lòng nhập số điện thoại hợp lệ (9–11 chữ số)';
+    }
+    if (!_emailRe.hasMatch(_emailController.text.trim())) {
+      return 'Vui lòng nhập địa chỉ email liên hệ hợp lệ';
     }
     if (!_hasReceiptImage) {
       return context.l10n.rfErrReceipt;
@@ -828,6 +852,26 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
               ),
             ),
           ),
+          if (_bankName == kOtherBankOption.value) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _otherBankController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Nhập tên ngân hàng nhận tiền',
+                filled: true,
+                fillColor: AppCultureColors.surface,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppCultureColors.border),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1160,6 +1204,26 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
               ),
             ),
           ),
+          if (_bankName == kOtherBankOption.value) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _otherBankController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Nhập tên ngân hàng nhận tiền',
+                filled: true,
+                fillColor: AppCultureColors.surface,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppCultureColors.border),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1318,6 +1382,26 @@ class _RefundFormScreenState extends State<RefundFormScreen> {
               ),
             ),
           ),
+          if (_bankName == kOtherBankOption.value) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _otherBankController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Nhập tên ngân hàng nhận tiền',
+                filled: true,
+                fillColor: AppCultureColors.surface,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppCultureColors.border),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

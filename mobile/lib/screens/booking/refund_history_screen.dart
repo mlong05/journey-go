@@ -128,15 +128,25 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
     return context.l10n.rhAwaitingAdminTriage;
   }
 
-  List<RefundModel> get _filtered {
-    if (_filter == 'ALL') return _refunds;
-    if (_filter == 'APPROVED') {
-      return _refunds
-          .where((r) => r.isApproved || r.isProcessing || r.isManualTransferPending)
-          .toList();
+  bool _matchesFilter(RefundModel r, String filter) {
+    switch (filter) {
+      case 'ALL':
+        return true;
+      case 'PENDING_REVIEW':
+        return r.isPending;
+      case 'APPROVED':
+        return r.isApproved || r.isProcessing || r.isManualTransferPending;
+      case 'REFUNDED':
+        return r.isRefunded;
+      case 'REJECTED':
+        return r.isRejected || r.isFailed || r.status == 'CANCELLED';
+      default:
+        return r.status == filter;
     }
-    return _refunds.where((r) => r.status == _filter).toList();
   }
+
+  List<RefundModel> get _filtered =>
+      _refunds.where((r) => _matchesFilter(r, _filter)).toList();
 
   @override
   Widget build(BuildContext context) {
@@ -177,9 +187,8 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
                 runSpacing: 8,
                 children: _filters.map((f) {
                   final isSelected = _filter == f;
-                  final count = f == 'ALL'
-                      ? _refunds.length
-                      : _refunds.where((r) => r.status == f).length;
+                  final count =
+                      _refunds.where((r) => _matchesFilter(r, f)).length;
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(
@@ -381,11 +390,14 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    // ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ chưa có tỷ lệ ⇒ chưa có
-                    // số tiền đề xuất ⇒ hiển thị "Chờ phân loại" thay vì "0 đ".
+                    // Chỉ hiển thị "Chờ phân loại" khi đang PENDING_REVIEW và chưa có số tiền.
                     refund.displayAmount != null && refund.displayAmount! > 0
                         ? refund.formattedEffectiveAmount
-                        : context.l10n.bdAwaitingTriage,
+                        : refund.isPending
+                            ? context.l10n.bdAwaitingTriage
+                            : (refund.isRefunded || refund.isApproved)
+                                ? '0 đ (Không hoàn)'
+                                : '0 đ',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -398,9 +410,11 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
                   const SizedBox(height: 3),
                   Text(
                     refund.displayAmount != null && refund.displayAmount! > 0
-                        ? (refund.refundRatePercent > 0
-                            ? context.l10n.rfRefundPercent(refund.refundRatePercent)
-                            : context.l10n.rhNoRefund)
+                        ? (refund.isPassengerChange
+                            ? context.l10n.rfRefundPercent(100)
+                            : refund.refundRatePercent > 0
+                                ? context.l10n.rfRefundPercent(refund.refundRatePercent)
+                                : refund.statusLabel)
                         : (refund.isPending
                             ? context.l10n.rhAwaitingAdmin
                             : context.l10n.rhNotRefunded),
@@ -408,8 +422,7 @@ class _RefundHistoryScreenState extends State<RefundHistoryScreen> {
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: refund.displayAmount != null &&
-                              refund.displayAmount! > 0 &&
-                              refund.refundRatePercent > 0
+                              refund.displayAmount! > 0
                           ? AppCultureColors.textMuted
                           : AppCultureColors.lacquer600,
                     ),

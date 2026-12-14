@@ -189,10 +189,26 @@ class _PaymentScreenState extends State<PaymentScreen> {
       return;
     }
 
-    // Thất bại / đã hủy.
+    if (event.needsRefund) {
+      await TokenStorage.clearPendingPayment(widget.bookingId);
+      if (!mounted) return;
+      setState(() {
+        _init = null;
+        _syncing = false;
+        _polling = false;
+        _statusMessage = '';
+        _error = event.message.isNotEmpty
+            ? event.message
+            : 'Đã nhận khoản thanh toán nhưng cần đối soát hoàn tiền (đơn đã hết chỗ hoặc bị thanh toán trùng).';
+      });
+      return;
+    }
+
+    // Thất bại / đã hủy ⇒ xoá `_init` cũ để lần bấm thanh toán tiếp theo tạo URL VNPay mới.
     await TokenStorage.clearPendingPayment(widget.bookingId);
     if (!mounted) return;
     setState(() {
+      _init = null;
       _syncing = false;
       _polling = false;
       _statusMessage = '';
@@ -623,6 +639,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final result = await _launcher.watchPaymentStatus(
         paymentId,
         deadline: deadline?.toIso8601String(),
+        isCancelled: () => !mounted,
         onTick: (payment) {
           if (!mounted) return;
           setState(() => _payment = payment);
@@ -634,7 +651,24 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (result.isSuccess) {
         await TokenStorage.clearPendingPayment(widget.bookingId);
         if (!mounted) return;
+        // Xác minh trạng thái Booking thực tế (phòng trường hợp LATE_PAYMENT_NO_CAPACITY: payment SUCCESS nhưng booking EXPIRED).
+        BookingModel? fresh;
+        try {
+          fresh = await _bookingService.getBookingById(widget.bookingId);
+        } catch (_) {}
+        if (!mounted) return;
+        if (fresh != null && !(fresh.isConfirmed || fresh.isCompleted)) {
+          setState(() {
+            _booking = fresh;
+            _init = null;
+            _polling = false;
+            _statusMessage = '';
+            _error = 'Đã nhận khoản thanh toán nhưng đơn đã hết hạn/hết chỗ. Hệ thống đã tạo yêu cầu hoàn tiền cho bạn.';
+          });
+          return;
+        }
         setState(() {
+          if (fresh != null) _booking = fresh;
           _polling = false;
           _statusMessage = context.l10n.paySuccessShort;
         });
@@ -678,10 +712,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
         return;
       }
 
-      // Có kết quả cuối nhưng không thành công → cho phép thử lại.
+      // Có kết quả cuối nhưng không thành công → xoá `_init` cũ để cho phép tạo giao dịch mới.
       await TokenStorage.clearPendingPayment(widget.bookingId);
       if (!mounted) return;
       setState(() {
+        _init = null;
         _polling = false;
         _statusMessage = '';
         _error = result.message?.isNotEmpty == true
@@ -727,7 +762,34 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (result.isSuccess) {
         await TokenStorage.clearPendingPayment(widget.bookingId);
         if (!mounted) return;
+        if (result.payment?.duplicatePayment == true) {
+          setState(() {
+            _payment = result.payment;
+            _init = null;
+            _syncing = false;
+            _statusMessage = '';
+            _error = 'Giao dịch thanh toán trùng lặp — hệ thống đã ghi nhận để hoàn tiền cho bạn.';
+          });
+          return;
+        }
+        BookingModel? fresh;
+        try {
+          fresh = await _bookingService.getBookingById(widget.bookingId);
+        } catch (_) {}
+        if (!mounted) return;
+        if (fresh != null && !(fresh.isConfirmed || fresh.isCompleted)) {
+          setState(() {
+            _booking = fresh;
+            _payment = result.payment;
+            _init = null;
+            _syncing = false;
+            _statusMessage = '';
+            _error = 'Đã nhận khoản thanh toán nhưng đơn đã hết hạn/hết chỗ. Hệ thống đã tạo yêu cầu hoàn tiền cho bạn.';
+          });
+          return;
+        }
         setState(() {
+          if (fresh != null) _booking = fresh;
           _payment = result.payment;
           _syncing = false;
           _statusMessage = context.l10n.paySuccessShort;
@@ -772,6 +834,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
         setState(() {
           _payment = result.payment;
+          _init = null;
           _syncing = false;
           _statusMessage = '';
           _error = result.message;
