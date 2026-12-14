@@ -382,12 +382,12 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     if (group == null || !mounted) return;
 
     // 2.5) Chọn voucher giảm giá (tùy chọn).
+    // ⚠️ Phân biệt rõ:
+    //   • `voucherResult == null` (vuốt đóng / bấm Back) ⇒ HỦY thao tác, KHÔNG tự tạo đơn!
+    //   • `voucherResult.skipped == true` (bấm "Bỏ qua") ⇒ tiếp tục không dùng voucher.
     String? voucherCode;
     VoucherSelectionResult? voucherResult;
     try {
-      // ⚠️ API-01 (1.3.4): `providerProfileId` (provider_profiles.id) là id ĐÚNG để
-      // đối chiếu voucher phạm vi đối tác; `providerId` là users.id (sai kiểu).
-      // `group.total` là tổng tiền THỰC TẾ của nhóm hành khách (khác giá list tour).
       final partnerId =
           detail?.providerProfileId ?? _tour.providerProfileId ?? _tour.providerId;
       voucherResult = await showVoucherSelectionSheet(
@@ -396,12 +396,116 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
         partnerId: partnerId,
       );
     } catch (_) {
-      // Lỗi khi mở bottom sheet ⇒ bỏ qua voucher, tiếp tục đặt tour.
+      // Lỗi khi mở bottom sheet ⇒ cho phép tiếp tục bước xác nhận không voucher.
+      voucherResult = const VoucherSelectionResult.skip();
     }
-    if (!mounted) return;
-    if (voucherResult != null) {
+    if (!mounted || voucherResult == null) return;
+    if (!voucherResult.skipped && voucherResult.userVoucherCode.isNotEmpty) {
       voucherCode = voucherResult.userVoucherCode;
     }
+
+    // 2.8) Xác nhận lại thông tin đơn trước khi tạo booking giữ chỗ 10 phút.
+    final selectedVoucher = voucherResult;
+    final originalPrice = group.total > 0 ? group.total : _tour.price;
+    final discountAmount = selectedVoucher.skipped ? 0 : selectedVoucher.discountAmount;
+    final finalPrice =
+        (originalPrice - discountAmount).clamp(0, double.infinity);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        var idAgreed = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text(
+              'Xác nhận đặt tour',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _tour.title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppCultureColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Ngày đi: ${formatLocalDateString(bookedDate)}',
+                      style: const TextStyle(fontSize: 13)),
+                  Text('Số hành khách: ${group.passengers.length} người',
+                      style: const TextStyle(fontSize: 13)),
+                  if (voucherCode != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Voucher: $voucherCode (${selectedVoucher.discountLabel})',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppCultureColors.jadeDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tổng thanh toán: ${formatVndPrice(finalPrice.toDouble())}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppCultureColors.jadeDark,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: () => setDialogState(() => idAgreed = !idAgreed),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: idAgreed,
+                          activeColor: AppCultureColors.heritageJade,
+                          onChanged: (v) =>
+                              setDialogState(() => idAgreed = v ?? false),
+                        ),
+                        const Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 10),
+                            child: Text(
+                              'Tôi xác nhận thông tin hành khách (họ tên, ngày sinh, số CCCD/Hộ chiếu) là chính xác để đối chiếu khi khởi hành.',
+                              style: TextStyle(fontSize: 12, height: 1.35),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Quay lại'),
+              ),
+              FilledButton(
+                onPressed: idAgreed ? () => Navigator.of(ctx).pop(true) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppCultureColors.heritageJade,
+                ),
+                child: const Text('Tạo đơn & Thanh toán'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
 
     // 3) Tạo booking thật (giữ chỗ 10 phút) rồi sang màn thanh toán VNPay.
     setState(() => _bookingInProgress = true);

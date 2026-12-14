@@ -22,13 +22,26 @@ class VoucherSelectionResult {
   /// Giá sau giảm.
   final num finalPrice;
 
+  /// true khi người dùng chủ động bấm "Bỏ qua" (tiếp tục không dùng voucher).
+  /// Khác với `null` (người dùng vuốt đóng / bấm ngoài để hủy đặt tour).
+  final bool skipped;
+
   const VoucherSelectionResult({
     required this.userVoucherCode,
     required this.title,
     required this.discountLabel,
     required this.discountAmount,
     required this.finalPrice,
+    this.skipped = false,
   });
+
+  const VoucherSelectionResult.skip()
+      : userVoucherCode = '',
+        title = '',
+        discountLabel = '',
+        discountAmount = 0,
+        finalPrice = 0,
+        skipped = true;
 }
 
 /// Hiện bottom sheet chọn voucher.
@@ -200,7 +213,8 @@ class _VoucherSelectionSheetState extends State<_VoucherSelectionSheet> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () =>
+                      Navigator.of(context).pop(const VoucherSelectionResult.skip()),
                   child: Text(context.l10n.voucherSkip,
                       style: const TextStyle(color: AppCultureColors.textMuted)),
                 ),
@@ -278,6 +292,15 @@ class _VoucherSelectionSheetState extends State<_VoucherSelectionSheet> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: AppCultureColors.textMuted, height: 1.5),
               ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.of(context).pop(const VoucherSelectionResult.skip()),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppCultureColors.heritageJade,
+                ),
+                child: Text(context.l10n.voucherSkip),
+              ),
             ],
           ),
         ),
@@ -341,6 +364,20 @@ class _VoucherSelectionSheetState extends State<_VoucherSelectionSheet> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (voucher.partnerName != null &&
+                        voucher.partnerName!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        'Đối tác: ${voucher.partnerName!}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppCultureColors.jadeDark,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
                       context.l10n.voucherCode(voucher.userVoucherCode),

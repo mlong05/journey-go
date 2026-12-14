@@ -47,14 +47,26 @@ class PassengerDraft {
   String birthDate;
   String gender;
   String email;
+  String identityNumber;
 
   PassengerDraft({
     required this.fullName,
     required this.birthDate,
     required this.gender,
     required this.email,
+    this.identityNumber = '',
   });
 }
+
+/// Kiểm tra định dạng CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ in hoa & số, có ít nhất 1 chữ cái).
+final RegExp _kIdentityRegex = RegExp(r'^(\d{12}|(?=.*[A-Z])[A-Z0-9]{6,20})$');
+const int _kIdentityRequiredMinAge = 14;
+
+String normalizeIdentityNumber(String raw) =>
+    raw.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+
+bool isValidIdentityNumber(String normalized) =>
+    normalized.isEmpty || _kIdentityRegex.hasMatch(normalized);
 
 /// Kết quả đặt tour: danh sách hành khách đã chốt (để màn gọi tạo booking).
 class BookingGroupDraft {
@@ -154,10 +166,14 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   /// Id của hành khách VỪA được thêm ⇒ mở sẵn accordion để khách điền ngay.
   final Set<String> _justAdded = {};
 
+  /// Lỗi hiển thị ngay bên trong bottom sheet (tránh bị bottom sheet che SnackBar của Scaffold cha).
+  String? _inlineError;
+
   @override
   void initState() {
     super.initState();
     // Hành khách đầu tiên = người đặt tour ⇒ gán sẵn email tài khoản.
+    // Giữ accordion thu gọn ban đầu theo quy ước UI & regression test của sheet đặt tour.
     final adult = _types.where((t) => t.key == 'ADULT').firstOrNull;
     final key = adult?.key ?? 'ADULT';
     final count = _counts[key] ?? 0;
@@ -193,9 +209,12 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
       (sum, t) =>
           sum + (t.alwaysFree ? 0 : t.price) * _countOf(t.key));
 
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
   bool get _canConfirm {
-    if (_totalGuests == 0) return false;
-    // Mọi hành khách phải đủ họ tên + ngày sinh + giới tính; người lớn cần thêm email.
+    if (_totalGuests == 0 || _countOf('ADULT') < 1) return false;
+    if (_usedSlots > _maxSlots) return false;
+    // Mọi hành khách phải đủ họ tên + ngày sinh + giới tính; người lớn cần thêm email hợp lệ.
     // Ngày sinh phải hợp lệ và khớp khoảng tuổi của nhóm (khớp màn đổi hành khách).
     for (final entry in _passengers.entries) {
       final type = _types.where((t) => t.key == entry.key).firstOrNull;
@@ -212,11 +231,24 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   /// ⚠️ Ngoài việc đủ trường, ngày sinh phải HỢP LỆ và khớp khoảng tuổi của
   /// nhóm khách đang chọn — nếu không, nút "Xác nhận" vẫn bấm được nhưng server
   /// sẽ từ chối ⇒ khách không hiểu vì sao đặt tour không được.
+  bool _isIdentityRequired(PassengerDraft p, bool isAdult) {
+    final age = _ageAtExperience(p.birthDate);
+    if (age != null) return age >= _kIdentityRequiredMinAge;
+    return isAdult;
+  }
+
   bool _isPassengerComplete(PassengerDraft p, bool isAdult, String groupKey) {
     if (p.fullName.trim().isEmpty || p.birthDate.isEmpty || p.gender.isEmpty) {
       return false;
     }
-    if (isAdult && p.email.trim().isEmpty) return false;
+    final emailTrim = p.email.trim();
+    if (isAdult && !_emailRegex.hasMatch(emailTrim)) return false;
+    if (!isAdult && emailTrim.isNotEmpty && !_emailRegex.hasMatch(emailTrim)) {
+      return false;
+    }
+    final idNum = normalizeIdentityNumber(p.identityNumber);
+    if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) return false;
+    if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) return false;
     if (_isBirthDateInvalid(p)) return false;
     if (!_ageMatchesGroup(p, groupKey)) return false;
     return true;
@@ -241,7 +273,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   void _discardPassenger(PassengerDraft p) {
     _justAdded.remove(p.id);
     final pending = <TextEditingController>[];
-    for (final field in const ['fullName', 'birthDate', 'email']) {
+    for (final field in const ['fullName', 'birthDate', 'email', 'identityNumber']) {
       final controller = _controllers.remove('${p.id}:$field');
       if (controller != null) pending.add(controller);
     }
@@ -255,15 +287,17 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
 
   void _changeCount(GuestTypeOption type, int delta) {
     final current = _countOf(type.key);
+    final adultCount = _countOf('ADULT');
+    final minCount = type.key == 'ADULT' ? 1 : 0;
     if (delta > 0) {
       if (type.countsTowardSlot) {
         if (_usedSlots >= _maxSlots) return;
       } else {
-        // Em bé đi kèm ⇒ không được nhiều hơn số người lớn đi kèm.
-        if (current >= _usedSlots) return;
+        // Em bé đi kèm ⇒ không được nhiều hơn số NGƯỜI LỚN đi kèm.
+        if (current >= adultCount) return;
       }
     }
-    final next = (current + delta).clamp(0, 1 << 20);
+    final next = (current + delta).clamp(minCount, 1 << 20);
     if (next == current) return;
 
     setState(() {
@@ -285,8 +319,25 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
         // Hành khách mới ⇒ mở sẵn accordion để khách điền thông tin ngay.
         _justAdded.add(draft.id);
       }
-      // Hành khách đầu tiên (người đặt) luôn có email tài khoản.
-      if (list.isNotEmpty && list.first.email.trim().isEmpty) {
+      // Nếu giảm số người lớn ⇒ tự cắt giảm số khách không chiếm slot (em bé) vượt quá số người lớn.
+      if (type.key == 'ADULT') {
+        for (final other in _types) {
+          if (!other.countsTowardSlot) {
+            final otherCount = _countOf(other.key);
+            if (otherCount > next) {
+              _counts[other.key] = next;
+              final otherList = _passengers[other.key];
+              if (otherList != null) {
+                while (otherList.length > next) {
+                  _discardPassenger(otherList.removeLast());
+                }
+              }
+            }
+          }
+        }
+      }
+      // Chỉ người lớn đầu tiên (người đặt) mới tự gán email tài khoản — KHÔNG gán cho trẻ em/em bé.
+      if (type.key == 'ADULT' && list.isNotEmpty && list.first.email.trim().isEmpty) {
         list.first.email = widget.accountEmail;
       }
     });
@@ -356,8 +407,26 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     // đặt tour, nhưng khách không biết vì sao. Báo lỗi CỤ THỂ (nhóm nào, tuổi
     // bao nhiêu) giống màn gửi yêu cầu đổi hành khách.
     final l10n = context.l10n;
+    if (_countOf('ADULT') < 1) {
+      _toast('Cần tối thiểu 1 người lớn tham gia tour');
+      return;
+    }
+    final seenIdentities = <String>{};
+    final seenAdultEmails = <String>{};
     for (final type in _types) {
+      final isAdult = type.key == 'ADULT';
       for (final p in _passengers[type.key] ?? const <PassengerDraft>[]) {
+        if (isAdult) {
+          final emailNorm = p.email.trim().toLowerCase();
+          if (!_emailRegex.hasMatch(emailNorm)) {
+            _toast('Email hành khách không đúng định dạng');
+            return;
+          }
+          if (!seenAdultEmails.add(emailNorm)) {
+            _toast('Email "$emailNorm" bị trùng giữa các hành khách người lớn');
+            return;
+          }
+        }
         if (_isBirthDateInvalid(p)) {
           _toast(l10n.bgBirthDateInvalid);
           return;
@@ -371,6 +440,19 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           ));
           return;
         }
+        final idNum = normalizeIdentityNumber(p.identityNumber);
+        if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) {
+          _toast('Hành khách từ $_kIdentityRequiredMinAge tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
+          return;
+        }
+        if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
+          _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
+          return;
+        }
+        if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
+          _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong nhóm hành khách');
+          return;
+        }
       }
     }
 
@@ -378,6 +460,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     final all = <BookingPassengerInput>[];
     for (final type in _types) {
       for (final p in _passengers[type.key] ?? const <PassengerDraft>[]) {
+        final idNum = normalizeIdentityNumber(p.identityNumber);
         all.add(BookingPassengerInput(
           fullName: p.fullName.trim(),
           birthDate: p.birthDate,
@@ -385,6 +468,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           // Chỉ người lớn cần email; trẻ em/trẻ nhỏ/em bé không gửi email.
           email: type.key != 'ADULT' || p.email.trim().isEmpty ? null : p.email.trim(),
           guestType: type.key,
+          identityNumber: idNum.isEmpty ? null : idNum,
         ));
       }
     }
@@ -393,16 +477,10 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     );
   }
 
-  /// Báo lỗi cho khách (dạng toast nổi trên bottom sheet).
+  /// Báo lỗi ngay bên trong bottom sheet (không dùng SnackBar của Scaffold cha vốn bị sheet che mất).
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppCultureColors.error,
-      ),
-    );
+    setState(() => _inlineError = message);
   }
 
   @override
@@ -567,6 +645,17 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
                       ),
                     ],
                   ),
+                  if (_inlineError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _inlineError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppCultureColors.error,
+                      ),
+                    ),
+                  ],
                   if (_hasMissingPassenger) ...[
                     const SizedBox(height: 6),
                     Text(
@@ -587,9 +676,10 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
 
   Widget _guestRow(GuestTypeOption type) {
     final count = _countOf(type.key);
+    final minCount = type.key == 'ADULT' ? 1 : 0;
     final canAdd = type.countsTowardSlot
         ? _usedSlots < _maxSlots
-        : count < _usedSlots;
+        : count < _countOf('ADULT');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -619,7 +709,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           ),
           IconButton.outlined(
             onPressed:
-                count > 0 ? () => _changeCount(type, -1) : null,
+                count > minCount ? () => _changeCount(type, -1) : null,
             icon: const Icon(Icons.remove_rounded, size: 18),
             visualDensity: VisualDensity.compact,
           ),
@@ -868,6 +958,26 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          Builder(builder: (_) {
+            final idNum = normalizeIdentityNumber(passenger.identityNumber);
+            final idInvalid = idNum.isNotEmpty && !isValidIdentityNumber(idNum);
+            final idRequired = _isIdentityRequired(passenger, isAdult);
+            return TextField(
+              controller: _controller(passenger, 'identityNumber'),
+              textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.done,
+              maxLength: 30,
+              scrollPadding: const EdgeInsets.only(bottom: 120, left: 20, right: 20),
+              style: const TextStyle(fontSize: 14, color: AppCultureColors.textDark),
+              decoration: _inputDecoration(
+                label: idRequired ? 'Số CCCD / Hộ chiếu *' : 'Số CCCD / Hộ chiếu (tuỳ chọn)',
+                icon: Icons.credit_card_rounded,
+                hint: 'VD: 079190001234 hoặc C1234567',
+                errorText: idInvalid ? 'CCCD 12 chữ số hoặc Hộ chiếu 6–20 ký tự' : null,
+              ).copyWith(counterText: ''),
+            );
+          }),
           // ⚠️ LỖI (đỏ) khi ngày sinh không khớp khoảng tuổi của nhóm đang chọn
           // ⇒ chặn xác nhận (giống màn gửi yêu cầu đổi hành khách).
           if (ageMismatch)
@@ -986,6 +1096,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
         // Ô nhập hiển thị dd/MM/yyyy còn model lưu ISO yyyy-MM-dd.
         'birthDate' => formatBirthDateForInput(p.birthDate),
         'email' => p.email,
+        'identityNumber' => p.identityNumber,
         _ => '',
       },
     );
@@ -998,6 +1109,8 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           p.birthDate = parseBirthDateInput(controller.text);
         case 'email':
           p.email = controller.text;
+        case 'identityNumber':
+          p.identityNumber = controller.text;
       }
       // Cập nhật dấu tick "đã điền đủ" trên tiêu đề accordion.
       if (mounted) setState(() {});
