@@ -525,6 +525,7 @@ function ProviderBookingDetail({ booking, onChanged }) {
                 <p className="mt-0.5 text-[11px] text-slate-500">
                   {GUEST_LABELS[p.guestType] ?? p.guestType}
                   {p.ageAtExperience != null ? ` · ${p.ageAtExperience} tuổi` : ""}
+                  {p.identityNumber ? ` · CCCD/HC: ${p.identityNumber}` : ""}
                   {p.email ? ` · ${p.email}` : ""}
                   {p.hasAccount ? " · Đã có tài khoản" : " · Chưa có tài khoản"}
                 </p>
@@ -538,6 +539,12 @@ function ProviderBookingDetail({ booking, onChanged }) {
             <li className="py-3 text-center text-xs text-slate-500">Chưa có hành khách.</li>
           )}
         </ul>
+        {booking?.note && (
+          <div className="mt-3 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+            <span className="font-bold">Ghi chú từ khách: </span>
+            <span className="whitespace-pre-line">{booking.note}</span>
+          </div>
+        )}
       </div>
 
       {/* ── Yêu cầu thay đổi hành khách ── */}

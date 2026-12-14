@@ -935,12 +935,12 @@ export function isWithinNoShowWindow(
   return when.getTime() > deadline;
 }
 
-/** Parse 'YYYY-MM-DD' thành Date lúc 00:00 theo giờ địa phương — tránh lệch múi giờ. */
+/** Parse 'YYYY-MM-DD' thành timestamp 00:00 giờ Việt Nam (UTC+7) — đồng bộ backend Asia/Ho_Chi_Minh. */
 function parseLocalDateStart(value) {
   const parts = String(value).slice(0, 10).split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
   const [y, m, d] = parts;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  return Date.UTC(y, m - 1, d, 0, 0, 0, 0) - 7 * 3600 * 1000;
 }
 
 /**

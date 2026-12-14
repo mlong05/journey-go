@@ -72,9 +72,14 @@ public class BookingPassengerController {
             @PathVariable Long bookingId,
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
         Booking booking = bookingService.findOrThrow(bookingId);
-        // ⚠️ BUG-BIZ-06: cho phép xem TRƯỚC khi xác nhận lời mời (xem thông tin tour).
-        requireViewAccess(booking, userPrincipal.getId(), userPrincipal.getEmail());
-        BookingResponse detail = bookingService.buildResponse(booking, userPrincipal.getId(), false);
+        boolean isAdmin = isAdmin(userPrincipal);
+        boolean isProvider = isTourProvider(booking, userPrincipal.getId());
+        if (!isAdmin) {
+            // ⚠️ BUG-BIZ-06: cho phép xem TRƯỚC khi xác nhận lời mời (xem thông tin tour).
+            requireViewAccess(booking, userPrincipal.getId(), userPrincipal.getEmail());
+        }
+        // Admin và đối tác sở hữu tour được xem đầy đủ PII (CCCD, ngày sinh, email) để vận hành & đối chiếu.
+        BookingResponse detail = bookingService.buildResponse(booking, userPrincipal.getId(), isAdmin || isProvider);
         List<BookingPassengerResponse> passengers =
                 detail.passengers() != null ? detail.passengers() : List.of();
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách hành khách thành công", passengers));
@@ -210,7 +215,15 @@ public class BookingPassengerController {
             @PathVariable Long bookingId,
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
         Booking booking = bookingService.findOrThrow(bookingId);
-        requireAccess(booking, userPrincipal.getId());
+        boolean isAdmin = isAdmin(userPrincipal);
+        boolean isOwner = booking.getTourist() != null && booking.getTourist().getId().equals(userPrincipal.getId());
+        boolean isProvider = isTourProvider(booking, userPrincipal.getId());
+        if (!isAdmin && !isOwner && !isProvider) {
+            // Khách được mời vẫn có quyền truy cập booking nhưng KHÔNG được xem PII hành khách khác
+            // và số tài khoản ngân hàng hoàn tiền của chủ đơn trong lịch sử đổi hành khách.
+            requireAccess(booking, userPrincipal.getId());
+            return ResponseEntity.ok(ApiResponse.success("Lấy lịch sử thay đổi hành khách thành công", List.of()));
+        }
         return ResponseEntity.ok(ApiResponse.success("Lấy lịch sử thay đổi hành khách thành công",
                 changeService.listChanges(bookingId)));
     }
@@ -324,10 +337,22 @@ public class BookingPassengerController {
         }
     }
 
+    /** Kiểm tra quyền ADMIN từ UserPrincipal. */
+    private boolean isAdmin(UserPrincipal principal) {
+        return principal != null && principal.getAuthorities() != null
+                && principal.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    /** Kiểm tra caller có phải đối tác sở hữu tour của booking hay không. */
+    private boolean isTourProvider(Booking booking, Long userId) {
+        return userId != null && booking.getTour() != null && booking.getTour().getCreatedBy() != null
+                && booking.getTour().getCreatedBy().getId().equals(userId);
+    }
+
     /** Đối tác sở hữu tour. */
     private void requireTourProvider(Booking booking, Long userId) {
-        if (booking.getTour() == null || booking.getTour().getCreatedBy() == null
-                || !booking.getTour().getCreatedBy().getId().equals(userId)) {
+        if (!isTourProvider(booking, userId)) {
             throw new AppException(ErrorCode.UNAUTHORIZED,
                     "Chỉ đối tác sở hữu tour mới được thực hiện thao tác này");
         }

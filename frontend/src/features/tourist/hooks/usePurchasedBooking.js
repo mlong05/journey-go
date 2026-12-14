@@ -167,7 +167,10 @@ export function usePurchasedBooking(tourId, bookingId) {
         && !targetIsMine
         && !invitationAccepted(target, myEmail);
       if (!paid.length) {
-        setState({ booking: target || null, preview, loadedKey: key });
+        // Chỉ khoá khung đặt tour khi đơn đích thực sự còn chặn đặt lại (CONFIRMED còn hạn)
+        // hoặc người dùng đang ở chế độ xem trước lời mời. Đơn CANCELLED/EXPIRED/COMPLETED KHÔNG khoá.
+        const blockingTarget = target && (blocksRebook(target) || preview) ? target : null;
+        setState({ booking: blockingTarget, preview, loadedKey: key });
         return;
       }
       // Ưu tiên đơn của tôi / đơn chỉ định, nếu không thì đơn đầu tiên.

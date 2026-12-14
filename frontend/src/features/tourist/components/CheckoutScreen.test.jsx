@@ -55,6 +55,7 @@ vi.mock("@/features/tourist/hooks/usePurchasedBooking", () => ({
 vi.mock("@/features/tourist/components/PendingBooking", () => ({
   PaymentCountdown: () => <span data-testid="countdown" />,
   usePendingBooking: () => ({ pending: null, reload: vi.fn(), clear: vi.fn() }),
+  notifyPaymentCompleted: vi.fn(),
 }));
 
 vi.mock("@/features/tourist/services/touristService", () => ({
@@ -72,7 +73,9 @@ const CheckoutScreen = (await import("@/features/tourist/components/CheckoutScre
 const { touristService } = await import("@/features/tourist/services/touristService");
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
-const DATE = "2026-12-03";
+const _futureDate = new Date();
+_futureDate.setDate(_futureDate.getDate() + 14);
+const DATE = _futureDate.toISOString().slice(0, 10);
 
 const TOUR = {
   tourId: 1,
@@ -128,10 +131,10 @@ describe("CheckoutScreen — smoke", () => {
     expect(payBtn).toBeEnabled();
   });
 
-  it("khoá họ tên & email người đặt từ tài khoản và KHÔNG gọi API khi thiếu ngày sinh", async () => {
+  it("khoá email người đặt từ tài khoản, cho sửa họ tên khớp CCCD và KHÔNG gọi API khi thiếu ngày sinh", async () => {
     const { user } = await renderCheckout();
 
-    expect(screen.getByLabelText(/họ và tên/i)).toBeDisabled();
+    expect(screen.getByLabelText(/họ và tên/i)).toBeEnabled();
     expect(screen.getByLabelText(/email/i)).toBeDisabled();
 
     await user.click(screen.getByLabelText(/mang theo/i));
@@ -146,9 +149,10 @@ describe("CheckoutScreen — smoke", () => {
   it("gọi API tạo đơn rồi khởi tạo thanh toán khi dữ liệu hợp lệ", async () => {
     const { user } = await renderCheckout();
 
-    // Điền ngày sinh hợp lệ (trưởng thành) + tick xác nhận.
+    // Điền ngày sinh hợp lệ (trưởng thành) + CCCD + tick xác nhận.
     const birthInput = screen.getByLabelText(/ngày sinh/i);
     await user.type(birthInput, "1990-01-15");
+    await user.type(screen.getByLabelText(/cccd/i), "079190001234");
 
     await user.click(screen.getByLabelText(/mang theo/i));
     await user.click(screen.getByRole("button", { name: /xác nhận và thanh toán/i }));
@@ -165,6 +169,7 @@ describe("CheckoutScreen — smoke", () => {
       guestType: "ADULT",
       fullName: "Nguyễn Văn A",
       email: "a@example.com",
+      identityNumber: "079190001234",
     });
 
     await waitFor(() => {
@@ -182,6 +187,7 @@ describe("CheckoutScreen — smoke", () => {
 
     const { user } = await renderCheckout();
     await user.type(screen.getByLabelText(/ngày sinh/i), "1990-01-15");
+    await user.type(screen.getByLabelText(/cccd/i), "079190001234");
     await user.click(screen.getByLabelText(/mang theo/i));
     await user.click(screen.getByRole("button", { name: /xác nhận và thanh toán/i }));
 

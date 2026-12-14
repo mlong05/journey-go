@@ -29,12 +29,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class VoucherService {
+
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final VoucherRepository voucherRepository;
     private final UserVoucherRepository userVoucherRepository;
@@ -168,34 +171,55 @@ public class VoucherService {
         if (resolved == null) {
             return List.of();
         }
-        return voucherRepository.findApplicableVouchersForTour(resolved, LocalDate.now())
+        return voucherRepository.findApplicableVouchersForTour(resolved, LocalDate.now(VIETNAM_ZONE))
                 .stream()
                 .map(VoucherResponse::fromEntity)
                 .toList();
     }
   
     /**
-     * Tính toán và thẩm định áp dụng Voucher cho Tour:
+     * Tính toán và thẩm định áp dụng Voucher cho Tour (mã chiến dịch chung):
      * - Voucher Nền tảng: Trừ vào doanh thu nền tảng. Số tiền giảm không được vượt quá doanh thu nền tảng.
      * - Voucher Đối tác: Trừ vào doanh thu đối tác. Số tiền giảm không được vượt quá doanh thu đối tác.
      */
     @Transactional(readOnly = true)
     public VoucherCalculationResult calculateAndValidateVoucher(ValidateVoucherRequest request) {
+        return calculateAndValidateVoucherInternal(request, false);
+    }
+
+    /**
+     * Tính toán và thẩm định cho {@code UserVoucher} mà du khách ĐÃ đổi bằng điểm.
+     *
+     * <p>Người dùng đã bỏ điểm quy đổi và sở hữu hạn sử dụng riêng ({@code UserVoucher.expiryDate})
+     * nên KHÔNG bị chặn bởi {@code voucher.remainingQuantity <= 0} (lượt phát hành của chiến dịch)
+     * hay cửa sổ phát hành ({@code startDate / endDate}) của chiến dịch gốc.
+     */
+    @Transactional(readOnly = true)
+    public VoucherCalculationResult calculateAndValidateOwnedVoucher(ValidateVoucherRequest request) {
+        return calculateAndValidateVoucherInternal(request, true);
+    }
+
+    private VoucherCalculationResult calculateAndValidateVoucherInternal(
+            ValidateVoucherRequest request,
+            boolean ownedUserVoucher
+    ) {
         Voucher voucher = voucherRepository.findByCode(request.voucherCode().trim().toUpperCase())
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_KEY, "Mã voucher không tồn tại"));
 
-        LocalDate now = LocalDate.now();
-        if (!voucher.isActive()) {
-            return buildInvalidResult(voucher, request.tourPrice(), "Voucher hiện đang bị khóa");
-        }
-        if (voucher.getRemainingQuantity() <= 0) {
-            return buildInvalidResult(voucher, request.tourPrice(), "Voucher đã hết số lượng sử dụng");
-        }
-        if (voucher.getStartDate() != null && voucher.getStartDate().isAfter(now)) {
-            return buildInvalidResult(voucher, request.tourPrice(), "Chương trình ưu đãi của voucher chưa bắt đầu");
-        }
-        if (voucher.getEndDate() != null && voucher.getEndDate().isBefore(now)) {
-            return buildInvalidResult(voucher, request.tourPrice(), "Voucher đã hết hạn sử dụng");
+        LocalDate now = LocalDate.now(VIETNAM_ZONE);
+        if (!ownedUserVoucher) {
+            if (!voucher.isActive()) {
+                return buildInvalidResult(voucher, request.tourPrice(), "Voucher hiện đang bị khóa");
+            }
+            if (voucher.getRemainingQuantity() <= 0) {
+                return buildInvalidResult(voucher, request.tourPrice(), "Voucher đã hết số lượng sử dụng");
+            }
+            if (voucher.getStartDate() != null && voucher.getStartDate().isAfter(now)) {
+                return buildInvalidResult(voucher, request.tourPrice(), "Chương trình ưu đãi của voucher chưa bắt đầu");
+            }
+            if (voucher.getEndDate() != null && voucher.getEndDate().isBefore(now)) {
+                return buildInvalidResult(voucher, request.tourPrice(), "Voucher đã hết hạn sử dụng");
+            }
         }
 
         if (voucher.getMinOrderAmount() != null && request.tourPrice().compareTo(voucher.getMinOrderAmount()) < 0) {
@@ -322,7 +346,7 @@ public class VoucherService {
             return buildInvalidResult(userVoucher.getVoucher(), request.tourPrice(), "Voucher này đã được sử dụng hoặc không còn hiệu lực");
         }
 
-        LocalDate now = LocalDate.now();
+        LocalDate now = LocalDate.now(VIETNAM_ZONE);
         if (userVoucher.getExpiryDate() != null && userVoucher.getExpiryDate().isBefore(now)) {
             return buildInvalidResult(userVoucher.getVoucher(), request.tourPrice(), "Voucher của bạn đã hết hạn sử dụng");
         }
@@ -337,7 +361,7 @@ public class VoucherService {
                     .map(ProviderProfile::getId)
                     .orElse(partnerProfileId);
         }
-        VoucherCalculationResult result = calculateAndValidateVoucher(ValidateVoucherRequest.builder()
+        VoucherCalculationResult result = calculateAndValidateOwnedVoucher(ValidateVoucherRequest.builder()
                 .voucherCode(voucher.getCode())
                 .tourPrice(request.tourPrice())
                 .partnerId(partnerProfileId)

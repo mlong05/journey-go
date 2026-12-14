@@ -190,7 +190,8 @@ class BookingOversellingIT extends IntegrationTestBase {
                         LocalDate.of(1992, 1, 1),
                         "MALE",
                         "passenger-" + touristId + "-" + UUID.randomUUID() + "@test.com",
-                        GuestType.ADULT)),
+                        GuestType.ADULT,
+                        String.format("079192%06d", Math.abs(touristId) % 1_000_000))),
                 null,
                 null);
     }

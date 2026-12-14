@@ -177,4 +177,42 @@ class FinancialAdjustmentIdempotencyTest {
         assertNull(service.createAdjustmentForRefund(refund, 1L));
         verify(revenueRepository, never()).findByBooking_Id(any());
     }
+
+    @Test
+    @DisplayName("Hoàn tiền DUPLICATE_PAYMENT hoặc LATE_PAYMENT_NO_CAPACITY ⇒ KHÔNG trừ doanh thu đối tác")
+    void createAdjustmentForRefund_systemRefund_returnsNull() {
+        RefundRequest dupRefund = refundedRefund();
+        dupRefund.setRefundSource("DUPLICATE_PAYMENT");
+        dupRefund.getPayment().setDuplicatePayment(true);
+        assertNull(service.createAdjustmentForRefund(dupRefund, 1L));
+
+        RefundRequest lateRefund = refundedRefund();
+        lateRefund.setRefundSource("LATE_PAYMENT_NO_CAPACITY");
+        assertNull(service.createAdjustmentForRefund(lateRefund, 1L));
+
+        verify(revenueRepository, never()).findByBooking_Id(any());
+        verify(adjustmentRepository, never()).save(any(FinancialAdjustment.class));
+    }
+
+    @Test
+    @DisplayName("Hoàn tiền 0đ (bất khả kháng / hủy muộn <72h) ⇒ KHÔNG tạo khoản điều chỉnh 0đ")
+    void createAdjustmentForRefund_zeroRefundAmount_returnsNull() {
+        RefundRequest zeroRefund = refundedRefund();
+        zeroRefund.setRefundedAmount(BigDecimal.ZERO);
+
+        assertNull(service.createAdjustmentForRefund(zeroRefund, 1L));
+        verify(revenueRepository, never()).findByBooking_Id(any());
+    }
+
+    @Test
+    @DisplayName("Doanh thu đã tất toán gắn với payment khác ⇒ KHÔNG tạo khoản điều chỉnh nhầm payment")
+    void createAdjustmentForRefund_differentPaymentId_skipsRevenue() {
+        RefundRequest refund = refundedRefund();
+        ProviderRevenue revOtherPayment = revenue(1L, 10L, 77L, "1600000");
+        revOtherPayment.setPayment(Payment.builder().id(9999L).build());
+        when(revenueRepository.findByBooking_Id(500L)).thenReturn(List.of(revOtherPayment));
+
+        assertNull(service.createAdjustmentForRefund(refund, 1L));
+        verify(adjustmentRepository, never()).save(any(FinancialAdjustment.class));
+    }
 }

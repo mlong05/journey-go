@@ -52,6 +52,7 @@ public record BookingResponse(
         @Schema(description = "Thời điểm xác nhận booking") Instant confirmedAt,
         @Schema(description = "Thời điểm hoàn thành trải nghiệm") Instant completedAt,
         @Schema(description = "Lý do hủy") String cancellationReason,
+        @Schema(description = "Ghi chú của người đặt gửi đối tác") String note,
         @Schema(description = "Các slot đã giữ") List<SlotHoldResponse> slotHolds,
         @Schema(description = "Số slot đã giữ (bằng số hành khách chiếm slot)") int slotCount,
         @Schema(description = "Danh sách hành khách trong nhóm") List<BookingPassengerResponse> passengers,
@@ -182,6 +183,7 @@ public record BookingResponse(
                 .confirmedAt(b.getConfirmedAt())
                 .completedAt(b.getCompletedAt())
                 .cancellationReason(b.getCancellationReason())
+                .note(b.getNote())
                 .slotHolds(holds)
                 .slotCount(b.getSlotCount())
                 .passengers(passengerList)

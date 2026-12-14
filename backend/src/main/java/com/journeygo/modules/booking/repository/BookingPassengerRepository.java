@@ -66,7 +66,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             GROUP BY b.tour.tourId, b.experienceDate, b.status, p.guestType
             """)
@@ -92,7 +92,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             GROUP BY b.tour.tourId, b.experienceDate, p.attendanceStatus
             """)
@@ -118,7 +118,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             ORDER BY b.id ASC, p.createdAt ASC
             """)
@@ -153,7 +153,7 @@ public interface BookingPassengerRepository extends JpaRepository<BookingPasseng
                   SELECT rr.id FROM RefundRequest rr
                   WHERE rr.payment.booking.id = b.id
                     AND rr.status IN :refundStatuses
-                    AND (rr.refundSource IS NULL OR rr.refundSource <> 'PASSENGER_CHANGE')
+                    AND (rr.refundSource IS NULL OR rr.refundSource NOT IN ('PASSENGER_CHANGE', 'DUPLICATE_PAYMENT'))
               )
             ORDER BY h.tourSlot.id ASC, b.id ASC, p.createdAt ASC
             """)

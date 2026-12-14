@@ -76,10 +76,39 @@ void main() {
       );
 
       expect(event.isSuccess, isTrue);
+      expect(event.needsRefund, isFalse);
       expect(event.isFinal, isTrue);
       expect(event.bookingId, 53);
       expect(event.paymentId, 76);
       expect(event.needsSync, isFalse);
+    });
+
+    test('fromReturnResult: duplicatePayment / requiresRefund ⇒ needsRefund = true, isSuccess = false', () {
+      final dupResult = PaymentReturnResult.fromJson({
+        'status': 'SUCCESS',
+        'bookingId': 54,
+        'paymentId': 77,
+        'bookingStatus': 'CONFIRMED',
+        'duplicatePayment': true,
+        'requiresRefund': true,
+        'message': 'Giao dịch thanh toán trùng lặp — hệ thống đã tạo yêu cầu hoàn tiền.',
+      });
+      final dupEvent = PaymentResultEvent.fromReturnResult(dupResult);
+      expect(dupResult.needsRefund, isTrue);
+      expect(dupResult.isSuccess, isFalse);
+      expect(dupEvent.needsRefund, isTrue);
+      expect(dupEvent.isSuccess, isFalse);
+      expect(dupEvent.isFinal, isTrue);
+
+      final lateExpired = PaymentReturnResult.fromJson({
+        'status': 'SUCCESS',
+        'bookingId': 55,
+        'paymentId': 78,
+        'bookingStatus': 'EXPIRED',
+        'message': 'Đơn hết chỗ, đã tạo hoàn tiền.',
+      });
+      expect(lateExpired.needsRefund, isTrue);
+      expect(lateExpired.isSuccess, isFalse);
     });
   });
 

@@ -13,7 +13,7 @@ import TripsLayout from "./TripsLayout";
 import TransitionLink from "./TransitionLink";
 import Breadcrumbs from "./Breadcrumbs";
 import { RefundGuide } from "./RefundsScreen";
-import { PaymentCountdown } from "./PendingBooking";
+import { notifyPaymentCompleted, PaymentCountdown } from "./PendingBooking";
 import { touristService, getTourPreview } from "../services/touristService";
 import { onBookingsChanged } from "../services/bookingEvents";
 import {
@@ -134,10 +134,21 @@ function Thumb({ booking, muted }) {
  */
 export function refundStateOf(latest) {
   if (!latest) return "none";
-  // ⚠️ Yêu cầu hoàn do đổi hành khách ⇒ KHÔNG ảnh hưởng quyền truy cập tour.
-  if (isPassengerChangeRefund(latest)) return "none";
+  // ⚠️ Yêu cầu hoàn do đổi hành khách hoặc hoàn tiền thanh toán trùng ⇒ KHÔNG ảnh hưởng quyền đi tour.
+  if (isPassengerChangeRefund(latest) || latest.refundSource === "DUPLICATE_PAYMENT") return "none";
   if (REFUND_PENDING_STATUSES.includes(latest.status)) return "processing";
-  if (["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(latest.status)) return "resolved";
+  // Chỉ chuyển sang "đã hoàn tiền" khi thực sự đã hoàn (REFUNDED).
+  // Yêu cầu bị từ chối / lỗi / hủy ⇒ đơn CONFIRMED vẫn giữ nguyên ở tab "Đã mua".
+  if (latest.status === "REFUNDED") return "resolved";
+  return "none";
+}
+
+/** Tổng hợp trạng thái hoàn hủy tour trên TOÀN BỘ danh sách yêu cầu hoàn của 1 đơn (tránh bị che bởi 1 yêu cầu DUPLICATE_PAYMENT/PASSENGER_CHANGE mới hơn). */
+export function refundStateForList(list) {
+  if (!list?.length) return "none";
+  const states = list.map(refundStateOf);
+  if (states.includes("processing")) return "processing";
+  if (states.includes("resolved")) return "resolved";
   return "none";
 }
 
@@ -164,6 +175,20 @@ function refundBadgeFor(bookingId, refundByBooking, t) {
     return {
       label: t("trips.refundPassengerChange"),
       cls: "bg-teal-50 text-teal-700 border-teal-200",
+      status: latest.status,
+    };
+  }
+  if (latest.refundSource === "DUPLICATE_PAYMENT") {
+    return {
+      label: `Hoàn thanh toán trùng · ${t(`refundStatus.${latest.status}`)}`,
+      cls: "bg-amber-50 text-amber-800 border-amber-200",
+      status: latest.status,
+    };
+  }
+  if (latest.refundSource === "LATE_PAYMENT_NO_CAPACITY") {
+    return {
+      label: `Hoàn tiền hết chỗ · ${t(`refundStatus.${latest.status}`)}`,
+      cls: "bg-amber-50 text-amber-800 border-amber-200",
       status: latest.status,
     };
   }
@@ -210,6 +235,7 @@ function PendingRow({ b, onChange }) {
     try {
       await touristService.cancelBooking(b.id, t("trips.cancelReasonTripsPage"));
       onChange(b.id, "CANCELLED");
+      notifyPaymentCompleted();
     } catch (err) {
       setError(err?.message || t("trips.errCancelBooking"));
       setBusy("");
@@ -478,7 +504,7 @@ function Trips() {
 
   const today = todayIso();
   const refundStateFor = useCallback(
-    (b) => refundStateOf(latestRefundOf(b.id, refundByBooking)), [refundByBooking]);
+    (b) => refundStateForList(refundByBooking.get(b.id)), [refundByBooking]);
 
   // Nhóm chi tiết (theo tripGroupOf) của từng đơn.
   const { groups, groupOf } = useMemo(() => {

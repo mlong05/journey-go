@@ -31,7 +31,8 @@ import '../../core/services/token_storage.dart';
 import '../../core/services/tour_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/navigation.dart';
-import '../tours/booking_group_sheet.dart' show parseBirthDateInput;
+import '../tours/booking_group_sheet.dart'
+    show parseBirthDateInput, normalizeIdentityNumber, isValidIdentityNumber;
 import '../tours/departure_info.dart';
 import '../tours/tour_detail_opener.dart';
 import '../tours/tour_reviews_widgets.dart';
@@ -116,6 +117,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _changeReasonCtrl.dispose();
+    _bankNumberCtrl.dispose();
+    _bankOwnerCtrl.dispose();
+    _bankOtherCtrl.dispose();
+    for (final d in _changeDrafts.values) {
+      d.nameCtrl.dispose();
+      d.birthDateCtrl.dispose();
+      d.emailCtrl.dispose();
+      d.identityCtrl.dispose();
+    }
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -192,6 +208,20 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   // ── Điều kiện hiển thị ────────────────────────────────────────────────────
+  List<PaymentModel> get _successfulPayments =>
+      _payments.where((p) => p.isSuccess).toList();
+
+  PaymentModel? get _unrefundedDuplicatePayment {
+    for (final p in _successfulPayments) {
+      if (!p.duplicatePayment) continue;
+      final alreadyRequested = _refunds.any(
+        (r) => r.paymentId == p.id && (r.isInProgress || r.isRefunded),
+      );
+      if (!alreadyRequested) return p;
+    }
+    return null;
+  }
+
   PaymentModel? get _successfulPayment {
     for (final p in _payments) {
       if (p.isSuccess) return p;
@@ -224,6 +254,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (booking == null) return false;
     // ⚠️ BUG-BIZ-06: người được mời (chưa xác nhận) không được yêu cầu hoàn tiền.
     if (_isPreviewOnly) return false;
+    if (_unrefundedDuplicatePayment != null) return true;
     if (!_canModifyBeforeTrip(booking)) return false;
     if (_successfulPayment == null) return false;
     return true;
@@ -342,15 +373,60 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
+  bool _hasBlockingRefundForPayment(PaymentModel p) => _refunds.any(
+        (r) =>
+            r.paymentId == p.id &&
+            !r.isPassengerChange &&
+            (r.isInProgress || r.isRefunded),
+      );
+
   Future<void> _openRefundForm() async {
-    final payment = _successfulPayment;
-    if (payment == null) return;
+    final booking = _booking;
+    final eligiblePayments = _successfulPayments.where((p) {
+      if (_hasBlockingRefundForPayment(p)) return false;
+      if (p.duplicatePayment) return true;
+      if (booking != null && booking.isExpired) return true;
+      return booking != null && _canModifyBeforeTrip(booking);
+    }).toList();
+    if (eligiblePayments.isEmpty) return;
+
+    PaymentModel? payment;
+    if (eligiblePayments.length == 1) {
+      payment = eligiblePayments.first;
+    } else {
+      payment = await showDialog<PaymentModel>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Chọn giao dịch cần hoàn tiền',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          children: eligiblePayments.map((p) {
+            final label = p.txnRef?.isNotEmpty == true ? p.txnRef! : '#${p.id}';
+            final tag = p.duplicatePayment ? ' (Thanh toán trùng)' : '';
+            return SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(p),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  '$label · ${p.formattedAmount}$tag',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    }
+    if (payment == null || !mounted) return;
+    final selected = payment;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => RefundFormScreen(
-          paymentId: payment.id,
+          paymentId: selected.id,
           booking: _booking,
-          amount: payment.amount,
+          amount: selected.amount,
         ),
       ),
     );
@@ -1006,8 +1082,19 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           if (booking.cancellationReason != null &&
               booking.cancellationReason!.isNotEmpty)
             _buildInfoRow(l10n.bdRowCancelReason, booking.cancellationReason!),
+          if (booking.note != null && booking.note!.isNotEmpty)
+            _buildInfoRow('Ghi chú cho đối tác', booking.note!),
           const SizedBox(height: 4),
           const Divider(height: 16, color: AppCultureColors.borderLight),
+          if (booking.appliedVoucherCode != null &&
+              booking.appliedVoucherCode!.isNotEmpty)
+            _buildInfoRow('Mã voucher', booking.appliedVoucherCode!),
+          if (booking.discountAmount > 0)
+            _buildInfoRow(
+              'Giảm giá voucher',
+              '-${formatVndAmount(booking.discountAmount)}',
+              valueColor: AppCultureColors.price,
+            ),
           // ⚠️ (BUG-REF-01) Khách đổi hành khách (giảm giá) vẫn ĐI TOUR ⇒
           // `totalAmount` là số tiền đã chốt khi thanh toán, KHÔNG đổi. Số tiền
           // THỰC TRẢ = totalAmount − phần đã hoàn do đổi hành khách.
@@ -1726,11 +1813,39 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     fontSize: 11, fontWeight: FontWeight.w700, color: AppCultureColors.error),
               ),
             ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: draft.gender,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Giới tính',
+              filled: true,
+              fillColor: AppCultureColors.surface,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppCultureColors.border),
+              ),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'MALE', child: Text('Nam')),
+              DropdownMenuItem(value: 'FEMALE', child: Text('Nữ')),
+              DropdownMenuItem(value: 'OTHER', child: Text('Khác')),
+            ],
+            onChanged: (v) => setState(() => draft.gender = v ?? 'MALE'),
+          ),
           // ⚠️ CHỈ người lớn mới có ô email.
           if (draft.needsEmail) ...[
             const SizedBox(height: 8),
             _field(draft.emailCtrl, l10n.bdChangeNewEmail),
           ],
+          const SizedBox(height: 8),
+          _field(
+            draft.identityCtrl,
+            (draft.ageAtExperience != null && draft.ageAtExperience! >= 14)
+                ? 'Số CCCD / Hộ chiếu *'
+                : 'Số CCCD / Hộ chiếu (tuỳ chọn)',
+          ),
         ],
       ],
     );
@@ -2011,6 +2126,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return;
     }
 
+    final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+    final seenIdentities = <String>{
+      for (final p in b.passengers)
+        if (p.isActive &&
+            !_selectedForChange.contains(p.id) &&
+            p.identityNumber != null &&
+            p.identityNumber!.trim().isNotEmpty)
+          normalizeIdentityNumber(p.identityNumber!),
+    };
     final items = <PassengerChangeInput>[];
     for (final id in _selectedForChange) {
       final draft = _changeDrafts[id];
@@ -2039,18 +2163,39 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             draft.ageAtExperience ?? 0));
         return;
       }
-      // ⚠️ Chỉ người lớn mới cần email.
-      if (draft.needsEmail && draft.emailCtrl.text.trim().isEmpty) {
-        _toast(l10n.bdChangeMissingEmail);
+      // ⚠️ Chỉ người lớn mới cần email (đúng định dạng).
+      if (draft.needsEmail) {
+        final emailTrim = draft.emailCtrl.text.trim();
+        if (emailTrim.isEmpty) {
+          _toast(l10n.bdChangeMissingEmail);
+          return;
+        }
+        if (!emailRegex.hasMatch(emailTrim)) {
+          _toast('Email hành khách mới không đúng định dạng');
+          return;
+        }
+      }
+      final idNum = normalizeIdentityNumber(draft.identityCtrl.text);
+      if (idNum.isEmpty && (draft.ageAtExperience != null && draft.ageAtExperience! >= 14)) {
+        _toast('Hành khách từ 14 tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
+        return;
+      }
+      if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
+        _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
+        return;
+      }
+      if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
+        _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong danh sách hành khách của đơn');
         return;
       }
       items.add(PassengerChangeInput(
         passengerId: id,
         fullName: name,
         birthDate: birth,
-        gender: 'MALE',
+        gender: draft.gender,
         email: draft.needsEmail ? draft.emailCtrl.text.trim() : null,
         guestType: draft.guestType,
+        identityNumber: idNum.isEmpty ? null : idNum,
       ));
     }
 
@@ -2138,10 +2283,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     ];
     if (masked) {
       parts.add(l10n.bdInfoHidden);
-    } else if (p.email != null && p.email!.isNotEmpty) {
-      parts.add(p.email!);
-    } else if (p.emailRequired) {
-      parts.add(l10n.bdNoEmail);
+    } else {
+      if (p.identityNumber != null && p.identityNumber!.isNotEmpty) {
+        parts.add('CCCD/HC: ${p.identityNumber!}');
+      }
+      if (p.email != null && p.email!.isNotEmpty) {
+        parts.add(p.email!);
+      } else if (p.emailRequired) {
+        parts.add(l10n.bdNoEmail);
+      }
     }
     return parts.join(' · ');
   }
@@ -2407,7 +2557,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
 
     final processing = state == RefundSummaryState.processing;
-    final latest = _refunds.first;
+    // Chọn yêu cầu hoàn thu hồi quyền đi tour MỚI NHẤT (API trả theo thứ tự tăng dần ⇒ không lấy `.first`).
+    final revoking = _refunds.where((r) => r.revokesTourAccess).toList();
+    final pool = revoking.isNotEmpty ? revoking : _refunds;
+    final latest = pool.reduce((a, b) {
+      final at = a.createdAt;
+      final bt = b.createdAt;
+      if (at == null) return b;
+      if (bt == null) return a;
+      return bt.isAfter(at) ? b : a;
+    });
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -3013,11 +3172,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           Text(
-            // ⚠️ Khách KHÔNG chọn nhóm lý do ⇒ chưa có tỷ lệ ⇒ chưa có số tiền
-            // đề xuất ⇒ hiển thị "Chờ phân loại" thay vì "0 đ".
+            // Chỉ hiển thị "Chờ phân loại" khi yêu cầu vẫn đang PENDING_REVIEW và chưa có số tiền.
+            // Khi đã duyệt / đã hoàn với mức 0đ (bất khả kháng / hủy muộn <72h) ⇒ hiển thị rõ "0 đ (Không hoàn)".
             refund.displayAmount != null && refund.displayAmount! > 0
                 ? refund.formattedEffectiveAmount
-                : context.l10n.bdAwaitingTriage,
+                : refund.isPending
+                    ? context.l10n.bdAwaitingTriage
+                    : (refund.isRefunded || refund.isApproved)
+                        ? '0 đ (Không hoàn)'
+                        : '0 đ',
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
@@ -3138,6 +3301,10 @@ class _ChangeItemDraft {
   final TextEditingController nameCtrl = TextEditingController();
   final TextEditingController birthDateCtrl = TextEditingController();
   final TextEditingController emailCtrl = TextEditingController();
+  final TextEditingController identityCtrl = TextEditingController();
+
+  /// Giới tính hành khách mới (MALE | FEMALE | OTHER).
+  String gender = 'MALE';
 
   /// Loại khách mới (ADULT | CHILD | TODDLER | INFANT) — rỗng nghĩa là chưa chọn.
   ///

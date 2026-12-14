@@ -1011,6 +1011,7 @@ function SnapshotCard({ title, tone, snapshot }) {
             value={GUEST_LABELS[snapshot.guestType] ?? snapshot.guestType ?? "—"}
           />
           <SnapshotRow label="Ngày sinh" value={snapshot.birthDate || "—"} />
+          <SnapshotRow label="CCCD / Hộ chiếu" value={snapshot.identityNumber || "—"} tabular />
           <SnapshotRow label="Email" value={snapshot.email || "—"} />
           <SnapshotRow
             label="Giá"

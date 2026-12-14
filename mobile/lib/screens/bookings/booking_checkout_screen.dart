@@ -219,6 +219,19 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen>
 
     if (!event.isFinal) return;
 
+    if (event.needsRefund) {
+      _stopWaiting();
+      await TokenStorage.clearPendingPayment(widget.bookingId);
+      await _refresh();
+      if (!mounted) return;
+      setState(() {
+        _error = event.message.isNotEmpty
+            ? event.message
+            : 'Đã nhận khoản thanh toán nhưng cần hoàn tiền/đối soát (đơn hết chỗ hoặc thanh toán trùng).';
+      });
+      return;
+    }
+
     if (event.isSuccess) {
       await _handlePaymentSuccess();
       return;
@@ -240,6 +253,14 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen>
     await TokenStorage.clearPendingPayment(widget.bookingId);
     await _refresh();
     if (!mounted) return;
+
+    // Nếu booking không ở trạng thái đã xác nhận (VD: LATE_PAYMENT_NO_CAPACITY), tuyệt đối không báo thành công ảo.
+    if (_booking != null && !(_booking!.isConfirmed || _booking!.isCompleted)) {
+      setState(() {
+        _error = 'Đã nhận khoản thanh toán nhưng đơn đã hết hạn/hết chỗ. Hệ thống đã tạo yêu cầu hoàn tiền cho bạn.';
+      });
+      return;
+    }
 
     // Không có quyền ⇒ nơi khác đã hiện hộp thoại ⇒ im lặng, không hiện trùng.
     if (!_results.claimDialog(widget.bookingId)) return;

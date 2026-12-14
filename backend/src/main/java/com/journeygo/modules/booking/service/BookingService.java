@@ -103,6 +103,8 @@ public class BookingService {
      * (tính tại ngày trải nghiệm). Ngưỡng cứng theo quyết định nghiệp vụ.
      */
     public static final int MIN_ADULT_AGE = 12;
+    private static final int MAX_PASSENGER_AGE = 120;
+    private static final java.util.Set<String> VALID_GENDERS = java.util.Set.of("MALE", "FEMALE", "OTHER");
 
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -136,7 +138,10 @@ public class BookingService {
      */
     @Transactional
     public BookingResponse createBooking(CreateBookingRequest request, Long touristId) {
-        User tourist = userRepository.findById(touristId)
+        // Khoá dòng User của chính du khách để tuần tự hoá các request đặt tour gửi song song
+        // từ cùng tài khoản (chống race condition tạo 2 đơn PENDING_PAYMENT giữ chỗ gấp đôi).
+        User tourist = userRepository.findByIdForUpdate(touristId)
+                .or(() -> userRepository.findById(touristId))
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
         Tour tour = tourRepository.findByTourId(request.tourId())
@@ -159,7 +164,7 @@ public class BookingService {
         validateNoActivePendingBooking(tour.getTourId(), touristId);
 
         // ── Chuẩn bị danh sách hành khách + chốt giá ─────────────────────────
-        PriceSnapshot price = buildPriceSnapshot(tour, request);
+        PriceSnapshot price = buildPriceSnapshot(tour, request, tourist);
 
         // ── Kiểm tra + giữ chỗ NGUYÊN TỬ ────────────────────────────────────
         TourSlot tourSlot = null;
@@ -210,7 +215,7 @@ public class BookingService {
             }
 
             Long partnerId = resolvePartnerId(tour);
-            var calc = voucherService.calculateAndValidateVoucher(
+            var calc = voucherService.calculateAndValidateOwnedVoucher(
                     ValidateVoucherRequest.builder()
                             .voucherCode(uv.getVoucher().getCode())
                             .tourPrice(price.totalAmount())
@@ -242,6 +247,8 @@ public class BookingService {
 
         // ── Lưu Booking ──────────────────────────────────────────────────────
         Instant now = Instant.now();
+        String trimmedNote = (request.note() != null && !request.note().isBlank())
+                ? request.note().trim() : null;
         Booking booking = Booking.builder()
                 .bookingCode(generateBookingCode())
                 .tourist(tourist)
@@ -255,6 +262,7 @@ public class BookingService {
                 .status(BookingStatus.PENDING_PAYMENT)
                 .paymentDeadline(now.plus(PAYMENT_DEADLINE))
                 .slotCount(price.slotCount())
+                .note(trimmedNote)
                 .build();
 
         Booking saved = bookingRepository.save(booking);
@@ -274,6 +282,7 @@ public class BookingService {
                     .birthDate(draft.birthDate())
                     .gender(draft.gender())
                     .email(draft.email())
+                    .identityNumber(draft.identityNumber())
                     .guestType(draft.guestType())
                     .price(draft.price())
                     .countsTowardSlot(draft.countsTowardSlot())
@@ -285,14 +294,9 @@ public class BookingService {
             passengerRepository.save(passenger);
         }
 
-        // ⚠️ BUG-BIZ-06: TỰ ĐỘNG gửi lời mời cho hành khách có email (không phải người đặt).
-        // Trước đây người đặt phải bấm tay "Gửi lời mời" ở trang chi tiết đơn ⇒ dễ quên ⇒
-        // người được mời không nhận được email. Lỗi gửi email KHÔNG làm hỏng việc tạo đơn.
-        try {
-            invitationService.autoInviteForNewBooking(saved, touristId);
-        } catch (Exception ex) {
-            log.warn("Không gửi được lời mời tự động cho booking {}: {}", saved.getId(), ex.getMessage());
-        }
+        // Lời mời hành khách chỉ được gửi SAU khi đơn thanh toán thành công (CONFIRMED)
+        // tại PaymentService.confirmBookingAfterVerifiedPayment — tránh spam email khi đơn
+        // chưa thanh toán hoặc bị hủy/hết hạn sau 10 phút.
 
         // ── Ghi nhận slot đã giữ ─────────────────────────────────────────────
         BookingSlotHold hold = BookingSlotHold.builder()
@@ -569,8 +573,8 @@ public class BookingService {
 
     /** Một hành khách đã được xác định loại + giá, sẵn sàng lưu. */
     private record PassengerDraft(String fullName, LocalDate birthDate, String gender, String email,
-                                  GuestType guestType, BigDecimal price, boolean countsTowardSlot,
-                                  boolean bookingCustomer) {
+                                  String identityNumber, GuestType guestType, BigDecimal price,
+                                  boolean countsTowardSlot, boolean bookingCustomer) {
     }
 
     /** Kết quả chốt giá cho một Booking nhóm. */
@@ -589,24 +593,33 @@ public class BookingService {
      *   <li>Slot: mỗi hành khách có {@code countsTowardSlot} chiếm 1 slot.</li>
      * </ul>
      */
-    private PriceSnapshot buildPriceSnapshot(Tour tour, CreateBookingRequest request) {
+    private PriceSnapshot buildPriceSnapshot(Tour tour, CreateBookingRequest request, User tourist) {
         TourBookingCatalogService.PriceTable table = resolvePriceTable(tour);
         LocalDate experienceDate = request.experienceDate();
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        String touristEmail = (tourist != null && tourist.getEmail() != null && !tourist.getEmail().isBlank())
+                ? tourist.getEmail().trim().toLowerCase()
+                : null;
 
         List<PassengerDraft> drafts = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         int slotCount = 0;
         int adultCount = 0;
-        boolean customerAssigned = false;
         java.util.Set<String> seenEmails = new java.util.LinkedHashSet<>();
+        java.util.Set<String> seenIdentities = new java.util.LinkedHashSet<>();
 
         for (CreateBookingRequest.PassengerRequest p : request.passengers()) {
-            // ⚠️ Ngày sinh phải HỢP LỆ (không nằm SAU ngày trải nghiệm) — nếu không
-            // thì không xác định được tuổi ⇒ không chốt được loại khách/giá vé.
-            if (p.birthDate() != null && p.birthDate().isAfter(experienceDate)) {
+            // Ngày sinh không được sau hôm nay, không được sau ngày trải nghiệm, và tuổi <= 120.
+            if (p.birthDate() != null && (p.birthDate().isAfter(today) || p.birthDate().isAfter(experienceDate))) {
                 throw new AppException(ErrorCode.BOOKING_PASSENGER_BIRTHDATE_INVALID,
-                        "Ngày sinh không hợp lệ — không thể sau ngày trải nghiệm ("
-                                + experienceDate + ")");
+                        "Ngày sinh không hợp lệ — không thể sau ngày hiện tại hoặc ngày trải nghiệm");
+            }
+
+            // Chuẩn hóa và kiểm tra giới tính.
+            String normalizedGender = p.gender() == null ? "" : p.gender().trim().toUpperCase();
+            if (!VALID_GENDERS.contains(normalizedGender)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Giới tính không hợp lệ (chỉ chấp nhận MALE, FEMALE hoặc OTHER)");
             }
 
             // Loại khách: nếu khách CHỌN thì dùng, nhưng phải khớp với tuổi tính từ
@@ -622,6 +635,11 @@ public class BookingService {
             // FIN-03: đếm người lớn theo TUỔI THỰC tại ngày trải nghiệm (không tin loại khách
             // do client khai) — một đơn phải có ít nhất 1 người từ 12 tuổi trở lên.
             Integer age = GuestAgeResolver.ageAt(p.birthDate(), experienceDate);
+            if (age != null && (age < 0 || age > MAX_PASSENGER_AGE)) {
+                throw new AppException(ErrorCode.BOOKING_PASSENGER_BIRTHDATE_INVALID,
+                        "Ngày sinh không hợp lệ — tuổi hành khách phải nằm trong khoảng 0 đến "
+                                + MAX_PASSENGER_AGE + " tuổi");
+            }
             if (age != null && age >= MIN_ADULT_AGE) {
                 adultCount++;
             }
@@ -646,21 +664,23 @@ public class BookingService {
                         "Email \"" + email + "\" bị trùng trong nhóm hành khách");
             }
 
+            // Số CCCD / Hộ chiếu: bắt buộc với hành khách từ 14 tuổi trở lên, không được trùng trong cùng đơn.
+            String identityNumber = com.journeygo.modules.booking.support.PassengerIdentityValidator
+                    .normalizeAndValidate(p.identityNumber(), age, p.fullName());
+            if (identityNumber != null && !seenIdentities.add(identityNumber)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Số CCCD / Hộ chiếu \"" + identityNumber + "\" bị trùng trong nhóm hành khách");
+            }
+
             // Giá theo bảng giá đối tác khai báo (0đ = miễn phí).
             BigDecimal price = table.priceOf(guestType);
 
             boolean countsSlot = table.countsTowardSlot(guestType);
 
-            // Người đặt là hành khách có email trùng email tài khoản, hoặc hành khách đầu tiên.
-            boolean isCustomer = !customerAssigned && matchesCustomer(p, drafts.size());
-            if (isCustomer) {
-                customerAssigned = true;
-            }
-
             drafts.add(new PassengerDraft(
-                    p.fullName().trim(), p.birthDate(), p.gender(),
-                    email,
-                    guestType, price, countsSlot, isCustomer));
+                    p.fullName().trim(), p.birthDate(), normalizedGender,
+                    email, identityNumber,
+                    guestType, price, countsSlot, false));
 
             total = total.add(price);
             if (countsSlot) {
@@ -674,12 +694,33 @@ public class BookingService {
                             + MIN_ADULT_AGE + " tuổi trở lên");
         }
 
-        if (!customerAssigned) {
-            // Không hành khách nào khớp người đặt ⇒ hành khách đầu tiên đóng vai người đặt.
-            PassengerDraft first = drafts.get(0);
-            drafts.set(0, new PassengerDraft(first.fullName(), first.birthDate(), first.gender(),
-                    first.email(), first.guestType(), first.price(), first.countsTowardSlot(), true));
+        // Chọn đúng hành khách đóng vai chủ đơn (isBookingCustomer):
+        // ưu tiên ADULT có email trùng tài khoản người đặt; fallback ADULT đầu tiên (không bao giờ gán cho trẻ em).
+        int customerIdx = -1;
+        if (touristEmail != null) {
+            for (int i = 0; i < drafts.size(); i++) {
+                PassengerDraft d = drafts.get(i);
+                if (d.guestType() == GuestType.ADULT && touristEmail.equalsIgnoreCase(d.email())) {
+                    customerIdx = i;
+                    break;
+                }
+            }
         }
+        if (customerIdx < 0) {
+            for (int i = 0; i < drafts.size(); i++) {
+                if (drafts.get(i).guestType() == GuestType.ADULT) {
+                    customerIdx = i;
+                    break;
+                }
+            }
+        }
+        if (customerIdx < 0) {
+            customerIdx = 0;
+        }
+        PassengerDraft booker = drafts.get(customerIdx);
+        drafts.set(customerIdx, new PassengerDraft(booker.fullName(), booker.birthDate(), booker.gender(),
+                booker.email(), booker.identityNumber(), booker.guestType(), booker.price(),
+                booker.countsTowardSlot(), true));
 
         return new PriceSnapshot(drafts, total, slotCount);
     }
@@ -697,11 +738,6 @@ public class BookingService {
         }
         BigDecimal flat = catalogService.flatPriceOf(tour);
         return catalogService.legacyFlatPriceTable(flat);
-    }
-
-    /** Hành khách đầu tiên được coi là người đặt (người đặt luôn là hành khách đầu tiên trong nhóm). */
-    private boolean matchesCustomer(CreateBookingRequest.PassengerRequest p, int index) {
-        return index == 0;
     }
 
     /**
@@ -856,7 +892,7 @@ public class BookingService {
     @Transactional(readOnly = true)
     public PageResponse<BookingResponse> getAll(BookingStatus status, Pageable pageable) {
         Page<Booking> page = (status != null)
-                ? bookingRepository.findAll(pageable)
+                ? bookingRepository.findByStatus(status, pageable)
                 : bookingRepository.findAll(pageable);
         return PageResponse.from(page, BookingResponse::fromEntity);
     }
@@ -878,15 +914,20 @@ public class BookingService {
      */
     @Transactional
     public BookingResponse cancelBooking(Long bookingId, Long callerId, boolean isAdmin, String reason) {
-        Booking booking = findOrThrow(bookingId);
-        checkOwnership(booking, callerId, isAdmin);
+        // Kiểm tra trước ngoài lock để nhánh hết hạn (REQUIRES_NEW) không tự deadlock.
+        Booking preCheck = findOrThrow(bookingId);
+        checkOwnership(preCheck, callerId, isAdmin);
 
-        if (booking.getStatus() == BookingStatus.PENDING_PAYMENT && booking.isDeadlinePassed(Instant.now())) {
+        if (preCheck.getStatus() == BookingStatus.PENDING_PAYMENT && preCheck.isDeadlinePassed(Instant.now())) {
             // Transaction RIÊNG: hết hạn + giải phóng slot phải được commit dù caller ném lỗi.
             expiryService.expireIfNeeded(bookingId);
             throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
                     "Booking đã hết hạn thanh toán và được chuyển sang EXPIRED");
         }
+
+        // Khoá bi quan Booking trước khi đổi trạng thái ⇒ chặn race với VNPay IPN / Return / Expiry.
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
 
         if (booking.getStatus().isPaid()) {
             throw new AppException(ErrorCode.BOOKING_CANNOT_CANCEL_PAID,
@@ -896,6 +937,11 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
                     "Không thể hủy Booking ở trạng thái " + booking.getStatus());
+        }
+
+        if (booking.isDeadlinePassed(Instant.now())) {
+            throw new AppException(ErrorCode.BOOKING_ALREADY_EXPIRED,
+                    "Booking đã hết hạn thanh toán — không thể hủy");
         }
 
         booking.cancel(reason);

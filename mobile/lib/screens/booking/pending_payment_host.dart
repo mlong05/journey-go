@@ -86,6 +86,15 @@ class _PendingPaymentHostState extends State<PendingPaymentHost> {
     await TokenStorage.clearPendingPayment(event.bookingId!);
     if (!mounted) return;
 
+    if (event.needsRefund) {
+      _handleFailed(
+        event.bookingId!,
+        event.message.isNotEmpty
+            ? event.message
+            : 'Đã nhận thanh toán nhưng cần đối soát hoàn tiền.',
+      );
+      return;
+    }
     if (event.isSuccess) {
       await _handleCompleted(event.bookingId!);
       return;

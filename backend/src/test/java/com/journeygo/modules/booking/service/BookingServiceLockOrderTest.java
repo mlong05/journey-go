@@ -123,7 +123,8 @@ class BookingServiceLockOrderTest {
         for (int i = 0; i < count; i++) {
             passengers.add(new CreateBookingRequest.PassengerRequest(
                     "Khách " + i, LocalDate.of(1992, 1, 1), "MALE",
-                    "guest" + i + "@test.com", GuestType.ADULT));
+                    "guest" + i + "@test.com", GuestType.ADULT,
+                    String.format("079192%06d", i + 1)));
         }
         return new CreateBookingRequest(tourId, date, passengers, null, null);
     }

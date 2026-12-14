@@ -46,6 +46,15 @@ public record PassengerChangeItemRequest(
 
         @Schema(description = "Loại khách mong muốn — server sẽ tự tính lại từ ngày sinh",
                 example = "ADULT")
-        GuestType guestType
+        GuestType guestType,
+
+        @Schema(description = "Số CCCD / Hộ chiếu hành khách mới (bắt buộc nếu từ 14 tuổi trở lên)",
+                example = "079195001234")
+        @Size(max = 30, message = "Số CCCD / Hộ chiếu không được vượt quá 30 ký tự")
+        String identityNumber
 ) {
+    public PassengerChangeItemRequest(Long passengerId, String fullName, LocalDate birthDate,
+                                      String gender, String email, GuestType guestType) {
+        this(passengerId, fullName, birthDate, gender, email, guestType, null);
+    }
 }

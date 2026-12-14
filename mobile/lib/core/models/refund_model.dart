@@ -18,6 +18,12 @@ import '../../l10n/locale_controller.dart';
 /// danh sách tham gia. Số tiền hoàn chỉ là phần CHÊNH LỆCH GIÁ.
 const String refundSourcePassengerChange = 'PASSENGER_CHANGE';
 
+/// Mã nguồn phát sinh yêu cầu hoàn do THANH TOÁN TRÙNG LẶP.
+const String refundSourceDuplicatePayment = 'DUPLICATE_PAYMENT';
+
+/// Mã nguồn phát sinh yêu cầu hoàn do THANH TOÁN MUỘN HẾT CHỖ.
+const String refundSourceLatePaymentNoCapacity = 'LATE_PAYMENT_NO_CAPACITY';
+
 class RefundModel {
   final int id;
   final String refundCode;
@@ -60,6 +66,8 @@ class RefundModel {
   final num proposedAmount;
   final num approvedAmount;
   final num refundedAmount;
+  final num? paymentAmount;
+  final num? policyBaseAmount;
   final String currency;
   final String? method;
   final int? reviewedBy;
@@ -120,6 +128,8 @@ class RefundModel {
     required this.proposedAmount,
     required this.approvedAmount,
     required this.refundedAmount,
+    this.paymentAmount,
+    this.policyBaseAmount,
     this.currency = 'VND',
     this.method,
     this.reviewedBy,
@@ -176,6 +186,8 @@ class RefundModel {
       proposedAmount: _toNum(json['proposedAmount']),
       approvedAmount: _toNum(json['approvedAmount']),
       refundedAmount: _toNum(json['refundedAmount']),
+      paymentAmount: json['paymentAmount'] == null ? null : _toNum(json['paymentAmount']),
+      policyBaseAmount: json['policyBaseAmount'] == null ? null : _toNum(json['policyBaseAmount']),
       currency: json['currency']?.toString() ?? 'VND',
       method: json['method']?.toString(),
       reviewedBy: _toNullableInt(json['reviewedBy']),
@@ -229,11 +241,20 @@ class RefundModel {
   /// mới) ⇒ yêu cầu hoàn này KHÔNG được coi là mất quyền truy cập tour.
   bool get isPassengerChange => refundSource == refundSourcePassengerChange;
 
+  /// Yêu cầu hoàn tiền do thanh toán trùng lặp ⇒ KHÔNG thu hồi quyền đi tour của đơn gốc.
+  bool get isDuplicatePayment => refundSource == refundSourceDuplicatePayment;
+
+  /// Yêu cầu hoàn tiền do thanh toán muộn khi đơn hết chỗ.
+  bool get isLatePaymentNoCapacity =>
+      refundSource == refundSourceLatePaymentNoCapacity;
+
   /// Yêu cầu hoàn này có làm mất quyền truy cập tour của khách không?
   ///
-  /// ⚠️ (BUG-REF-01) Chỉ yêu cầu hoàn do KHÁCH TỰ HỦY mới làm mất quyền
-  /// truy cập tour. Yêu cầu do đổi hành khách thì KHÔNG.
-  bool get revokesTourAccess => !isPassengerChange;
+  /// ⚠️ Chỉ yêu cầu hoàn hủy tour đang xử lý hoặc ĐÃ HOÀN (`REFUNDED`) mới làm mất
+  /// quyền truy cập tour. Yêu cầu bị TỪ CHỐI / LỖI / HỦY, hoặc hoàn đổi hành khách,
+  /// hoặc hoàn tiền thanh toán trùng KHÔNG làm mất quyền đi tour!
+  bool get revokesTourAccess =>
+      !isPassengerChange && !isDuplicatePayment && (isInProgress || isRefunded);
 
   /// Đang chờ quản trị viên chuyển khoản thủ công.
   bool get isAwaitingManualTransfer => status == 'MANUAL_TRANSFER_PENDING';
@@ -326,17 +347,31 @@ class RefundModel {
 
   String get formattedCreatedAt => formatDateTimeVn(createdAt);
 
-  /// Tỷ lệ hoàn theo nhóm lý do đã được Admin xác định (0.5 / 1.0 / 0).
+  /// Tỷ lệ hoàn thực tế — ưu tiên tính từ `effectiveAmount / base` khi có số tiền gốc
+  /// để phản ánh đúng chính sách 3 bậc (80% / 50% / 0%) và hoàn 100% hệ thống/đổi khách.
   double get refundRate {
+    if (isPassengerChange || isDuplicatePayment || isLatePaymentNoCapacity) {
+      return 1.0;
+    }
+    final base = (policyBaseAmount != null && policyBaseAmount! > 0)
+        ? policyBaseAmount!
+        : (paymentAmount != null && paymentAmount! > 0 ? paymentAmount! : null);
+    if (base != null && base > 0 && effectiveAmount > 0) {
+      return (effectiveAmount / base).clamp(0.0, 1.0).toDouble();
+    }
+    final reason = approvedReason ?? declaredReason;
+    if (reason == null) return 0;
+    if (reason == 'PERSONAL' || reason == 'TOURIST_FAULT') {
+      if ((isApproved || isRefunded) && approvedAmount <= 0 && refundedAmount <= 0) {
+        return 0.0;
+      }
+      return 0.5;
+    }
     const rates = {
-      'PERSONAL': 0.5,
       'PLATFORM_FAULT': 1.0,
       'PROVIDER_FAULT': 1.0,
       'FORCE_MAJEURE': 0.0,
-      'TOURIST_FAULT': 0.5,
     };
-    final reason = approvedReason ?? declaredReason;
-    if (reason == null) return 0;
     return rates[reason] ?? 0;
   }
 
@@ -367,7 +402,7 @@ RefundSummaryState summarizeRefundState(List<RefundModel> refunds) {
   final revoking = refunds.where((r) => r.revokesTourAccess).toList();
   if (revoking.isEmpty) return RefundSummaryState.none;
   if (revoking.any((r) => r.isInProgress)) return RefundSummaryState.processing;
-  if (revoking.any((r) => r.isResolved)) return RefundSummaryState.resolved;
+  if (revoking.any((r) => r.isRefunded)) return RefundSummaryState.resolved;
   return RefundSummaryState.none;
 }
 

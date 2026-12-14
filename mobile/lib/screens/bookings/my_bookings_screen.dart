@@ -229,7 +229,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   /// ⚠️ Không áp dụng cho đơn `CONFIRMED` quá ngày trải nghiệm (không thuộc diện
   /// cảnh báo hoàn tiền do hết hạn thanh toán).
   bool _isClosedButPaid(BookingModel b) =>
-      _isClosed(b) && !_isExperienceExpiredClosed(b) && _hasSuccessfulPayment(b);
+      _isClosed(b) &&
+      !_isRefunding(b) &&
+      !_isRefunded(b) &&
+      !_isExperienceExpiredClosed(b) &&
+      _hasSuccessfulPayment(b);
 
   /// Mở hành trình — nhưng nếu ngày trải nghiệm còn ở tương lai thì mở màn CHI TIẾT
   /// TOUR (không vào hành trình vì backend đang khoá tour tới ngày đó).
@@ -266,7 +270,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     // ⚠️ "Đã hủy/Hết hạn" = đơn ở trạng thái TERMINAL (CANCELLED / EXPIRED).
     // Trước đây nhóm này là "phần còn lại" ⇒ lẫn cả đơn `PENDING_PAYMENT` quá
     // hạn ⇒ hiển thị sai (như "đã thanh toán" / cho truy cập trải nghiệm).
-    final closed = all.where((b) => _isClosed(b)).toList();
+    final closed = all
+        .where((b) => _isClosed(b) && !_isRefunding(b) && !_isRefunded(b))
+        .toList();
     final l10n = context.l10n;
 
     return DefaultTabController(

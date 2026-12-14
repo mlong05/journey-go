@@ -7,6 +7,8 @@ import com.journeygo.modules.booking.entity.enums.BookingStatus;
 import com.journeygo.modules.booking.repository.BookingRepository;
 import com.journeygo.modules.booking.repository.BookingSlotHoldRepository;
 import com.journeygo.modules.experience.repository.ExperienceSlotRepository;
+import com.journeygo.modules.gamification.entity.UserVoucher;
+import com.journeygo.modules.gamification.entity.enums.UserVoucherStatus;
 import com.journeygo.modules.gamification.repository.UserVoucherRepository;
 import com.journeygo.modules.tour.entity.TourSlot;
 import com.journeygo.modules.tour.repository.TourSlotRepository;
@@ -167,5 +169,47 @@ class BookingExpiryServiceReleaseSlotsTest {
         assertEquals(false, expiryService.expireIfNeeded(999L));
 
         verify(slotHoldRepository, never()).findByBooking_Id(anyLong());
+    }
+
+    @Test
+    @DisplayName("Hoàn trả voucher về AVAILABLE khi usedOrderReference khớp bookingCode")
+    void releaseVoucherIfApplied_matchingOrderReference_restoresVoucher() {
+        Booking booking = booking(1);
+        booking.setAppliedVoucherCode("UV-TEST-01");
+        UserVoucher uv = UserVoucher.builder()
+                .id(7L)
+                .userId(100L)
+                .userVoucherCode("UV-TEST-01")
+                .status(UserVoucherStatus.USED)
+                .usedOrderReference("JGC-999")
+                .build();
+        when(userVoucherRepository.findByUserVoucherCodeForUpdate("UV-TEST-01"))
+                .thenReturn(Optional.of(uv));
+
+        expiryService.releaseVoucherIfApplied(booking);
+
+        assertEquals(UserVoucherStatus.AVAILABLE, uv.getStatus());
+        verify(userVoucherRepository).save(uv);
+    }
+
+    @Test
+    @DisplayName("KHÔNG hoàn trả voucher nếu usedOrderReference đã thuộc về đơn mới hơn (chống dùng 2 lần)")
+    void releaseVoucherIfApplied_differentOrderReference_doesNotRestore() {
+        Booking booking = booking(1);
+        booking.setAppliedVoucherCode("UV-TEST-01");
+        UserVoucher uv = UserVoucher.builder()
+                .id(7L)
+                .userId(100L)
+                .userVoucherCode("UV-TEST-01")
+                .status(UserVoucherStatus.USED)
+                .usedOrderReference("JGC-NEW-BOOKING")
+                .build();
+        when(userVoucherRepository.findByUserVoucherCodeForUpdate("UV-TEST-01"))
+                .thenReturn(Optional.of(uv));
+
+        expiryService.releaseVoucherIfApplied(booking);
+
+        assertEquals(UserVoucherStatus.USED, uv.getStatus());
+        verify(userVoucherRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
 }

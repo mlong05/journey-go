@@ -190,14 +190,20 @@ class BookingPassengerChangeServiceBatchTest {
     }
 
     private PassengerChangeItemRequest item(Long passengerId, LocalDate birthDate, GuestType claimedType) {
+        String idNum = birthDate.isBefore(LocalDate.now().minusYears(14))
+                ? String.format("079190%06d", passengerId)
+                : null;
         return new PassengerChangeItemRequest(passengerId, "Nguyen Van New", birthDate, "MALE",
-                "new@example.com", claimedType);
+                "new@example.com", claimedType, idNum);
     }
 
     /** Item KHÔNG khai loại khách (client cũ) — server tự tính từ ngày sinh. */
     private PassengerChangeItemRequest itemWithoutType(Long passengerId, LocalDate birthDate) {
+        String idNum = birthDate.isBefore(LocalDate.now().minusYears(14))
+                ? String.format("079190%06d", passengerId)
+                : null;
         return new PassengerChangeItemRequest(passengerId, "Nguyen Van New", birthDate, "MALE",
-                "new@example.com", null);
+                "new@example.com", null, idNum);
     }
 
     // ── Gửi yêu cầu ───────────────────────────────────────────────────────────
@@ -576,6 +582,7 @@ class BookingPassengerChangeServiceBatchTest {
     @Test
     void cancel_marksChangeAsCancelled() {
         BookingPassengerChange change = pendingChangeWithItems();
+        when(bookingRepository.findByIdForUpdate(booking.getId())).thenReturn(Optional.of(booking));
 
         PassengerChangeResponse res = service.cancel(booking, change, TOURIST_ID);
 
@@ -590,6 +597,7 @@ class BookingPassengerChangeServiceBatchTest {
     void cancel_rejectsNonPendingChange() {
         BookingPassengerChange change = pendingChangeWithItems();
         change.setStatus(PassengerChangeStatus.APPROVED);
+        when(bookingRepository.findByIdForUpdate(booking.getId())).thenReturn(Optional.of(booking));
 
         AppException ex = assertThrows(AppException.class,
                 () -> service.cancel(booking, change, TOURIST_ID));
@@ -602,6 +610,7 @@ class BookingPassengerChangeServiceBatchTest {
     @Test
     void cancel_rejectsNonOwner() {
         BookingPassengerChange change = pendingChangeWithItems();
+        when(bookingRepository.findByIdForUpdate(booking.getId())).thenReturn(Optional.of(booking));
 
         AppException ex = assertThrows(AppException.class,
                 () -> service.cancel(booking, change, 999L));

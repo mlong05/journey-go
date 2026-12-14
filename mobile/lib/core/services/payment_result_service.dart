@@ -65,8 +65,11 @@ class PaymentResultEvent {
   /// Đã có kết quả CUỐI (thành công / thất bại / đã hủy) hay chưa.
   final bool isFinal;
 
-  /// Thanh toán thành công.
+  /// Thanh toán thành công (và booking thực sự đã xác nhận, không cần hoàn tiền).
   final bool isSuccess;
+
+  /// Đã nhận tiền nhưng cần hoàn tiền / đối soát (thanh toán trùng hoặc hết chỗ).
+  final bool needsRefund;
 
   /// Cần app TỰ tra cứu (deep link không có chữ ký, hoặc gửi lên backend lỗi).
   ///
@@ -81,6 +84,7 @@ class PaymentResultEvent {
     this.message = '',
     this.isFinal = false,
     this.isSuccess = false,
+    this.needsRefund = false,
     this.needsSync = false,
   });
 
@@ -102,6 +106,7 @@ class PaymentResultEvent {
         message: r.message,
         isFinal: r.isFinal,
         isSuccess: r.isSuccess,
+        needsRefund: r.needsRefund,
       );
 }
 

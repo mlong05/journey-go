@@ -62,14 +62,9 @@ public class RefundStatusScheduler {
             lockAtLeastFor = "PT30S")
     public void refreshPendingRefunds() {
         try {
-            List<RefundRequest> pending = refundRepository.findByStatusAndMethod(
-                    RefundStatus.VNPAY_PROCESSING, RefundMethod.VNPAY_API);
-            if (pending.isEmpty()) {
-                // Yêu cầu cũ đang ở trạng thái REFUND_PROCESSING (trước khi tách trạng thái)
-                // vẫn được quét để không bỏ sót ⇒ tránh kẹt vĩnh viễn.
-                pending = refundRepository.findByStatusAndMethod(
-                        RefundStatus.REFUND_PROCESSING, RefundMethod.VNPAY_API);
-            }
+            List<RefundRequest> pending = refundRepository.findByStatusInAndMethod(
+                    List.of(RefundStatus.VNPAY_PROCESSING, RefundStatus.REFUND_PROCESSING),
+                    RefundMethod.VNPAY_API);
             if (pending.isEmpty()) {
                 return;
             }

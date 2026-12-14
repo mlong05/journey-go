@@ -134,7 +134,8 @@ public class BookingPassengerChangeService {
                 request.birthDate(),
                 request.gender(),
                 request.email(),
-                request.guestType());
+                request.guestType(),
+                request.identityNumber());
         BatchChangePassengerRequest batch = new BatchChangePassengerRequest(
                 List.of(item), request.reason(),
                 request.bankAccountNumber(), request.bankAccountName(), request.bankName());
@@ -176,8 +177,37 @@ public class BookingPassengerChangeService {
             }
         }
 
-        TourBookingCatalogService.PriceTable table = catalogService.priceTable(booking.getTour());
+        TourBookingCatalogService.PriceTable table = resolvePriceTable(booking.getTour());
         LocalDate experienceDate = booking.getExperienceDate();
+
+        // Tập số CCCD/Hộ chiếu và email người lớn đang giữ bởi các hành khách ACTIVE KHÔNG bị thay,
+        // cộng thêm CCCD trong các yêu cầu PENDING khác cùng đơn để chặn vượt rào xuyên request.
+        Set<String> activeIdentities = new LinkedHashSet<>();
+        Set<String> activeAdultEmails = new LinkedHashSet<>();
+        for (BookingPassenger existingPassenger : passengerRepository.findByBooking_IdOrderByCreatedAtAsc(booking.getId())) {
+            if (existingPassenger.getStatus() == BookingPassengerStatus.ACTIVE
+                    && !seen.contains(existingPassenger.getId())) {
+                if (existingPassenger.getIdentityNumber() != null
+                        && !existingPassenger.getIdentityNumber().isBlank()) {
+                    activeIdentities.add(existingPassenger.getIdentityNumber().trim().toUpperCase(java.util.Locale.ROOT));
+                }
+                if (existingPassenger.getGuestType() == GuestType.ADULT
+                        && existingPassenger.getEmail() != null
+                        && !existingPassenger.getEmail().isBlank()) {
+                    activeAdultEmails.add(existingPassenger.getEmail().trim().toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+        for (BookingPassengerChange pendingChange : changeRepository
+                .findByBooking_IdAndStatusOrderByCreatedAtDesc(booking.getId(), PassengerChangeStatus.PENDING)) {
+            for (BookingPassengerChangeItem pendingItem : safeItems(pendingChange)) {
+                Map<String, Object> pendingNew = fromJson(pendingItem.getNewData());
+                Object pendingId = pendingNew.get("identityNumber");
+                if (pendingId != null && !String.valueOf(pendingId).isBlank()) {
+                    activeIdentities.add(String.valueOf(pendingId).trim().toUpperCase(java.util.Locale.ROOT));
+                }
+            }
+        }
 
         // Chuẩn bị dữ liệu từng item + tính tổng chênh lệch giá.
         List<PendingItem> prepared = new ArrayList<>();
@@ -206,18 +236,41 @@ public class BookingPassengerChangeService {
             // nhưng nhập ngày sinh của người lớn ⇒ hệ thống báo sai ở bước duyệt.
             validateGuestTypeMatchesBirthDate(item, newGuestType, experienceDate);
 
-            // Người lớn BẮT BUỘC có email (để nhận vé + đăng nhập xem tour).
-            if (newGuestType == GuestType.ADULT
-                    && (item.email() == null || item.email().isBlank())) {
-                throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_EMAIL_REQUIRED,
-                        "Hành khách người lớn bắt buộc phải có email");
+            // Người lớn BẮT BUỘC có email hợp lệ và không trùng giữa các người lớn trong đơn.
+            if (newGuestType == GuestType.ADULT) {
+                if (item.email() == null || item.email().isBlank()) {
+                    throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_EMAIL_REQUIRED,
+                            "Hành khách người lớn bắt buộc phải có email");
+                }
+                String normalizedEmail = item.email().trim().toLowerCase(java.util.Locale.ROOT);
+                if (!activeAdultEmails.add(normalizedEmail)) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR,
+                            "Email \"" + normalizedEmail + "\" đã được sử dụng cho hành khách người lớn khác trong đơn");
+                }
             }
 
-            BigDecimal newPrice = table.sells(newGuestType) ? table.priceOf(newGuestType) : BigDecimal.ZERO;
+            // Kiểm tra định dạng và chống trùng CCCD/Hộ chiếu (nếu khách cung cấp; bắt buộc với >= 14 tuổi).
+            Integer newAge = GuestAgeResolver.ageAt(item.birthDate(), experienceDate);
+            String normalizedIdentity = com.journeygo.modules.booking.support.PassengerIdentityValidator
+                    .normalizeAndValidate(item.identityNumber(), newAge, item.fullName());
+            if (normalizedIdentity != null && !activeIdentities.add(normalizedIdentity)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Số CCCD / Hộ chiếu \"" + normalizedIdentity + "\" đã tồn tại trong danh sách hành khách của đơn");
+            }
+
+            PassengerChangeItemRequest normalizedItem = new PassengerChangeItemRequest(
+                    item.passengerId(), item.fullName(), item.birthDate(), item.gender(),
+                    item.email(), item.guestType(), normalizedIdentity);
+
+            if (!table.sells(newGuestType)) {
+                throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                        "Tour này không mở bán loại vé cho hành khách mới (" + newGuestType + ")");
+            }
+            BigDecimal newPrice = table.priceOf(newGuestType);
             BigDecimal oldPrice = passenger.getPrice() != null ? passenger.getPrice() : BigDecimal.ZERO;
             BigDecimal delta = newPrice.subtract(oldPrice);
 
-            prepared.add(new PendingItem(passenger, item, newGuestType, newPrice, delta));
+            prepared.add(new PendingItem(passenger, normalizedItem, newGuestType, newPrice, delta));
             totalDelta = totalDelta.add(delta);
         }
 
@@ -228,6 +281,26 @@ public class BookingPassengerChangeService {
                             + totalDelta.toPlainString()
                             + " đ — không được phép gửi yêu cầu tăng giá. "
                             + "Vui lòng liên hệ đối tác để thỏa thuận.");
+        }
+
+        // Nếu đơn có áp dụng voucher giảm giá ⇒ quy đổi chênh lệch giảm giá theo tỷ lệ thực trả
+        // (totalAmount / (totalAmount + discountAmount)) để không hoàn vượt tiền đã thanh toán
+        // và không tạo tour 0 đồng khi thay nhiều người lớn bằng em bé.
+        if (totalDelta.compareTo(BigDecimal.ZERO) < 0
+                && booking.getDiscountAmount() != null
+                && booking.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0
+                && booking.getTotalAmount() != null
+                && booking.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal grossBeforeVoucher = booking.getTotalAmount().add(booking.getDiscountAmount());
+            if (grossBeforeVoucher.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal proratedReduction = totalDelta.negate()
+                        .multiply(booking.getTotalAmount())
+                        .divide(grossBeforeVoucher, 0, java.math.RoundingMode.HALF_UP);
+                if (proratedReduction.compareTo(booking.getTotalAmount()) > 0) {
+                    proratedReduction = booking.getTotalAmount();
+                }
+                totalDelta = proratedReduction.negate();
+            }
         }
 
         // Giảm giá ⇒ cần thông tin tài khoản nhận tiền hoàn.
@@ -275,26 +348,31 @@ public class BookingPassengerChangeService {
      */
     @Transactional
     public PassengerChangeResponse cancel(Booking booking, BookingPassengerChange change, Long requesterId) {
-        if (!change.isPending()) {
+        // Khoá Booking và nạp lại bản ghi change để tránh race với approve/reject đồng thời.
+        Booking lockedBooking = bookingRepository.findByIdForUpdate(booking.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        BookingPassengerChange managedChange = changeRepository.findById(change.getId())
+                .orElse(change);
+        if (!managedChange.isPending()) {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
                     "Yêu cầu này đã được xử lý — không thể hủy");
         }
-        Long ownerId = booking.getTourist() != null ? booking.getTourist().getId() : null;
+        Long ownerId = lockedBooking.getTourist() != null ? lockedBooking.getTourist().getId() : null;
         if (ownerId == null || !ownerId.equals(requesterId)) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_OWNER);
         }
-        change.setStatus(PassengerChangeStatus.CANCELLED);
-        change.setProcessedAt(Instant.now());
-        changeRepository.save(change);
+        managedChange.setStatus(PassengerChangeStatus.CANCELLED);
+        managedChange.setProcessedAt(Instant.now());
+        changeRepository.save(managedChange);
 
-        notifyProvider(booking, change, NotificationType.PASSENGER_CHANGE_CANCELLED,
+        notifyProvider(lockedBooking, managedChange, NotificationType.PASSENGER_CHANGE_CANCELLED,
                 "Yêu cầu đổi hành khách đã bị khách hủy",
-                "Khách đã hủy yêu cầu đổi hành khách của đơn " + booking.getBookingCode() + ".");
+                "Khách đã hủy yêu cầu đổi hành khách của đơn " + lockedBooking.getBookingCode() + ".");
 
         log.info("Khách hủy yêu cầu đổi hành khách booking={} change={}",
-                booking.getId(), change.getId());
-        return PassengerChangeResponse.fromEntity(change,
-                change.getPassenger() != null ? change.getPassenger().getFullName() : null);
+                lockedBooking.getId(), managedChange.getId());
+        return PassengerChangeResponse.fromEntity(managedChange,
+                managedChange.getPassenger() != null ? managedChange.getPassenger().getFullName() : null);
     }
 
     // ── Đối tác xử lý ────────────────────────────────────────────────────────
@@ -307,18 +385,19 @@ public class BookingPassengerChangeService {
      * (tăng giá bị chặn ngay; giảm giá đi qua RefundRequest).
      */
     @Transactional
-    public PassengerChangeResponse approve(BookingPassengerChange change, Long processorId,
+    public PassengerChangeResponse approve(BookingPassengerChange detachedChange, Long processorId,
                                            boolean acceptPriceDifference) {
+        // ⚠️ (BIZ-02 / Batch 1.4.5) KHOÁ Booking TRƯỚC rồi mới nạp lại bản ghi change từ DB
+        // ⇒ chặn hoàn toàn race 2 request approve đồng thời hoặc race với cancel/reject.
+        Booking booking = bookingRepository.findByIdForUpdate(detachedChange.getBooking().getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        BookingPassengerChange change = changeRepository.findById(detachedChange.getId())
+                .orElse(detachedChange);
+
         if (!change.isPending()) {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
                     "Yêu cầu này đã được xử lý");
         }
-
-        // ⚠️ (BIZ-02 / Batch 1.4.5) KHOÁ Booking trước khi đọc/ghi bất cứ thứ gì.
-        // Nếu không khoá, hai yêu cầu duyệt chạy song song có thể cùng đọc
-        // `totalAmount` cũ rồi cùng ghi ⇒ mất tiền / mất slot.
-        Booking booking = bookingRepository.findByIdForUpdate(change.getBooking().getId())
-                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
 
         if (booking.isLockedForPassengerChange()) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED);
@@ -330,7 +409,7 @@ public class BookingPassengerChangeService {
                     "Yêu cầu không có chi tiết hành khách để áp dụng");
         }
 
-        TourBookingCatalogService.PriceTable table = catalogService.priceTable(booking.getTour());
+        TourBookingCatalogService.PriceTable table = resolvePriceTable(booking.getTour());
         BigDecimal totalDelta = change.getPriceDelta() == null ? BigDecimal.ZERO : change.getPriceDelta();
 
         // ⚠️ (Hướng 1) Đối tác KHÔNG được duyệt yêu cầu làm TĂNG giá — chặn lại ở
@@ -341,13 +420,41 @@ public class BookingPassengerChangeService {
                             + " đ — không được phép duyệt.");
         }
 
+        // Kiểm tra lại tại thời điểm duyệt: hành khách cũ vẫn còn ACTIVE và CCCD/email mới không bị trùng.
+        Set<Long> replacingIds = new LinkedHashSet<>();
+        for (BookingPassengerChangeItem item : items) {
+            if (item.getPassenger() != null) {
+                replacingIds.add(item.getPassenger().getId());
+            }
+        }
+        Set<String> existingIdentities = new LinkedHashSet<>();
+        for (BookingPassenger p : passengerRepository.findByBooking_IdOrderByCreatedAtAsc(booking.getId())) {
+            if (p.getStatus() == BookingPassengerStatus.ACTIVE
+                    && !replacingIds.contains(p.getId())
+                    && p.getIdentityNumber() != null
+                    && !p.getIdentityNumber().isBlank()) {
+                existingIdentities.add(p.getIdentityNumber().trim().toUpperCase(java.util.Locale.ROOT));
+            }
+        }
+
         // Áp dụng từng item.
         int netSlotDelta = 0;
         List<String> replacedNames = new ArrayList<>();
         List<Long> replacedPassengerIds = new ArrayList<>();
         for (BookingPassengerChangeItem item : items) {
             BookingPassenger oldPassenger = item.getPassenger();
+            if (oldPassenger.getStatus() != BookingPassengerStatus.ACTIVE) {
+                throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                        "Hành khách \"" + oldPassenger.getFullName() + "\" đã bị thay thế trước đó");
+            }
             Map<String, Object> newData = fromJson(item.getNewData());
+            String newIdNum = newData.get("identityNumber") != null
+                    ? String.valueOf(newData.get("identityNumber")).trim().toUpperCase(java.util.Locale.ROOT)
+                    : null;
+            if (newIdNum != null && !newIdNum.isBlank() && !existingIdentities.add(newIdNum)) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Số CCCD / Hộ chiếu \"" + newIdNum + "\" bị trùng với hành khách hiện có trong đơn");
+            }
 
             oldPassenger.setStatus(BookingPassengerStatus.REPLACED);
             passengerRepository.save(oldPassenger);
@@ -366,6 +473,7 @@ public class BookingPassengerChangeService {
                     .birthDate(newBirthDate)
                     .gender((String) newData.get("gender"))
                     .email((String) newData.get("email"))
+                    .identityNumber(newIdNum != null && !newIdNum.isBlank() ? newIdNum : null)
                     .guestType(newGuestType)
                     .price(newPrice)
                     .countsTowardSlot(newCountsTowardSlot)
@@ -755,15 +863,28 @@ public class BookingPassengerChangeService {
         return false;
     }
 
+    /** Bảng giá của tour — fallback sang bảng giá phẳng đối với tour legacy (khớp BookingService). */
+    private TourBookingCatalogService.PriceTable resolvePriceTable(Tour tour) {
+        TourBookingCatalogService.PriceTable table = catalogService.priceTable(tour);
+        if (!table.prices().isEmpty()) {
+            return table;
+        }
+        BigDecimal flat = catalogService.flatPriceOf(tour);
+        return catalogService.legacyFlatPriceTable(flat);
+    }
+
     /**
-     * (BIZ-02 / Batch 1.4.5) Điều chỉnh số chỗ đã giữ trên slot khi thay hành khách.
+     * (BIZ-02 / Batch 1.4.5) Điều chỉnh ĐÚNG số chỗ đã giữ trên slot khi thay hành khách,
+     * đồng thời đồng bộ lại {@code BookingSlotHold.slotCount} và {@code Booking.slotCount}
+     * để nếu sau này hủy hoàn tiền thì giải phóng khớp chính xác số chỗ thực giữ.
      *
-     * @param delta {@code +1} = trả lại 1 chỗ, {@code -1} = chiếm thêm 1 chỗ
+     * @param delta {@code > 0} = trả lại {@code delta} chỗ, {@code < 0} = chiếm thêm {@code -delta} chỗ
      */
     private void adjustSlotCapacity(Booking booking, int delta) {
         if (delta == 0) {
             return;
         }
+        int qty = Math.abs(delta);
         for (var hold : slotHoldRepository.findByBooking_Id(booking.getId())) {
             if (hold.isReleased()) {
                 continue;
@@ -771,12 +892,14 @@ public class BookingPassengerChangeService {
             if (hold.getTourSlot() != null) {
                 Long slotId = hold.getTourSlot().getId();
                 int updated = delta < 0
-                        ? tourSlotRepository.atomicReserveSlots(slotId, 1)
-                        : tourSlotRepository.atomicReleaseSlots(slotId, 1);
+                        ? tourSlotRepository.atomicReserveSlots(slotId, qty)
+                        : tourSlotRepository.atomicReleaseSlots(slotId, qty);
                 if (updated == 0) {
                     throw new AppException(ErrorCode.BOOKING_SLOT_FULL,
                             "Không còn chỗ trống trên lịch khởi hành để thay hành khách");
                 }
+                hold.setSlotCount(Math.max(0, hold.getSlotCount() - delta));
+                slotHoldRepository.save(hold);
             } else if (hold.getExperienceSlot() != null) {
                 Long slotId = hold.getExperienceSlot().getId();
                 if (delta > 0) {
@@ -790,6 +913,8 @@ public class BookingPassengerChangeService {
                 }
             }
         }
+        booking.setSlotCount(Math.max(0, booking.getSlotCount() - delta));
+        bookingRepository.save(booking);
     }
 
     /**
@@ -818,7 +943,13 @@ public class BookingPassengerChangeService {
 
     /** Đối tác từ chối yêu cầu thay đổi. */
     @Transactional
-    public PassengerChangeResponse reject(BookingPassengerChange change, Long processorId, String reason) {
+    public PassengerChangeResponse reject(BookingPassengerChange detachedChange, Long processorId, String reason) {
+        Booking booking = detachedChange.getBooking();
+        if (booking != null && booking.getId() != null) {
+            booking = bookingRepository.findByIdForUpdate(booking.getId()).orElse(booking);
+        }
+        BookingPassengerChange change = changeRepository.findById(detachedChange.getId())
+                .orElse(detachedChange);
         if (!change.isPending()) {
             throw new AppException(ErrorCode.BOOKING_INVALID_STATUS_FOR_CANCEL,
                     "Yêu cầu này đã được xử lý");
@@ -831,7 +962,6 @@ public class BookingPassengerChangeService {
         }
         changeRepository.save(change);
 
-        Booking booking = change.getBooking();
         notifyTourist(booking, change, NotificationType.PASSENGER_CHANGE_REJECTED,
                 "Yêu cầu đổi hành khách bị từ chối",
                 "Đơn " + (booking != null ? booking.getBookingCode() : "")
@@ -967,6 +1097,7 @@ public class BookingPassengerChangeService {
         map.put("birthDate", p.getBirthDate() != null ? p.getBirthDate().toString() : null);
         map.put("gender", p.getGender());
         map.put("email", p.getEmail());
+        map.put("identityNumber", p.getIdentityNumber());
         map.put("guestType", p.getGuestType() != null ? p.getGuestType().name() : null);
         map.put("price", p.getPrice());
         map.put("countsTowardSlot", p.isCountsTowardSlot());
@@ -987,6 +1118,7 @@ public class BookingPassengerChangeService {
         map.put("birthDate", req.birthDate() != null ? req.birthDate().toString() : null);
         map.put("gender", req.gender());
         map.put("email", req.email());
+        map.put("identityNumber", req.identityNumber());
         map.put("guestType", guestType.name());
         map.put("price", price);
         map.put("countsTowardSlot", table.countsTowardSlot(guestType));

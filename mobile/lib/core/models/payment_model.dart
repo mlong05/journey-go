@@ -336,6 +336,15 @@ class PaymentReturnResult {
   /// Mã tham chiếu giao dịch.
   final String? txnRef;
 
+  /// Trạng thái booking sau khi xử lý callback (CONFIRMED | EXPIRED | CANCELLED...).
+  final String? bookingStatus;
+
+  /// Giao dịch bị thanh toán trùng lặp (đơn đã được giao dịch khác xác nhận trước đó).
+  final bool duplicatePayment;
+
+  /// Đã trừ tiền nhưng không xác nhận được đơn (hết chỗ / trùng lặp) ⇒ cần đối soát hoàn tiền.
+  final bool requiresRefund;
+
   /// Thông điệp hiển thị cho người dùng.
   final String message;
 
@@ -344,11 +353,23 @@ class PaymentReturnResult {
     this.bookingId,
     this.bookingCode,
     this.txnRef,
+    this.bookingStatus,
+    this.duplicatePayment = false,
+    this.requiresRefund = false,
     required this.status,
     required this.message,
   });
 
-  bool get isSuccess => status == 'SUCCESS';
+  /// Giao dịch đã trừ tiền nhưng cần hoàn tiền / đối soát (không được báo "Thành công").
+  bool get needsRefund =>
+      requiresRefund ||
+      duplicatePayment ||
+      (status == 'SUCCESS' &&
+          bookingStatus != null &&
+          bookingStatus != 'CONFIRMED' &&
+          bookingStatus != 'COMPLETED');
+
+  bool get isSuccess => status == 'SUCCESS' && !needsRefund;
   bool get isFailed => status == 'FAILED';
   bool get isCancelled => status == 'CANCELLED';
 
@@ -356,7 +377,8 @@ class PaymentReturnResult {
   bool get isSuperseded => status == 'SUPERSEDED';
 
   /// Đã có kết quả cuối (không còn "chờ").
-  bool get isFinal => isSuccess || isFailed || isCancelled || isSuperseded;
+  bool get isFinal =>
+      isSuccess || needsRefund || isFailed || isCancelled || isSuperseded;
 
   factory PaymentReturnResult.fromJson(Map<String, dynamic> json) {
     return PaymentReturnResult(
@@ -364,6 +386,9 @@ class PaymentReturnResult {
       bookingId: json['bookingId'] == null ? null : _asNum(json['bookingId']).toInt(),
       bookingCode: json['bookingCode']?.toString(),
       txnRef: json['txnRef']?.toString(),
+      bookingStatus: json['bookingStatus']?.toString(),
+      duplicatePayment: json['duplicatePayment'] == true,
+      requiresRefund: json['requiresRefund'] == true,
       status: json['status']?.toString() ?? 'UNKNOWN',
       message: json['message']?.toString() ?? '',
     );

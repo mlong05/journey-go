@@ -157,11 +157,17 @@ public class BookingExpiryService {
 
     /**
      * Hoàn trả voucher về trạng thái AVAILABLE nếu booking áp dụng voucher bị hủy hoặc hết hạn.
+     *
+     * <p>Khoá bi quan bản ghi voucher và kiểm tra {@code usedOrderReference} trùng khớp với
+     * {@code bookingCode} để tránh race condition hoàn ngược voucher đang thuộc về đơn mới.
      */
     public void releaseVoucherIfApplied(Booking booking) {
         if (booking.getAppliedVoucherCode() != null && !booking.getAppliedVoucherCode().isBlank()) {
-            userVoucherRepository.findByUserVoucherCode(booking.getAppliedVoucherCode())
+            userVoucherRepository.findByUserVoucherCodeForUpdate(booking.getAppliedVoucherCode())
+                    .or(() -> userVoucherRepository.findByUserVoucherCode(booking.getAppliedVoucherCode()))
                     .filter(uv -> uv.getStatus() == UserVoucherStatus.USED)
+                    .filter(uv -> uv.getUsedOrderReference() == null
+                            || uv.getUsedOrderReference().equals(booking.getBookingCode()))
                     .ifPresent(uv -> {
                         uv.setStatus(UserVoucherStatus.AVAILABLE);
                         uv.setUsedAt(null);

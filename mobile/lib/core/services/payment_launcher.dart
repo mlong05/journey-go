@@ -94,11 +94,18 @@ class PaymentLauncher {
     int paymentId, {
     String? deadline,
     void Function(PaymentModel? payment)? onTick,
+    bool Function()? isCancelled,
+    int maxAttempts = 240,
   }) async {
     final service = PaymentService();
     final deadlineAt = deadline == null ? null : DateTime.tryParse(deadline)?.toLocal();
+    var attempts = 0;
 
-    while (true) {
+    while (attempts < maxAttempts) {
+      if (isCancelled?.call() == true) {
+        return const PaymentWatchResult(isFinal: false);
+      }
+      attempts += 1;
       // Kiểm tra hạn thanh toán TRƯỚC khi gọi API.
       if (deadlineAt != null && DateTime.now().isAfter(deadlineAt)) {
         return PaymentWatchResult(
@@ -117,9 +124,20 @@ class PaymentLauncher {
         continue;
       }
 
+      if (isCancelled?.call() == true) {
+        return const PaymentWatchResult(isFinal: false);
+      }
       onTick?.call(payment);
 
       if (payment.isSuccess) {
+        if (payment.duplicatePayment) {
+          return PaymentWatchResult(
+            payment: payment,
+            isSuccess: false,
+            isFinal: true,
+            message: 'Giao dịch bị thanh toán trùng lặp — hệ thống đã ghi nhận để hoàn tiền cho bạn.',
+          );
+        }
         return PaymentWatchResult(
           payment: payment,
           isSuccess: true,
@@ -149,6 +167,11 @@ class PaymentLauncher {
       // PENDING / PROCESSING → đang xử lý, KHÔNG phải lỗi. Tiếp tục poll.
       await Future.delayed(pollInterval);
     }
+
+    return PaymentWatchResult(
+      isDeadlineExceeded: true,
+      message: appL10n.payLauncherExpired,
+    );
   }
 
   /// Truy vấn trực tiếp kết quả giao dịch với VNPay (QueryDR).

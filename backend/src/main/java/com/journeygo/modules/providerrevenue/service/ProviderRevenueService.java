@@ -365,16 +365,24 @@ public class ProviderRevenueService {
                 paymentOk ? "OK" : "Payment chưa được xác minh thành công"));
         if (!paymentOk) deferred = DeferredReason.PAYMENT_NOT_VERIFIED;
 
-        // 2. Booking hoàn thành trải nghiệm
+        List<RefundRequest> refunds = refundRepository.findByPayment_IdOrderByCreatedAtDesc(
+                payment != null ? payment.getId() : -1L);
+
+        // 2. Booking hoàn thành trải nghiệm (hoặc đã hủy tour có hoàn tiền một phần/0% giữ lại phí hủy)
         Booking booking = revenue.getBooking();
-        boolean bookingCompleted = booking != null && booking.getStatus() == BookingStatus.COMPLETED;
+        boolean hasFinalizedTourCancellationRefund = refunds.stream()
+                .anyMatch(r -> r.getStatus() == RefundStatus.REFUNDED
+                        && (r.getRefundSource() == null || r.getRefundSource().isBlank()));
+        boolean bookingCompleted = booking != null && (
+                booking.getStatus() == BookingStatus.COMPLETED
+                        || (booking.getStatus() == BookingStatus.CANCELLED
+                        && booking.getPaidAt() != null
+                        && hasFinalizedTourCancellationRefund));
         checks.add(check("2_BOOKING_COMPLETED", "Booking đã hoàn thành trải nghiệm", bookingCompleted,
                 bookingCompleted ? "OK" : "Booking chưa hoàn thành trải nghiệm"));
         if (!bookingCompleted && deferred == null) deferred = DeferredReason.BOOKING_NOT_COMPLETED;
 
         // 3. Không có Refund chưa có kết quả cuối cùng
-        List<RefundRequest> refunds = refundRepository.findByPayment_IdOrderByCreatedAtDesc(
-                payment != null ? payment.getId() : -1L);
         List<RefundRequest> unresolved = refunds.stream()
                 .filter(r -> r.getStatus() == RefundStatus.PENDING_REVIEW
                         || r.getStatus() == RefundStatus.APPROVED

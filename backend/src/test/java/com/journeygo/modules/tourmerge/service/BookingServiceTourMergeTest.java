@@ -86,7 +86,8 @@ class BookingServiceTourMergeTest {
                     LocalDate.of(1992, 1, 1),
                     "MALE",
                     "guest" + i + "@test.com",
-                    GuestType.ADULT
+                    GuestType.ADULT,
+                    String.format("079192%06d", i + 1)
             ));
         }
         return new CreateBookingRequest(tourId, date, passengers, null, null);

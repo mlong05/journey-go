@@ -116,6 +116,10 @@ public class Booking {
     @Column(name = "cancellation_reason", columnDefinition = "TEXT")
     private String cancellationReason;
 
+    /** Ghi chú của khách gửi cho đối tác khi đặt tour (dị ứng, điểm đón, lưu ý đặc biệt...). */
+    @Column(name = "note", columnDefinition = "TEXT")
+    private String note;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

@@ -23,8 +23,11 @@ const EMAIL_MAX = 150;
 /** Giới hạn riêng cho khối "Thông tin liên hệ & Tài khoản nhận tiền". */
 const BANK_ACCOUNT_NUMBER_MAX = 34; // số tài khoản ngân hàng VN (tối đa 34 ký tự)
 const BANK_ACCOUNT_NAME_MAX = 80;   // tên chủ tài khoản
-/** Tối đa 5 file bằng chứng cho một yêu cầu (khớp mobile). */
+/** Tối đa 5 file bằng chứng cho một yêu cầu (khớp mobile), mỗi file ≤ 10MB. */
 const MAX_EVIDENCE_FILES = 5;
+const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let nextUploadId = 1;
 import { LimitedField } from "@/components/ui/LimitedField";
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20";
@@ -71,18 +74,44 @@ function parseExperienceDate(value) {
 
 function RefundBadge({ status, refund }) {
   const t = useT();
-  // ⚠️ (BUG-REF-01) Yêu cầu hoàn do đổi hành khách ⇒ hiện nhãn riêng để khách
-  // hiểu đây là hoàn PHẦN CHÊNH LỆCH GIÁ, không phải hủy tour.
+  const st = REFUND_STATUS[status] || REFUND_STATUS.CANCELLED;
+  const key = REFUND_STATUS[status] ? `refundStatus.${status}` : "refundStatus.CANCELLED";
+  const statusPill = (
+    <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${st.cls}`}>{t(key)}</span>
+  );
+  // ⚠️ (BUG-REF-01) Yêu cầu hoàn do đổi hành khách ⇒ giữ nguyên badge trạng thái thực
+  // kèm tag phụ "Hoàn đổi hành khách" để khách luôn biết tiến độ xử lý.
   if (isPassengerChangeRefund(refund)) {
     return (
-      <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700">
-        {t("trips.refundPassengerChange")}
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700">
+          {t("trips.refundPassengerChange")}
+        </span>
+        {statusPill}
       </span>
     );
   }
-  const st = REFUND_STATUS[status] || REFUND_STATUS.CANCELLED;
-  const key = REFUND_STATUS[status] ? `refundStatus.${status}` : "refundStatus.CANCELLED";
-  return <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${st.cls}`}>{t(key)}</span>;
+  if (refund?.refundSource === "DUPLICATE_PAYMENT") {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+          Thanh toán trùng
+        </span>
+        {statusPill}
+      </span>
+    );
+  }
+  if (refund?.refundSource === "LATE_PAYMENT_NO_CAPACITY") {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+          Thanh toán muộn (hết chỗ)
+        </span>
+        {statusPill}
+      </span>
+    );
+  }
+  return statusPill;
 }
 
 /**
@@ -262,7 +291,10 @@ function RefundTimeline({ r }) {
     if (action === TRANSFER_CONFIRMED_ACTION) {
       return r.transferNote ? [r.transferNote] : [];
     }
-    return r.adminNote ? [r.adminNote] : [];
+    if (action === "APPROVED" || action === "REJECTED") {
+      return r.adminNote ? [r.adminNote] : [];
+    }
+    return [];
   };
 
   const DOT = {
@@ -509,7 +541,9 @@ function RefundPolicyTable() {
  */
 export function RefundPanel({ booking }) {
   const { t, locale } = useI18n();
-  const [state, setState] = useState({ loading: true, payment: null, refunds: [], error: "" });
+  const [state, setState] = useState({ loading: true, payment: null, successPayments: [], refunds: [], error: "" });
+  const [selectedPaymentId, setSelectedPaymentId] = useState(null);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [form, setForm] = useState({
     reasonSummary: "",
     reasonDetail: "",
@@ -519,7 +553,7 @@ export function RefundPanel({ booking }) {
     contactPhone: "",
     contactEmail: "",
   });
-  const [files, setFiles] = useState([]); // { file, url?, uploading, failed }
+  const [files, setFiles] = useState([]); // { id, file, url?, uploading, failed }
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ ok: "", err: "" });
@@ -531,16 +565,37 @@ export function RefundPanel({ booking }) {
 
   const load = useCallback(() => touristService.bookingPayments(booking.id)
     .then(async (payments) => {
-      const payment = payments.find((p) => p.status === "SUCCESS") || null;
-      const refunds = payment ? await touristService.refundsForPayment(payment.id) : [];
-      return { payment, refunds };
+      const successPayments = (payments || []).filter((p) => p.status === "SUCCESS");
+      const refundLists = await Promise.all(
+        successPayments.map((p) => touristService.refundsForPayment(p.id).catch(() => [])),
+      );
+      const seen = new Set();
+      const refunds = refundLists
+        .flat()
+        .filter((r) => {
+          if (!r || seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        })
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      // Ưu tiên chọn giao dịch CHƯA có yêu cầu hoàn đang mở/đã hoàn (ưu tiên giao dịch trùng trước).
+      const hasBlockingRefund = (p) => refunds.some(
+        (r) => r.paymentId === p.id && !isPassengerChangeRefund(r) && (REFUND_OPEN_STATUSES.includes(r.status) || r.status === "REFUNDED"),
+      );
+      const unrefundedDup = successPayments.find((p) => p.duplicatePayment && !hasBlockingRefund(p));
+      const unrefundedMain = successPayments.find((p) => !hasBlockingRefund(p));
+      const primary = unrefundedDup || unrefundedMain || successPayments[0] || null;
+      return { payment: primary, successPayments, refunds };
     })
-    .then(({ payment, refunds }) => {
-      setState({ loading: false, payment, refunds, error: "" });
+    .then(({ payment, successPayments, refunds }) => {
+      setState({ loading: false, payment, successPayments, refunds, error: "" });
+      setSelectedPaymentId((prev) => (
+        prev && successPayments.some((p) => p.id === prev) ? prev : (payment?.id ?? null)
+      ));
       setNow(Date.now());
     })
     .catch((err) => setState({
-      loading: false, payment: null, refunds: [],
+      loading: false, payment: null, successPayments: [], refunds: [],
       error: err?.message || translate(getLocale(), "refunds.error.loadPayment"),
     })), [booking.id]);
   useEffect(() => { load(); }, [load]);
@@ -575,31 +630,56 @@ export function RefundPanel({ booking }) {
     return res?.url || res;
   };
 
+  const uploadSlot = async (slot) => {
+    try {
+      const url = await uploadEvidence(slot.file);
+      setFiles((prev) => prev.map((f) => (f.id === slot.id ? { ...f, url, uploading: false, failed: false } : f)));
+    } catch {
+      setFiles((prev) => prev.map((f) => (f.id === slot.id ? { ...f, uploading: false, failed: true } : f)));
+    }
+  };
+
   const onPickFiles = async (e) => {
     const picked = Array.from(e.target.files || []);
     e.target.value = "";
     if (!picked.length) return;
     const room = MAX_EVIDENCE_FILES - files.length;
     if (room <= 0) return;
-    const accepted = picked.filter((f) => f.type.startsWith("image/")).slice(0, room);
-    if (!accepted.length) {
+    const validImages = picked.filter((f) => f.type.startsWith("image/"));
+    if (!validImages.length) {
       setMsg({ ok: "", err: t("refunds.error.imagesOnly") });
       return;
     }
-    const slots = accepted.map((file) => ({ file, url: null, uploading: true, failed: false }));
-    setFiles((prev) => [...prev, ...slots]);
-    // Upload song song — cập nhật state theo từng file để không mất thứ tự.
-    await Promise.all(slots.map(async (slot) => {
-      try {
-        const url = await uploadEvidence(slot.file);
-        setFiles((prev) => prev.map((f) => (f.file === slot.file ? { ...f, url, uploading: false } : f)));
-      } catch {
-        setFiles((prev) => prev.map((f) => (f.file === slot.file ? { ...f, uploading: false, failed: true } : f)));
-      }
+    const oversized = validImages.filter((f) => f.size > MAX_EVIDENCE_BYTES);
+    const accepted = validImages.filter((f) => f.size <= MAX_EVIDENCE_BYTES).slice(0, room);
+    if (oversized.length && !accepted.length) {
+      setMsg({ ok: "", err: "Mỗi ảnh bằng chứng không được vượt quá 10 MB." });
+      return;
+    }
+    if (oversized.length) {
+      setMsg({ ok: "", err: "Một số ảnh vượt quá 10 MB đã bị bỏ qua." });
+    } else {
+      setMsg((m) => ({ ...m, err: "" }));
+    }
+    const slots = accepted.map((file) => ({
+      id: `ev-${nextUploadId++}`,
+      file,
+      url: null,
+      uploading: true,
+      failed: false,
     }));
+    setFiles((prev) => [...prev, ...slots]);
+    await Promise.all(slots.map(uploadSlot));
   };
 
-  const removeFile = (target) => setFiles((prev) => prev.filter((f) => f.file !== target));
+  const retryFile = (id) => {
+    const target = files.find((f) => f.id === id);
+    if (!target || target.uploading) return;
+    setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, uploading: true, failed: false } : f)));
+    uploadSlot(target);
+  };
+
+  const removeFile = (id) => setFiles((prev) => prev.filter((f) => f.id !== id));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -616,20 +696,64 @@ export function RefundPanel({ booking }) {
       setMsg({ ok: "", err: t("refunds.error.uploading") });
       return;
     }
+    const phoneDigits = form.contactPhone.replace(/[\s.-]/g, "");
+    if (!/^(0|\+84)\d{8,10}$/.test(phoneDigits)) {
+      setMsg({ ok: "", err: "Vui lòng nhập số điện thoại liên hệ hợp lệ (9–11 chữ số)." });
+      return;
+    }
+    const emailTrim = form.contactEmail.trim();
+    if (!EMAIL_RE.test(emailTrim)) {
+      setMsg({ ok: "", err: "Vui lòng nhập địa chỉ email liên hệ hợp lệ." });
+      return;
+    }
+    const bankNameVal = findBankName(form.bankName).trim();
+    if (!bankNameVal) {
+      setMsg({ ok: "", err: "Vui lòng chọn ngân hàng nhận tiền hoàn." });
+      return;
+    }
+    const accountNumDigits = form.bankAccountNumber.replace(/\s+/g, "");
+    if (!/^\d{6,34}$/.test(accountNumDigits)) {
+      setMsg({ ok: "", err: "Số tài khoản ngân hàng phải gồm 6–34 chữ số." });
+      return;
+    }
+    const accountNameVal = form.bankAccountName.trim();
+    if (accountNameVal.length < 2) {
+      setMsg({ ok: "", err: "Vui lòng nhập tên chủ tài khoản nhận tiền." });
+      return;
+    }
+    if (!acknowledged) {
+      setMsg({ ok: "", err: "Vui lòng xác nhận thông tin tài khoản nhận tiền và chính sách hoàn tiền trước khi gửi." });
+      return;
+    }
+    const beforeExp = Boolean(booking.experienceDate) && String(booking.experienceDate).slice(0, 10) > todayIso();
+    const canCancel = booking.status === "CONFIRMED" && beforeExp;
+    const eligible = (state.successPayments || []).filter((p) => {
+      const blocked = (state.refunds || []).some(
+        (r) => r.paymentId === p.id && !isPassengerChangeRefund(r) && (REFUND_OPEN_STATUSES.includes(r.status) || r.status === "REFUNDED"),
+      );
+      if (blocked) return false;
+      if (p.duplicatePayment) return true;
+      if (booking.status === "EXPIRED") return true;
+      return canCancel;
+    });
+    const targetPaymentId = eligible.some((p) => p.id === selectedPaymentId)
+      ? selectedPaymentId
+      : (eligible[0]?.id ?? state.payment?.id);
     setBusy(true); setMsg({ ok: "", err: "" });
     try {
       await touristService.createRefund({
-        paymentId: state.payment.id,
+        paymentId: targetPaymentId,
         reasonSummary: summary,
         reasonDetail: detail,
         evidenceAttachments: images.map((f) => f.url),
-        bankAccountNumber: form.bankAccountNumber.trim() || null,
-        bankAccountName: form.bankAccountName.trim() || null,
-        bankName: findBankName(form.bankName).trim() || null,
-        contactPhone: form.contactPhone.trim() || null,
-        contactEmail: form.contactEmail.trim() || null,
+        bankAccountNumber: accountNumDigits,
+        bankAccountName: accountNameVal,
+        bankName: bankNameVal,
+        contactPhone: phoneDigits,
+        contactEmail: emailTrim,
       });
       setOpen(false);
+      setAcknowledged(false);
       setFiles([]);
       setForm((f) => ({ ...f, reasonSummary: "", reasonDetail: "" }));
       setMsg({ ok: t("refunds.success.submitted"), err: "" });
@@ -640,17 +764,31 @@ export function RefundPanel({ booking }) {
   };
 
   if (state.loading) return null;
-  const { payment, refunds, error } = state;
+  const { payment, successPayments = [], refunds, error } = state;
   if (error) return <p className="mt-5 text-sm text-rose-600">{error}</p>;
   if (!payment) return null;
 
-  // ⚠️ (BUG-REF-01) Yêu cầu hoàn do ĐỔI HÀNH KHÁCH chỉ hoàn phần chênh lệch giá
-  // (khách vẫn đi tour) ⇒ KHÔNG coi là yêu cầu đang mở để chặn khách hủy tour.
-  const active = refunds.find((r) => !isPassengerChangeRefund(r) && REFUND_OPEN_STATUSES.includes(r.status));
   const experienceDate = parseExperienceDate(booking.experienceDate);
-  // Chỉ mở yêu cầu hoàn tiền khi đơn ĐÃ MUA (CONFIRMED) và còn TRƯỚC ngày trải nghiệm.
   const beforeExperience = Boolean(booking.experienceDate) && String(booking.experienceDate).slice(0, 10) > todayIso();
-  const inWindow = booking.status === "CONFIRMED" && beforeExperience;
+  const canRequestCancelRefund = booking.status === "CONFIRMED" && beforeExperience;
+  const hasBlockingForPayment = (p) => refunds.some(
+    (r) => r.paymentId === p.id && !isPassengerChangeRefund(r) && (REFUND_OPEN_STATUSES.includes(r.status) || r.status === "REFUNDED"),
+  );
+  // Chỉ liệt kê các giao dịch THỰC SỰ đủ điều kiện tạo yêu cầu hoàn mới:
+  // • Giao dịch trùng lặp (duplicatePayment) chưa có hoàn đang mở/đã hoàn
+  // • Giao dịch thành công trên đơn EXPIRED (LATE_PAYMENT_NO_CAPACITY) chưa có hoàn
+  // • Giao dịch chính khi đơn CONFIRMED và còn trước ngày đi
+  const eligiblePayments = successPayments.filter((p) => {
+    if (hasBlockingForPayment(p)) return false;
+    if (p.duplicatePayment) return true;
+    if (booking.status === "EXPIRED") return true;
+    return canRequestCancelRefund;
+  });
+  const effectiveSelectedId = eligiblePayments.some((p) => p.id === selectedPaymentId)
+    ? selectedPaymentId
+    : (eligiblePayments[0]?.id ?? payment.id);
+  const active = eligiblePayments.length === 0;
+  const inWindow = eligiblePayments.length > 0;
 
   // Cách A (đồng bộ mobile): ẩn hẳn thẻ yêu cầu hoàn tiền nếu đơn không còn điều kiện
   // gửi mới và cũng chưa từng có lịch sử hoàn tiền nào.
@@ -710,6 +848,26 @@ export function RefundPanel({ booking }) {
         <form onSubmit={submit} className="mt-4 space-y-4">
           <RefundPolicyTable />
 
+          {eligiblePayments.length > 1 && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-sm">
+              <label htmlFor="refund-payment-select" className="mb-1.5 block text-xs font-extrabold text-amber-900">
+                Chọn giao dịch cần hoàn tiền ({eligiblePayments.length} giao dịch đủ điều kiện)
+              </label>
+              <select
+                id="refund-payment-select"
+                className={input}
+                value={effectiveSelectedId ?? ""}
+                onChange={(e) => setSelectedPaymentId(Number(e.target.value))}
+              >
+                {eligiblePayments.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.txnRef || p.transactionRef || `#${p.id}`} · {vnd(p.amount)}{p.duplicatePayment ? " (Thanh toán trùng lặp)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label htmlFor="refund-summary" className="mb-1 block text-sm font-bold text-slate-800">
               {t("refunds.form.summaryLabel")} <span className="text-rose-600">*</span>
@@ -754,18 +912,29 @@ export function RefundPanel({ booking }) {
             </p>
             <div className="flex flex-wrap gap-2">
               {files.map((f) => (
-                <div key={f.url || f.file.name} className="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200">
+                <div key={f.id} className="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200">
                   {f.url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={f.url} alt={t("refunds.form.evidenceAlt")} className="h-full w-full object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-slate-50 text-slate-400">
-                      {f.uploading ? <Loader2 size={18} className="animate-spin" /> : <X size={18} />}
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-slate-50 text-slate-400">
+                      {f.uploading ? (
+                        <Loader2 size={18} className="animate-spin" />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => retryFile(f.id)}
+                          className="inline-flex cursor-pointer flex-col items-center gap-0.5 text-[10px] font-bold text-rose-600 hover:text-rose-700"
+                        >
+                          <RotateCcw size={14} />
+                          Thử lại
+                        </button>
+                      )}
                     </div>
                   )}
                   <button
                     type="button"
-                    onClick={() => removeFile(f.file)}
+                    onClick={() => removeFile(f.id)}
                     aria-label={t("refunds.form.removeImage")}
                     className="absolute right-1 top-1 cursor-pointer rounded-full bg-slate-900/70 p-0.5 text-white"
                   >
@@ -813,7 +982,7 @@ export function RefundPanel({ booking }) {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="refund-contact-phone" className="mb-1 block text-xs font-bold text-slate-700">
-                  {t("refunds.form.contactPhone")}
+                  {t("refunds.form.contactPhone")} <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="refund-contact-phone"
@@ -829,7 +998,7 @@ export function RefundPanel({ booking }) {
               </div>
               <div>
                 <label htmlFor="refund-contact-email" className="mb-1 block text-xs font-bold text-slate-700">
-                  {t("refunds.form.contactEmail")}
+                  {t("refunds.form.contactEmail")} <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="refund-contact-email"
@@ -848,7 +1017,7 @@ export function RefundPanel({ booking }) {
             <div className="mt-1 grid gap-3 sm:grid-cols-3">
               <div>
                 <label htmlFor="refund-bank-name" className="mb-1 block text-xs font-bold text-slate-700">
-                  {t("refunds.form.bankName")}
+                  {t("refunds.form.bankName")} <span className="text-rose-600">*</span>
                 </label>
                 <select
                   id="refund-bank-name"
@@ -863,7 +1032,7 @@ export function RefundPanel({ booking }) {
               </div>
               <div>
                 <label htmlFor="refund-bank-number" className="mb-1 block text-xs font-bold text-slate-700">
-                  {t("refunds.form.bankAccountNumber")}
+                  {t("refunds.form.bankAccountNumber")} <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="refund-bank-number"
@@ -879,7 +1048,7 @@ export function RefundPanel({ booking }) {
               </div>
               <div>
                 <label htmlFor="refund-bank-name-owner" className="mb-1 block text-xs font-bold text-slate-700">
-                  {t("refunds.form.bankAccountName")}
+                  {t("refunds.form.bankAccountName")} <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="refund-bank-name-owner"
@@ -894,6 +1063,18 @@ export function RefundPanel({ booking }) {
               </div>
             </div>
           </section>
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(e) => setAcknowledged(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-teal-700"
+            />
+            <span>
+              Tôi xác nhận thông tin tài khoản nhận tiền là chính xác và đồng ý rằng sau khi yêu cầu hoàn tiền hủy tour được duyệt, đơn đặt tour sẽ bị hủy theo chính sách hoàn tiền.
+            </span>
+          </label>
 
           {msg.err && (
             <p role="alert" className="flex items-start gap-1.5 text-sm font-semibold text-rose-600">

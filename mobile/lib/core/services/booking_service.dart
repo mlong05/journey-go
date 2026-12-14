@@ -33,6 +33,7 @@ class BookingPassengerInput {
   final String gender;
   final String? email;
   final String? guestType;
+  final String? identityNumber;
 
   const BookingPassengerInput({
     required this.fullName,
@@ -40,6 +41,7 @@ class BookingPassengerInput {
     required this.gender,
     this.email,
     this.guestType,
+    this.identityNumber,
   });
 
   Map<String, dynamic> toJson() => {
@@ -48,6 +50,8 @@ class BookingPassengerInput {
         'gender': gender,
         if (email != null && email!.isNotEmpty) 'email': email,
         if (guestType != null && guestType!.isNotEmpty) 'guestType': guestType,
+        if (identityNumber != null && identityNumber!.isNotEmpty)
+          'identityNumber': identityNumber,
       };
 }
 
@@ -348,6 +352,7 @@ class PassengerChangeInput {
   ///
   /// ⚠️ Server kiểm tra ngày sinh có khớp khoảng tuổi của loại này không.
   final String? guestType;
+  final String? identityNumber;
 
   const PassengerChangeInput({
     required this.passengerId,
@@ -356,6 +361,7 @@ class PassengerChangeInput {
     required this.gender,
     this.email,
     this.guestType,
+    this.identityNumber,
   });
 
   Map<String, dynamic> toJson() => {
@@ -365,5 +371,7 @@ class PassengerChangeInput {
         'gender': gender,
         if (email != null && email!.isNotEmpty) 'email': email,
         if (guestType != null && guestType!.isNotEmpty) 'guestType': guestType,
+        if (identityNumber != null && identityNumber!.isNotEmpty)
+          'identityNumber': identityNumber,
       };
 }

@@ -288,10 +288,19 @@ public class FinancialAdjustmentService {
      */
     @Transactional
     public FinancialAdjustment createAdjustmentForRefund(RefundRequest refund, Long adminId) {
-        if (refund.getStatus() != RefundStatus.REFUNDED || refund.getRefundedAmount() == null) {
+        if (refund.getStatus() != RefundStatus.REFUNDED
+                || refund.getRefundedAmount() == null
+                || refund.getRefundedAmount().compareTo(BigDecimal.ZERO) <= 0) {
             return null;
         }
         if (refund.getPayment() == null || refund.getPayment().getBooking() == null) {
+            return null;
+        }
+        // Giao dịch thanh toán trùng lặp hoặc thanh toán muộn hết chỗ không tạo doanh thu
+        // cho đối tác ⇒ không tạo khoản điều chỉnh trừ ngược vào tiền tất toán của đối tác.
+        if (refund.getPayment().isDuplicatePayment()
+                || "DUPLICATE_PAYMENT".equalsIgnoreCase(refund.getRefundSource())
+                || "LATE_PAYMENT_NO_CAPACITY".equalsIgnoreCase(refund.getRefundSource())) {
             return null;
         }
 
@@ -309,8 +318,13 @@ public class FinancialAdjustmentService {
         FinancialAdjustment firstCreated = null;
 
         for (var revenue : revenues) {
-            // ⚠️ Chỉ những khoản đã được TẤT TOÁN mới cần khoản điều chỉnh.
+            // ⚠️ Chỉ những khoản đã được TẤT TOÁN và gắn đúng giao dịch payment mới cần khoản điều chỉnh.
             if (revenue.getSettlementId() == null) {
+                continue;
+            }
+            if (revenue.getPayment() != null
+                    && refund.getPayment().getId() != null
+                    && !revenue.getPayment().getId().equals(refund.getPayment().getId())) {
                 continue;
             }
             ProviderProfile owner = revenue.getProviderProfile();
