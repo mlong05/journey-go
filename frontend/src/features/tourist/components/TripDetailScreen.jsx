@@ -16,6 +16,7 @@ import BookingChatPanel from "./TripChatPanel";
 import { TripReviewCard } from "@/features/tourreviews";
 import { touristService } from "../services/touristService";
 import { useTouristSession } from "../hooks/useTouristSession";
+import { notifyPaymentCompleted } from "./PendingBooking";
 import { BOOKING_STATUS, REFUND_OPEN_STATUSES, dateTime, isPassengerChangeRefund, longDate, todayIso, vnd } from "../utils";
 import { useI18n, translate, getLocale } from "@/i18n";
 
@@ -47,6 +48,7 @@ function TripDetail({ bookingId }) {
   // Đơn đã được HOÀN TIỀN xong ⇒ không còn nhắc "còn N ngày nữa là đến ngày đi tour"
   // (tiền đã trả lại ⇒ chuyến đi đó không còn ý nghĩa).
   const [refunded, setRefunded] = useState(false);
+  const [hasAnyRefund, setHasAnyRefund] = useState(false);
   // Đơn có yêu cầu hoàn hủy tour (đang mở hoặc đã hoàn tất) ⇒ khóa mời / đổi hành khách.
   const [hasOpenRefund, setHasOpenRefund] = useState(false);
   // ⚠️ (BUG-REF-01) Tổng số tiền ĐÃ HOÀN do yêu cầu đổi hành khách — fallback khi
@@ -75,13 +77,17 @@ function TripDetail({ bookingId }) {
     touristService.refundsForBooking(bookingId)
       .then((refunds) => {
         if (!alive) return;
+        const isTourCancellationRefund = (r) =>
+          !isPassengerChangeRefund(r) && r.refundSource !== "DUPLICATE_PAYMENT";
+        // Chỉ xem là đã hoàn tiền hủy tour khi thực sự REFUNDED — yêu cầu bị từ chối/lỗi/hủy
+        // KHÔNG làm mất quyền đi tour của đơn CONFIRMED.
         const done = (refunds || []).some((r) =>
-          !isPassengerChangeRefund(r)
-          && ["REFUNDED", "REJECTED", "FAILED", "CANCELLED"].includes(r.status));
+          isTourCancellationRefund(r) && r.status === "REFUNDED");
         const revokesAccess = (refunds || []).some((r) =>
-          !isPassengerChangeRefund(r)
+          isTourCancellationRefund(r)
           && (REFUND_OPEN_STATUSES.includes(r.status) || r.status === "REFUNDED"));
         setRefunded(done);
+        setHasAnyRefund((refunds || []).length > 0);
         setHasOpenRefund(revokesAccess);
         // ⚠️ (BUG-REF-01) Tính fallback: tổng tiền đã hoàn do đổi hành khách.
         const changeRefunded = (refunds || [])
@@ -113,7 +119,10 @@ function TripDetail({ bookingId }) {
     });
     if (!ok) return;
     setBusy("cancel"); setActionError("");
-    try { setBooking(await touristService.cancelBooking(booking.id, t("trips.cancelReasonWeb"))); }
+    try {
+      setBooking(await touristService.cancelBooking(booking.id, t("trips.cancelReasonWeb")));
+      notifyPaymentCompleted();
+    }
     catch (err) { setActionError(err?.message || t("trips.errCancelShort")); }
     finally { setBusy(""); }
   };
@@ -296,7 +305,7 @@ function TripDetail({ bookingId }) {
       )}
 
       {/* Đơn đã hoàn tiền — thông báo rõ ràng thay cho nhắc nhở đi tour. */}
-      {booking.status === "CONFIRMED" && refunded && (
+      {(booking.status === "CONFIRMED" || booking.status === "CANCELLED" || booking.status === "EXPIRED") && refunded && (
         <div className="mt-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
           <p className="flex items-start gap-3">
             <RotateCcw size={18} className="mt-0.5 shrink-0" />
@@ -331,6 +340,14 @@ function TripDetail({ bookingId }) {
                 )}
               </dd>
             </div>
+            {discount > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-slate-500">Giảm giá voucher</dt>
+                <dd className="tabular-nums font-medium text-emerald-600">
+                  -{vnd(discount)}
+                </dd>
+              </div>
+            )}
             {/* ⚠️ (BUG-REF-01) Hoàn tiền do đổi hành khách — khách vẫn đi tour, chỉ
                 được giảm giá ⇒ phần đã hoàn được trừ ra khỏi số tiền thực trả. */}
             {refundedForChange > 0 && (
@@ -366,12 +383,18 @@ function TripDetail({ bookingId }) {
                 <dd className="mt-0.5 text-slate-700">{booking.cancellationReason}</dd>
               </div>
             )}
+            {booking.note && (
+              <div className="border-t border-dashed border-slate-200 pt-2 text-xs">
+                <dt className="text-slate-500">Ghi chú cho đối tác</dt>
+                <dd className="mt-0.5 whitespace-pre-line text-slate-700">{booking.note}</dd>
+              </div>
+            )}
           </dl>
         </section>
       </div>
 
-      {/* Đơn đã thanh toán: xem / gửi yêu cầu hoàn tiền (chỉ chủ đơn được yêu cầu hoàn). */}
-      {booking.paidAt && isOwner && <RefundPanel booking={booking} />}
+      {/* Đơn đã thanh toán hoặc có yêu cầu hoàn (kể cả LATE_PAYMENT_NO_CAPACITY khi booking EXPIRED): xem / gửi hoàn tiền. */}
+      {(booking.paidAt || hasAnyRefund) && isOwner && <RefundPanel booking={booking} />}
 
       {/* Đánh giá xác thực sau khi hoàn thành chuyến đi. */}
       {!refunded && (booking.status === "COMPLETED" || (booking.status === "CONFIRMED" && !isExperienceExpired)) && (

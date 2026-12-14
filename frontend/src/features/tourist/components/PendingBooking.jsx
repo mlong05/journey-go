@@ -17,7 +17,11 @@ import { useTouristSession } from "../hooks/useTouristSession";
 import { longDate, vnd } from "../utils";
 import { useI18n, useLocale } from "@/i18n";
 
-const msLeft = (deadline) => Math.max(0, new Date(deadline).getTime() - Date.now());
+const msLeft = (deadline) => {
+  if (!deadline) return 0;
+  const ts = new Date(deadline).getTime();
+  return Number.isNaN(ts) ? 0 : Math.max(0, ts - Date.now());
+};
 
 /**
  * Sự kiện "đơn vừa được thanh toán" — bắn ra khi trang kết quả xác nhận thành công.
@@ -108,7 +112,7 @@ export function usePendingBooking(tourId) {
  */
 export function PendingBookingBar() {
   const pathname = usePathname() || "";
-  const { pending, clear } = usePendingBooking();
+  const { pending, reload } = usePendingBooking();
   const { t, locale } = useI18n();
   if (!pending) return null;
   // /trips đã có khối "Cần xử lý" với nút thanh toán / hủy ⇒ không nhắc trùng.
@@ -122,7 +126,7 @@ export function PendingBookingBar() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold text-amber-900">
-            {t("pending.barTitle")}<PaymentCountdown deadline={pending.paymentDeadline} onExpire={clear} />{t("pending.barSuffix")}
+            {t("pending.barTitle")}<PaymentCountdown deadline={pending.paymentDeadline} onExpire={reload} />{t("pending.barSuffix")}
           </span>
           <span className="block truncate text-xs text-amber-800/80">
             {pending.tourTitle} · {longDate(pending.experienceDate, locale)} · {vnd(pending.totalAmount)}

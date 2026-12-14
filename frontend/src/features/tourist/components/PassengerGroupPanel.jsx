@@ -30,7 +30,10 @@ const CHANGE_STATUS = {
 const input = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20";
 
 /** Bản nháp hành khách MỚI — `guestType` rỗng nghĩa là chưa chọn loại khách. */
-const EMPTY_ITEM = { fullName: "", birthDate: "", gender: "MALE", email: "", guestType: "" };
+const EMPTY_ITEM = { fullName: "", birthDate: "", gender: "MALE", email: "", identityNumber: "", guestType: "" };
+const IDENTITY_REQUIRED_MIN_AGE = 14;
+const IDENTITY_REGEX = /^(\d{12}|(?=.*[A-Z])[A-Z0-9]{6,20})$/;
+const normalizeIdentity = (v) => String(v || "").replace(/\s+/g, "").toUpperCase();
 
 /**
  * Khối quản lý nhóm hành khách trong chi tiết đơn:
@@ -149,11 +152,19 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
   const submitBatch = async (e) => {
     e.preventDefault();
     if (selected.length === 0) { setError(t("checkout.group.errNoPassengerSelected")); return; }
+    const selectedSet = new Set(selected);
+    const seenIds = new Set(
+      (booking?.passengers || [])
+        .filter((p) => p.status !== "REVOKED" && p.status !== "REPLACED" && !selectedSet.has(p.id) && p.identityNumber)
+        .map((p) => normalizeIdentity(p.identityNumber))
+    );
+    const today = todayIso();
     for (const id of selected) {
       const f = items[id] || EMPTY_ITEM;
       if (!f.guestType) { setError(t("checkout.group.errNewGuestType")); return; }
       if (!f.fullName.trim()) { setError(t("checkout.group.errNewName")); return; }
       if (!f.birthDate) { setError(t("checkout.group.errNewBirthDate")); return; }
+      if (f.birthDate > today) { setError(t("checkout.group.errNewBirthDateInvalid")); return; }
       const mismatch = checkBirthDate(f.birthDate, f.guestType);
       if (mismatch) {
         setError(mismatch.invalid
@@ -170,6 +181,22 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
         setError(t("checkout.group.errNewEmailRequired"));
         return;
       }
+      // CCCD / Hộ chiếu: bắt buộc từ 14 tuổi trở lên và không được trùng trong đơn.
+      const newAge = ageAt(f.birthDate, booking?.experienceDate);
+      const normId = normalizeIdentity(f.identityNumber);
+      if (!normId && newAge != null && newAge >= IDENTITY_REQUIRED_MIN_AGE) {
+        setError(t("checkout.group.errNewIdentityRequired"));
+        return;
+      }
+      if (normId && !IDENTITY_REGEX.test(normId)) {
+        setError(t("checkout.group.errNewIdentityInvalid"));
+        return;
+      }
+      if (normId && seenIds.has(normId)) {
+        setError(`Số CCCD / Hộ chiếu "${normId}" bị trùng trong danh sách hành khách của đơn.`);
+        return;
+      }
+      if (normId) seenIds.add(normId);
     }
     setBusy("change-batch"); setError("");
     try {
@@ -179,7 +206,8 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
           fullName: (items[id]?.fullName || "").trim(),
           birthDate: items[id]?.birthDate,
           gender: items[id]?.gender || "MALE",
-          email: (items[id]?.email || "").trim() || "",
+          email: items[id]?.guestType === "ADULT" ? ((items[id]?.email || "").trim() || "") : "",
+          identityNumber: normalizeIdentity(items[id]?.identityNumber) || null,
           guestType: items[id]?.guestType,
         })),
         reason: reason.trim() || null,
@@ -281,6 +309,7 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
                     {p.guestTypeLabel} · {GENDER_CODES.includes(p.gender) ? t(`checkout.gender.${p.gender}`) : p.gender}
                     {p.ageAtExperience != null ? ` · ${t("checkout.group.yearsOld", { age: p.ageAtExperience })}` : ""}
                     {p.email ? ` · ${p.email}` : ""}
+                    {p.identityNumber ? ` · CCCD/HC: ${p.identityNumber}` : ""}
                   </p>
                   {inv && (
                     <span className={`mt-1.5 inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold ${inv.cls}`}>{t(`checkout.invitationStatus.${p.invitationStatus}`)}</span>
@@ -491,6 +520,15 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
                             className={input}
                           />
                         )}
+                        <input
+                          aria-label={t("checkout.group.newIdentityAria")}
+                          type="text"
+                          maxLength={30}
+                          placeholder={t("checkout.group.newIdentityPlaceholder")}
+                          value={f.identityNumber || ""}
+                          onChange={(e) => setItem(p.id, { identityNumber: e.target.value.toUpperCase() })}
+                          className={`${input} font-mono uppercase sm:col-span-2`}
+                        />
                       </div>
                       {ageErr && (
                         <p className="mt-1.5 text-[11px] font-semibold text-rose-600">
