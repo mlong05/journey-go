@@ -115,7 +115,10 @@ public class BookingInvitationService {
      */
     @Transactional
     public InvitationResponse invite(Booking booking, Long passengerId, Long inviterUserId, String emailOverride) {
-        // Booking được controller nạp ngoài giao dịch ⇒ nạp lại trong giao dịch này để dựng nội dung email.
+        // Khoá bi quan Booking để tránh tạo trùng lời mời khi bấm song song hoặc race với hủy/đổi hành khách.
+        bookingRepository.findByIdForUpdate(booking.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        // Booking được controller nạp ngoài giao dịch ⇒ nạp lại kèm quan hệ để dựng nội dung email.
         Booking managedBooking = bookingRepository.findByIdWithRelations(booking.getId())
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
         booking = managedBooking;
@@ -131,6 +134,10 @@ public class BookingInvitationService {
         if (passenger.isBookingCustomer()) {
             throw new AppException(ErrorCode.BOOKING_INVITATION_NO_EMAIL,
                     "Người đặt tour đã có tài khoản — không cần gửi lời mời");
+        }
+        if (passenger.hasLinkedAccount()) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Hành khách này đã liên kết tài khoản — vui lòng gửi yêu cầu đổi hành khách nếu muốn thay đổi người tham gia");
         }
         if (passenger.getStatus() != BookingPassengerStatus.ACTIVE) {
             throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
@@ -150,6 +157,20 @@ public class BookingInvitationService {
 
         if (email == null || email.isBlank()) {
             throw new AppException(ErrorCode.BOOKING_INVITATION_NO_EMAIL);
+        }
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_NO_EMAIL,
+                    "Email được mời không đúng định dạng");
+        }
+        final String normalizedEmail = email;
+        boolean emailUsedByOther = passengerRepository.findByBooking_IdOrderByCreatedAtAsc(booking.getId()).stream()
+                .anyMatch(p -> p.getStatus() == BookingPassengerStatus.ACTIVE
+                        && !p.getId().equals(passenger.getId())
+                        && p.getEmail() != null
+                        && p.getEmail().trim().equalsIgnoreCase(normalizedEmail));
+        if (emailUsedByOther) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_PENDING,
+                    "Email này đã được sử dụng cho một hành khách khác trong đơn đặt tour");
         }
 
         // Lời mời đang chờ cho hành khách này → không tạo trùng.
@@ -322,14 +343,39 @@ public class BookingInvitationService {
                             + invitation.getInvitedEmail() + ") — vui lòng dùng đúng tài khoản này");
         }
 
-        Booking booking = invitation.getBooking();
+        // Khoá bi quan Booking trước khi kiểm tra lại lời mời & gắn tài khoản ⇒ chặn race với
+        // hủy/hoàn tiền, đổi hành khách, hoặc 2 lời mời chấp nhận đồng thời cùng 1 user.
+        Long bookingId = invitation.getBooking() != null ? invitation.getBooking().getId() : null;
+        if (bookingId == null) {
+            throw new AppException(ErrorCode.BOOKING_NOT_FOUND);
+        }
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        invitation = invitationRepository.findById(invitation.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_INVITATION_NOT_FOUND));
+        if (invitation.getStatus() == InvitationStatus.ACCEPTED) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED);
+        }
+        if (invitation.getStatus() != InvitationStatus.PENDING) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_EXPIRED,
+                    "Lời mời không còn hiệu lực — vui lòng liên hệ người đặt tour");
+        }
+        if (booking.getStatus() != com.journeygo.modules.booking.entity.enums.BookingStatus.CONFIRMED) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Đơn đặt tour chưa được thanh toán xác nhận hoặc đã bị hủy — không thể xác nhận lời mời");
+        }
         // ⚠️ BUG-BIZ-06: nạp LẠI hành khách (không dùng lazy proxy của `invitation.getPassenger()`)
-        // ⇒ chắc chắn `linkedUserId` được ghi xuống DB. Nếu không, Hibernate có thể bỏ qua
-        // thay đổi trên proxy chưa khởi tạo ⇒ hành khách vẫn chưa gắn tài khoản ⇒
-        // "Chuyến đi của tôi" không hiện tour và bấm vào báo 403.
         BookingPassenger passenger = passengerRepository
                 .findByIdAndBooking_Id(invitation.getPassenger().getId(), booking.getId())
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
+        if (passenger.getStatus() != BookingPassengerStatus.ACTIVE) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Hành khách này đã bị thay thế hoặc không còn hiệu lực");
+        }
+        if (passenger.hasLinkedAccount() && !userId.equals(passenger.getLinkedUserId())) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED,
+                    "Hành khách này đã được liên kết với tài khoản khác");
+        }
 
         // Một User không được liên kết với nhiều Passenger trong cùng Booking.
         // ⚠️ BUG-BIZ-03: bỏ qua hành khách đã bị thay (REPLACED) / thu hồi (REVOKED) —
@@ -404,6 +450,9 @@ public class BookingInvitationService {
         for (BookingPassengerInvitation inv : invitations) {
             if (!inv.isUsable(now)) continue; // đã hết hạn ⇒ không hiện
             Booking booking = inv.getBooking();
+            if (booking == null || booking.getStatus() != com.journeygo.modules.booking.entity.enums.BookingStatus.CONFIRMED) {
+                continue;
+            }
             BookingPassenger passenger = inv.getPassenger();
             String inviterName = booking != null && booking.getTourist() != null
                     ? booking.getTourist().getFullName() : null;
@@ -450,12 +499,39 @@ public class BookingInvitationService {
                             + invitation.getInvitedEmail() + ") — vui lòng dùng đúng tài khoản này");
         }
 
-        Booking booking = invitation.getBooking();
+        // Khoá bi quan Booking trước khi kiểm tra lại lời mời & gắn tài khoản (giống `accept`).
+        Long bookingId = invitation.getBooking() != null ? invitation.getBooking().getId() : null;
+        if (bookingId == null) {
+            throw new AppException(ErrorCode.BOOKING_NOT_FOUND);
+        }
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
+        invitation = invitationRepository.findById(invitation.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_INVITATION_NOT_FOUND));
+        if (invitation.getStatus() == InvitationStatus.ACCEPTED) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED);
+        }
+        if (invitation.getStatus() != InvitationStatus.PENDING) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_EXPIRED,
+                    "Lời mời không còn hiệu lực — vui lòng liên hệ người đặt tour");
+        }
+        if (booking.getStatus() != com.journeygo.modules.booking.entity.enums.BookingStatus.CONFIRMED) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Đơn đặt tour chưa được thanh toán xác nhận hoặc đã bị hủy — không thể xác nhận lời mời");
+        }
         // ⚠️ BUG-BIZ-06: nạp LẠI hành khách (không dùng lazy proxy) ⇒ chắc chắn
         // `linkedUserId` được ghi xuống DB (xem giải thích ở `accept`).
         BookingPassenger passenger = passengerRepository
                 .findByIdAndBooking_Id(invitation.getPassenger().getId(), booking.getId())
                 .orElseThrow(() -> new AppException(ErrorCode.BOOKING_PASSENGER_NOT_FOUND));
+        if (passenger.getStatus() != BookingPassengerStatus.ACTIVE) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_NOT_ALLOWED,
+                    "Hành khách này đã bị thay thế hoặc không còn hiệu lực");
+        }
+        if (passenger.hasLinkedAccount() && !userId.equals(passenger.getLinkedUserId())) {
+            throw new AppException(ErrorCode.BOOKING_INVITATION_ALREADY_USED,
+                    "Hành khách này đã được liên kết với tài khoản khác");
+        }
 
         // Một User không được liên kết với nhiều Passenger trong cùng Booking.
         // ⚠️ BUG-BIZ-03: bỏ qua hành khách đã bị thay (REPLACED) / thu hồi (REVOKED).
@@ -492,7 +568,7 @@ public class BookingInvitationService {
         return invitationRepository.findByBooking_IdOrderByCreatedAtDesc(bookingId);
     }
 
-    /** Vô hiệu hóa các lời mời chưa sử dụng khi Booking bị hủy (quy tắc 8). */
+    /** Vô hiệu hóa mọi lời mời đang chờ và gỡ liên kết hành khách được mời khi Booking bị hủy/hoàn tiền. */
     @Transactional
     public void revokeAllForBooking(Long bookingId) {
         List<BookingPassengerInvitation> pending = invitationRepository
@@ -503,6 +579,21 @@ public class BookingInvitationService {
         if (!pending.isEmpty()) {
             invitationRepository.saveAll(pending);
             log.info("Đã vô hiệu hóa {} lời mời của booking {}", pending.size(), bookingId);
+        }
+
+        // Gỡ liên kết tài khoản của các hành khách được mời (không phải chủ đơn) để đơn đã hủy/hoàn
+        // không còn dính trong danh sách chuyến đi của người được mời.
+        List<BookingPassenger> passengers = passengerRepository.findByBooking_IdOrderByCreatedAtAsc(bookingId);
+        List<BookingPassenger> toUnlink = new ArrayList<>();
+        for (BookingPassenger p : passengers) {
+            if (!p.isBookingCustomer() && p.getLinkedUserId() != null) {
+                p.setLinkedUserId(null);
+                toUnlink.add(p);
+            }
+        }
+        if (!toUnlink.isEmpty()) {
+            passengerRepository.saveAll(toUnlink);
+            log.info("Đã gỡ liên kết {} hành khách được mời khỏi booking {}", toUnlink.size(), bookingId);
         }
     }
 

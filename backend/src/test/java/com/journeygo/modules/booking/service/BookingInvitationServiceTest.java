@@ -70,6 +70,7 @@ class BookingInvitationServiceTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(service, "appInvitationUrl", "journeygo://booking/invitations/accept");
+        lenient().when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking()));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -285,6 +286,8 @@ class BookingInvitationServiceTest {
         User guest = User.builder().id(555L).email(GUEST_EMAIL).fullName("Tran Thi Guest").build();
 
         when(invitationRepository.findByInvitationTokenHash(anyString())).thenReturn(Optional.of(inv));
+        when(invitationRepository.findById(77L)).thenReturn(Optional.of(inv));
+        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(b));
         when(userRepository.findById(555L)).thenReturn(Optional.of(guest));
         when(passengerRepository.findByBooking_IdOrderByCreatedAtAsc(BOOKING_ID)).thenReturn(List.of(p));
         // ⚠️ BUG-BIZ-06: `accept` nạp LẠI hành khách (không dùng lazy proxy) để chắc chắn
