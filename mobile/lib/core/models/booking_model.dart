@@ -153,6 +153,7 @@ class BookingPassengerModel {
   final DateTime? birthDate;
   final String? gender;
   final String? email;
+  final String? identityNumber;
   final String guestType;
 
   /// Nhãn loại khách từ backend (VD: "Người lớn", "Trẻ em").
@@ -189,6 +190,7 @@ class BookingPassengerModel {
     this.birthDate,
     this.gender,
     this.email,
+    this.identityNumber,
     this.guestType = GuestType.adult,
     this.guestTypeLabel = '',
     this.price = 0,
@@ -209,6 +211,7 @@ class BookingPassengerModel {
         birthDate: _asLocalDate(json['birthDate']),
         gender: json['gender']?.toString(),
         email: json['email']?.toString(),
+        identityNumber: _blankToNull(json['identityNumber']),
         guestType: json['guestType']?.toString() ?? GuestType.adult,
         guestTypeLabel:
             json['guestTypeLabel']?.toString() ?? GuestType.label(json['guestType']?.toString() ?? GuestType.adult),
@@ -354,6 +357,7 @@ class BookingModel {
   final DateTime? confirmedAt;
   final DateTime? completedAt;
   final String? cancellationReason;
+  final String? note;
   final List<SlotHoldModel> slotHolds;
 
   /// Danh sách hành khách trong nhóm (người đặt là hành khách đầu tiên).
@@ -395,6 +399,7 @@ class BookingModel {
     this.confirmedAt,
     this.completedAt,
     required this.cancellationReason,
+    this.note,
     this.slotHolds = const [],
     this.passengers = const [],
     this.slotCount = 0,
@@ -430,6 +435,7 @@ class BookingModel {
         confirmedAt: _asDate(json['confirmedAt']),
         completedAt: _asDate(json['completedAt']),
         cancellationReason: json['cancellationReason']?.toString(),
+        note: _blankToNull(json['note']),
         slotHolds: (json['slotHolds'] is List)
             ? (json['slotHolds'] as List)
                 .whereType<Map<String, dynamic>>()

@@ -268,6 +268,7 @@ class UserVoucherModel {
   final String? voucherScope; // PLATFORM | PARTNER
   final int? partnerId;
   final int? partnerUserId;
+  final String? partnerName;
   final int pointsSpent;
   final String status; // AVAILABLE | USED | EXPIRED
   final DateTime? redeemedAt;
@@ -282,6 +283,7 @@ class UserVoucherModel {
     this.voucherScope,
     this.partnerId,
     this.partnerUserId,
+    this.partnerName,
     required this.pointsSpent,
     required this.status,
     this.redeemedAt,
@@ -298,6 +300,7 @@ class UserVoucherModel {
         voucherScope: json['voucherScope']?.toString(),
         partnerId: json['partnerId'] != null ? _asInt(json['partnerId']) : null,
         partnerUserId: json['partnerUserId'] != null ? _asInt(json['partnerUserId']) : null,
+        partnerName: json['partnerName']?.toString(),
         pointsSpent: _asInt(json['pointsSpent']),
         status: json['status']?.toString() ?? 'AVAILABLE',
         redeemedAt: _parseDate(json['redeemedAt']),
@@ -305,12 +308,15 @@ class UserVoucherModel {
         usedAt: _parseDate(json['usedAt']),
       );
 
-  /// Hết hạn theo giờ máy dù server chưa đánh dấu EXPIRED.
-  bool get isExpired =>
-      status == 'EXPIRED' ||
-      (status == 'AVAILABLE' &&
-          expiryDate != null &&
-          expiryDate!.isBefore(DateTime.now()));
+  /// Hết hạn theo ngày lịch (LocalDate) — voucher hết hạn HÔM NAY vẫn dùng được tới hết ngày (khớp backend).
+  bool get isExpired {
+    if (status == 'EXPIRED') return true;
+    if (status != 'AVAILABLE' || expiryDate == null) return false;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final expDay = DateTime(expiryDate!.year, expiryDate!.month, expiryDate!.day);
+    return expDay.isBefore(todayStart);
+  }
 
   bool get isUsable => status == 'AVAILABLE' && !isExpired;
   bool get isUsed => status == 'USED';
