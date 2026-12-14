@@ -34,6 +34,7 @@ import {
   formatVND,
   PAYMENT_BANK_CODE_LABELS,
   PAYMENT_CARD_TYPE_LABELS,
+  personalRefundTier,
   REFUND_PERSONAL_TIERS,
   refundAmountForReasonAt,
   refundStatusLabel,
@@ -52,7 +53,8 @@ function parseLocalDateStart(value) {
   const parts = String(value).slice(0, 10).split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
   const [y, m, d] = parts;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  // Đồng bộ 00:00 Asia/Ho_Chi_Minh (UTC+7) với money.js và backend.
+  return Date.UTC(y, m - 1, d, 0, 0, 0, 0) - 7 * 3600 * 1000;
 }
 
 /**
@@ -776,7 +778,7 @@ export function RefundDetailModal({ refundId, onClose }) {
  * công" cạnh badge trạng thái (để không gây nhầm lẫn trạng thái) — muốn thoát
  * thì mở lại modal này và đổi phương thức sang chuyển khoản thủ công.
  */
-export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
+export function ReviewRefundModal({ refund, busy, serverError = "", onClose, onSubmit }) {
   const { confirm, confirmDialog } = useConfirm();
   const [approvePref, setApprovePref] = useState(true);
   const [groups, setGroups] = useState([]);
@@ -824,16 +826,20 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
   // (PROVIDER_FAULT) vì khách không hủy tour, chỉ được giảm giá.
   const isPassengerChange =
     refund?.refundSource === REFUND_SOURCE_PASSENGER_CHANGE;
+  const isSystemFullRefund =
+    !isPassengerChange && (
+      refund?.refundSource === "DUPLICATE_PAYMENT"
+      || refund?.refundSource === "LATE_PAYMENT_NO_CAPACITY"
+    );
   const [reason, setReason] = useState(
     isPassengerChange
       ? "PROVIDER_FAULT"
-      : refund?.declaredReason ?? "",
+      : isSystemFullRefund
+        ? "PLATFORM_FAULT"
+        : refund?.declaredReason ?? "",
   );
   const [reasonCode, setReasonCode] = useState(
-    // ⚠️ (BUG-REF-01) Yêu cầu đổi hành khách ⇒ nhóm bị ép sang PROVIDER_FAULT
-    // nên mã lý do khai báo sẵn (thuộc nhóm cũ) không dùng được ⇒ để trống
-    // cho Admin chọn mã thuộc nhóm 100%.
-    isPassengerChange ? "" : refund?.declaredReasonCode ?? "",
+    isPassengerChange || isSystemFullRefund ? "" : refund?.declaredReasonCode ?? "",
   );
 
   // Số tiền gốc của đơn — cơ sở để tính tỷ lệ 50% / 100% / 0%.
@@ -921,7 +927,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
   // bậc thời gian 80%/50%/0% của nhóm "Lỗi khách hàng" (bậc đó dành cho khách HỦY
   // tour). Khớp với `RefundService.calculatePassengerChangeRefundAmount` (Java) ⇒ số
   // tiền Admin thấy ở đây = đúng số tiền backend sẽ chấp nhận.
-  const amount = isPassengerChange
+  const amount = isPassengerChange || isSystemFullRefund
     ? policyBaseAmount
     : refundAmountForReasonAt(
         paymentAmount,
@@ -931,10 +937,17 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
         requestedAt,
       );
 
+  // Bậc chính sách thực tế (tính theo chính xác số giờ trước 00:00 UTC+7 của ngày trải nghiệm)
+  // — dùng chung nguồn với `refundAmountForReasonAt` để nhãn bậc luôn khớp 100% với số tiền duyệt.
+  const personalTier = useMemo(
+    () => personalRefundTier(experienceDate, requestedAt),
+    [experienceDate, requestedAt],
+  );
+
   // Nhóm PERSONAL bị áp bậc 0% (hủy trong vòng 72 giờ / no-show) ⇒ tỷ lệ thực tế
   // là 0% dù cấu hình nhóm là 80%.
   const noShowApplies =
-    !isPassengerChange && reason === "PERSONAL" && amount === 0 && groupRate > 0;
+    !isPassengerChange && reason === "PERSONAL" && personalTier.rate === 0;
   const effectiveRate =
     paymentAmount > 0 ? amount / paymentAmount : groupRate;
 
@@ -991,7 +1004,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
     // ⚠️ (BUG-REF-01) Yêu cầu do ĐỔI HÀNH KHÁCH ⇒ Admin KHÔNG cần chọn nhóm lý do:
     // hệ thống tự xác định PROVIDER_FAULT (hoàn 100% phần chênh lệch) ⇒ bỏ qua
     // bước bắt buộc chọn nhóm.
-    if (!reason && !isPassengerChange) {
+    if (!reason && !isPassengerChange && !isSystemFullRefund) {
       setFormError(
         "Vui lòng chọn nhóm lý do hoàn tiền để hệ thống tính số tiền được duyệt.",
       );
@@ -1124,9 +1137,9 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
           `form="refund-review-form"` để kích hoạt submit của form trong thân.
         */
         <>
-          {formError && (
+          {(formError || serverError) && (
             <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
-              {formError}
+              {formError || serverError}
             </span>
           )}
           <button
@@ -1262,7 +1275,7 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                   nghĩa, vì khách không hủy tour, chỉ được giảm giá).
                   ⇒ ẨN cả hai dropdown, chỉ hiện khối "Chính sách áp dụng" bên dưới.
                 */}
-                {!isPassengerChange && (
+                {!isPassengerChange && !isSystemFullRefund && (
                   <>
                     <Field label="Nhóm lý do do quản trị viên xác định">
                       <select
@@ -1400,18 +1413,18 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                       </p>
                     </div>
                     <p className="mt-1.5 text-[11px] font-semibold leading-relaxed">
-                      {noShowApplies ? (
+                      {personalTier.id === "LATE" ? (
                         <span className="text-amber-700">
                           ⇒ Áp dụng Hoàn 0% (khách gửi trong vòng 72 giờ trước
                           ngày trải nghiệm).
                         </span>
-                      ) : daysBeforeStart != null && daysBeforeStart < 7 ? (
+                      ) : personalTier.id === "MID" ? (
                         <span className="text-amber-700">
-                          ⇒ Áp dụng Hoàn 50% (hủy trong khoảng 72 giờ – 6 ngày).
+                          ⇒ Áp dụng Hoàn 50% (hủy trong khoảng 72 giờ – dưới 7 ngày).
                         </span>
                       ) : (
                         <span className="text-emerald-700">
-                          ⇒ Áp dụng Hoàn 80% (hủy từ 7 ngày trở lên).
+                          ⇒ Áp dụng Hoàn 80% (hủy từ 7 ngày / 168 giờ trở lên).
                         </span>
                       )}
                     </p>
@@ -1515,6 +1528,27 @@ export function ReviewRefundModal({ refund, busy, onClose, onSubmit }) {
                   </Field>
                 )}
 
+                {isSystemFullRefund && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <p className="font-bold">
+                      {refund?.refundSource === "DUPLICATE_PAYMENT"
+                        ? "Hoàn tiền thanh toán trùng lặp — bắt buộc hoàn 100%"
+                        : "Thanh toán muộn hết chỗ — bắt buộc hoàn 100%"}
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed">
+                      Hệ thống tự động áp dụng nhóm <b>Lỗi nền tảng (100%)</b> với số tiền{" "}
+                      <b className="tabular-nums">{formatVND(policyBaseAmount)}</b>.
+                    </p>
+                  </div>
+                )}
+                {method === "MANUAL_BANK_TRANSFER" && !detailRefund?.bankAccountNumber && (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                    <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                    <span>
+                      Khách hàng <b>chưa cung cấp số tài khoản ngân hàng</b> trên yêu cầu này. Nếu chọn chuyển khoản thủ công, vui lòng liên hệ khách hàng để lấy STK trước khi chuyển tiền (hoặc ưu tiên hoàn qua VNPay).
+                    </span>
+                  </div>
+                )}
                 {/* Thông báo rõ lý do mở lại modal — tránh Admin bấm nhầm. */}
                 {refund?.__reReview && (
                   <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
@@ -1623,7 +1657,7 @@ const TRANSFER_NOTE_MAX = 500;
  * @param {Function} props.onClose đóng modal
  * @param {Function} props.onSubmit (payload) => void
  */
-export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
+export function ManualTransferModal({ refund, busy, serverError = "", onClose, onSubmit }) {
   const { confirm, confirmDialog } = useConfirm();
   const [reference, setReference] = useState("");
   const [evidence, setEvidence] = useState("");
@@ -1761,9 +1795,9 @@ export function ManualTransferModal({ refund, busy, onClose, onSubmit }) {
           kích hoạt submit của form trong thân.
         */
         <>
-          {formError && (
+          {(formError || serverError) && (
             <span role="alert" className="mr-auto text-xs font-semibold text-rose-600">
-              {formError}
+              {formError || serverError}
             </span>
           )}
           <button

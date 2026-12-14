@@ -233,15 +233,20 @@ export default function AdminRefundsPage() {
     setPage(0);
   };
 
+  const [modalError, setModalError] = useState("");
+
   const handleReview = async (refund, payload) => {
     setBusyId(refund.id);
     setError("");
+    setModalError("");
     try {
       await reviewRefund(refund.id, payload);
       setReviewing(null);
       await load();
     } catch (err) {
-      setError(err?.message || "Không thể xử lý yêu cầu hoàn tiền.");
+      const msg = err?.message || "Không thể xử lý yêu cầu hoàn tiền.";
+      setError(msg);
+      setModalError(msg);
     } finally {
       setBusyId(null);
     }
@@ -250,12 +255,15 @@ export default function AdminRefundsPage() {
   const handleManualTransfer = async (refund, payload) => {
     setBusyId(refund.id);
     setError("");
+    setModalError("");
     try {
       await confirmManualTransfer(refund.id, payload);
       setTransferring(null);
       await load();
     } catch (err) {
-      setError(err?.message || "Không thể ghi nhận chuyển khoản thủ công.");
+      const msg = err?.message || "Không thể ghi nhận chuyển khoản thủ công.";
+      setError(msg);
+      setModalError(msg);
     } finally {
       setBusyId(null);
     }
@@ -501,6 +509,16 @@ export default function AdminRefundsPage() {
                           Yêu cầu hoàn do thay đổi hành khách
                         </span>
                       )}
+                      {r?.refundSource === "DUPLICATE_PAYMENT" && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-800">
+                          Thanh toán trùng lặp (Hoàn 100%)
+                        </span>
+                      )}
+                      {r?.refundSource === "LATE_PAYMENT_NO_CAPACITY" && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-800">
+                          Thanh toán muộn hết chỗ (Hoàn 100%)
+                        </span>
+                      )}
                       {r?.reasonDetail && (
                         <span
                           className="mt-0.5 block max-w-[260px] truncate text-[11px] text-slate-500"
@@ -520,11 +538,21 @@ export default function AdminRefundsPage() {
                         <span className="block font-mono font-semibold text-slate-900 leading-tight">
                           {formatVND(r.proposedAmount)}
                         </span>
-                      ) : (
+                      ) : r?.status === "PENDING_REVIEW" ? (
                         <span className="block text-[11px] font-semibold text-amber-700 leading-tight">
                           Chờ phân loại
                         </span>
-                      )}
+                      ) : Number(r?.approvedAmount ?? 0) <= 0 && Number(r?.refundedAmount ?? 0) <= 0 ? (
+                        r?.status === "REFUNDED" || r?.status === "APPROVED" ? (
+                          <span className="block font-mono text-[11px] font-semibold text-slate-600 leading-tight">
+                            0 ₫ (Không hoàn)
+                          </span>
+                        ) : (
+                          <span className="block font-mono text-[11px] text-slate-500 leading-tight">
+                            0 ₫
+                          </span>
+                        )
+                      ) : null}
                       {r?.approvedAmount > 0 && (
                         <span className="mt-0.5 block font-mono text-[11px] font-semibold text-emerald-700 leading-tight">
                           Duyệt: {formatVND(r.approvedAmount)}
@@ -686,7 +714,8 @@ export default function AdminRefundsPage() {
         <ReviewRefundModal
           refund={reviewing}
           busy={busyId === reviewing.id}
-          onClose={() => setReviewing(null)}
+          serverError={modalError}
+          onClose={() => { setReviewing(null); setModalError(""); }}
           onSubmit={(payload) => handleReview(reviewing, payload)}
         />
       )}
@@ -702,7 +731,8 @@ export default function AdminRefundsPage() {
         <ManualTransferModal
           refund={transferring}
           busy={busyId === transferring.id}
-          onClose={() => setTransferring(null)}
+          serverError={modalError}
+          onClose={() => { setTransferring(null); setModalError(""); }}
           onSubmit={(payload) => handleManualTransfer(transferring, payload)}
         />
       )}
