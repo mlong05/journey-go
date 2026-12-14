@@ -60,6 +60,10 @@ public class BookingPassenger {
     @Column(name = "email", length = 255)
     private String email;
 
+    /** Số CCCD (12 số) hoặc Hộ chiếu — bắt buộc với hành khách từ 14 tuổi trở lên để đối chiếu ngày đi. */
+    @Column(name = "identity_number", length = 30)
+    private String identityNumber;
+
     /**
      * Loại khách — hệ thống tự xác định theo tuổi tại ngày trải nghiệm, nhưng đối tác có thể
      * tắt bỏ loại khách trong bảng giá của tour.

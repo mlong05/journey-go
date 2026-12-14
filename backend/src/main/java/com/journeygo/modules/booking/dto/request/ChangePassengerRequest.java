@@ -57,6 +57,16 @@ public record ChangePassengerRequest(
 
         @Schema(description = "Tên ngân hàng", example = "Ngân hàng TMCP Ngoại thương Việt Nam")
         @Size(max = 150, message = "Tên ngân hàng không được vượt quá 150 ký tự")
-        String bankName
+        String bankName,
+
+        @Schema(description = "Số CCCD / Hộ chiếu hành khách mới (bắt buộc nếu từ 14 tuổi trở lên)",
+                example = "079195001234")
+        @Size(max = 30, message = "Số CCCD / Hộ chiếu không được vượt quá 30 ký tự")
+        String identityNumber
 ) {
+    public ChangePassengerRequest(String fullName, LocalDate birthDate, String gender, String email,
+                                  GuestType guestType, String reason, String bankAccountNumber,
+                                  String bankAccountName, String bankName) {
+        this(fullName, birthDate, gender, email, guestType, reason, bankAccountNumber, bankAccountName, bankName, null);
+    }
 }

@@ -32,6 +32,7 @@ public record BookingPassengerResponse(
         @Schema(description = "Ngày sinh") LocalDate birthDate,
         @Schema(description = "Giới tính") String gender,
         @Schema(description = "Email") String email,
+        @Schema(description = "Số CCCD / Hộ chiếu (ẩn khi người xem không có quyền xem PII)") String identityNumber,
         @Schema(description = "Loại khách") GuestType guestType,
         @Schema(description = "Nhãn loại khách") String guestTypeLabel,
         @Schema(description = "Giá đã chốt cho hành khách này") BigDecimal price,
@@ -81,6 +82,7 @@ public record BookingPassengerResponse(
                 .birthDate(visible ? p.getBirthDate() : null)
                 .gender(visible ? p.getGender() : null)
                 .email(visible ? p.getEmail() : null)
+                .identityNumber(visible ? p.getIdentityNumber() : null)
                 .guestType(p.getGuestType())
                 .guestTypeLabel(p.getGuestType() != null ? p.getGuestType().getLabel() : null)
                 .price(p.getPrice())

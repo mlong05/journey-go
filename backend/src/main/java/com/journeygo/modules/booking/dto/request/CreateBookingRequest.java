@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -71,6 +72,8 @@ public record CreateBookingRequest(
 
             @Schema(description = "Giới tính: MALE | FEMALE | OTHER", example = "MALE")
             @NotBlank(message = "Giới tính không được để trống")
+            @Pattern(regexp = "(?i)^(MALE|FEMALE|OTHER)$",
+                    message = "Giới tính không hợp lệ (chỉ chấp nhận MALE, FEMALE hoặc OTHER)")
             @Size(max = 20)
             String gender,
 
@@ -80,7 +83,15 @@ public record CreateBookingRequest(
             String email,
 
             @Schema(description = "Loại khách — để trống thì hệ thống tự tính theo tuổi tại ngày trải nghiệm")
-            GuestType guestType
+            GuestType guestType,
+
+            @Schema(description = "Số CCCD (12 chữ số) hoặc Hộ chiếu — bắt buộc với hành khách từ 14 tuổi trở lên",
+                    example = "079190001234")
+            @Size(max = 30)
+            String identityNumber
     ) {
+        public PassengerRequest(String fullName, LocalDate birthDate, String gender, String email, GuestType guestType) {
+            this(fullName, birthDate, gender, email, guestType, null);
+        }
     }
 }
