@@ -176,8 +176,8 @@ public class OperationsOverviewService {
         var pendingActions = buildPendingActions();
         var regions = buildRegions(slice, period.currentFrom(), period.currentTo());
         var topTours = buildTopTours(slice, period.currentFrom(), period.currentTo());
-        var experience = buildExperienceStats(period.currentFrom(), period.currentTo());
-        var topDestinations = buildTopDestinations(period.currentFrom(), period.currentTo());
+        var experience = buildExperienceStats(period.currentFrom(), period.currentTo(), regionId);
+        var topDestinations = buildTopDestinations(period.currentFrom(), period.currentTo(), regionId);
 
         long critical = pendingActions.stream().filter(a -> "URGENT".equals(a.severity()))
                 .mapToLong(PendingAction::count).sum();
@@ -827,26 +827,50 @@ public class OperationsOverviewService {
         return result;
     }
 
-    private OperationsOverviewResponse.ExperienceStats buildExperienceStats(Instant from, Instant to) {
-        long unlocks = count("select count(j) from Journey j where j.createdAt >= ?1 and j.createdAt < ?2",
-                from, to);
-        long checkIns = count("select count(c) from UserCheckInPoint c where c.isValid = true "
-                + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2", from, to);
-        long completed = count("select count(j) from Journey j where j.status = ?1 "
-                + "and j.completedAt >= ?2 and j.completedAt < ?3", JourneyStatus.COMPLETED, from, to);
+    private OperationsOverviewResponse.ExperienceStats buildExperienceStats(
+            Instant from, Instant to, Long regionId) {
+        long unlocks = regionId == null
+                ? count("select count(j) from Journey j where j.createdAt >= ?1 and j.createdAt < ?2",
+                        from, to)
+                : count("select count(j) from Journey j where j.createdAt >= ?1 and j.createdAt < ?2 "
+                        + "and j.tourId in (select t.id from Tour t where t.region.id = ?3)",
+                        from, to, regionId);
+        long checkIns = regionId == null
+                ? count("select count(c) from UserCheckInPoint c where c.isValid = true "
+                        + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2", from, to)
+                : count("select count(c) from UserCheckInPoint c where c.isValid = true "
+                        + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2 "
+                        + "and c.experience.destination.region.id = ?3", from, to, regionId);
+        long completed = regionId == null
+                ? count("select count(j) from Journey j where j.status = ?1 "
+                        + "and j.completedAt >= ?2 and j.completedAt < ?3", JourneyStatus.COMPLETED, from, to)
+                : count("select count(j) from Journey j where j.status = ?1 "
+                        + "and j.completedAt >= ?2 and j.completedAt < ?3 "
+                        + "and j.tourId in (select t.id from Tour t where t.region.id = ?4)",
+                        JourneyStatus.COMPLETED, from, to, regionId);
         double rate = unlocks == 0 ? 0 : round2(completed * 100.0 / unlocks);
         return new OperationsOverviewResponse.ExperienceStats(unlocks, checkIns, completed, rate);
     }
 
     private List<OperationsOverviewResponse.DestinationVisitRow> buildTopDestinations(
-            Instant from, Instant to) {
-        List<Object[]> rows = query(
-                "select c.experience.destination.id, c.experience.destination.name, count(c.id) "
-                        + "from UserCheckInPoint c where c.isValid = true "
-                        + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2 "
-                        + "group by c.experience.destination.id, c.experience.destination.name "
-                        + "order by count(c.id) desc",
-                Object[].class, from, to).setMaxResults(TOP_LIMIT).getResultList();
+            Instant from, Instant to, Long regionId) {
+        List<Object[]> rows = (regionId == null
+                ? query(
+                        "select c.experience.destination.id, c.experience.destination.name, count(c.id) "
+                                + "from UserCheckInPoint c where c.isValid = true "
+                                + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2 "
+                                + "group by c.experience.destination.id, c.experience.destination.name "
+                                + "order by count(c.id) desc",
+                        Object[].class, from, to)
+                : query(
+                        "select c.experience.destination.id, c.experience.destination.name, count(c.id) "
+                                + "from UserCheckInPoint c where c.isValid = true "
+                                + "and c.checkedInAt >= ?1 and c.checkedInAt < ?2 "
+                                + "and c.experience.destination.region.id = ?3 "
+                                + "group by c.experience.destination.id, c.experience.destination.name "
+                                + "order by count(c.id) desc",
+                        Object[].class, from, to, regionId))
+                .setMaxResults(TOP_LIMIT).getResultList();
 
         if (rows.isEmpty()) {
             return List.of();

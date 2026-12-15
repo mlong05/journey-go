@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BadgeDollarSign,
@@ -77,8 +77,11 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
+  const latestRequestRef = useRef(0);
+
   const loadDashboard = useCallback(
     async (silent = false) => {
+      const reqId = ++latestRequestRef.current;
       if (silent) {
         setIsRefreshing(true);
       } else {
@@ -91,13 +94,17 @@ export default function AdminDashboardPage() {
           customRange,
           regionId,
         );
+        if (reqId !== latestRequestRef.current) return;
         setData(result);
       } catch (err) {
+        if (reqId !== latestRequestRef.current) return;
         console.error("Lỗi tải dữ liệu tổng quan vận hành:", err);
         if (!silent) setError(err?.message || "Không tải được số liệu tổng quan.");
       } finally {
-        setIsLoading(false);
-        setIsRefreshing(false);
+        if (reqId === latestRequestRef.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
     },
     [mode, customRange, regionId],
