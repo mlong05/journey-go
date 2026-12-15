@@ -35,7 +35,7 @@ export const COMPARE_MODES = [
   {
     key: "custom",
     label: "Tùy chỉnh",
-    hint: "Tự chọn khoảng thời gian (dd/mm/yyyy). Mốc so sánh là khoảng liền trước cùng độ dài.",
+    hint: "Tự chọn khoảng thời gian. Mốc so sánh là khoảng liền trước cùng độ dài.",
   },
 ];
 
