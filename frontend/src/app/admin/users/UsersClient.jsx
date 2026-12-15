@@ -1494,8 +1494,8 @@ function EditModal({ user, onClose, onSave, isMutating = false }) {
   const trimmedPhone = String(phone || "").trim();
   const isPhoneInvalid =
     Boolean(trimmedPhone) &&
-    (!/^[0-9+\-\s()]{6,20}$/.test(trimmedPhone) ||
-      (trimmedPhone.match(/\d/g) || []).length < 6);
+    (!/^[0-9+\-\s()]{10,20}$/.test(trimmedPhone) ||
+      (trimmedPhone.match(/\d/g) || []).length < 10);
 
   const rawFullNameError = !String(fullName).trim()
     ? "Họ tên không được để trống"
@@ -1815,8 +1815,8 @@ function CreateModal({ onClose, onCreate, isSubmitting = false }) {
   const trimmedCreatePhone = form.phone.trim();
   const isCreatePhoneInvalid =
     Boolean(trimmedCreatePhone) &&
-    (!/^[0-9+\-\s()]{6,20}$/.test(trimmedCreatePhone) ||
-      (trimmedCreatePhone.match(/\d/g) || []).length < 6);
+    (!/^[0-9+\-\s()]{10,20}$/.test(trimmedCreatePhone) ||
+      (trimmedCreatePhone.match(/\d/g) || []).length < 10);
 
   const errors = {
     email: !form.email.trim()
