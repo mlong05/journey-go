@@ -95,7 +95,9 @@ public class VoucherService {
 
     @Transactional
     public VoucherResponse updateVoucher(Long id, UpdateVoucherRequest request) {
-        Voucher voucher = voucherRepository.findById(id)
+        // Dùng cùng khóa với luồng đổi voucher để số lượt phát hành không đổi
+        // giữa lúc kiểm tra và cập nhật tổng số lượng.
+        Voucher voucher = voucherRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_KEY, "Không tìm thấy voucher"));
 
         if (request.title() != null) voucher.setTitle(request.title());
@@ -131,15 +133,21 @@ public class VoucherService {
         }
 
         if (request.totalQuantity() != null) {
-            int diff = request.totalQuantity() - voucher.getTotalQuantity();
+            long issuedQuantity = userVoucherRepository.countByVoucher_Id(id);
+            if (request.totalQuantity() < issuedQuantity) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Tổng số lượng không được nhỏ hơn số voucher đã phát hành (" + issuedQuantity + ")");
+            }
             voucher.setTotalQuantity(request.totalQuantity());
-            voucher.setRemainingQuantity(Math.max(0, voucher.getRemainingQuantity() + diff));
+            voucher.setRemainingQuantity((int) (request.totalQuantity() - issuedQuantity));
         }
 
         if (request.pointsRequired() != null) voucher.setPointsRequired(request.pointsRequired());
         if (request.validDays() != null) voucher.setValidDays(request.validDays());
-        if (request.startDate() != null) voucher.setStartDate(request.startDate());
-        if (request.endDate() != null) voucher.setEndDate(request.endDate());
+        // PUT cập nhật cả hai trường ngày: null nghĩa là Admin đã để trống ngày,
+        // tức bỏ giới hạn tương ứng (đặc biệt ngày kết thúc = không hết hạn).
+        voucher.setStartDate(request.startDate());
+        voucher.setEndDate(request.endDate());
         if (request.active() != null) voucher.setActive(request.active());
 
         Voucher saved = voucherRepository.save(voucher);
