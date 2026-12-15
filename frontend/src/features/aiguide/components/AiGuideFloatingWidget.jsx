@@ -18,8 +18,6 @@ import { useTouristSession } from "@/features/tourist/hooks/useTouristSession";
 import { aiGuideService } from "../services/aiGuideService";
 import AiChatThread from "./AiChatThread";
 
-const HINT_SEEN_KEY = "jg.aiGuideHintSeen";
-
 /**
  * Nút & khung chat nổi Hướng dẫn viên AI ở góc phải màn hình dành cho Du khách đã đăng nhập.
  * Sử dụng linh vật Robot toàn thân chuyển động (vẫy tay, nhìn quanh, chớp mắt) + thẻ chào cá nhân hóa.
@@ -75,29 +73,8 @@ export default function AiGuideFloatingWidget() {
     return () => clearInterval(timer);
   }, [open, isTourist, sessionId, handoffStatus, refreshActiveSession]);
 
-  // Thẻ chào lần đầu: hiện sau 1,2s nếu du khách chưa từng thấy / chưa mở chat.
-  useEffect(() => {
-    if (!isTourist) return undefined;
-    try {
-      if (localStorage.getItem(HINT_SEEN_KEY)) return undefined;
-    } catch {
-      return undefined;
-    }
-    const timer = setTimeout(() => setMenuOpen(true), 1200);
-    return () => clearTimeout(timer);
-  }, [isTourist]);
-
-  const markHintSeen = () => {
-    try {
-      localStorage.setItem(HINT_SEEN_KEY, "1");
-    } catch {
-      // Trình duyệt chặn localStorage: chỉ ẩn trong phiên hiện tại
-    }
-  };
-
   const dismissMenu = () => {
     setMenuOpen(false);
-    markHintSeen();
   };
 
   if (!isTourist || pathname.startsWith(ROUTES.ACCOUNT_AI_GUIDE)) {
@@ -106,7 +83,6 @@ export default function AiGuideFloatingWidget() {
 
   const ensureSessionAndOpenChat = async () => {
     setMenuOpen(false);
-    markHintSeen();
     setOpen(true);
 
     if (sessionId) {
@@ -346,16 +322,8 @@ export default function AiGuideFloatingWidget() {
         </section>
       )}
 
-      {/* Khu vực Robot góc phải dưới + Thẻ chào cá nhân hóa */}
-      <div
-        className="fixed bottom-4 right-4 z-40 flex flex-col items-end"
-        onMouseEnter={() => {
-          if (!open) setMenuOpen(true);
-        }}
-        onMouseLeave={() => {
-          if (!open) setMenuOpen(false);
-        }}
-      >
+      {/* Khu vực Robot góc phải dưới — chỉ mở thẻ chào / khung chat khi du khách chủ động bấm */}
+      <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end">
         {/* Thẻ chào & 3 nút thao tác nhanh */}
         {menuOpen && !open && (
           <div

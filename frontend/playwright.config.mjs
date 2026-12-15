@@ -19,6 +19,13 @@ export default defineConfig({
       name: 'Google Chrome',
       use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     },
+    {
+      name: 'Google Chrome Fullscreen',
+      use: {
+        channel: 'chrome',
+        viewport: null,
+      },
+    },
   ],
   ...(process.env.PLAYWRIGHT_BASE_URL
     ? {}
