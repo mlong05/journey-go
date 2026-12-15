@@ -1428,7 +1428,7 @@ export function ReviewRefundModal({ refund, busy, serverError = "", onClose, onS
                         </span>
                       ) : (
                         <span className="text-emerald-700">
-                          ⇒ Áp dụng Hoàn 80% (hủy từ 7 ngày / 168 giờ trở lên).
+                          ⇒ Áp dụng Hoàn 80% (hủy từ 7 ngày trở lên).
                         </span>
                       )}
                     </p>
