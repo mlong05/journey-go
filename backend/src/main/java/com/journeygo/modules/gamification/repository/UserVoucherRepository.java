@@ -46,4 +46,6 @@ public interface UserVoucherRepository extends JpaRepository<UserVoucher, Long> 
                                                                   @Param("userId") Long userId);
 
     boolean existsByUserVoucherCode(String userVoucherCode);
+
+    long countByVoucher_Id(Long voucherId);
 }
