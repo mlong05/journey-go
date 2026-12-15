@@ -37,6 +37,7 @@ function validate(rows) {
     const e = {};
     const label = r.label.trim();
     if (!label) e.label = "Nhập tên";
+    else if (label.length > 50) e.label = "Tối đa 50 ký tự";
     else if (names.has(label.toLowerCase())) e.label = "Tên bị trùng";
     names.set(label.toLowerCase(), true);
     const n = Number(r.minAge);

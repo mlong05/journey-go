@@ -178,6 +178,10 @@ export default function AdminAiDocumentsPanel({ destinations = [], onDocumentsCh
       setBannerError("Chỉ hỗ trợ tệp định dạng .txt, .md, .docx hoặc .pdf.");
       return;
     }
+    if (file.size === 0) {
+      setBannerError("Tệp rỗng, không có nội dung.");
+      return;
+    }
     if (file.size > MAX_FILE_BYTES) {
       setBannerError("Dung lượng tệp tối đa cho phép là 10MB.");
       return;
@@ -198,6 +202,7 @@ export default function AdminAiDocumentsPanel({ destinations = [], onDocumentsCh
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setBannerError("");
     setBannerSuccess("");
 

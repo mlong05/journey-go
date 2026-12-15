@@ -592,6 +592,7 @@ function SettlementCandidatesTab() {
   }, [loadCandidates]);
 
   const handleCreate = async () => {
+    if (!canCreate || busyId) return;
     setBusyId("create");
     setError("");
     try {

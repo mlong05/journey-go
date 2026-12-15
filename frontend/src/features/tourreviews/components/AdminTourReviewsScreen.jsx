@@ -179,10 +179,13 @@ export default function AdminTourReviewsScreen() {
   }, [tab, reportStatus, reportsPage, reloadTick]);
 
   const handleToggle = async (reviewId, hidden, reason = null) => {
+    if (busyId) return;
+    const cleanReason = reason ? String(reason).trim() : null;
+    if (hidden && !cleanReason) return;
     setBusyId(reviewId);
     setError("");
     try {
-      await tourReviewService.toggleVisibility(reviewId, { hidden, reason });
+      await tourReviewService.toggleVisibility(reviewId, { hidden, reason: cleanReason });
       setHideModal(null);
       setHideReason("");
       refresh();
@@ -224,10 +227,12 @@ export default function AdminTourReviewsScreen() {
   };
 
   const handleRejectReply = async (replyId) => {
+    const cleanReason = rejectReason.trim();
+    if (replyBusyId || !cleanReason) return;
     setReplyBusyId(replyId);
     setError("");
     try {
-      await tourReviewService.rejectReply(replyId, rejectReason);
+      await tourReviewService.rejectReply(replyId, cleanReason);
       setRejectModal(null);
       setRejectReason("");
       refresh();
@@ -239,13 +244,15 @@ export default function AdminTourReviewsScreen() {
   };
 
   const handleResolveReport = async () => {
+    const cleanText = resolveText.trim();
+    if (reportBusyId || !cleanText) return;
     setReportBusyId(resolveModal.id);
     setError("");
     try {
       if (resolveDismiss) {
-        await tourReviewService.dismissReviewReport(resolveModal.id, resolveText);
+        await tourReviewService.dismissReviewReport(resolveModal.id, cleanText);
       } else {
-        await tourReviewService.resolveReviewReport(resolveModal.id, resolveText);
+        await tourReviewService.resolveReviewReport(resolveModal.id, cleanText);
       }
       setResolveModal(null);
       setResolveText("");

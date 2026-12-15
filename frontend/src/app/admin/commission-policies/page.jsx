@@ -723,7 +723,7 @@ export default function AdminCommissionPoliciesPage() {
       showToast("Vui lòng chọn ngày bắt đầu hiệu lực.", "error");
       return;
     }
-    if (form.effectiveTo && form.effectiveTo < form.effectiveFrom) {
+    if (form.effectiveTo && form.effectiveTo <= form.effectiveFrom) {
       showToast("Ngày kết thúc phải sau ngày bắt đầu hiệu lực.", "error");
       return;
     }

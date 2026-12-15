@@ -117,6 +117,14 @@ export default function RoleManagerModal({ isOpen, onClose, onRoleCreated }) {
       setFormError("Tên vai trò phải từ 2 đến 50 ký tự.");
       return;
     }
+    if (!/^[A-Z][A-Z0-9_]*$/.test(cleanName)) {
+      setFormError("Tên vai trò phải bắt đầu bằng chữ cái in hoa (A-Z) và chỉ gồm chữ cái, số, dấu gạch dưới.");
+      return;
+    }
+    if (!description.trim()) {
+      setFormError("Mô tả vai trò không được để trống.");
+      return;
+    }
     const isExisted = roles.some((r) => r.name === cleanName);
     if (isExisted) {
       setFormError(`Vai trò "${cleanName}" đã tồn tại trong hệ thống.`);

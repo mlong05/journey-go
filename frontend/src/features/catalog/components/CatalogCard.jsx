@@ -93,8 +93,12 @@ export default function CatalogCard({
   };
 
   const saveEdit = async () => {
-    if (!editing?.name.trim()) return;
-    if (await run(() => service.update(editing.id, { name: editing.name }))) setEditing(null);
+    const value = editing?.name.trim() || "";
+    if (!value) {
+      setError(`Tên ${noun} không được để trống.`);
+      return;
+    }
+    if (await run(() => service.update(editing.id, { name: value }))) setEditing(null);
   };
 
   const savePhoto = async () => {
