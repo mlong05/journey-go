@@ -1,26 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { CardHeader, Skeleton } from "../KpiCard";
 import { CARD } from "@/app/admin/overview.tokens";
 import Hint from "../Hint";
-import { compactVnd, money } from "./format";
-
-function DonutTooltip({ active, payload, total }) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0]?.payload || {};
-  const percent = total > 0 ? (item.value / total) * 100 : 0;
-  return (
-    <div className="rounded-xl bg-slate-900 px-3 py-2 shadow-xl border border-slate-700/50">
-      <p className="text-[10.5px] font-bold text-slate-300">{item.name}</p>
-      <p className="text-[11.5px] font-bold text-white leading-tight">
-        {money(item.value)} · {percent.toFixed(1)}%
-      </p>
-      {item.note && <p className="text-[10.5px] text-slate-400 mt-0.5">{item.note}</p>}
-    </div>
-  );
-}
+import { compactVnd } from "./format";
 
 /**
  * Biểu đồ tròn dạng vành khuyên + chú giải có giá trị & % (nhãn hiển thị luôn ⇒
@@ -86,16 +71,36 @@ export default function RevenueDonut({
                       <Cell key={s.key} fill={s.color} />
                     ))}
                   </Pie>
-                  <Tooltip content={<DonutTooltip total={total} />} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  {centerLabel}
-                </span>
-                <span className="text-[17px] font-bold text-slate-900 tabular-nums">
-                  {centerValue ?? compactVnd(total)}
-                </span>
+                {hoveredSegment ? (
+                  <>
+                    <span className="max-w-[86px] text-center text-[9px] font-semibold leading-tight text-slate-500">
+                      {hoveredSegment.name}
+                    </span>
+                    <span className="mt-0.5 text-[12px] font-bold leading-tight text-slate-900 tabular-nums">
+                      {compactVnd(hoveredSegment.value)}
+                    </span>
+                    <span className="text-[9px] font-medium text-slate-500 tabular-nums">
+                      {((Number(hoveredSegment.value) / total) * 100).toFixed(1)}%
+                    </span>
+                    {hoveredSegment.note && (
+                      <span className="max-w-[86px] truncate text-[8px] leading-tight text-slate-400">
+                        {hoveredSegment.note}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      {centerLabel}
+                    </span>
+                    <span className="text-[17px] font-bold text-slate-900 tabular-nums">
+                      {centerValue ?? compactVnd(total)}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
