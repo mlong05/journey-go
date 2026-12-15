@@ -1440,9 +1440,16 @@ function EditModal({ user, onClose, onSave, isMutating = false }) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setAvatarError("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP…).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError("Kích thước ảnh tối đa 5MB.");
+      e.target.value = "";
       return;
     }
     setAvatarError("");
+    const prevAvatarUrl = avatarUrl;
     const reader = new FileReader();
     reader.onload = (evt) => {
       if (typeof evt.target?.result === "string") {
@@ -1459,9 +1466,13 @@ function EditModal({ user, onClose, onSave, isMutating = false }) {
       const cloudUrl = res?.data?.url || res?.data?.avatarUrl || res?.url;
       if (cloudUrl) {
         setAvatarUrl(cloudUrl);
+      } else {
+        setAvatarUrl(prevAvatarUrl);
+        setAvatarError("Không nhận được đường dẫn ảnh từ máy chủ.");
       }
     } catch (err) {
-      console.warn("[Cloudinary Upload] Chưa upload được qua API, tiếp tục dùng preview:", err?.message);
+      setAvatarUrl(prevAvatarUrl);
+      setAvatarError(err?.message || "Tải ảnh lên thất bại. Vui lòng thử lại.");
     } finally {
       e.target.value = "";
     }
@@ -1480,33 +1491,37 @@ function EditModal({ user, onClose, onSave, isMutating = false }) {
     setTouched(false);
   }
 
-  const fullNameError =
-    touched && !String(fullName).trim()
-      ? "Họ tên không được để trống"
-      : "";
-  const phoneError =
-    touched && phone && !/^[0-9+\-\s()]{6,20}$/.test(phone)
-      ? "Số điện thoại không hợp lệ"
-      : "";
+  const trimmedPhone = String(phone || "").trim();
+  const isPhoneInvalid =
+    Boolean(trimmedPhone) &&
+    (!/^[0-9+\-\s()]{6,20}$/.test(trimmedPhone) ||
+      (trimmedPhone.match(/\d/g) || []).length < 6);
+
+  const rawFullNameError = !String(fullName).trim()
+    ? "Họ tên không được để trống"
+    : "";
+  const rawPhoneError = isPhoneInvalid ? "Số điện thoại không hợp lệ" : "";
+
+  const fullNameError = touched ? rawFullNameError : "";
+  const phoneError = touched ? rawPhoneError : "";
 
   const dirty =
     String(fullName).trim() !== String(user?.fullName || "") ||
-    String(phone || "") !== String(user?.phone || "") ||
+    trimmedPhone !== String(user?.phone || "").trim() ||
     role !== user?.role ||
     Boolean(active) !== Boolean(user?.active) ||
     String(avatarUrl || "") !== String(user?.avatarUrl || user?.avatar || "");
 
   const canSubmit =
     !isMutating &&
-    !fullNameError &&
-    !phoneError &&
-    String(fullName).trim().length > 0 &&
+    !rawFullNameError &&
+    !rawPhoneError &&
     dirty;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setTouched(true);
-    if (fullNameError || phoneError) return;
+    if (rawFullNameError || rawPhoneError || isMutating) return;
     const payload = {
       fullName: String(fullName).trim(),
       phone: String(phone || "").trim() || null,
@@ -1756,9 +1771,16 @@ function CreateModal({ onClose, onCreate, isSubmitting = false }) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setCreateAvatarError("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP…).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCreateAvatarError("Kích thước ảnh tối đa 5MB.");
+      e.target.value = "";
       return;
     }
     setCreateAvatarError("");
+    const prevAvatarUrl = form.avatarUrl;
     const reader = new FileReader();
     reader.onload = (evt) => {
       if (typeof evt.target?.result === "string") {
@@ -1775,9 +1797,13 @@ function CreateModal({ onClose, onCreate, isSubmitting = false }) {
       const cloudUrl = res?.data?.url || res?.data?.avatarUrl || res?.url;
       if (cloudUrl) {
         setField("avatarUrl", cloudUrl);
+      } else {
+        setField("avatarUrl", prevAvatarUrl);
+        setCreateAvatarError("Không nhận được đường dẫn ảnh từ máy chủ.");
       }
     } catch (err) {
-      console.warn("[Cloudinary Upload] Chưa upload được qua API, tiếp tục dùng preview:", err?.message);
+      setField("avatarUrl", prevAvatarUrl);
+      setCreateAvatarError(err?.message || "Tải ảnh lên thất bại. Vui lòng thử lại.");
     } finally {
       e.target.value = "";
     }
@@ -1786,22 +1812,27 @@ function CreateModal({ onClose, onCreate, isSubmitting = false }) {
   const setField = (key, value) => setForm((p) => ({ ...p, [key]: value }));
   const touch = (key) => setTouched((p) => ({ ...p, [key]: true }));
 
+  const trimmedCreatePhone = form.phone.trim();
+  const isCreatePhoneInvalid =
+    Boolean(trimmedCreatePhone) &&
+    (!/^[0-9+\-\s()]{6,20}$/.test(trimmedCreatePhone) ||
+      (trimmedCreatePhone.match(/\d/g) || []).length < 6);
+
   const errors = {
     email: !form.email.trim()
       ? "Email không được để trống"
       : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
       ? "Email không hợp lệ"
       : "",
-    password: !form.password
+    password: !form.password || !form.password.trim()
       ? "Mật khẩu không được để trống"
       : form.password.length < 8
       ? "Mật khẩu tối thiểu 8 ký tự"
+      : form.password.length > 100
+      ? "Mật khẩu tối đa 100 ký tự"
       : "",
     fullName: !form.fullName.trim() ? "Họ tên không được để trống" : "",
-    phone:
-      form.phone && !/^[0-9+\-\s()]{6,20}$/.test(form.phone)
-        ? "Số điện thoại không hợp lệ"
-        : "",
+    phone: isCreatePhoneInvalid ? "Số điện thoại không hợp lệ" : "",
   };
   const hasError = Object.values(errors).some(Boolean);
 

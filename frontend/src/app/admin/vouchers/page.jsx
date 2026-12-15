@@ -187,24 +187,61 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
   const set = (field, val) => setForm((f) => ({ ...f, [field]: val }));
 
   const validate = () => {
-    if (!form.code.trim()) return "Mã voucher không được để trống.";
+    const code = form.code.trim().toUpperCase();
+    if (!code) return "Mã voucher không được để trống.";
+    if (!/^[A-Z0-9_-]+$/.test(code))
+      return "Mã voucher chỉ được chứa chữ cái không dấu, số, dấu gạch ngang (-) hoặc gạch dưới (_).";
     if (!form.title.trim()) return "Tiêu đề voucher không được để trống.";
     if (form.voucherScope === "PARTNER" && !form.partnerId)
       return "Vui lòng nhập ID đối tác cho Voucher Đối tác.";
-    if (!form.discountValue || Number(form.discountValue) <= 0)
+    const discountValue = Number(form.discountValue);
+    if (!form.discountValue || !Number.isFinite(discountValue) || discountValue <= 0)
       return "Giá trị giảm giá phải lớn hơn 0.";
-    if (
-      form.discountType === "PERCENTAGE" &&
-      Number(form.discountValue) > 100
-    )
+    if (form.discountType === "PERCENTAGE" && discountValue > 100)
       return "Tỷ lệ giảm không được vượt quá 100%.";
     if (
       form.discountType === "PERCENTAGE" &&
-      (!form.maxDiscountAmount || Number(form.maxDiscountAmount) <= 0)
+      (!form.maxDiscountAmount ||
+        !Number.isFinite(Number(form.maxDiscountAmount)) ||
+        Number(form.maxDiscountAmount) <= 0)
     )
       return "Voucher giảm theo % bắt buộc phải nhập mức giảm tối đa.";
-    if (!form.totalQuantity || Number(form.totalQuantity) <= 0)
-      return "Tổng số lượng voucher phải lớn hơn 0.";
+    if (
+      form.minOrderAmount !== "" &&
+      form.minOrderAmount !== null &&
+      form.minOrderAmount !== undefined
+    ) {
+      const minOrder = Number(form.minOrderAmount);
+      if (!Number.isFinite(minOrder) || minOrder < 0)
+        return "Giá trị đơn hàng tối thiểu không được âm.";
+    }
+    const totalQuantity = Number(form.totalQuantity);
+    if (
+      !form.totalQuantity ||
+      !Number.isInteger(totalQuantity) ||
+      totalQuantity <= 0
+    )
+      return "Tổng số lượng voucher phải là số nguyên lớn hơn 0.";
+    if (
+      form.pointsRequired !== "" &&
+      form.pointsRequired !== null &&
+      form.pointsRequired !== undefined
+    ) {
+      const points = Number(form.pointsRequired);
+      if (!Number.isInteger(points) || points < 0)
+        return "Điểm quy đổi phải là số nguyên không âm.";
+    }
+    if (
+      form.validDays !== "" &&
+      form.validDays !== null &&
+      form.validDays !== undefined
+    ) {
+      const days = Number(form.validDays);
+      if (!Number.isInteger(days) || days < 1)
+        return "Số ngày hiệu lực phải là số nguyên lớn hơn hoặc bằng 1.";
+    }
+    if (form.startDate && form.endDate && form.endDate < form.startDate)
+      return "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.";
     return null;
   };
 
