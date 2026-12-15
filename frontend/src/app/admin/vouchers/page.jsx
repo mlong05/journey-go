@@ -222,6 +222,12 @@ function VoucherFormModal({ mode, initialData, onClose, onSaved, showToast }) {
       totalQuantity <= 0
     )
       return "Tổng số lượng voucher phải là số nguyên lớn hơn 0.";
+    if (isEdit && initialData) {
+      const issuedQuantity = Number(initialData.totalQuantity || 0) - Number(initialData.remainingQuantity || 0);
+      if (totalQuantity < issuedQuantity) {
+        return `Tổng số lượng không được nhỏ hơn số voucher đã phát hành (${issuedQuantity}).`;
+      }
+    }
     if (
       form.pointsRequired !== "" &&
       form.pointsRequired !== null &&
