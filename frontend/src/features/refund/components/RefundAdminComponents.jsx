@@ -994,7 +994,7 @@ export function ReviewRefundModal({ refund, busy, serverError = "", onClose, onS
       onSubmit({
         approve: false,
         rejectionReason: rejectionReason.trim(),
-        note: note || null,
+        note: note.trim() || null,
       });
       return;
     }
@@ -1008,6 +1008,10 @@ export function ReviewRefundModal({ refund, busy, serverError = "", onClose, onS
       setFormError(
         "Vui lòng chọn nhóm lý do hoàn tiền để hệ thống tính số tiền được duyệt.",
       );
+      return;
+    }
+    if (groupCodes.length > 0 && !reasonCode && !isPassengerChange && !isSystemFullRefund) {
+      setFormError("Vui lòng chọn mã lý do hoàn tiền.");
       return;
     }
 
@@ -1755,6 +1759,14 @@ export function ManualTransferModal({ refund, busy, serverError = "", onClose, o
 
   const handleUploadEvidence = async (file) => {
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP…).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError("Kích thước ảnh chứng từ tối đa 5MB.");
+      return;
+    }
     setUploading(true);
     setUploadError("");
     try {

@@ -29,7 +29,7 @@ export default function CoverImageField({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       setError("Chỉ chấp nhận tệp hình ảnh (PNG, JPG, WEBP).");
       return;
     }

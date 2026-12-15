@@ -49,7 +49,8 @@ export default function OverviewHeader({
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [draft, setDraft] = useState({ from: "", to: "" });
-  const [dateError, setDateError] = useState(null);
+  const [dateErrors, setDateErrors] = useState({ from: null, to: null });
+  const dateError = dateErrors.from || dateErrors.to;
   // Portal chỉ render được ở phía client.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -67,12 +68,13 @@ export default function OverviewHeader({
     // đợi và đúng chuẩn của `<input type="date">`. Việc hiển thị dd/mm/yyyy do
     // `DateInput` đảm nhiệm (nếu đổi định dạng ở đây thì input sẽ không nhận giá trị).
     setDraft({ from: customRange.from || "", to: customRange.to || "" });
-    setDateError(null);
+    setDateErrors({ from: null, to: null });
     setIsCustomOpen(true);
   };
 
   /** Kiểm tra xem cả hai ngày đều hợp lệ và từ ≤ đến */
   const isDraftValid = () => {
+    if (dateError) return false;
     if (!draft.from || !draft.to) return false;
     if (draft.from > draft.to) return false;
     return true;
@@ -88,8 +90,9 @@ export default function OverviewHeader({
   };
 
   const applyCustom = () => {
+    if (!isDraftValid()) return;
     onApplyCustom({ from: draft.from, to: draft.to });
-    setDateError(null);
+    setDateErrors({ from: null, to: null });
     setIsCustomOpen(false);
   };
 
@@ -251,7 +254,7 @@ export default function OverviewHeader({
                     value={draft.from}
                     max={draft.to || getToday()}
                     onChange={(v) => setDraft((prev) => ({ ...prev, from: v }))}
-                    onErrorChange={setDateError}
+                    onErrorChange={(err) => setDateErrors((prev) => ({ ...prev, from: err }))}
                     showErrorMessage
                   />
                 </label>
@@ -262,7 +265,7 @@ export default function OverviewHeader({
                     min={draft.from || undefined}
                     max={getToday()}
                     onChange={(v) => setDraft((prev) => ({ ...prev, to: v }))}
-                    onErrorChange={setDateError}
+                    onErrorChange={(err) => setDateErrors((prev) => ({ ...prev, to: err }))}
                     showErrorMessage
                   />
                 </label>

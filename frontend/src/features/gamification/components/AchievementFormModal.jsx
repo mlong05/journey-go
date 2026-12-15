@@ -29,6 +29,14 @@ export default function AchievementFormModal({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP…).", "error");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Kích thước ảnh tối đa 5MB.", "error");
+      return;
+    }
     setUploading(true);
     try {
       const url = await uploadBadgeIcon(file);
@@ -43,10 +51,16 @@ export default function AchievementFormModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const pointsReward = Number(form.pointsReward);
+    const rawPoints = String(form.pointsReward ?? "").trim();
+    const pointsReward = Number(rawPoints);
+    const badgeIcon = form.badgeIcon.trim();
 
-    if (!Number.isInteger(pointsReward) || pointsReward < 0) {
+    if (!rawPoints || !Number.isInteger(pointsReward) || pointsReward < 0) {
       showToast("Điểm Journey Points phải là số nguyên không âm.", "error");
+      return;
+    }
+    if (badgeIcon && !/^https:\/\/\S+$/i.test(badgeIcon)) {
+      showToast("Ảnh thành tựu phải là URL hợp lệ bắt đầu bằng https://.", "error");
       return;
     }
 

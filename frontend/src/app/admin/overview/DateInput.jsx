@@ -216,6 +216,7 @@ export default function DateInput({
         if (!seg.month) missing.push("tháng");
         if (!seg.year || seg.year.length !== 4) missing.push("năm");
         applyError(`Định dạng ngày không đúng. Thiếu ${missing.join(", ")} (dd/mm/yyyy).`);
+        onChange("");
       }
       return;
     }
@@ -223,11 +224,13 @@ export default function DateInput({
     const iso = parseDdMmYyyy(raw);
     if (!iso) {
       applyError(describeDateError(raw, min, max) || "Ngày không hợp lệ.");
+      onChange("");
       return;
     }
 
     if ((min && iso < min) || (max && iso > max)) {
       applyError(describeDateError(raw, min, max) || "Ngày không hợp lệ.");
+      onChange("");
       return;
     }
 

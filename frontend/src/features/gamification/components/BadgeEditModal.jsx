@@ -33,6 +33,14 @@ export default function BadgeEditModal({ badge, onClose, onSaved, showToast }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP…).", "error");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Kích thước ảnh tối đa 5MB.", "error");
+      return;
+    }
     setUploading(true);
     try {
       const url = await uploadBadgeIcon(file);
@@ -50,7 +58,8 @@ export default function BadgeEditModal({ badge, onClose, onSaved, showToast }) {
     const name = form.name.trim();
     const description = form.description.trim();
     const iconUrl = form.iconUrl.trim();
-    const bonusPoints = Number(form.bonusPoints);
+    const rawBonusPoints = String(form.bonusPoints ?? "").trim();
+    const bonusPoints = Number(rawBonusPoints);
 
     if (!name || name.length > 150) {
       showToast("Tên huy hiệu bắt buộc và tối đa 150 ký tự.", "error");
@@ -60,11 +69,11 @@ export default function BadgeEditModal({ badge, onClose, onSaved, showToast }) {
       showToast("Mô tả huy hiệu tối đa 500 ký tự.", "error");
       return;
     }
-    if (iconUrl && !iconUrl.startsWith("https://")) {
-      showToast("Ảnh huy hiệu phải bắt đầu bằng https:// hoặc để trống.", "error");
+    if (iconUrl && !/^https:\/\/\S+$/i.test(iconUrl)) {
+      showToast("Ảnh huy hiệu phải là URL hợp lệ bắt đầu bằng https:// hoặc để trống.", "error");
       return;
     }
-    if (!Number.isInteger(bonusPoints) || bonusPoints < 0) {
+    if (!rawBonusPoints || !Number.isInteger(bonusPoints) || bonusPoints < 0) {
       showToast("Điểm thưởng phải là số nguyên không âm.", "error");
       return;
     }

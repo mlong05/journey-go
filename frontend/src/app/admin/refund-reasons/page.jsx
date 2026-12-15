@@ -153,9 +153,15 @@ function ReasonCodeForm({ initial, onSubmit, onCancel, saving }) {
    */
   const clamp = (value, max) => (value.length > max ? value.slice(0, max) : value);
 
+  const [nameError, setNameError] = useState("");
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {
+      setNameError("Tên lý do không được để trống.");
+      return;
+    }
+    setNameError("");
     onSubmit({
       name: form.name.trim(),
       conditions: form.conditions.trim() || null,
@@ -164,6 +170,11 @@ function ReasonCodeForm({ initial, onSubmit, onCancel, saving }) {
 
   return (
     <form onSubmit={handleSubmit}>
+      {nameError && (
+        <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 border border-rose-200">
+          {nameError}
+        </p>
+      )}
       {/* ── Tên hiển thị ── */}
       <div>
         <div className="mb-1.5 flex items-baseline justify-between gap-3">

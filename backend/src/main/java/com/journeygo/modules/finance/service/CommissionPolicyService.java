@@ -228,6 +228,21 @@ public class CommissionPolicyService {
         policy.setCreatedBy(adminId == null ? policy.getCreatedBy() : userRepository.getReferenceById(adminId));
         CommissionPolicy saved = commissionPolicyRepository.save(policy);
 
+        // Mở lại chính sách trước đó đã bị đóng tại mốc effectiveFrom của chính sách vừa hủy
+        Instant cancelledFrom = policy.getEffectiveFrom();
+        List<CommissionPolicy> remaining = commissionPolicyRepository.findByCancelledFalseOrderByEffectiveFromAsc();
+        Instant nextStart = remaining.stream()
+                .map(CommissionPolicy::getEffectiveFrom)
+                .filter(f -> !f.isBefore(cancelledFrom))
+                .findFirst()
+                .orElse(null);
+        for (CommissionPolicy p : remaining) {
+            if (cancelledFrom.equals(p.getEffectiveTo())) {
+                p.setEffectiveTo(nextStart);
+                commissionPolicyRepository.save(p);
+            }
+        }
+
         log.info("[CommissionPolicy] Admin {} hủy chính sách id={}", adminId, id);
         return CommissionPolicyResponse.fromEntity(saved);
     }
