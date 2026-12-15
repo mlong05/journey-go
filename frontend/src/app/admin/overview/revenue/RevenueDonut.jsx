@@ -28,12 +28,7 @@ export default function RevenueDonut({
   const [hoveredKey, setHoveredKey] = useState(null);
   const visible = (segments || []).filter((s) => Number(s.value) > 0);
   const total = visible.reduce((sum, s) => sum + Number(s.value), 0);
-  // SVG vẽ các lát theo thứ tự trong mảng. Đưa lát đang hover xuống cuối để
-  // nó được vẽ sau cùng và nằm trên các lát còn lại khi phần mở rộng chồng lấp.
   const hoveredSegment = visible.find((s) => s.key === hoveredKey);
-  const chartSegments = hoveredSegment
-    ? [...visible.filter((s) => s.key !== hoveredKey), hoveredSegment]
-    : visible;
 
   return (
     <section className={CARD.shell + " flex flex-col h-full"}>
@@ -52,7 +47,7 @@ export default function RevenueDonut({
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={chartSegments}
+                    data={visible}
                     dataKey="value"
                     nameKey="name"
                     innerRadius="64%"
@@ -64,10 +59,10 @@ export default function RevenueDonut({
                     startAngle={90}
                     endAngle={-270}
                     isAnimationActive={false}
-                    onMouseEnter={(_, index) => setHoveredKey(chartSegments[index]?.key ?? null)}
+                    onMouseEnter={(_, index) => setHoveredKey(visible[index]?.key ?? null)}
                     onMouseLeave={() => setHoveredKey(null)}
                   >
-                    {chartSegments.map((s) => (
+                    {visible.map((s) => (
                       <Cell key={s.key} fill={s.color} />
                     ))}
                   </Pie>
