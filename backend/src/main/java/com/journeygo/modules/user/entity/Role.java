@@ -37,6 +37,7 @@ public class Role {
     public static final String TOURIST = "TOURIST";
     public static final String ADMIN = "ADMIN";
     public static final String CONTENT_MODERATOR = "CONTENT_MODERATOR";
+    public static final String LAWYER = "LAWYER";
 
     /**
      * Đối tác cung cấp nội dung — vừa tạo/quản lý nội dung, vừa là đối tượng
@@ -120,6 +121,11 @@ public class Role {
 
     public static Role of(String name) {
         return fromString(name);
+    }
+
+    /** Luật sư thẩm định hồ sơ pháp lý đối tác. */
+    public boolean isLawyer() {
+        return LAWYER.equalsIgnoreCase(this.name);
     }
 
     public boolean isTourist() {

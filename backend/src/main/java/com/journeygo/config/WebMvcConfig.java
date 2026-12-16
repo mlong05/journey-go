@@ -35,6 +35,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             Role.TOURIST,
             Role.ADMIN,
             Role.CONTENT_MODERATOR,
+            Role.LAWYER,
             Role.CONTENT_PROVIDER
     );
 

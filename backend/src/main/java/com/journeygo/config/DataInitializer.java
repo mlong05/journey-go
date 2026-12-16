@@ -82,10 +82,11 @@ public class DataInitializer {
 
     // ── Role hệ thống ─────────────────────────────────────────────────────────
 
-    /** Bảo đảm đủ 4 role cốt lõi của nền tảng. */
+    /** Bảo đảm đủ các role cốt lõi của nền tảng. */
     private void ensureRoles() {
         ensureRole(Role.ADMIN, "Quản trị viên");
         ensureRole(Role.CONTENT_MODERATOR, "Kiểm duyệt viên");
+        ensureRole(Role.LAWYER, "Luật sư thẩm định hồ sơ pháp lý đối tác");
         ensureRole(Role.CONTENT_PROVIDER, "Đối tác cung cấp nội dung và trải nghiệm");
         ensureRole(Role.TOURIST, "Khách du lịch");
     }
