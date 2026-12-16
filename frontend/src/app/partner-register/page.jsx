@@ -27,6 +27,8 @@ import {
   CircleAlert,
   Clock,
   Compass,
+  Download,
+  FileSpreadsheet,
   FileText,
   Landmark,
   Loader2,
@@ -36,12 +38,15 @@ import {
   Pencil,
   Phone,
   RefreshCw,
+  Save,
   Shield,
   ShieldCheck,
   UserRound,
   Wallet,
 } from "lucide-react";
 import {
+  downloadImportTemplate,
+  getDraft,
   saveDraft,
   sendOtp,
   submitApplication,
@@ -49,6 +54,7 @@ import {
   verifyOtp,
 } from "@/features/partnerapplication/services/partnerApplicationService";
 import PartnerAddressFields from "@/features/partnerapplication/components/PartnerAddressFields";
+import PartnerImportDialog from "@/features/partnerapplication/components/PartnerImportDialog";
 import LegalDocumentModal from "@/features/partnerapplication/components/LegalDocumentModal";
 import { Tooltip } from "@/components/ui";
 import {
@@ -67,6 +73,13 @@ import {
   getPrivacyPolicy,
 } from "@/features/partnerapplication/constants/legalDocuments";
 import { BANKS } from "@/constants/banks";
+import {
+  clearLocalDraft,
+  hasMeaningfulDraftData,
+  loadLocalDraft,
+  sanitizeDraftPayloadForBackend,
+  saveLocalDraft,
+} from "@/features/partnerapplication/utils/draftStorage";
 import {
   isValidPositionOther,
   isValidRepresentativeName,
@@ -276,8 +289,10 @@ export default function PartnerRegisterPage() {
   const [fileNames, setFileNames] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
-  // ── Văn bản pháp lý ────────────────────────────────────────────────────────
+  // ── Văn bản pháp lý & Import Excel ────────────────────────────────────────
   const [legalDoc, setLegalDoc] = useState(null); // "terms" | "privacy" | null
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   // ── Xác minh email & OTP ───────────────────────────────────────────────────
   const [otpSent, setOtpSent] = useState(false);
@@ -288,6 +303,8 @@ export default function PartnerRegisterPage() {
   const [verificationToken, setVerificationToken] = useState("");
   const [, setEmailExists] = useState(false);
 
+  const [hydrated, setHydrated] = useState(false);
+  const hydratedRef = useRef(false);
   const dirtyRef = useRef(false);
   const lastSavedRef = useRef("");
 
@@ -295,6 +312,167 @@ export default function PartnerRegisterPage() {
     setToast({ type, message });
     setTimeout(() => setToast(null), 5000);
   }, []);
+
+  /** Điền bổ sung các trường còn trống từ bản nháp backend (không ghi đè dữ liệu người dùng vừa nhập). */
+  const mergeServerDraftIntoForm = useCallback((prevForm, draft) => {
+    if (!draft) return prevForm;
+    const posCode =
+      draft.representativePositionCode ||
+      (POSITIONS.some((p) => p.value === draft.representativePosition)
+        ? draft.representativePosition
+        : "");
+    const next = { ...prevForm };
+    const pick = (key, incoming) => {
+      if (!next[key] && incoming) {
+        next[key] = incoming;
+      }
+    };
+    pick("email", draft.email);
+    pick("phone", draft.phone);
+    pick("representativeName", draft.representativeName);
+    pick("representativePosition", posCode);
+    pick("representativePositionOther", draft.representativePositionOther);
+    pick("businessName", draft.businessName);
+    pick("partnerType", draft.partnerType);
+    pick("travelScope", draft.travelScope);
+    pick("taxCode", draft.taxCode);
+    pick("businessRegistrationInfo", draft.businessRegistrationInfo);
+    pick("operationLicenseUrl", draft.operationLicenseUrl);
+    pick("travelLicenseUrl", draft.travelLicenseUrl);
+    pick("signatureDocumentUrl", draft.signatureDocumentUrl);
+    pick("businessRegistrationUrl", draft.businessRegistrationUrl);
+    pick("province", draft.province);
+    pick("ward", draft.ward);
+    pick("addressDetail", draft.addressDetail);
+    pick("businessScope", draft.businessScope);
+    pick("bankName", draft.bankName);
+    pick("bankAccountNumber", draft.bankAccountNumber);
+    pick("bankAccountHolder", draft.bankAccountHolder);
+    next.confirmedAuthority =
+      Boolean(next.confirmedAuthority) || Boolean(draft.confirmedAuthority);
+    next.agreedPartnerTerms =
+      Boolean(next.agreedPartnerTerms) || Boolean(draft.agreedPartnerTerms);
+    next.agreedPrivacyPolicy =
+      Boolean(next.agreedPrivacyPolicy) || Boolean(draft.agreedPrivacyPolicy);
+    return next;
+  }, []);
+
+  // Khôi phục bản nháp từ localStorage khi tải lại trang và đồng bộ với backend nếu đã xác minh email.
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    let cancelled = false;
+
+    (async () => {
+      const local = loadLocalDraft();
+      if (!local) {
+        if (!cancelled) setHydrated(true);
+        return;
+      }
+
+      const restoredForm = { ...EMPTY_FORM, ...local.form };
+      const restoredToken = local.verificationToken || "";
+      const restoredStep = Math.min(4, Math.max(1, local.step || 1));
+      const restoredMaxStep = Math.min(
+        4,
+        Math.max(restoredStep, local.maxReachedStep || 1)
+      );
+      const hasData = hasMeaningfulDraftData(restoredForm, restoredToken);
+
+      if (!cancelled && hasData) {
+        setForm(restoredForm);
+        setFileNames(local.fileNames || {});
+        setVerificationToken(restoredToken);
+        setStep(restoredToken ? restoredStep : 1);
+        setMaxReachedStep(restoredToken ? restoredMaxStep : 1);
+        setDraftSaved(true);
+        showToast("info", t("home.pr.toast.draftRestored"));
+      }
+
+      if (restoredToken && restoredForm.email?.trim()) {
+        try {
+          const serverDraft = await getDraft(
+            restoredForm.email.trim(),
+            restoredToken
+          );
+          if (!cancelled && serverDraft) {
+            setForm((prev) => mergeServerDraftIntoForm(prev, serverDraft));
+            const hasStep3 = Boolean(
+              serverDraft.bankName ||
+                serverDraft.bankAccountNumber ||
+                serverDraft.bankAccountHolder
+            );
+            const hasStep2 = Boolean(
+              serverDraft.businessName ||
+                serverDraft.partnerType ||
+                serverDraft.taxCode ||
+                serverDraft.province
+            );
+            setMaxReachedStep((prev) =>
+              Math.max(prev, hasStep3 ? 3 : hasStep2 ? 2 : 1)
+            );
+          }
+        } catch (err) {
+          if (!cancelled) {
+            const code = err?.payload?.code || err?.code || "";
+            const msg = String(err?.message || "");
+            if (
+              code === "PARTNER_APPLICATION_INVALID_STATUS" ||
+              msg.includes("chờ duyệt") ||
+              msg.includes("đã được duyệt")
+            ) {
+              clearLocalDraft();
+              setForm(EMPTY_FORM);
+              setFileNames({});
+              setVerificationToken("");
+              setStep(1);
+              setMaxReachedStep(1);
+              setDraftSaved(false);
+              showToast("info", msg);
+            } else if (
+              err?.status === 400 ||
+              err?.status === 401 ||
+              err?.status === 403 ||
+              code === "PARTNER_APPLICATION_EMAIL_NOT_VERIFIED" ||
+              msg.toLowerCase().includes("xác minh")
+            ) {
+              setVerificationToken("");
+              setStep(1);
+              setMaxReachedStep(1);
+              showToast("info", t("home.pr.toast.verifyExpired"));
+            }
+          }
+        }
+      }
+
+      if (!cancelled) setHydrated(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeServerDraftIntoForm, showToast, t]);
+
+  // Tự động lưu bản nháp xuống localStorage mỗi khi dữ liệu thay đổi (đảm bảo F5 không mất dữ liệu).
+  useEffect(() => {
+    if (!hydrated || submitted) return;
+    if (!hasMeaningfulDraftData(form, verificationToken)) return;
+    saveLocalDraft({
+      step,
+      maxReachedStep,
+      verificationToken,
+      form,
+      fileNames,
+    });
+  }, [
+    fileNames,
+    form,
+    hydrated,
+    maxReachedStep,
+    step,
+    submitted,
+    verificationToken,
+  ]);
 
   // Đếm ngược gửi lại OTP (60 giây).
   useEffect(() => {
@@ -355,15 +533,22 @@ export default function PartnerRegisterPage() {
   );
 
   const persistDraft = useCallback(
-    async (silent = true) => {
+    async (silent = true, force = false) => {
       if (!verificationToken || !form.email.trim()) return false;
-      const payload = JSON.stringify(buildPayload());
-      if (payload === lastSavedRef.current) return true;
+      const sanitizedPayload = sanitizeDraftPayloadForBackend(buildPayload());
+      const serialized = JSON.stringify(sanitizedPayload);
+      if (!force && serialized === lastSavedRef.current) {
+        if (!silent) {
+          setDraftSaved(true);
+          showToast("success", t("home.pr.toast.draftSaved"));
+        }
+        return true;
+      }
 
       setSavingDraft(true);
       try {
-        await saveDraft(buildPayload());
-        lastSavedRef.current = payload;
+        await saveDraft(sanitizedPayload);
+        lastSavedRef.current = serialized;
         dirtyRef.current = false;
         setDraftSaved(true);
         if (!silent) showToast("success", t("home.pr.toast.draftSaved"));
@@ -379,17 +564,48 @@ export default function PartnerRegisterPage() {
     [buildPayload, form.email, showToast, t, verificationToken]
   );
 
-  // Cảnh báo khi rời trang mà còn thay đổi chưa lưu.
+  // Tự động đồng bộ nháp lên backend sau 1.5s ngừng gõ khi email đã xác minh OTP.
+  useEffect(() => {
+    if (!hydrated || submitted || !verificationToken || !form.email.trim()) {
+      return undefined;
+    }
+    if (!dirtyRef.current) return undefined;
+    const timer = setTimeout(() => {
+      persistDraft(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [form, hydrated, persistDraft, submitted, verificationToken]);
+
+  const handleManualSaveDraft = async () => {
+    if (hasMeaningfulDraftData(form, verificationToken)) {
+      saveLocalDraft({
+        step,
+        maxReachedStep,
+        verificationToken,
+        form,
+        fileNames,
+      });
+    }
+    if (verificationToken && form.email.trim()) {
+      await persistDraft(false, true);
+    } else {
+      dirtyRef.current = false;
+      setDraftSaved(true);
+      showToast("info", t("home.pr.toast.draftSavedLocal"));
+    }
+  };
+
+  // Chỉ cảnh báo rời trang khi đang tải tệp hoặc đang gửi đơn (vì dữ liệu đã tự động lưu nháp).
   useEffect(() => {
     const handler = (e) => {
-      if (dirtyRef.current) {
+      if (uploadingField || submitting) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, []);
+  }, [submitting, uploadingField]);
 
   // ── Gửi & xác minh OTP ─────────────────────────────────────────────────────
   const handleSendOtp = async () => {
@@ -419,6 +635,10 @@ export default function PartnerRegisterPage() {
   };
 
   const handleChangeEmail = () => {
+    setVerificationToken("");
+    setStep(1);
+    setMaxReachedStep(1);
+    lastSavedRef.current = "";
     setOtpSent(false);
     setOtpCode("");
     setOtpError("");
@@ -434,7 +654,8 @@ export default function PartnerRegisterPage() {
     setOtpError("");
     try {
       const res = await verifyOtp(form.email.trim(), otpCode.trim());
-      setVerificationToken(res?.verificationToken || "");
+      const nextToken = res?.verificationToken || "";
+      setVerificationToken(nextToken);
       setEmailExists(Boolean(res?.accountExists));
       dirtyRef.current = true;
 
@@ -442,6 +663,33 @@ export default function PartnerRegisterPage() {
         showToast("info", t("home.pr.toast.otpVerifiedExists"));
         setTimeout(() => router.push("/login"), 3500);
       } else {
+        if (nextToken) {
+          try {
+            const serverDraft = await getDraft(form.email.trim(), nextToken);
+            if (serverDraft) {
+              setForm((prev) => mergeServerDraftIntoForm(prev, serverDraft));
+              const hasStep3 = Boolean(
+                serverDraft.bankName ||
+                  serverDraft.bankAccountNumber ||
+                  serverDraft.bankAccountHolder
+              );
+              const hasStep2 = Boolean(
+                serverDraft.businessName ||
+                  serverDraft.partnerType ||
+                  serverDraft.taxCode ||
+                  serverDraft.province
+              );
+              setMaxReachedStep((prev) =>
+                Math.max(prev, hasStep3 ? 3 : hasStep2 ? 2 : 1)
+              );
+            }
+          } catch (draftErr) {
+            const msg = String(draftErr?.message || "");
+            if (msg.includes("chờ duyệt") || msg.includes("đã được duyệt")) {
+              showToast("info", msg);
+            }
+          }
+        }
         showToast("success", t("home.pr.toast.otpVerified"));
       }
     } catch (err) {
@@ -528,6 +776,8 @@ export default function PartnerRegisterPage() {
     try {
       const result = await submitApplication(buildPayload());
       dirtyRef.current = false;
+      clearLocalDraft();
+      setDraftSaved(false);
       setSubmitted(true);
       return result;
     } catch (err) {
@@ -535,6 +785,73 @@ export default function PartnerRegisterPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  // ── Tải file mẫu & Nhập từ Excel ──────────────────────────────────────────
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      await downloadImportTemplate({ sample: false });
+    } catch (err) {
+      showToast("error", err?.message || t("home.pr.import.errDownload"));
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleImported = async (importedData) => {
+    if (!importedData) return;
+
+    let updatedForm = null;
+    setForm((prev) => {
+      const next = { ...prev };
+      const applyIfPresent = (key, val) => {
+        if (val !== undefined && val !== null && String(val).trim() !== "") {
+          next[key] = String(val);
+        }
+      };
+      applyIfPresent("representativeName", importedData.representativeName);
+      applyIfPresent("phone", importedData.phone);
+      applyIfPresent("businessName", importedData.businessName);
+      applyIfPresent("taxCode", importedData.taxCode);
+      applyIfPresent(
+        "businessRegistrationInfo",
+        importedData.businessRegistrationInfo
+      );
+      applyIfPresent("addressDetail", importedData.addressDetail);
+      applyIfPresent("businessScope", importedData.businessScope);
+      applyIfPresent("bankAccountNumber", importedData.bankAccountNumber);
+      applyIfPresent("bankAccountHolder", importedData.bankAccountHolder);
+      updatedForm = next;
+      return next;
+    });
+
+    const hasStep3 = Boolean(
+      importedData.bankAccountNumber || importedData.bankAccountHolder
+    );
+    const hasStep2 = Boolean(
+      importedData.businessName ||
+        importedData.taxCode ||
+        importedData.businessRegistrationInfo ||
+        importedData.addressDetail ||
+        importedData.businessScope
+    );
+    const nextMaxStep = hasStep3 ? 3 : hasStep2 ? 2 : 1;
+    setMaxReachedStep((prev) => Math.max(prev, nextMaxStep));
+    setErrors({});
+    dirtyRef.current = false;
+    setDraftSaved(true);
+    setImportModalOpen(false);
+    if (updatedForm) {
+      saveLocalDraft({
+        step,
+        maxReachedStep: Math.max(maxReachedStep, nextMaxStep),
+        verificationToken,
+        form: updatedForm,
+        fileNames,
+      });
+    }
+    showToast("success", t("home.pr.import.toastSuccess"));
   };
 
   const stepProgress = useMemo(() => (step / STEPS.length) * 100, [step]);
@@ -731,7 +1048,7 @@ export default function PartnerRegisterPage() {
         {/* Main Form Canvas */}
         <main className="flex flex-1 flex-col justify-between">
           <div className="w-full px-5 py-6 sm:px-8 lg:px-12 lg:py-9 xl:px-16 2xl:px-20">
-            {/* Mobile Progress Bar (< lg) */}
+              {/* Mobile Progress Bar (< lg) */}
             <div className="mx-auto mb-6 w-full max-w-4xl rounded-2xl border border-emerald-900/10 bg-[#f4f9f6] p-4 lg:hidden">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -743,6 +1060,17 @@ export default function PartnerRegisterPage() {
                     {String(STEPS.length).padStart(2, "0")}
                   </p>
                 </div>
+                {savingDraft ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600 shadow-2xs">
+                    <Loader2 size={11} className="animate-spin text-emerald-600" />
+                    {t("home.pr.nav.savingDraft")}
+                  </span>
+                ) : draftSaved ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <CheckCircle2 size={11} />
+                    {t("home.pr.nav.draftSaved")}
+                  </span>
+                ) : null}
               </div>
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-emerald-900/10">
                 <div
@@ -767,6 +1095,53 @@ export default function PartnerRegisterPage() {
                   {String(step).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
                 </span>
               </div>
+
+              {/* Thanh tải template & nhập nhanh từ Excel (bước 1–3) */}
+              {step <= 3 && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/70 bg-emerald-50/40 px-4 py-3">
+                  <div className="flex items-center gap-2.5 text-xs font-medium text-slate-700">
+                    <FileSpreadsheet size={16} className="shrink-0 text-emerald-700" />
+                    <span>{t("home.pr.import.toolbarHint")}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadTemplate}
+                      disabled={downloadingTemplate}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3.5 text-xs font-semibold text-emerald-800 shadow-2xs transition hover:border-emerald-400 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {downloadingTemplate ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      {t("home.pr.import.downloadTemplateBtn")}
+                    </button>
+
+                    <Tooltip
+                      content={
+                        !verificationToken
+                          ? t("home.pr.import.verifyFirstTooltip")
+                          : ""
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setImportModalOpen(true)}
+                        disabled={!verificationToken}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                          verificationToken
+                            ? "cursor-pointer bg-emerald-700 text-white shadow-sm shadow-emerald-700/15 hover:bg-emerald-800"
+                            : "cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-400"
+                        }`}
+                      >
+                        <FileSpreadsheet size={14} />
+                        {t("home.pr.import.importExcelBtn")}
+                      </button>
+                    </Tooltip>
+                  </div>
+                </div>
+              )}
 
               {/* Nội dung biểu mẫu */}
               <div className="pt-6 sm:pt-7">
@@ -871,6 +1246,17 @@ export default function PartnerRegisterPage() {
                                 {t("home.pr.s1.changeEmail")}
                               </button>
                             </div>
+                          )}
+
+                          {verificationToken && (
+                            <button
+                              type="button"
+                              onClick={handleChangeEmail}
+                              disabled={otpLoading}
+                              className={`${buttonCls("outline")} shrink-0`}
+                            >
+                              {t("home.pr.s1.changeEmail")}
+                            </button>
                           )}
                         </div>
                       </Field>
@@ -1015,7 +1401,6 @@ export default function PartnerRegisterPage() {
                           required
                           htmlFor="representativePosition"
                           error={errors.representativePosition}
-                          className={form.representativePosition === "OTHER" ? "" : "sm:col-span-2"}
                         >
                           <Select
                             id="representativePosition"
@@ -1580,30 +1965,46 @@ export default function PartnerRegisterPage() {
                 </p>
               </div>
 
-              {step < 4 ? (
+              <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
                 <button
                   type="button"
-                  onClick={goNext}
-                  disabled={step === 1 && !verificationToken}
-                  className={`${buttonCls("primary")} w-full sm:w-auto`}
+                  onClick={handleManualSaveDraft}
+                  disabled={savingDraft || submitting}
+                  className={`${buttonCls("outline")} w-full sm:w-auto`}
                 >
-                  {t("home.pr.nav.next")} <ArrowRight size={16} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={submitting}
-                  className={`${buttonCls("success")} w-full sm:w-auto`}
-                >
-                  {submitting ? (
-                    <Loader2 size={16} className="animate-spin" />
+                  {savingDraft ? (
+                    <Loader2 size={15} className="animate-spin" />
                   ) : (
-                    <FileText size={16} />
+                    <Save size={15} />
                   )}
-                  {submitting ? t("home.pr.nav.submitting") : t("home.pr.nav.submit")}
+                  {t("home.pr.nav.saveDraft")}
                 </button>
-              )}
+
+                {step < 4 ? (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    disabled={step === 1 && !verificationToken}
+                    className={`${buttonCls("primary")} w-full sm:w-auto`}
+                  >
+                    {t("home.pr.nav.next")} <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={submitting}
+                    className={`${buttonCls("success")} w-full sm:w-auto`}
+                  >
+                    {submitting ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <FileText size={16} />
+                    )}
+                    {submitting ? t("home.pr.nav.submitting") : t("home.pr.nav.submit")}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </main>
@@ -1637,6 +2038,15 @@ export default function PartnerRegisterPage() {
           </div>
         </div>
       )}
+
+      {/* Modal nhập hồ sơ từ Excel */}
+      <PartnerImportDialog
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        email={form.email.trim()}
+        verificationToken={verificationToken}
+        onImported={handleImported}
+      />
 
       {/* Modal văn bản pháp lý */}
       <LegalDocumentModal

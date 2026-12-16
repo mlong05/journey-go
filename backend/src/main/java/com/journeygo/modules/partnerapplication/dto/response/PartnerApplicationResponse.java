@@ -20,6 +20,8 @@ public record PartnerApplicationResponse(
         @Schema(description = "Số điện thoại") String phone,
         @Schema(description = "Họ tên người đại diện") String representativeName,
         @Schema(description = "Chức vụ người đại diện") String representativePosition,
+        @Schema(description = "Mã chức vụ người đại diện") String representativePositionCode,
+        @Schema(description = "Tên chức vụ cụ thể khi chọn OTHER") String representativePositionOther,
 
         // ── Giai đoạn 2 ──────────────────────────────────────────────────────────
         @Schema(description = "Tên doanh nghiệp / cơ sở") String businessName,
@@ -68,6 +70,8 @@ public record PartnerApplicationResponse(
                 app.getPhone(),
                 app.getRepresentativeName(),
                 app.getRepresentativePositionDisplay(),
+                app.getRepresentativePosition() == null ? null : app.getRepresentativePosition().name(),
+                app.getRepresentativePositionOther(),
                 app.getBusinessName(),
                 app.getPartnerType() == null ? null : app.getPartnerType().name(),
                 app.getTravelScope() == null ? null : app.getTravelScope().name(),

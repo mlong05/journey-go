@@ -11,6 +11,7 @@ import com.journeygo.modules.partnerapplication.dto.request.VerifyPartnerOtpRequ
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
+import com.journeygo.modules.partnerapplication.importer.dto.PartnerImportData;
 import com.journeygo.modules.partnerapplication.entity.PartnerActivationToken;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplicationHistory;
@@ -301,6 +302,87 @@ public class PartnerApplicationService {
 
         if (applicantUserId != null && application.getApplicant() == null) {
             application.setApplicant(userRepository.findById(applicantUserId).orElse(null));
+        }
+
+        PartnerApplication saved = applicationRepository.save(application);
+        return PartnerApplicationResponse.fromEntity(saved, List.of());
+    }
+
+    /**
+     * Lấy đơn nháp / đơn bị từ chối đang chỉnh sửa.
+     *
+     * <p>Người chưa đăng nhập bắt buộc phải có {@code verificationToken} hợp lệ khớp với email.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PartnerApplicationResponse> getDraft(String email, String verificationToken, Long applicantUserId) {
+        String normalized = email == null ? "" : email.toLowerCase().trim();
+        if (applicantUserId == null || (verificationToken != null && !verificationToken.isBlank())) {
+            requireEmailVerified(normalized, verificationToken);
+        }
+
+        Optional<PartnerApplication> existing = (applicantUserId != null)
+                ? applicationRepository.findFirstByApplicant_IdOrderByCreatedAtDesc(applicantUserId)
+                : applicationRepository.findFirstByEmailIgnoreCaseOrderByCreatedAtDesc(normalized)
+                        .filter(a -> a.getApplicant() == null);
+
+        if (existing.isEmpty()) {
+            return Optional.empty();
+        }
+
+        PartnerApplication application = existing.get();
+        if (!application.getStatus().isEditable()) {
+            String message = switch (application.getStatus()) {
+                case PENDING -> "Đơn đăng ký của bạn đã được gửi và đang chờ duyệt, nên không thể chỉnh sửa thêm";
+                case APPROVED -> "Đơn đăng ký của bạn đã được duyệt, nên không thể chỉnh sửa thêm";
+                default -> "Đơn đăng ký hiện không thể chỉnh sửa";
+            };
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_INVALID_STATUS, message);
+        }
+
+        return Optional.of(PartnerApplicationResponse.fromEntity(application, List.of()));
+    }
+
+    /**
+     * Áp dụng dữ liệu nhập từ file Excel vào bản nháp (chỉ cập nhật các trường không rỗng trong file,
+     * tuyệt đối không ghi đè email đã xác minh, URL giấy tờ đã tải lên hay các checkbox cam kết).
+     */
+    @Transactional
+    public PartnerApplicationResponse applyImportedDraft(String email, String verificationToken,
+                                                       Long applicantUserId, PartnerImportData data) {
+        String normalized = email == null ? "" : email.toLowerCase().trim();
+        PartnerApplication application = resolveEditableApplication(normalized, applicantUserId, verificationToken);
+        application.setEmail(normalized);
+        application.setEmailVerified(true);
+
+        if (data != null) {
+            if (trimToNull(data.representativeName()) != null) {
+                application.setRepresentativeName(
+                        PartnerValidationRules.normalizeRepresentativeName(data.representativeName()));
+            }
+            if (trimToNull(data.phone()) != null) {
+                application.setPhone(data.phone().trim());
+            }
+            if (trimToNull(data.businessName()) != null) {
+                application.setBusinessName(data.businessName().trim());
+            }
+            if (trimToNull(data.taxCode()) != null) {
+                application.setTaxCode(data.taxCode().trim());
+            }
+            if (trimToNull(data.businessRegistrationInfo()) != null) {
+                application.setBusinessRegistrationInfo(data.businessRegistrationInfo().trim());
+            }
+            if (trimToNull(data.addressDetail()) != null) {
+                application.setAddressDetail(data.addressDetail().trim());
+            }
+            if (trimToNull(data.businessScope()) != null) {
+                application.setBusinessScope(data.businessScope().trim());
+            }
+            if (trimToNull(data.bankAccountNumber()) != null) {
+                application.setBankAccountNumber(data.bankAccountNumber().trim());
+            }
+            if (trimToNull(data.bankAccountHolder()) != null) {
+                application.setBankAccountHolder(data.bankAccountHolder().trim());
+            }
         }
 
         PartnerApplication saved = applicationRepository.save(application);
@@ -851,6 +933,17 @@ public class PartnerApplicationService {
                 .expiryDate(Instant.now().plus(VERIFICATION_TOKEN_EXPIRY_HOURS, ChronoUnit.HOURS))
                 .build());
         return token;
+    }
+
+    /**
+     * Xác nhận email đã được verify OTP hợp lệ; ném {@link ErrorCode#PARTNER_APPLICATION_EMAIL_NOT_VERIFIED} nếu không hợp lệ.
+     */
+    public void requireEmailVerified(String email, String verificationToken) {
+        String normalized = email == null ? "" : email.toLowerCase().trim();
+        if (normalized.isBlank() || !isEmailVerified(normalized, verificationToken)) {
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_EMAIL_NOT_VERIFIED,
+                    "Email chưa được xác minh — vui lòng xác thực OTP trước khi tiếp tục");
+        }
     }
 
     /**

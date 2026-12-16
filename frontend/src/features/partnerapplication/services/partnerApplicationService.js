@@ -5,6 +5,10 @@
  *  • POST /partner-applications/otp/send    → gửi OTP 6 số (hạn 5', 3 lần/ngày)
  *  • POST /partner-applications/otp/verify  → xác minh OTP → biết email đã có tài khoản chưa
  *  • POST /partner-applications/draft       → lưu nháp (tự động lưu dần theo từng giai đoạn)
+ *  • GET  /partner-applications/draft       → lấy bản nháp đã lưu
+ *  • GET  /partner-applications/import/template → tải file mẫu Excel (.xlsx)
+ *  • POST /partner-applications/import/preview  → kiểm tra file Excel
+ *  • POST /partner-applications/import          → nhập file Excel vào bản nháp
  *  • POST /partner-applications/submit      → gửi đơn (backend kiểm tra lại toàn bộ dữ liệu)
  *  • GET  /partner-applications/mine        → đơn của tôi (mới nhất)
  *
@@ -34,6 +38,57 @@ export async function verifyOtp(email, otp) {
 /** Lưu nháp đơn đăng ký. */
 export async function saveDraft(payload) {
   const res = await apiClient.post(`${ENDPOINT}/draft`, payload);
+  return res?.data ?? res;
+}
+
+/** Lấy bản nháp đơn đăng ký (khôi phục khi reload). */
+export async function getDraft(email, verificationToken) {
+  const res = await apiClient.get(`${ENDPOINT}/draft`, {
+    params: {
+      email,
+      ...(verificationToken ? { verificationToken } : {}),
+    },
+  });
+  return res?.data ?? res;
+}
+
+/** Tải file mẫu Excel (.xlsx) đăng ký đối tác. */
+export async function downloadImportTemplate({ sample = false } = {}) {
+  const url = `${apiClient.baseUrl}${ENDPOINT}/import/template?sample=${Boolean(sample)}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || "Không tải được file mẫu.");
+  }
+  const blob = await res.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = sample
+    ? "vi-du-dang-ky-doi-tac.xlsx"
+    : "mau-dang-ky-doi-tac.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+/** Kiểm tra file Excel đăng ký đối tác (chưa lưu). */
+export async function previewImportExcel(file, email, verificationToken) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("email", email);
+  if (verificationToken) fd.append("verificationToken", verificationToken);
+  const res = await apiClient.upload(`${ENDPOINT}/import/preview`, fd);
+  return res?.data ?? res;
+}
+
+/** Nhập dữ liệu từ file Excel vào bản nháp. */
+export async function importExcel(file, email, verificationToken) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("email", email);
+  if (verificationToken) fd.append("verificationToken", verificationToken);
+  const res = await apiClient.upload(`${ENDPOINT}/import`, fd);
   return res?.data ?? res;
 }
 

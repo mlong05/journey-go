@@ -16,6 +16,8 @@ public interface PartnerApplicationRepository extends JpaRepository<PartnerAppli
 
     Optional<PartnerApplication> findByEmailIgnoreCase(String email);
 
+    Optional<PartnerApplication> findFirstByEmailIgnoreCaseOrderByCreatedAtDesc(String email);
+
     /** Đơn của một ứng viên đối tác cụ thể (mới nhất trước). */
     Optional<PartnerApplication> findFirstByApplicant_IdOrderByCreatedAtDesc(Long applicantUserId);
 

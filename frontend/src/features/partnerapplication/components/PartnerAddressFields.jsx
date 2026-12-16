@@ -227,13 +227,24 @@ export default function PartnerAddressFields({
     return () => controller.abort();
   }, []);
 
-  // Khôi phục mã tỉnh từ tên đã lưu (khi nạp lại hồ sơ nháp) — chỉ khi danh sách tỉnh đã tải xong.
+  // Khôi phục / đồng bộ mã tỉnh từ tên đã lưu hoặc vừa nhập từ Excel.
   useEffect(() => {
-    if (provinces.length === 0 || provinceCode) return;
-    const match = provinces.find((p) => buildLabel(p) === value.province);
+    if (provinces.length === 0) return;
+    const match = findUnit(provinces, value.province);
     // Bọc trong IIFE bất đồng bộ ⇒ không `setState` đồng bộ trong effect.
     (async () => {
-      if (match) setProvinceCode(match.code);
+      if (!value.province) {
+        if (provinceCode) {
+          setProvinceCode("");
+          setWardCode("");
+        }
+        return;
+      }
+      if (match && match.code !== provinceCode) {
+        setProvinceCode(match.code);
+        setWardCode("");
+        setProvText(null);
+      }
     })();
   }, [provinces, provinceCode, value.province]);
 
@@ -266,13 +277,20 @@ export default function PartnerAddressFields({
     return () => controller.abort();
   }, [provinceCode]);
 
-  // Khôi phục mã phường từ tên đã lưu.
+  // Khôi phục / đồng bộ mã phường từ tên đã lưu hoặc vừa nhập từ Excel.
   useEffect(() => {
-    if (wards.length === 0 || wardCode) return;
-    const match = wards.find((w) => buildLabel(w) === value.ward);
+    if (wards.length === 0) return;
+    const match = findUnit(wards, value.ward);
     // Bọc trong IIFE bất đồng bộ ⇒ không `setState` đồng bộ trong effect.
     (async () => {
-      if (match) setWardCode(match.code);
+      if (!value.ward) {
+        if (wardCode) setWardCode("");
+        return;
+      }
+      if (match && match.code !== wardCode) {
+        setWardCode(match.code);
+        setWardText(null);
+      }
     })();
   }, [wards, wardCode, value.ward]);
 

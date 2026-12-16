@@ -11,6 +11,8 @@ import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationD
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
+import com.journeygo.modules.partnerapplication.importer.PartnerImportService;
+import com.journeygo.modules.partnerapplication.importer.dto.PartnerImportResult;
 import com.journeygo.modules.partnerapplication.service.PartnerApplicationService;
 import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,7 +54,11 @@ import java.util.concurrent.TimeUnit;
 @Tag(name = "Đăng ký đối tác", description = "Luồng đăng ký trở thành đối tác và Admin quản lý đơn đăng ký")
 public class PartnerApplicationController {
 
+    private static final MediaType XLSX_MEDIA_TYPE =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private final PartnerApplicationService partnerApplicationService;
+    private final PartnerImportService partnerImportService;
 
     // ═════════════════════════════════════════════════════════════════════════
     //  NHÓM PUBLIC — đăng ký đối tác
@@ -133,6 +139,76 @@ public class PartnerApplicationController {
     // ═════════════════════════════════════════════════════════════════════════
     //  NHÓM NGƯỜI ĐĂNG KÝ — lưu nháp & gửi đơn
     // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/draft")
+    @Operation(summary = "Lấy bản nháp đơn đăng ký",
+            description = "Khôi phục dữ liệu nháp theo email + verificationToken (hoặc theo tài khoản đang đăng nhập)")
+    public ResponseEntity<ApiResponse<PartnerApplicationResponse>> getDraft(
+            @RequestParam("email") String email,
+            @RequestParam(value = "verificationToken", required = false) String verificationToken,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy bản nháp đơn đăng ký thành công",
+                partnerApplicationService.getDraft(
+                        email,
+                        verificationToken,
+                        principal == null ? null : principal.getId()
+                ).orElse(null)));
+    }
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Tải file mẫu Excel đăng ký đối tác (.xlsx)",
+            description = "Endpoint công khai, cho phép tải bất kỳ lúc nào. sample=true trả về file ví dụ đã điền sẵn.")
+    public ResponseEntity<byte[]> downloadImportTemplate(
+            @RequestParam(defaultValue = "false") boolean sample) {
+        String filename = sample ? "vi-du-dang-ky-doi-tac.xlsx" : "mau-dang-ky-doi-tac.xlsx";
+        return ResponseEntity.ok()
+                .contentType(XLSX_MEDIA_TYPE)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
+                .body(partnerImportService.template(sample));
+    }
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Kiểm tra file Excel đăng ký đối tác (chưa lưu)",
+            description = "Yêu cầu email đã xác minh OTP (verificationToken hợp lệ) nếu chưa đăng nhập.")
+    public ResponseEntity<ApiResponse<PartnerImportResult>> previewImport(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("email") String email,
+            @RequestParam(value = "verificationToken", required = false) String verificationToken,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        PartnerImportResult result = partnerImportService.preview(
+                file,
+                email,
+                verificationToken,
+                principal == null ? null : principal.getId()
+        );
+        return ResponseEntity.ok(ApiResponse.success(
+                result.valid() ? "File hợp lệ" : "File còn lỗi, vui lòng kiểm tra lại", result));
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Nhập dữ liệu hồ sơ đối tác từ file Excel vào bản nháp",
+            description = "Yêu cầu email đã xác minh OTP (verificationToken hợp lệ) nếu chưa đăng nhập.")
+    public ResponseEntity<ApiResponse<PartnerImportResult>> importExcel(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("email") String email,
+            @RequestParam(value = "verificationToken", required = false) String verificationToken,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        PartnerImportResult result = partnerImportService.importDraft(
+                file,
+                email,
+                verificationToken,
+                principal == null ? null : principal.getId()
+        );
+        if (!result.valid()) {
+            return ResponseEntity.badRequest().body(ApiResponse.<PartnerImportResult>builder()
+                    .code(HttpStatus.BAD_REQUEST.value())
+                    .message("File còn lỗi, vui lòng kiểm tra lại")
+                    .data(result)
+                    .build());
+        }
+        return ResponseEntity.ok(ApiResponse.success("Đã nhập thông tin từ file Excel vào bản nháp", result));
+    }
 
     @PostMapping("/draft")
     @SecurityRequirement(name = "Bearer Authentication")
