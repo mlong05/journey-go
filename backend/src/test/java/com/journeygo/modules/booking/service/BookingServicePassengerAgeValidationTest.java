@@ -248,4 +248,76 @@ class BookingServicePassengerAgeValidationTest {
         org.junit.jupiter.api.Assertions.assertTrue(sawChild,
                 "Server phai tu suy ra CHILD tu ngay sinh khi client khong gui loai khach");
     }
+
+    @Test
+    @DisplayName("Tre nho & Em be KHONG tinh slot => 1 Nguoi lon chi kem toi da 1 (khong duoc 1 Tre nho + 1 Em be)")
+    void createBooking_rejectsCombinedNonSlotGuestsExceedingAdults() {
+        User tourist = User.builder().id(100L).email("t@test.com").build();
+        Tour tour = wizardTour();
+        stubCommon(tour, tourist);
+        when(catalogService.priceTable(tour)).thenReturn(new TourBookingCatalogService.PriceTable(Map.of(
+                GuestType.ADULT, TourPrice.builder().guestType(GuestType.ADULT).price(new BigDecimal("500000")).countsTowardSlot(true).build(),
+                GuestType.CHILD, TourPrice.builder().guestType(GuestType.CHILD).price(new BigDecimal("250000")).countsTowardSlot(true).build(),
+                GuestType.TODDLER, TourPrice.builder().guestType(GuestType.TODDLER).price(new BigDecimal("100000")).countsTowardSlot(false).build(),
+                GuestType.INFANT, TourPrice.builder().guestType(GuestType.INFANT).price(BigDecimal.ZERO).countsTowardSlot(false).build()
+        )));
+
+        CreateBookingRequest req = requestWith(List.of(
+                new CreateBookingRequest.PassengerRequest(
+                        "Nguoi lon 1", LocalDate.of(1992, 1, 1), "MALE",
+                        "adult@test.com", GuestType.ADULT, "079192000010"),
+                new CreateBookingRequest.PassengerRequest(
+                        "Tre nho 1", date.minusYears(3), "MALE", null, GuestType.TODDLER),
+                new CreateBookingRequest.PassengerRequest(
+                        "Em be 1", date.minusYears(1), "FEMALE", null, GuestType.INFANT)
+        ));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> bookingService.createBooking(req, 100L));
+
+        assertEquals(ErrorCode.VALIDATION_ERROR, ex.getErrorCode());
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Doi tac tick TICH SLOT cho ca 4 loai => khong bi gioi han 1 Nguoi lon kem 1 Tre nho/Em be, tru thang vao slot")
+    void createBooking_allowsMultipleToddlersAndInfantsWhenAllCountTowardSlot() {
+        User tourist = User.builder().id(100L).email("t@test.com").build();
+        Tour tour = wizardTour();
+        stubCommon(tour, tourist);
+        when(catalogService.priceTable(tour)).thenReturn(new TourBookingCatalogService.PriceTable(Map.of(
+                GuestType.ADULT, TourPrice.builder().guestType(GuestType.ADULT).price(new BigDecimal("500000")).countsTowardSlot(true).build(),
+                GuestType.CHILD, TourPrice.builder().guestType(GuestType.CHILD).price(new BigDecimal("250000")).countsTowardSlot(true).build(),
+                GuestType.TODDLER, TourPrice.builder().guestType(GuestType.TODDLER).price(new BigDecimal("150000")).countsTowardSlot(true).build(),
+                GuestType.INFANT, TourPrice.builder().guestType(GuestType.INFANT).price(new BigDecimal("50000")).countsTowardSlot(true).build()
+        )));
+        stubSlot(tour);
+
+        CreateBookingRequest req = requestWith(List.of(
+                new CreateBookingRequest.PassengerRequest(
+                        "Nguoi lon 1", LocalDate.of(1992, 1, 1), "MALE",
+                        "adult@test.com", GuestType.ADULT, "079192000011"),
+                new CreateBookingRequest.PassengerRequest(
+                        "Tre nho 1", date.minusYears(3), "MALE", null, GuestType.TODDLER),
+                new CreateBookingRequest.PassengerRequest(
+                        "Tre nho 2", date.minusYears(4), "FEMALE", null, GuestType.TODDLER),
+                new CreateBookingRequest.PassengerRequest(
+                        "Em be 1", date.minusYears(1), "MALE", null, GuestType.INFANT)
+        ));
+
+        when(tourSlotRepository.atomicReserveSlots(20L, 4)).thenReturn(1);
+        when(tourSlotRepository.findBookedCountForUpdate(20L)).thenReturn(14);
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(1001L);
+            return b;
+        });
+        when(passengerRepository.save(any(BookingPassenger.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(slotHoldRepository.save(any(BookingSlotHold.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse booking = bookingService.createBooking(req, 100L);
+
+        assertEquals(1001L, booking.id());
+        verify(tourSlotRepository).atomicReserveSlots(20L, 4);
+    }
 }
