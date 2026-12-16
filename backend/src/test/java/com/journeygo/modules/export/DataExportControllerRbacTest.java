@@ -1,5 +1,6 @@
 package com.journeygo.modules.export;
 
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.support.AbstractRbacWebMvcTest;
 import com.journeygo.support.RbacTestConfig;
 import com.journeygo.support.SecurityTestSupport;
@@ -37,6 +38,9 @@ class DataExportControllerRbacTest extends AbstractRbacWebMvcTest {
 
     @MockBean
     private ExportFileWriter exportFileWriter;
+
+    @MockBean
+    private SystemAuditLogService auditLogService;
 
     @Test
     @DisplayName("3.2 - du khach KHONG duoc xuat du lieu")

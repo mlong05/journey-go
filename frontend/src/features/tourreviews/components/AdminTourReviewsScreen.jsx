@@ -293,7 +293,7 @@ export default function AdminTourReviewsScreen() {
                 onClick={() => setTab(t.id)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   tab === t.id
-                    ? "bg-slate-900 text-white"
+                    ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
@@ -348,7 +348,7 @@ export default function AdminTourReviewsScreen() {
                     className="w-56 rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-indigo-500"
                   />
                 </div>
-                <button type="submit" className="cursor-pointer rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">
+                <button type="submit" className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">
                   Tìm
                 </button>
               </form>
@@ -551,7 +551,7 @@ export default function AdminTourReviewsScreen() {
                     <button
                       type="button"
                       onClick={() => { setResolveModal(r); setResolveText(""); setResolveDismiss(false); }}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                     >
                       Xử lý
                     </button>
@@ -743,7 +743,7 @@ export default function AdminTourReviewsScreen() {
                 type="button"
                 disabled={!resolveText.trim() || reportBusyId === resolveModal.id}
                 onClick={handleResolveReport}
-                className="cursor-pointer rounded-lg bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
+                className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-4 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
               >
                 Xác nhận
               </button>

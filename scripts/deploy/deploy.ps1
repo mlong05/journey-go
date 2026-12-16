@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Deploy JourneyGo lên Docker Compose trên máy chủ (self-hosted runner).
 
@@ -51,6 +51,7 @@ $envFile = Join-Path $repoRoot ".env"
 
 function Write-Step($msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "[OK] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[CẢNH BÁO] $msg" -ForegroundColor Yellow }
 function Write-Err($msg)  { Write-Host "[LỖI] $msg" -ForegroundColor Red }
 
 # ── 1. Kiểm tra môi trường ─────────────────────────────────────────────────────
@@ -229,6 +230,68 @@ Write-Ok "Tất cả container đã healthy."
 
 # ── 7. Smoke test qua nginx nội bộ ─────────────────────────────────────────────
 Write-Step "Smoke test qua nginx (127.0.0.1:8080)"
+
+function Invoke-HostNginxCheck([string]$Path) {
+    $errFile = [System.IO.Path]::GetTempFileName()
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    try {
+        $code = & curl.exe --noproxy "*" -sS -o NUL -w "%{http_code}" -m 20 "http://127.0.0.1:8080$Path" 2>$errFile
+        $errText = if (Test-Path $errFile) { Get-Content $errFile -Raw -ErrorAction SilentlyContinue } else { "" }
+        return @{
+            Code  = "$code".Trim()
+            Error = "$errText".Trim()
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+        Remove-Item $errFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-ContainerNginxCheck([string]$Path) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    try {
+        $raw = (& docker compose -f $compose exec -T nginx wget -S -T 20 -O /dev/null "http://127.0.0.1:80$Path" 2>&1) | Out-String
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    $httpMatches = [regex]::Matches($raw, 'HTTP/\d\.\d\s+(\d{3})')
+    $code = if ($httpMatches.Count -gt 0) { $httpMatches[$httpMatches.Count - 1].Groups[1].Value } else { "000" }
+    return @{
+        Code  = $code
+        Error = "$raw".Trim()
+    }
+}
+
+# Kiểm tra port-forwarding host 127.0.0.1:8080 trước. Trên Windows + Docker Desktop
+# (runner chạy dưới quyền SYSTEM), cầu nối loopback 127.0.0.1:8080 đôi khi bị kẹt
+# sau khi build/recreate dù container nginx và mạng Docker (Cloudflare Tunnel) vẫn khỏe.
+$useContainerFallback = $false
+$probe = Invoke-HostNginxCheck "/actuator/health/liveness"
+if ($probe.Code -eq "000" -or [string]::IsNullOrWhiteSpace($probe.Code)) {
+    Write-Warn "Không kết nối được 127.0.0.1:8080 từ host ($($probe.Error)). Thử tạo lại container nginx để khôi phục port-binding..."
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    docker compose -f $compose up -d --force-recreate --no-deps nginx 2>&1 | Out-Host
+    $ErrorActionPreference = $prevEap
+
+    $nginxDeadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $nginxDeadline) {
+        $ngHealth = (docker compose -f $compose ps --format "{{.Health}}" nginx 2>$null | Out-String).Trim()
+        if ($ngHealth -eq "healthy") { break }
+        Start-Sleep -Seconds 3
+    }
+
+    $probe = Invoke-HostNginxCheck "/actuator/health/liveness"
+    if ($probe.Code -eq "000" -or [string]::IsNullOrWhiteSpace($probe.Code)) {
+        Write-Warn "Host loopback 127.0.0.1:8080 vẫn trả về 000 ($($probe.Error)). Chuyển sang smoke test trực tiếp bên trong container nginx (đúng đường đi của Cloudflare Tunnel)."
+        $useContainerFallback = $true
+    } else {
+        Write-Ok "Khôi phục kết nối 127.0.0.1:8080 thành công (HTTP $($probe.Code))."
+    }
+}
+
 $checks = @(
     @{ path = "/";                              expect = 200 },
     @{ path = "/api/v1/destinations";           expect = 200 },
@@ -240,18 +303,27 @@ $failed = $false
 $maxAttempts = 6
 foreach ($c in $checks) {
     $code = ""
+    $lastErr = ""
     for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-        $code = curl.exe -s -o NUL -w "%{http_code}" -m 20 "http://127.0.0.1:8080$($c.path)" 2>$null
+        $res = if ($useContainerFallback) {
+            Invoke-ContainerNginxCheck $c.path
+        } else {
+            Invoke-HostNginxCheck $c.path
+        }
+        $code = $res.Code
+        $lastErr = $res.Error
         if ($code -eq "$($c.expect)") { break }
         if ($attempt -lt $maxAttempts) {
             Write-Host "    $($c.path) → $code, thử lại sau 5s ($attempt/$maxAttempts)"
             Start-Sleep -Seconds 5
         }
     }
+    $via = if ($useContainerFallback) { " (qua container nginx)" } else { "" }
     if ($code -eq "$($c.expect)") {
-        Write-Ok "$($c.path) → $code"
+        Write-Ok "$($c.path) → $code$via"
     } else {
-        Write-Err "$($c.path) → $code (mong đợi $($c.expect))"
+        Write-Err "$($c.path) → $code$via (mong đợi $($c.expect))"
+        if ($lastErr) { Write-Host "    Chi tiết: $lastErr" }
         $failed = $true
     }
 }

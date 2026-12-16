@@ -2,6 +2,8 @@ package com.journeygo.modules.tourfeedback.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.tourfeedback.dto.request.CreateReviewReportRequest;
 import com.journeygo.modules.tourfeedback.dto.request.ResolveReviewReportRequest;
 import com.journeygo.modules.tourfeedback.dto.request.ReviewReplyDecisionRequest;
@@ -16,6 +18,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +37,7 @@ import java.util.List;
 public class ModTourReviewController {
 
     private final TourCustomerReviewService reviewService;
+    private final SystemAuditLogService auditLogService;
 
     @GetMapping
     @Operation(summary = "Danh sách đánh giá tour phục vụ kiểm duyệt")
@@ -54,13 +58,25 @@ public class ModTourReviewController {
     public ResponseEntity<ApiResponse<TourCustomerReviewResponse>> toggleVisibility(
             @PathVariable Long reviewId,
             @Valid @RequestBody ToggleReviewVisibilityRequest request,
-            @AuthenticationPrincipal UserPrincipal principal
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest
     ) {
         boolean isAdmin = principal.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        TourCustomerReviewResponse res = reviewService.toggleVisibility(reviewId, request, principal.getId(), isAdmin);
+        boolean hidden = Boolean.TRUE.equals(request.hidden());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.REVIEW,
+                hidden ? "REVIEW_HIDDEN" : "REVIEW_RESTORED",
+                principal,
+                "TourReview",
+                String.valueOf(reviewId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                (hidden ? "Ẩn đánh giá tour #" : "Khôi phục hiển thị đánh giá tour #") + reviewId
+                        + (request.reason() != null && !request.reason().isBlank() ? " — " + request.reason() : ""));
         return ResponseEntity.ok(ApiResponse.success(
                 "Cập nhật trạng thái hiển thị đánh giá thành công",
-                reviewService.toggleVisibility(reviewId, request, principal.getId(), isAdmin)));
+                res));
     }
 
     // ── Lịch sử kiểm duyệt (E2d) ────────────────────────────────────────────
@@ -142,11 +158,20 @@ public class ModTourReviewController {
     public ResponseEntity<ApiResponse<ReviewReportResponse>> resolveReport(
             @PathVariable Long reportId,
             @Valid @RequestBody ResolveReviewReportRequest request,
-            @AuthenticationPrincipal UserPrincipal principal
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest
     ) {
-        return ResponseEntity.ok(ApiResponse.success(
-                "Xử lý báo cáo thành công",
-                reviewService.resolveReport(reportId, principal.getId(), request.resolution(), false)));
+        ReviewReportResponse res = reviewService.resolveReport(reportId, principal.getId(), request.resolution(), false);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.REVIEW,
+                "REVIEW_REPORT_RESOLVED",
+                principal,
+                "ReviewReport",
+                String.valueOf(reportId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Xử lý báo cáo đánh giá vi phạm #" + reportId
+                        + (request.resolution() != null && !request.resolution().isBlank() ? " — " + request.resolution() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Xử lý báo cáo thành công", res));
     }
 
     @PatchMapping("/reports/{reportId}/dismiss")
@@ -154,10 +179,19 @@ public class ModTourReviewController {
     public ResponseEntity<ApiResponse<ReviewReportResponse>> dismissReport(
             @PathVariable Long reportId,
             @Valid @RequestBody ResolveReviewReportRequest request,
-            @AuthenticationPrincipal UserPrincipal principal
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest
     ) {
-        return ResponseEntity.ok(ApiResponse.success(
-                "Bác báo cáo thành công",
-                reviewService.resolveReport(reportId, principal.getId(), request.resolution(), true)));
+        ReviewReportResponse res = reviewService.resolveReport(reportId, principal.getId(), request.resolution(), true);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.REVIEW,
+                "REVIEW_REPORT_DISMISSED",
+                principal,
+                "ReviewReport",
+                String.valueOf(reportId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Bác báo cáo đánh giá #" + reportId
+                        + (request.resolution() != null && !request.resolution().isBlank() ? " — " + request.resolution() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Bác báo cáo thành công", res));
     }
 }

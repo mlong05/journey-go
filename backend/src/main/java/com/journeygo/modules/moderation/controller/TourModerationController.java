@@ -2,6 +2,8 @@ package com.journeygo.modules.moderation.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.moderation.dto.TourReviewDecisionRequest;
 import com.journeygo.modules.moderation.dto.TourReviewResponse;
 import com.journeygo.modules.moderation.entity.enums.TourRejectionReason;
@@ -13,6 +15,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -33,6 +36,7 @@ import java.util.List;
 @SecurityRequirement(name = "Bearer Authentication")
 public class TourModerationController {
     private final TourModerationService moderationService;
+    private final SystemAuditLogService auditLogService;
 
     @PostMapping("/{tourId}/submit")
     @PreAuthorize("hasAnyRole('CONTENT_PROVIDER', 'CONTENT_MODERATOR')")
@@ -94,9 +98,18 @@ public class TourModerationController {
                     + "Backend kiểm tra lại toàn bộ dữ liệu, chốt điểm thưởng, sinh slot, chuyển PUBLISHED và gửi email.")
     public ResponseEntity<ApiResponse<TourReviewResponse>> approve(@PathVariable Long tourId,
             @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody(required = false) TourReviewDecisionRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đã duyệt tour",
-                moderationService.approve(tourId, principal.getId(), request)));
+            @Valid @RequestBody(required = false) TourReviewDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        TourReviewResponse res = moderationService.approve(tourId, principal.getId(), request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.MODERATION,
+                "TOUR_APPROVED",
+                principal,
+                "Tour",
+                String.valueOf(tourId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt và xuất bản tour #" + tourId);
+        return ResponseEntity.ok(ApiResponse.success("Đã duyệt tour", res));
     }
 
     @PatchMapping("/{tourId}/request-changes")
@@ -104,9 +117,19 @@ public class TourModerationController {
     @Operation(summary = "Yêu cầu đối tác chỉnh sửa tour",
             description = "Bắt buộc ít nhất 1 ghi chú (gắn với bước / điểm đến). Tour chuyển CHANGES_REQUESTED.")
     public ResponseEntity<ApiResponse<TourReviewResponse>> requestChanges(@PathVariable Long tourId,
-            @AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody TourReviewDecisionRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đã gửi yêu cầu chỉnh sửa",
-                moderationService.requestChanges(tourId, principal.getId(), request)));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody TourReviewDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        TourReviewResponse res = moderationService.requestChanges(tourId, principal.getId(), request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.MODERATION,
+                "TOUR_CHANGES_REQUESTED",
+                principal,
+                "Tour",
+                String.valueOf(tourId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Yêu cầu đối tác chỉnh sửa tour #" + tourId);
+        return ResponseEntity.ok(ApiResponse.success("Đã gửi yêu cầu chỉnh sửa", res));
     }
 
     @PatchMapping("/{tourId}/reject")
@@ -114,9 +137,19 @@ public class TourModerationController {
     @Operation(summary = "Từ chối tour",
             description = "Bắt buộc mã lý do hoặc ghi chú. Tour 5 bước: bắt buộc tick 5 tiêu chí.")
     public ResponseEntity<ApiResponse<TourReviewResponse>> reject(@PathVariable Long tourId,
-            @AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody TourReviewDecisionRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đã từ chối tour",
-                moderationService.reject(tourId, principal.getId(), request)));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody TourReviewDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        TourReviewResponse res = moderationService.reject(tourId, principal.getId(), request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.MODERATION,
+                "TOUR_REJECTED",
+                principal,
+                "Tour",
+                String.valueOf(tourId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Từ chối tour #" + tourId);
+        return ResponseEntity.ok(ApiResponse.success("Đã từ chối tour", res));
     }
 
     public record RejectionReasonOption(String code, String label) {}

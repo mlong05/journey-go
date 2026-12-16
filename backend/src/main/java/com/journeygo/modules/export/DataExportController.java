@@ -3,10 +3,14 @@ package com.journeygo.modules.export;
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.export.ExportDataService.ExportTable;
+import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ContentDisposition;
@@ -15,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,6 +55,7 @@ public class DataExportController {
 
     private final ExportDataService exportDataService;
     private final ExportFileWriter exportFileWriter;
+    private final SystemAuditLogService auditLogService;
 
     /** Số dòng trả về cho endpoint xem trước. */
     private static final int PREVIEW_ROWS = 50;
@@ -106,7 +112,9 @@ public class DataExportController {
             @RequestParam(required = false) LocalDate to,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "xlsx") String format) {
+            @RequestParam(defaultValue = "xlsx") String format,
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
 
         ExportDataset resolved = resolve(dataset);
         ExportTable table = exportDataService.collect(resolved, from, to, normalize(status), normalize(keyword));
@@ -132,6 +140,15 @@ public class DataExportController {
         headers.setContentDisposition(ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build());
 
         log.info("Xuất dữ liệu: dataset={} format={} rows={}", resolved.name(), extension, table.rowCount());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.SYSTEM,
+                "DATA_EXPORTED",
+                principal,
+                "ExportDataset",
+                resolved.name(),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Xuất báo cáo \"" + resolved.label() + "\" định dạng " + extension.toUpperCase()
+                        + " (" + table.rowCount() + " dòng)");
         return new ResponseEntity<>(payload, headers, HttpStatus.OK);
     }
 

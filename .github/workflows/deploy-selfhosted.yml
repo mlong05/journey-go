@@ -326,10 +326,28 @@ jobs:
         shell: powershell -ExecutionPolicy Bypass -command ". '{0}'"
         run: |
           $urls = @("/", "/api/v1/destinations", "/actuator/health/liveness")
+          $probe = ("$(curl.exe --noproxy "*" -s -o NUL -w "%{http_code}" -m 20 "http://127.0.0.1:8080/actuator/health/liveness" 2>$null)").Trim()
+          $useContainer = ($probe -eq "000" -or [string]::IsNullOrWhiteSpace($probe))
+          if ($useContainer) {
+            Write-Host "[WARN] Host 127.0.0.1:8080 unreachable from runner (HTTP $probe) - verifying routes directly inside nginx container."
+          }
           foreach ($u in $urls) {
-            $code = curl.exe -s -o NUL -w "%{http_code}" -m 20 "http://127.0.0.1:8080$u"
-            Write-Host "$u -> $code"
-            if ($code -ne "200") { Write-Error "Smoke test failed at $u"; exit 1 }
+            if ($useContainer) {
+              $prevEap = $ErrorActionPreference
+              $ErrorActionPreference = "SilentlyContinue"
+              try {
+                $raw = (& docker compose exec -T nginx wget -S -T 20 -O /dev/null "http://127.0.0.1:80$u" 2>&1) | Out-String
+              } finally {
+                $ErrorActionPreference = $prevEap
+              }
+              $m = [regex]::Matches($raw, 'HTTP/\d\.\d\s+(\d{3})')
+              $code = if ($m.Count -gt 0) { $m[$m.Count - 1].Groups[1].Value } else { "000" }
+              Write-Host "$u -> $code (via nginx container)"
+            } else {
+              $code = ("$(curl.exe --noproxy "*" -s -o NUL -w "%{http_code}" -m 20 "http://127.0.0.1:8080$u" 2>$null)").Trim()
+              Write-Host "$u -> $code"
+            }
+            if ($code -ne "200") { Write-Error "Smoke test failed at $u (HTTP $code)"; exit 1 }
           }
 
       - name: Show container status

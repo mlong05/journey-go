@@ -1,6 +1,8 @@
 package com.journeygo.modules.finance.controller;
 
 import com.journeygo.common.dto.ApiResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.finance.dto.request.CreateCommissionPolicyRequest;
 import com.journeygo.modules.finance.dto.response.CommissionPolicyResponse;
 import com.journeygo.modules.finance.dto.response.CurrentCommissionRateResponse;
@@ -9,6 +11,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,6 +37,7 @@ import java.util.Map;
 public class CommissionPolicyController {
 
     private final CommissionPolicyService commissionPolicyService;
+    private final SystemAuditLogService auditLogService;
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -88,10 +92,20 @@ public class CommissionPolicyController {
             description = "Chính sách mới có ngày hiệu lực riêng. Không được tạo khoảng hiệu lực chồng lấn.")
     public ResponseEntity<ApiResponse<CommissionPolicyResponse>> create(
             @Valid @RequestBody CreateCommissionPolicyRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        CommissionPolicyResponse created = commissionPolicyService.create(request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "COMMISSION_POLICY_CREATED",
+                principal,
+                "CommissionPolicy",
+                created != null && created.id() != null ? String.valueOf(created.id()) : null,
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Tạo chính sách hoa hồng \"" + (created != null && created.name() != null ? created.name() : "")
+                        + "\" (tỷ lệ: " + (created != null ? created.commissionRate() : "") + ")");
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Tạo chính sách hoa hồng thành công",
-                        commissionPolicyService.create(request, principal.getId())));
+                .body(ApiResponse.success("Tạo chính sách hoa hồng thành công", created));
     }
 
     @PatchMapping("/{policyId}/cancel")
@@ -101,8 +115,18 @@ public class CommissionPolicyController {
     public ResponseEntity<ApiResponse<CommissionPolicyResponse>> cancel(
             @PathVariable Long policyId,
             @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Hủy chính sách hoa hồng thành công",
-                commissionPolicyService.cancel(policyId, body.get("reason"), principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        String reason = body != null ? body.get("reason") : null;
+        CommissionPolicyResponse cancelled = commissionPolicyService.cancel(policyId, reason, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "COMMISSION_POLICY_CANCELLED",
+                principal,
+                "CommissionPolicy",
+                String.valueOf(policyId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Hủy chính sách hoa hồng #" + policyId + (reason != null && !reason.isBlank() ? " — lý do: " + reason : ""));
+        return ResponseEntity.ok(ApiResponse.success("Hủy chính sách hoa hồng thành công", cancelled));
     }
 }
