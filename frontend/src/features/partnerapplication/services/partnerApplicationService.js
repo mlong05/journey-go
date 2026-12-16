@@ -12,6 +12,12 @@
  *  • POST /partner-applications/submit      → gửi đơn (backend kiểm tra lại toàn bộ dữ liệu)
  *  • GET  /partner-applications/mine        → đơn của tôi (mới nhất)
  *
+ * ── Contract (lawyer) ──
+ *  • GET   /partner-applications/lawyer/queue
+ *  • GET   /partner-applications/lawyer/stats
+ *  • GET   /partner-applications/lawyer/{id}
+ *  • PATCH /partner-applications/lawyer/{id}/legal-review
+ *
  * ── Contract (admin) ──
  *  • GET  /partner-applications/queue       → hàng đợi duyệt
  *  • GET  /partner-applications/stats       → thống kê theo trạng thái
@@ -141,6 +147,35 @@ export async function uploadDocument(file, email, verificationToken) {
   fd.append("verificationToken", verificationToken);
   const res = await apiClient.upload(`${ENDPOINT}/documents`, fd);
   return res?.data?.url || res?.url || res?.data?.fileUrl || "";
+}
+
+/** Danh sách hồ sơ chờ thẩm định pháp lý (Luật sư). */
+export async function getLawyerQueue({ legalStatus, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (legalStatus) params.append("legalStatus", legalStatus);
+  const res = await apiClient.get(`${ENDPOINT}/lawyer/queue?${params.toString()}`);
+  return res?.data ?? res;
+}
+
+/** Thống kê số hồ sơ theo trạng thái thẩm định pháp lý (Luật sư). */
+export async function getLawyerStats() {
+  const res = await apiClient.get(`${ENDPOINT}/lawyer/stats`);
+  return res?.data ?? res;
+}
+
+/** Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp (Luật sư). */
+export async function getLawyerById(id) {
+  const res = await apiClient.get(`${ENDPOINT}/lawyer/${id}`);
+  return res?.data ?? res;
+}
+
+/** Luật sư gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin. */
+export async function submitLegalReview(id, { valid, note }) {
+  const res = await apiClient.patch(`${ENDPOINT}/lawyer/${id}/legal-review`, {
+    valid: Boolean(valid),
+    note: note || null,
+  });
+  return res?.data ?? res;
 }
 
 /** Hàng đợi duyệt (Admin). */
