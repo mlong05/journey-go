@@ -1,11 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { Flag, X, Check } from "lucide-react";
 import { LimitedField } from "@/components/ui/LimitedField";
 
 /** Chia sẻ danh sách ghi chú giữa các khối nội dung và cột tổng hợp. */
-export const ReviewNotesContext = createContext({ notes: [], addNote: () => {}, removeNote: () => {}, readOnly: true });
+export const ReviewNotesContext = createContext({ notes: [], addNote: () => {}, removeNote: () => {}, setFlagOpen: () => {}, readOnly: true });
 
 export const anchorId = (a) => `blk-${a.step}-${a.stopId ?? "x"}-${(a.field || "").replace(/[^a-zA-Z0-9]/g, "_")}`;
 export const sameAnchor = (a, b) => a.step === b.step && (a.stopId ?? null) === (b.stopId ?? null) && (a.field || "") === (b.field || "");
@@ -15,11 +15,17 @@ export const sameAnchor = (a, b) => a.step === b.step && (a.stopId ?? null) === 
  * Dùng làm prop `Block` của TourContentView.
  */
 export default function FlaggableBlock({ anchor, label, children }) {
-  const { notes, addNote, removeNote, readOnly } = useContext(ReviewNotesContext);
+  const { notes, addNote, removeNote, setFlagOpen, readOnly } = useContext(ReviewNotesContext);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const blockId = anchorId(anchor);
   const mine = notes.filter((n) => sameAnchor(n, anchor));
   const flagged = mine.length > 0;
+
+  useEffect(() => {
+    setFlagOpen?.(blockId, editing);
+    return () => setFlagOpen?.(blockId, false);
+  }, [blockId, editing, setFlagOpen]);
 
   const save = () => {
     if (!text.trim()) return;

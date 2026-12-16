@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Loader2, Flag, BadgeCheck, MessageSquareWarning, Ban, Eye, FileText, History, CheckCircle2, XCircle, AlertTriangle, Info, Sparkles, Lock, CheckCheck, X,
@@ -170,6 +170,7 @@ export default function TourReviewScreen({ tourId }) {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("content"); // content | preview | history
   const [notes, setNotes] = useState([]);
+  const [openFlagIds, setOpenFlagIds] = useState(() => new Set());
   const [activeStopIdx, setActiveStopIdx] = useState(0);
   const [criteria, setCriteria] = useState({});
   const [openHint, setOpenHint] = useState(null); // tiêu chí đang mở mô tả
@@ -195,6 +196,7 @@ export default function TourReviewScreen({ tourId }) {
     return () => {
       setDone(null);
       setNotes([]);
+      setOpenFlagIds(new Set());
       setActiveStopIdx(0);
       setCriteria({});
       setGeneralNote("");
@@ -229,16 +231,29 @@ export default function TourReviewScreen({ tourId }) {
   const answered = REVIEW_CRITERIA.every((c) => typeof criteria[c.key] === "boolean");
   const passed = REVIEW_CRITERIA.filter((c) => criteria[c.key] === true).length;
   const canApprove = pending && answered && passed >= CRITERIA_MIN_TO_APPROVE && notes.length === 0;
+  const showRequestChanges = notes.length > 0 || openFlagIds.size > 0;
   const canRequest = pending && answered && notes.length > 0;
   const canReject = pending && answered && (reasons.length > 0 || generalNote.trim()) && (!reasons.includes("OTHER") || otherReason.trim());
   const noteBody = () => generalNote.trim() || null;
+
+  const setFlagOpen = useCallback((id, open) => {
+    setOpenFlagIds((prev) => {
+      const has = prev.has(id);
+      if (Boolean(open) === has) return prev;
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   const notesCtx = useMemo(() => ({
     notes,
     readOnly: !pending,
     addNote: (n) => setNotes((prev) => [...prev, { ...n, localId: `n${++noteSeq}` }]),
     removeNote: (id) => setNotes((prev) => prev.filter((n) => n.localId !== id)),
-  }), [notes, pending]);
+    setFlagOpen,
+  }), [notes, pending, setFlagOpen]);
 
   const scrollTo = (n) => {
     setTab("content");
@@ -661,13 +676,17 @@ export default function TourReviewScreen({ tourId }) {
                     <span className="underline">Xem ngay</span>
                   </button>
                 )}
-                <button type="button" disabled={!canRequest || busy} onClick={() => runAction("changes")}
-                  className="w-full py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
-                  <MessageSquareWarning size={15} /> Gửi yêu cầu sửa đổi
-                </button>
+                {showRequestChanges && (
+                  <button type="button" disabled={!canRequest || busy} onClick={() => runAction("changes")}
+                    className="w-full py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
+                    <MessageSquareWarning size={15} /> Gửi yêu cầu sửa đổi
+                  </button>
+                )}
                 {answered && notes.length === 0 && (
                   <p className="text-[11px] text-slate-500 -mt-1.5">
-                    Cần <b>Gắn cờ / Ghi chú</b> ít nhất 1 khối nội dung bên trái (ghi chú chung không tính).
+                    {showRequestChanges
+                      ? <>Cần lưu ít nhất 1 <b>Gắn cờ / Ghi chú</b> ở mục đang mở (ghi chú chung không tính).</>
+                      : <>Muốn yêu cầu chỉnh sửa? Bấm nút lá cờ ở góc phải từng mục bên trái để gắn cờ và ghi chú.</>}
                   </p>
                 )}
                 {!rejectMode ? (
