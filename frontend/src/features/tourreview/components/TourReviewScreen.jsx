@@ -120,7 +120,7 @@ const GENERAL_NOTE_MAX = 500;
 /** Khớp TourReviewDecisionRequest.otherReason (@Size 500). */
 const OTHER_REASON_MAX = 500;
 const DECISION_COPY = {
-  approve: { title: "Đã duyệt tour thành công", text: "Tour đang bán, slot đã được tạo và đối tác đã nhận thông báo, email.", Icon: CheckCircle2, tone: "emerald" },
+  approve: { title: "Đã duyệt tour thành công", text: "Tour đang bán, các suất khởi hành đã được tạo và đối tác đã nhận thông báo, email.", Icon: CheckCircle2, tone: "emerald" },
   changes: { title: "Đã gửi yêu cầu chỉnh sửa thành công", text: "Tour chuyển sang Cần chỉnh sửa. Đã gửi thông báo và email kèm danh sách ghi chú cho đối tác.", Icon: MessageSquareWarning, tone: "amber" },
   reject: { title: "Đã từ chối tour thành công", text: "Đã gửi thông báo và email kèm lý do từ chối cho đối tác.", Icon: Ban, tone: "rose" },
 };
@@ -291,7 +291,7 @@ export default function TourReviewScreen({ tourId }) {
   const runAction = async (kind) => {
     const copy = {
       approve: { tone: "success", icon: "check", title: "Bạn có chắc chắn không?", confirmLabel: "Đồng ý duyệt",
-        description: "Tour sẽ chuyển sang Đang bán, hệ thống chốt điểm thưởng, tạo slot theo lịch và gửi email cho đối tác." },
+        description: "Tour sẽ chuyển sang Đang bán, hệ thống chốt điểm thưởng, tạo suất khởi hành theo lịch và gửi email cho đối tác." },
       changes: { tone: "warning", icon: "warning", title: "Bạn có chắc chắn không?", confirmLabel: "Gửi yêu cầu chỉnh sửa",
         description: `Gửi ${notes.length} ghi chú cho đối tác. Tour chuyển sang Cần chỉnh sửa.` },
       reject: { tone: "danger", icon: "reject", title: "Bạn có chắc chắn không?", confirmLabel: "Từ chối tour",

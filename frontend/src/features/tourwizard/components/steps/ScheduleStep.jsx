@@ -173,7 +173,7 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
       )}
       {isLive && (
         <div className="p-3 rounded-xl border border-sky-200 bg-sky-50 text-xs text-sky-800">
-          Tour đang bán: thêm ngày sẽ mở slot mới ngay, bỏ ngày sẽ đóng slot. Ngày đã có booking <Lock size={11} className="inline" /> không bỏ được.
+          Tour đang bán: thêm ngày sẽ mở suất khởi hành mới ngay, bỏ ngày sẽ đóng suất đó. Ngày đã có khách đặt <Lock size={11} className="inline" /> không bỏ được.
         </div>
       )}
 
@@ -224,11 +224,11 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
       </div>
 
       <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-        <p className="text-[11px] font-bold text-emerald-700 uppercase">Tổng số slot sẽ tạo</p>
+        <p className="text-[11px] font-bold text-emerald-700 uppercase">Tổng số suất khởi hành sẽ tạo</p>
         <p className="text-2xl font-bold text-emerald-900 flex items-center gap-2">
           <CalendarCheck2 size={20} /> {futureSelected.length}
         </p>
-        <p className="text-[11px] text-emerald-700">Mỗi slot {tour.maxGuestsPerSlot || "—"} chỗ (theo bước 2)</p>
+        <p className="text-[11px] text-emerald-700">Mỗi suất {tour.maxGuestsPerSlot || "—"} chỗ (theo bước 2)</p>
       </div>
       {error && <p className="text-[11px] font-bold text-rose-600">{error}</p>}
     </div>

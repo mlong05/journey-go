@@ -428,8 +428,8 @@ export default function TourContentView({
       <Section id="sec-PRICING" index={2} title="Giá vé & Chính sách hủy" step="PRICING" onEdit={onEdit} accent={moderationMode}>
         <Block anchor={{ step: "PRICING", field: "prices" }} label="Bảng giá và số chỗ">
           <div className="flex flex-wrap gap-2 text-xs mb-2">
-            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold inline-flex items-center gap-1"><Users size={12} />{tour.maxGuestsPerSlot ?? "—"} chỗ / slot</span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">Tính slot: {slotTypes.join(", ") || "—"}</span>
+            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold inline-flex items-center gap-1"><Users size={12} />{tour.maxGuestsPerSlot ?? "—"} chỗ / suất</span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">Tính suất: {slotTypes.join(", ") || "—"}</span>
           </div>
           <table className="w-full text-sm">
             <tbody>

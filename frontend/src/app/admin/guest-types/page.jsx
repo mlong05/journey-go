@@ -172,7 +172,7 @@ export default function AdminGuestTypesPage() {
           <div className="flex flex-col gap-3 border-t border-slate-100 p-5 lg:flex-row lg:items-center lg:justify-between">
             <p className="flex items-start gap-2 text-xs text-slate-500 lg:max-w-xl">
               <Info size={14} className="mt-0.5 shrink-0 text-slate-400" />
-              Chỉ áp dụng cho đơn đặt sau khi lưu — đơn đã đặt giữ nguyên loại khách và giá. Giá và việc chiếm chỗ trong slot của từng loại do đối tác đặt khi tạo tour.
+              Chỉ áp dụng cho đơn đặt sau khi lưu — đơn đã đặt giữ nguyên loại khách và giá. Giá và việc tính suất cho từng loại khách do đối tác thiết lập khi tạo tour.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => { setMsg(null); setRows(toRows(ORDER.map((t) => ({ guestType: t, ...DEFAULTS[t] })))); }}

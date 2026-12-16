@@ -14,7 +14,7 @@ import { formatVNDNumber } from "@/lib/money";
 export function departureState(d) {
   if (d.past) return { label: "Đã diễn ra", cls: "bg-slate-100 text-slate-600" };
   if (d.slotStatus === "CLOSED") return { label: "Đã đóng bán", cls: "bg-slate-200 text-slate-700" };
-  if (!d.capacity) return { label: "Không có slot", cls: "bg-slate-100 text-slate-500" };
+  if (!d.capacity) return { label: "Chưa mở suất", cls: "bg-slate-100 text-slate-500" };
   const used = d.reservedSeats ?? d.confirmedSeats + d.pendingSeats;
   if (used >= d.capacity) return { label: "Đã đầy", cls: "bg-rose-100 text-rose-700" };
   if (used / d.capacity >= 0.8) return { label: "Sắp đầy", cls: "bg-amber-100 text-amber-700" };

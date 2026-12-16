@@ -414,7 +414,7 @@ function DepartureCard({ departure: d, open, onToggle, reloadKey, onAttendanceSt
                       <b className="text-slate-900">{d.reservedSeats ?? d.confirmedSeats}</b>/{capacity} chỗ
                     </>
                   ) : (
-                    <span className="text-slate-400">Không giới hạn slot</span>
+                    <span className="text-slate-400">Không giới hạn suất</span>
                   )}
                 </span>
               </div>

@@ -67,7 +67,7 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
       {isLive && (
         <div className="p-3 rounded-xl border border-sky-200 bg-sky-50 text-xs text-sky-800">
           Tour đang bán: đổi giá và số chỗ <b>không cần duyệt lại</b> và không ảnh hưởng booking đã đặt
-          (giá được chốt vào booking lúc đặt). Slot đã có booking giữ nguyên số chỗ.
+          (giá được chốt vào booking lúc đặt). Các suất khởi hành đã có khách đặt sẽ giữ nguyên số chỗ.
         </div>
       )}
 
@@ -75,7 +75,7 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
         <h3 className="text-sm font-bold text-slate-900">Bảng giá theo đối tượng (VNĐ)</h3>
         <p className="text-[11px] text-slate-500">
           Loại khách và độ tuổi do nền tảng quy định. Nhập 0đ nếu loại khách đó được miễn phí; tích
-          &ldquo;Tính slot&rdquo; nếu loại khách đó chiếm 1 chỗ.
+          &ldquo;Tính suất&rdquo; nếu loại khách đó chiếm 1 chỗ.
         </p>
         {tour?.tourFormat === "MULTI_DAY" && tour?.durationDays >= 2 && tour?.accommodationIncluded && tour?.accommodation && (
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-900">
@@ -87,7 +87,7 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
             <span className="col-span-3">Loại khách</span>
             <span className="col-span-3">Độ tuổi</span>
             <span className="col-span-4">Giá tiền</span>
-            <span className="col-span-2 text-center">Tính slot</span>
+            <span className="col-span-2 text-center">Tính suất</span>
           </div>
           {guestTypes.map((g) => {
             const p = form.prices.find((x) => x.guestType === g.key);
@@ -117,14 +117,14 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
                 <label className="sm:col-span-2 flex items-center sm:justify-center gap-2 cursor-pointer">
                   <input type="checkbox" className="w-4 h-4 accent-emerald-600 cursor-pointer" disabled={readOnly}
                     checked={!!p.countsTowardSlot} onChange={(ev) => setPrice(g.key, { countsTowardSlot: ev.target.checked })} />
-                  <span className="sm:hidden text-xs font-semibold text-slate-600">Tính slot</span>
+                  <span className="sm:hidden text-xs font-semibold text-slate-600">Tính suất</span>
                 </label>
               </div>
             );
           })}
         </div>
         {(slotCount === 0 || err("prices.countsTowardSlot")) && (
-          <p className="text-[11px] font-bold text-rose-600">Cần ít nhất 1 loại khách tính slot.</p>
+          <p className="text-[11px] font-bold text-rose-600">Cần ít nhất 1 loại khách tính suất.</p>
         )}
         {(higherChildWarning || allZero) && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
@@ -137,8 +137,8 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
         )}
       </section>
 
-      <Field label="Số chỗ tối đa mỗi slot" required error={err("maxGuestsPerSlot")}
-        hint={`Từ 1 đến ${LIMITS.MAX_GUESTS_MAX} chỗ. Mỗi ngày khởi hành là một slot; chỉ loại khách được tích 'Tính slot' mới chiếm chỗ.`}>
+      <Field label="Số chỗ tối đa mà địa điểm đó có thể cung cấp trong ngày khởi hành" required error={err("maxGuestsPerSlot")}
+        hint={`Từ 1 đến ${LIMITS.MAX_GUESTS_MAX} chỗ. Mỗi ngày khởi hành có quỹ chỗ riêng; chỉ những loại khách được chọn Tính suất mới trừ vào quỹ chỗ.`}>
         <div className="max-w-[200px]">
           <NumberInput value={form.maxGuestsPerSlot} min={1} max={LIMITS.MAX_GUESTS_MAX} suffix="chỗ" disabled={readOnly}
             error={err("maxGuestsPerSlot")} onBlur={() => markTouched("maxGuestsPerSlot")} onChange={(v) => update({ maxGuestsPerSlot: v }, "maxGuestsPerSlot")} />

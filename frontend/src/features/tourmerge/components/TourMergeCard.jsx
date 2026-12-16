@@ -170,7 +170,7 @@ export default function TourMergeCard({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 rounded-lg p-3 border border-slate-100 text-xs">
         <div>
           <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px] mb-1">
-            HOST • Slot #{merge.hostSlotId}
+            HOST • Suất #{merge.hostSlotId}
           </span>
           <p className="font-semibold text-slate-900">{merge.hostTourTitle || `Tour #${merge.hostTourId}`}</p>
           <p className="text-slate-500 mt-0.5">
@@ -180,7 +180,7 @@ export default function TourMergeCard({
 
         <div>
           <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[10px] mb-1">
-            GUEST • Slot #{merge.guestSlotId}
+            GUEST • Suất #{merge.guestSlotId}
           </span>
           <p className="font-semibold text-slate-900">{merge.guestTourTitle || `Tour #${merge.guestTourId}`}</p>
           <p className="text-slate-500 mt-0.5">

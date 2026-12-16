@@ -190,7 +190,7 @@ export default function CreateTourMergeModal({ onClose, onCreated }) {
               Tạo yêu cầu ghép tour B2B (1-1)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Ghép 2 slot có cùng ngày khởi hành, giờ lệch tối đa 30 phút và trùng chặng đầu.
+              Ghép 2 suất khởi hành có cùng ngày khởi hành, giờ lệch tối đa 30 phút và trùng chặng đầu.
             </p>
           </div>
           <button
@@ -218,11 +218,11 @@ export default function CreateTourMergeModal({ onClose, onCreated }) {
               {loadingOwnSlots ? (
                 <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
                   <Loader2 size={14} className="animate-spin" />
-                  Đang tải các slot mở bán của bạn...
+                  Đang tải các suất đang mở bán của bạn...
                 </div>
               ) : ownSlots.length === 0 ? (
                 <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  Hiện chưa có slot OPEN nào sắp tới (chưa tham gia ghép) để chọn.
+                  Hiện chưa có suất mở bán nào sắp tới (chưa tham gia ghép) để chọn.
                 </p>
               ) : (
                 <select
@@ -278,7 +278,7 @@ export default function CreateTourMergeModal({ onClose, onCreated }) {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                2. Chọn slot đối tác đủ điều kiện ghép *
+                2. Chọn suất khởi hành của đối tác đủ điều kiện ghép *
               </label>
               {!selectedOwnSlotId ? (
                 <p className="text-xs text-slate-500 py-1">
@@ -291,7 +291,7 @@ export default function CreateTourMergeModal({ onClose, onCreated }) {
                 </div>
               ) : candidates.length === 0 ? (
                 <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  Chưa tìm thấy slot đối tác nào cùng ngày, lệch giờ ≤ 30 phút và trùng điểm đầu với slot này.
+                  Chưa tìm thấy suất khởi hành nào của đối tác cùng ngày, lệch giờ ≤ 30 phút và trùng điểm đầu với suất này.
                 </p>
               ) : (
                 <select
