@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Send, Loader2, AlertTriangle, ShieldCheck, ChevronRight } from "lucide-react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import TourContentView from "../TourContentView";
 import { STEP_LABEL } from "../../constants";
 
@@ -14,11 +15,24 @@ export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, o
   const [submitting, setSubmitting] = useState(false);
   const [submitIssues, setSubmitIssues] = useState(null);
   const [error, setError] = useState("");
+  const { confirm, confirmDialog } = useConfirm();
 
   // Lỗi còn lại (bỏ qua ô cam kết — được gửi kèm lúc bấm Gửi duyệt).
   const blocking = (submitIssues || issues || []).filter((i) => i.field !== "contentRightsConfirmed");
 
   const handleSubmit = async () => {
+    const ok = await confirm({
+      tone: "success",
+      icon: "check",
+      title: "Xác nhận gửi duyệt tour?",
+      subject: tour?.title || "Tour chưa đặt tên",
+      description:
+        "Sau khi gửi duyệt, nội dung tour sẽ tạm khóa cho đến khi kiểm duyệt viên xử lý. Bạn có chắc chắn muốn gửi duyệt tour này không?",
+      confirmLabel: "Xác nhận gửi duyệt",
+      cancelLabel: "Quay lại kiểm tra",
+    });
+    if (!ok) return;
+
     setError("");
     setSubmitting(true);
     try {
@@ -33,6 +47,7 @@ export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, o
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       <TourContentView tour={tour} onEdit={readOnly ? null : onEdit} collapsibleStops />
 
       {!readOnly && (
