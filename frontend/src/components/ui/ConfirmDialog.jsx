@@ -117,7 +117,7 @@ export default function ConfirmDialog(props) {
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setText("");
+    if (open) setText(props.input?.defaultValue || "");
   }
   const inputMissing = Boolean(input?.required) && !text.trim();
 

@@ -56,6 +56,17 @@ const ROLE_CONFIG = {
     defaultName: "Kiểm duyệt viên",
     defaultInitials: "KD",
   },
+  lawyer: {
+    roleLabel: "Luật sư",
+    roleDesc: "Xác minh thông tin người đại diện và giấy tờ pháp lý doanh nghiệp đăng ký đối tác.",
+    roleColor: "text-amber-700",
+    dotColor: "bg-amber-600",
+    avatarBg: "bg-gradient-to-tr from-amber-700 to-yellow-600",
+    headerGradient: "from-amber-700 via-amber-600 to-yellow-500",
+    badgeBg: "bg-amber-50 text-amber-800 border border-amber-200/80",
+    defaultName: "Luật sư",
+    defaultInitials: "LS",
+  },
   // Đối tác cung cấp nội dung — quản lý nội dung, tour, doanh thu, ví & tất toán.
   provider: {
     roleLabel: "Đối tác cung cấp nội dung",
@@ -99,6 +110,7 @@ function getRoleLabel(role, fallbackRole = "admin") {
   if (!role) {
     if (fallbackRole === "admin") return "Quản trị viên hệ thống";
     if (fallbackRole === "moderator") return "Kiểm duyệt viên";
+    if (fallbackRole === "lawyer") return "Luật sư";
     if (fallbackRole === "provider") return "Đối tác cung cấp nội dung";
     if (fallbackRole === "tourist") return "Khách du lịch";
     return "Người dùng hệ thống";
@@ -106,6 +118,7 @@ function getRoleLabel(role, fallbackRole = "admin") {
   const r = String(role).toUpperCase();
   if (r.includes("ADMIN")) return "Quản trị viên hệ thống";
   if (r.includes("MODERATOR")) return "Kiểm duyệt viên";
+  if (r.includes("LAWYER")) return "Luật sư";
   if (r.includes("PROVIDER")) return "Đối tác cung cấp nội dung";
   if (r.includes("TOURIST")) return "Khách du lịch";
   return role;

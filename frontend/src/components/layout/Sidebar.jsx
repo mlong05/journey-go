@@ -68,6 +68,24 @@ const ROLE_THEMES = {
     iconIdle: "text-slate-400 group-hover:text-indigo-600",
     dot: "bg-indigo-600",
   },
+  lawyer: {
+    asideSurface: "bg-[#faf8f4] border-r border-amber-200/75",
+    headerBorder: "border-amber-100/90",
+    footerBorder: "border-amber-100/90",
+    bannerBox: "border-amber-200/80 bg-white shadow-2xs",
+    bannerTitle: "Phòng pháp chế",
+    bannerSub: "Xác minh giấy tờ & pháp lý đối tác",
+    bannerTitleCls: "text-amber-950",
+    bannerSubCls: "text-slate-500",
+    groupText: "text-amber-950/45",
+    chip: "bg-amber-50 text-amber-800 ring-amber-200/80",
+    chipOnActive: "bg-white/20 text-white ring-white/35",
+    itemActive: "rounded-lg bg-amber-700 text-white font-semibold shadow-xs",
+    itemIdle: "rounded-lg text-slate-600 hover:bg-amber-50/80 hover:text-amber-950",
+    iconActive: "text-white",
+    iconIdle: "text-slate-400 group-hover:text-amber-700",
+    dot: "bg-amber-700",
+  },
 };
 
 export default function Sidebar({
@@ -87,7 +105,8 @@ export default function Sidebar({
     if (
       path === "/admin" ||
       path === "/provider" ||
-      path === "/moderator"
+      path === "/moderator" ||
+      path === "/lawyer"
     ) {
       return pathname === path && !href.includes("#");
     }

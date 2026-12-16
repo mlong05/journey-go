@@ -50,6 +50,7 @@ const API_BASE_URL_DISPLAY =
 const ROLES = {
   ADMIN: "ADMIN",
   MODERATOR: "CONTENT_MODERATOR",
+  LAWYER: "LAWYER",
   PROVIDER: "CONTENT_PROVIDER",
   TOURIST: "TOURIST",
 };
@@ -57,6 +58,7 @@ const ROLES = {
 const ROLE_LABELS = {
   [ROLES.ADMIN]: "Quản trị viên",
   [ROLES.MODERATOR]: "Kiểm duyệt viên",
+  [ROLES.LAWYER]: "Luật sư",
   [ROLES.PROVIDER]: "Đối tác cung cấp nội dung",
   [ROLES.TOURIST]: "Khách du lịch",
 };
@@ -66,6 +68,8 @@ const ROLE_BADGE_CLASS = {
     "bg-rose-50 text-rose-700 border-rose-200",
   [ROLES.MODERATOR]:
     "bg-indigo-50 text-indigo-700 border-indigo-200",
+  [ROLES.LAWYER]:
+    "bg-amber-50 text-amber-800 border-amber-200",
   [ROLES.PROVIDER]:
     "bg-emerald-50 text-emerald-700 border-emerald-200",
   [ROLES.TOURIST]: "bg-sky-50 text-sky-700 border-sky-200",
@@ -74,6 +78,7 @@ const ROLE_BADGE_CLASS = {
 const ROLE_AVATAR_BG = {
   [ROLES.ADMIN]: "bg-rose-100 text-rose-700",
   [ROLES.MODERATOR]: "bg-indigo-100 text-indigo-700",
+  [ROLES.LAWYER]: "bg-amber-100 text-amber-800",
   [ROLES.PROVIDER]: "bg-emerald-100 text-emerald-700",
   [ROLES.TOURIST]: "bg-sky-100 text-sky-700",
 };

@@ -22,6 +22,7 @@ describe("BUG-WEB-02 — guard vai trò ở layout staff", () => {
   it("mỗi khu vực staff có đúng một vai trò được phép", () => {
     expect(STAFF_AREA_ROLES["/admin"]).toEqual(["ADMIN"]);
     expect(STAFF_AREA_ROLES["/moderator"]).toEqual(["CONTENT_MODERATOR"]);
+    expect(STAFF_AREA_ROLES["/lawyer"]).toEqual(["LAWYER"]);
     expect(STAFF_AREA_ROLES["/provider"]).toEqual(["CONTENT_PROVIDER"]);
   });
 
@@ -30,6 +31,7 @@ describe("BUG-WEB-02 — guard vai trò ở layout staff", () => {
     expect(staffAreaForPath("/admin/settlements")?.area).toBe("/admin");
     expect(staffAreaForPath("/admin/exports")?.roles).toEqual(["ADMIN"]);
     expect(staffAreaForPath("/moderator/reviews")?.area).toBe("/moderator");
+    expect(staffAreaForPath("/lawyer")?.roles).toEqual(["LAWYER"]);
     expect(staffAreaForPath("/provider/finance/wallet")?.area).toBe("/provider");
   });
 
@@ -51,6 +53,7 @@ describe("BUG-WEB-02 — guard vai trò ở layout staff", () => {
   it("homeForRole trả trang chủ đúng theo vai trò", () => {
     expect(homeForRole("ADMIN")).toBe("/admin");
     expect(homeForRole("CONTENT_MODERATOR")).toBe("/moderator");
+    expect(homeForRole("LAWYER")).toBe("/lawyer");
     expect(homeForRole("CONTENT_PROVIDER")).toBe("/provider");
     // Du khách bị đẩy ra khỏi khu vực staff ⇒ về trang chủ.
     expect(homeForRole("TOURIST")).toBe("/");

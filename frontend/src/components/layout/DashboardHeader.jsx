@@ -24,6 +24,11 @@ const HEADER_THEMES = {
     surface: "bg-white/95 border-b border-indigo-200/65",
     sectionTag: "bg-indigo-50/90 text-indigo-800 border-indigo-200/80",
   },
+  lawyer: {
+    topAccent: "bg-gradient-to-r from-amber-700 via-amber-600 to-yellow-500",
+    surface: "bg-white/95 border-b border-amber-200/70",
+    sectionTag: "bg-amber-50/90 text-amber-800 border-amber-200/80",
+  },
 };
 
 export default function DashboardHeader({
