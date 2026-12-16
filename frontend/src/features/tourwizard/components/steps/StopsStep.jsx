@@ -85,7 +85,7 @@ const stopsBody = (stops) => ({
   })),
 });
 
-export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onValidate, focus }) {
+export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onValidate, focus, revisionNotes = [] }) {
   const [stops, setStops] = useState(() => (tour.stops || []).map(stopFromServer));
   const [openKey, setOpenKey] = useState(null);
   const dragFrom = useRef(null);
@@ -156,6 +156,7 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
   const stopHasError = (i) => (issues || []).some((x) => x.step === "STOPS" && x.stopIndex === i);
   const listError = issueFor(issues, "STOPS", "stops");
   const rewardError = issueFor(issues, "STOPS", "rewardPoints");
+  const notesForStop = (s) => (s?.id == null ? [] : revisionNotes.filter((n) => String(n.stopId) === String(s.id)));
 
   return (
     <div className="space-y-4">
@@ -185,19 +186,27 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
         </div>
       ) : (
         <ol className="space-y-2">
-          {stops.map((s, i) => (
+          {stops.map((s, i) => {
+            const stopRevNotes = notesForStop(s);
+            const hasRev = stopRevNotes.length > 0;
+            return (
             <li key={s._key}
               draggable={!readOnly}
               onDragStart={() => { dragFrom.current = i; }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(i); }}
               onDragLeave={() => setDragOver(null)}
               onDrop={(e) => { e.preventDefault(); setDragOver(null); move(dragFrom.current, i); dragFrom.current = null; }}
-              className={`flex items-center gap-2 p-2.5 rounded-xl border bg-white transition-colors ${dragOver === i ? "border-emerald-400 bg-emerald-50/50" : stopHasError(i) ? "border-rose-300" : "border-slate-200 hover:border-slate-300"}`}>
+              className={`flex items-center gap-2 p-2.5 rounded-xl border transition-colors ${dragOver === i ? "border-emerald-400 bg-emerald-50/50" : hasRev ? "border-rose-400 bg-rose-50/60" : stopHasError(i) ? "border-rose-300 bg-white" : "border-slate-200 bg-white hover:border-slate-300"}`}>
               {!readOnly && <GripVertical size={16} className="text-slate-300 cursor-grab shrink-0" />}
-              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+              <span className={`w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${hasRev ? "bg-rose-100 text-rose-700" : "bg-emerald-50 text-emerald-800"}`}>{i + 1}</span>
               <button type="button" onClick={() => setOpenKey(s._key)} className="flex-1 min-w-0 text-left cursor-pointer">
                 <span className="block text-sm font-bold text-slate-800 truncate">{s.name || "Điểm đến chưa đặt tên"}</span>
               </button>
+              {hasRev && (
+                <span className="rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700 shrink-0">
+                  Cần sửa ({stopRevNotes.length})
+                </span>
+              )}
               {stopHasError(i) && <AlertCircle size={15} className="text-rose-500 shrink-0" title="Điểm đến còn lỗi" />}
               {!readOnly && (
                 <div className="flex items-center gap-0.5 shrink-0">
@@ -210,7 +219,8 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
                 </div>
               )}
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
 
@@ -222,6 +232,8 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
           readOnly={readOnly}
           rewardPoints={tour.rewardPoints}
           stopErr={stopErrAt(openIndex)}
+          revisionNotes={notesForStop(stops[openIndex])}
+          focusField={focus?.index === openIndex && focus?.field ? focus : null}
           onClose={() => setOpenKey(null)}
           onSave={saveStop}
         />

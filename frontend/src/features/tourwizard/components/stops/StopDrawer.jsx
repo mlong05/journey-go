@@ -13,6 +13,7 @@ import StopActivitiesEditor from "./StopActivitiesEditor";
 import CheckpointMap from "./CheckpointMap";
 import ExperienceQr from "./ExperienceQr";
 import StepNumber from "../StepNumber";
+import { RevisionNoteBanner, notesForField, useRevisionJump } from "../RevisionHighlight";
 
 let keySeq = 0;
 export const newKey = () => `k${Date.now().toString(36)}${(keySeq++).toString(36)}`;
@@ -31,6 +32,11 @@ const TABS = [
 /** `field` là chính `path` hoặc nằm bên trong nó ("artifacts[0].name" thuộc "artifacts" / "artifacts[0]"). */
 const within = (field, path) => field === path || field.startsWith(`${path}.`) || field.startsWith(`${path}[`);
 const tabOfField = (field) => TABS.findIndex((t) => t.fields.some((p) => within(field, p)));
+const tabForReviewField = (field) => {
+  if (field === "culturalContent") return "culture";
+  if (field?.startsWith("quiz") || field?.startsWith("experiences")) return "experience";
+  return "info";
+};
 
 /**
  * Khung bên phải thiết lập một điểm đến, chia 3 bước.
@@ -40,8 +46,14 @@ const tabOfField = (field) => TABS.findIndex((t) => t.fields.some((p) => within(
  * stopErr(field) trả lỗi backend của điểm đến này (field như "quiz[0].answers").
  * rewardPoints: { quizPerQuestion, perExperience } — điểm Admin cấu hình, chỉ hiển thị.
  */
-export default function StopDrawer({ stop: savedStop, index, onSave, onClose, readOnly, rewardPoints, stopErr: serverErr }) {
-  const [tab, setTab] = useState("info");
+export default function StopDrawer({ stop: savedStop, index, onSave, onClose, readOnly, rewardPoints, stopErr: serverErr, revisionNotes = [], focusField = null }) {
+  const [tab, setTab] = useState(() => (focusField?.field ? tabForReviewField(focusField.field) : "info"));
+  const [seenFocusNonce, setSeenFocusNonce] = useState(() => focusField?.nonce ?? null);
+  if (focusField?.nonce && focusField.nonce !== seenFocusNonce) {
+    setSeenFocusNonce(focusField.nonce);
+    const targetTab = tabForReviewField(focusField.field);
+    if (tab !== targetTab) setTab(targetTab);
+  }
   const [stop, setDraft] = useState(savedStop);
   const [dirty, setDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState("idle"); // idle | saving | saved | error
@@ -53,6 +65,12 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
   const [touched, setTouched] = useState(() => new Set());
   const bodyRef = useRef(null);
   const { confirm, confirmDialog } = useConfirm();
+  useRevisionJump(bodyRef, focusField);
+
+  const infoNotes = notesForField(revisionNotes, "info");
+  const cultureNotes = notesForField(revisionNotes, "culturalContent");
+  const expNotes = revisionNotes.filter((n) => n.field?.startsWith("quiz") || n.field?.startsWith("experiences"));
+  const tabRevCount = (key) => (key === "info" ? infoNotes.length : key === "culture" ? cultureNotes.length : expNotes.length);
 
   const tabIndex = TABS.findIndex((t) => t.key === tab);
   const stopErr = (field) => ([...touched].some((t) => within(field, t)) ? null : serverErr(field));
@@ -154,15 +172,29 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
         {TABS.map(({ key, label, Icon }, i) => {
           const active = i === tabIndex;
           const hasError = tabHasError(key);
-          const done = i < tabIndex && !hasError;
+          const revCount = tabRevCount(key);
+          const done = i < tabIndex && !hasError && revCount === 0;
           return (
             <React.Fragment key={key}>
               {i > 0 && <ChevronRight size={14} className="text-slate-300 shrink-0" />}
               <button type="button" onClick={() => goToTab(i)} disabled={saveStatus === "saving"}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-wait ${active ? "bg-emerald-50 text-emerald-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                <StepNumber n={i + 1} size="sm" status={hasError ? "error" : active ? "active" : done ? "done" : "idle"} />
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-wait ${
+                  revCount > 0
+                    ? active
+                      ? "bg-rose-50 text-rose-800 border border-rose-300"
+                      : "border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-50"
+                    : active
+                      ? "bg-emerald-50 text-emerald-800"
+                      : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                }`}>
+                <StepNumber n={i + 1} size="sm" status={hasError || revCount > 0 ? "error" : active ? "active" : done ? "done" : "idle"} />
                 <Icon size={14} className="hidden sm:inline" />
                 {label}
+                {revCount > 0 && (
+                  <span className="rounded-full bg-rose-100 px-1.5 py-px text-[10px] font-bold text-rose-700">
+                    {revCount}
+                  </span>
+                )}
               </button>
             </React.Fragment>
           );
@@ -176,7 +208,13 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
           </p>
         )}
         {tab === "info" && (
-          <>
+          <div
+            data-review-field="info"
+            className={`space-y-5 rounded-2xl transition-colors ${
+              infoNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200" : ""
+            }`}
+          >
+            <RevisionNoteBanner notes={infoNotes} />
             <Field label="Tên điểm đến" required error={stopErr("name")}>
               <TextInput value={stop.name} disabled={readOnly} limit={LIMITS.TEXT.STOP_NAME}
                 placeholder="Ví dụ: Xưởng mộc làng Kim Bồng" onChange={(e) => set({ name: e.target.value })} error={stopErr("name")} />
@@ -215,11 +253,17 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
             <Field label="Ảnh riêng của điểm đến" hint="Không bắt buộc.">
               <SingleImage value={stop.imageUrl} disabled={readOnly} onChange={(imageUrl) => set({ imageUrl })} />
             </Field>
-          </>
+          </div>
         )}
 
         {tab === "culture" && (
-          <>
+          <div
+            data-review-field="culturalContent"
+            className={`space-y-5 rounded-2xl transition-colors ${
+              cultureNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200" : ""
+            }`}
+          >
+            <RevisionNoteBanner notes={cultureNotes} />
             <Field label="Video câu chuyện văn hóa" hint="Không bắt buộc. Dán link YouTube / MP4 hoặc tải video lên."
               error={stopErr("videoSource")}>
               <VideoField url={stop.videoUrl} source={stop.videoSource} disabled={readOnly}
@@ -346,7 +390,7 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
                 </div>
               ))}
             </div>
-          </>
+          </div>
         )}
 
         {tab === "experience" && (
@@ -356,6 +400,7 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
             </p>
             <StopActivitiesEditor stop={stop} readOnly={readOnly} stopErr={stopErr}
               quizPoints={rewardPoints?.quizPerQuestion} experiencePoints={rewardPoints?.perExperience}
+              revisionNotes={revisionNotes}
               onEditingChange={setActivityFormOpen}
               onChange={(patch, paths) => set(patch, paths)} />
           </>

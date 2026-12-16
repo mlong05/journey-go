@@ -6,6 +6,7 @@ import { Field, TextArea, NumberInput, MoneyInput } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { GUEST_TYPES, LIMITS } from "../../constants";
 import { useGuestTypes } from "@/lib/guestTypes";
+import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
 
 /** Tour chưa cấu hình giá: API vẫn trả đủ 4 loại khách với price = null. */
 const DEFAULT_COUNTS_SLOT = { ADULT: true, CHILD: true, TODDLER: false, INFANT: false };
@@ -32,10 +33,12 @@ const POLICY_SAMPLE =
   "Hủy trước 24 giờ hoàn 100%. Hủy trong vòng 24 giờ hoàn 50%. Không đến không hoàn. " +
   "Tour bị hủy do thời tiết hoặc di tích đóng cửa hoàn 100%.";
 
-export default function PricingStep({ tour, issues, showErrors = true, readOnly, isLive, onSave }) {
+export default function PricingStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], onSave }) {
   const guestTypes = useGuestTypes();
   const [form, setForm] = useState(() => fromTour(tour));
   const [touched, setTouched] = useState({});
+  const priceNotes = notesForField(revisionNotes, "prices");
+  const cancellationNotes = notesForField(revisionNotes, "cancellationPolicy");
 
   const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   const shouldShow = (field) => showErrors || Boolean(touched[field]);
@@ -71,7 +74,14 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
         </div>
       )}
 
-      <section className="space-y-3">
+      <div
+        data-review-field="prices"
+        className={`space-y-6 rounded-2xl transition-colors ${
+          priceNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200" : ""
+        }`}
+      >
+        <RevisionNoteBanner notes={priceNotes} />
+        <section className="space-y-3">
         <h3 className="text-sm font-bold text-slate-900">Bảng giá theo đối tượng (VNĐ)</h3>
         <p className="text-[11px] text-slate-500">
           Loại khách và độ tuổi do nền tảng quy định. Nhập 0đ nếu loại khách đó được miễn phí; tích
@@ -144,17 +154,26 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
             error={err("maxGuestsPerSlot")} onBlur={() => markTouched("maxGuestsPerSlot")} onChange={(v) => update({ maxGuestsPerSlot: v }, "maxGuestsPerSlot")} />
         </div>
       </Field>
+      </div>
 
-      <Field label="Chính sách hủy" required error={err("cancellationPolicy")}>
-        <TextArea rows={4} value={form.cancellationPolicy} limit={LIMITS.TEXT.CANCELLATION} disabled={readOnly} placeholder={POLICY_SAMPLE}
-          error={err("cancellationPolicy")} onBlur={() => markTouched("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value }, "cancellationPolicy")} />
-        {!readOnly && !form.cancellationPolicy && (
-          <button type="button" onClick={() => update({ cancellationPolicy: POLICY_SAMPLE })}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-[0.97] cursor-pointer">
-            <Users size={12} /> Dùng mẫu gợi ý
-          </button>
-        )}
-      </Field>
+      <div
+        data-review-field="cancellationPolicy"
+        className={`rounded-2xl transition-colors ${
+          cancellationNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200 space-y-3" : ""
+        }`}
+      >
+        <RevisionNoteBanner notes={cancellationNotes} />
+        <Field label="Chính sách hủy" required error={err("cancellationPolicy")}>
+          <TextArea rows={4} value={form.cancellationPolicy} limit={LIMITS.TEXT.CANCELLATION} disabled={readOnly} placeholder={POLICY_SAMPLE}
+            error={err("cancellationPolicy")} onBlur={() => markTouched("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value }, "cancellationPolicy")} />
+          {!readOnly && !form.cancellationPolicy && (
+            <button type="button" onClick={() => update({ cancellationPolicy: POLICY_SAMPLE })}
+              className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-[0.97] cursor-pointer">
+              <Users size={12} /> Dùng mẫu gợi ý
+            </button>
+          )}
+        </Field>
+      </div>
     </div>
   );
 }

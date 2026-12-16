@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Field, TextInput, TextArea } from "../FormKit";
 import { LIMITS } from "../../constants";
+import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
 import {
   parseItineraryEntries,
   parseItineraryLines,
@@ -305,7 +306,8 @@ function MilestonesEditor({ entries, onChange, readOnly, limit, contentLength })
 }
 
 /** Bước 4 — Lịch trình theo ngày (không bắt buộc). Số ngày lấy theo hình thức / số ngày ở bước 1. */
-export default function ItineraryStep({ tour, readOnly, onSave }) {
+export default function ItineraryStep({ tour, readOnly, revisionNotes = [], onSave }) {
+  const itineraryNotes = notesForField(revisionNotes, "itinerary");
   const [itinerary, setItinerary] = useState(() => fromTour(tour));
   const [selectedDay, setSelectedDay] = useState(0);
   const [editorMode, setEditorMode] = useState("milestones"); // "milestones" | "raw"
@@ -359,7 +361,13 @@ export default function ItineraryStep({ tour, readOnly, onSave }) {
   };
 
   return (
-    <section className="space-y-3">
+    <section
+      data-review-field="itinerary"
+      className={`space-y-3 rounded-2xl transition-colors ${
+        itineraryNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200" : ""
+      }`}
+    >
+      <RevisionNoteBanner notes={itineraryNotes} />
       <p className="text-[11px] text-slate-500">
         Không bắt buộc. {isDayTrip ? "Tour trong ngày: ghi chặng và các mốc hoạt động trong ngày." : "Chọn từng ngày ở thanh bên dưới để soạn lịch trình gọn gàng, không cần cuộn dài."}
       </p>

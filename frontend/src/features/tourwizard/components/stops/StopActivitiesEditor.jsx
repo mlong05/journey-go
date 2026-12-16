@@ -9,6 +9,7 @@ import QuestionEditor, { emptyQuestion, quizError, quizSummary } from "./Questio
 import CheckpointMap from "./CheckpointMap";
 import ExperienceQr, { newExperienceQrToken } from "./ExperienceQr";
 import { LIMITS, checkpointDistanceLevel, formatDistance } from "../../constants";
+import { notesForField } from "../RevisionHighlight";
 
 let keySeq = 0;
 const newKey = () => `a${Date.now().toString(36)}${(keySeq++).toString(36)}`;
@@ -49,13 +50,24 @@ const durationText = (seconds) => {
 
 /* ── Dòng tóm tắt (đã lưu) ───────────────────────────────────────────────── */
 
-function SummaryRow({ index, title, detail, points, pointsLabel, error, onEdit, onRemove, disabled, readOnly }) {
+function SummaryRow({ index, title, detail, points, pointsLabel, error, reviewNotes = [], dataReviewField, onEdit, onRemove, disabled, readOnly }) {
+  const hasRev = reviewNotes.length > 0;
   return (
-    <li className={`px-3.5 py-3 flex items-start gap-3 ${error ? "bg-rose-50/40" : "bg-white"}`}>
-      <span className="w-6 shrink-0 pt-0.5 text-xs font-bold text-slate-400 tabular-nums">{index}</span>
+    <li
+      data-review-field={dataReviewField}
+      className={`px-3.5 py-3 flex items-start gap-3 transition-colors ${
+        hasRev ? "bg-rose-50/70 ring-1 ring-inset ring-rose-300" : error ? "bg-rose-50/40" : "bg-white"
+      }`}
+    >
+      <span className={`w-6 shrink-0 pt-0.5 text-xs font-bold tabular-nums ${hasRev ? "text-rose-700" : "text-slate-400"}`}>{index}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-slate-800 break-words">{title}</p>
         <p className="text-[11px] text-slate-500 mt-0.5 break-words">{detail}</p>
+        {reviewNotes.map((n, idx) => (
+          <p key={n.id ?? idx} className="text-[11px] font-bold text-rose-700 mt-1">
+            Cần chỉnh sửa: {n.note}
+          </p>
+        ))}
         {error && <p className="text-[11px] font-bold text-rose-600 mt-1">{error}</p>}
       </div>
       {points != null && <PointsBadge points={points} label={pointsLabel} />}
@@ -127,7 +139,7 @@ export function CheckpointDistanceNotice({ stop, experience, compact = false }) 
  * Ban đầu trống; "Thêm" mở 1 form, "Lưu" thu form thành dòng tóm tắt. Chỉ mở 1 form một lúc.
  * onChange(patch, touchedPaths) cập nhật bản nháp điểm đến; onEditingChange(bool) báo còn form đang mở.
  */
-export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr, quizPoints, experiencePoints, onEditingChange }) {
+export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr, quizPoints, experiencePoints, revisionNotes = [], onEditingChange }) {
   const { confirm, confirmDialog } = useConfirm();
   // { kind: "quiz" | "experience", index: number | null (null = thêm mới), draft, error }
   const [editing, setEditing] = useState(null);
@@ -267,11 +279,13 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
         {quiz.length > 0 && (
           <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {quiz.map((q, i) => (isOpen("quiz", i) ? (
-              <li key={q._key} className="p-2">{quizForm(`Câu ${i + 1}`)}</li>
+              <li key={q._key} data-review-field={`quiz[${i}]`} className="p-2">{quizForm(`Câu ${i + 1}`)}</li>
             ) : (
               <SummaryRow key={q._key} index={i + 1} title={q.content || "(chưa có nội dung)"}
                 detail={quizSummary(q)}
                 points={quizPoints} pointsLabel="điểm" error={stopErr(`quiz[${i}]`)}
+                reviewNotes={notesForField(revisionNotes, `quiz[${i}]`)}
+                dataReviewField={`quiz[${i}]`}
                 disabled={busy} readOnly={readOnly}
                 onEdit={() => startEdit("quiz", i)} onRemove={() => remove("quiz", i)} />
             )))}
@@ -296,7 +310,7 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
         {experiences.length > 0 && (
           <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {experiences.map((e, i) => (isOpen("experience", i) ? (
-              <li key={e._key} className="p-2">{experienceForm(`Trải nghiệm ${i + 1}`)}</li>
+              <li key={e._key} data-review-field={`experiences[${i}]`} className="p-2">{experienceForm(`Trải nghiệm ${i + 1}`)}</li>
             ) : (
               <SummaryRow key={e._key} index={i + 1} title={e.activityName || "(chưa có tên hoạt động)"}
                 detail={
@@ -323,6 +337,8 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                   </span>
                 }
                 points={experiencePoints} pointsLabel="điểm" error={stopErr(`experiences[${i}]`)}
+                reviewNotes={notesForField(revisionNotes, `experiences[${i}]`)}
+                dataReviewField={`experiences[${i}]`}
                 disabled={busy} readOnly={readOnly}
                 onEdit={() => startEdit("experience", i)} onRemove={() => remove("experience", i)} />
             )))}

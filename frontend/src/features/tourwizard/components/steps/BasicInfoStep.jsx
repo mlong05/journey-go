@@ -8,6 +8,7 @@ import {
 import { Field, TextInput, TextArea, Select, NumberInput, ImageGallery, SingleImage } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { LIMITS, BANNED_TITLE_WORDS, NOTICE_SECTIONS } from "../../constants";
+import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -87,12 +88,22 @@ const toBody = (f) => ({
   ...Object.fromEntries(NOTICE_SECTIONS.map((s) => [s.key, f[s.key].trim() || null])),
 });
 
-function SectionCard({ Icon, title, subtitle, badge, children }) {
+function SectionCard({ Icon, title, subtitle, badge, reviewField, reviewNotes = [], children }) {
+  const flagged = reviewNotes.length > 0;
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-slate-50/35 p-4 space-y-3.5">
+    <section
+      data-review-field={reviewField}
+      className={`rounded-2xl border p-4 space-y-3.5 transition-colors ${
+        flagged
+          ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+          : "border-slate-200/80 bg-slate-50/35"
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+          <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl ring-1 ${
+            flagged ? "bg-rose-100 text-rose-700 ring-rose-200" : "bg-emerald-50 text-emerald-700 ring-emerald-100"
+          }`}>
             <Icon size={16} />
           </span>
           <div className="min-w-0">
@@ -102,15 +113,21 @@ function SectionCard({ Icon, title, subtitle, badge, children }) {
         </div>
         {badge}
       </div>
+      <RevisionNoteBanner notes={reviewNotes} />
       {children}
     </section>
   );
 }
 
-export default function BasicInfoStep({ tour, regions, themes, issues, showErrors = true, readOnly, onSave }) {
+export default function BasicInfoStep({ tour, regions, themes, issues, showErrors = true, readOnly, revisionNotes = [], revisionTarget = null, onSave }) {
   const [form, setForm] = useState(() => fromTour(tour));
   const [touched, setTouched] = useState({});
-  const [noticesOpen, setNoticesOpen] = useState(false);
+  const titleNotes = notesForField(revisionNotes, "title");
+  const descNotes = notesForField(revisionNotes, "description");
+  const imageNotes = notesForField(revisionNotes, "images");
+  const noticesNotes = notesForField(revisionNotes, "notices");
+  const [noticesOpenManual, setNoticesOpenManual] = useState(null);
+  const noticesOpen = noticesOpenManual ?? (noticesNotes.length > 0 || revisionTarget?.field === "notices");
 
   const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
 
@@ -167,6 +184,8 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         Icon={SlidersHorizontal}
         title="Thông tin chung"
         subtitle="Tên gọi, hình thức tổ chức, thời lượng và phân loại của tour."
+        reviewField="title"
+        reviewNotes={titleNotes}
       >
         <Field
           label="Tên tour"
@@ -438,6 +457,8 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         Icon={FileText}
         title="Nội dung giới thiệu"
         subtitle="Giúp du khách hình dung nhanh trải nghiệm văn hóa đặc sắc của chuyến đi."
+        reviewField="description"
+        reviewNotes={descNotes}
       >
         <Field
           label="Mô tả tour"
@@ -501,6 +522,8 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         Icon={ImageIcon}
         title="Hình ảnh tour"
         subtitle="Ưu tiên ảnh thật do đối tác chụp, rõ con người và hoạt động trải nghiệm."
+        reviewField="images"
+        reviewNotes={imageNotes}
       >
         <div className="grid gap-5 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
           <Field
@@ -534,15 +557,24 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
       </SectionCard>
 
       {/* 4. Những thông tin cần lưu ý (Thu gọn mặc định để giảm độ dài cuộn) */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+      <section
+        data-review-field="notices"
+        className={`rounded-2xl border overflow-hidden transition-colors ${
+          noticesNotes.length > 0
+            ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+            : "border-slate-200/90 bg-white"
+        }`}
+      >
         <button
           type="button"
-          onClick={() => setNoticesOpen((v) => !v)}
+          onClick={() => setNoticesOpenManual((prev) => !(prev ?? noticesOpen))}
           aria-expanded={noticesOpen}
           className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition cursor-pointer"
         >
           <div className="flex items-start gap-2.5 min-w-0">
-            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+            <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
+              noticesNotes.length > 0 ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"
+            }`}>
               <Info size={16} />
             </span>
             <div className="min-w-0">
@@ -559,6 +591,12 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
           </div>
           <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform duration-200 ${noticesOpen ? "rotate-180" : ""}`} />
         </button>
+
+        {noticesNotes.length > 0 && (
+          <div className="px-4 sm:px-5 pb-3">
+            <RevisionNoteBanner notes={noticesNotes} />
+          </div>
+        )}
 
         {noticesOpen && (
           <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
