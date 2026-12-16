@@ -55,6 +55,7 @@ const APPLICATIONS = {
       partnerType: "TRAVEL_AGENCY",
       travelScope: "DOMESTIC",
       status: "PENDING",
+      legalReviewStatus: "PENDING",
       submittedAt: "2026-11-20T08:00:00Z",
     },
   ],
@@ -182,5 +183,29 @@ describe("AdminPartnersPage — smoke", () => {
     expect(screen.getByText("20%")).toBeInTheDocument();
     // commissionRate = 0.15 ⇒ "15%"
     expect(screen.getByText("15%")).toBeInTheDocument();
+  });
+
+  it("khóa nút Duyệt khi luật sư chưa xác minh hợp lệ và mở khóa khi legalReviewStatus = VALID", async () => {
+    window.__searchParams = "tab=applications";
+    const { unmount } = render(<AdminPartnersPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Công ty Lữ hành ABC")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: /^Duyệt$/i })).toBeDisabled();
+    unmount();
+
+    getQueue.mockResolvedValue({
+      content: [{ ...APPLICATIONS.content[0], legalReviewStatus: "VALID" }],
+      totalElements: 1,
+      totalPages: 1,
+    });
+    render(<AdminPartnersPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Công ty Lữ hành ABC")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /^Duyệt$/i })).toBeEnabled();
   });
 });

@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   Users,
   Wallet,
+  Scale,
 } from "lucide-react";
 import PaginationBar from "@/components/ui/PaginationBar";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -94,10 +95,35 @@ const POSITION_LABEL = {
 
 const ACTION_LABEL = {
   SUBMITTED: "Người đăng ký gửi đơn",
+  LEGAL_VERIFIED: "Luật sư xác nhận giấy tờ hợp lệ",
+  LEGAL_FLAGGED_INVALID: "Luật sư báo giấy tờ không hợp lệ",
   APPROVED: "Quản trị viên phê duyệt",
   REJECTED: "Quản trị viên từ chối",
   RESUBMITTED: "Người đăng ký sửa & gửi lại",
 };
+
+const LEGAL_STATUS_BADGE = {
+  PENDING: "bg-amber-50 text-amber-800 border-amber-200",
+  VALID: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  INVALID: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
+const LEGAL_STATUS_LABEL = {
+  PENDING: "Chờ luật sư",
+  VALID: "Luật sư: Hợp lệ",
+  INVALID: "Luật sư: Không hợp lệ",
+};
+
+function approveBlockedReason(app) {
+  if (!app || app.status !== "PENDING") return "";
+  if (app.legalReviewStatus === "INVALID") {
+    return "Luật sư báo giấy tờ không hợp lệ — vui lòng gửi thông báo yêu cầu đối tác sửa lại";
+  }
+  if (app.legalReviewStatus !== "VALID") {
+    return "Chờ luật sư xác minh giấy tờ hợp lệ";
+  }
+  return "";
+}
 
 function formatDateTime(value) {
   if (!value) return "—";
@@ -368,20 +394,24 @@ export default function AdminPartnersPage() {
   };
 
   const handleReject = async (app) => {
+    const isFlaggedInvalid = app?.legalReviewStatus === "INVALID";
     const reason = await confirm({
       tone: "danger",
       icon: "reject",
-      title: "Từ chối hồ sơ đối tác",
+      title: isFlaggedInvalid
+        ? "Gửi thông báo yêu cầu sửa giấy tờ"
+        : "Từ chối hồ sơ đối tác",
       subject: app.businessName || app.email,
-      description:
-        "Lý do từ chối là bắt buộc và sẽ được gửi kèm email thông báo cho người đại diện. " +
-        "Người đăng ký có thể sửa và gửi lại hồ sơ.",
-      confirmLabel: "Từ chối",
+      description: isFlaggedInvalid
+        ? "Luật sư đã báo giấy tờ không hợp lệ. Lý do bên dưới sẽ được gửi về email để đối tác sửa lại và nộp lại hồ sơ."
+        : "Lý do từ chối là bắt buộc và sẽ được gửi kèm email thông báo cho người đại diện. Người đăng ký có thể sửa và gửi lại hồ sơ.",
+      confirmLabel: isFlaggedInvalid ? "Gửi thông báo từ chối" : "Từ chối",
       cancelLabel: "Hủy bỏ",
       input: {
-        label: "Lý do từ chối",
+        label: isFlaggedInvalid ? "Nội dung thông báo gửi đối tác" : "Lý do từ chối",
         placeholder: "Ví dụ: Giấy phép lữ hành chưa hợp lệ, thiếu chữ ký quỹ...",
         required: true,
+        defaultValue: isFlaggedInvalid ? app.legalReviewNote || "" : "",
       },
     });
     if (!reason) return;
@@ -654,8 +684,9 @@ export default function AdminPartnersPage() {
                   <th className="px-4 py-3 text-left font-semibold">Người đại diện</th>
                   <th className="px-4 py-3 text-left font-semibold">Loại hình</th>
                   <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Ngày gửi</th>
+                  <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Thẩm định pháp lý</th>
                   <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Trạng thái</th>
-                  <th className="w-[270px] px-4 py-3 text-right font-semibold">Thao tác</th>
+                  <th className="w-[290px] px-4 py-3 text-right font-semibold">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -692,6 +723,21 @@ export default function AdminPartnersPage() {
                       {formatDateTime(a.submittedAt)}
                     </td>
                     <td className="px-4 py-3">
+                      {a.status === "DRAFT" ? (
+                        <span className="text-xs text-slate-400">—</span>
+                      ) : (
+                        <Tooltip content={a.legalReviewNote || approveBlockedReason(a)}>
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              LEGAL_STATUS_BADGE[a.legalReviewStatus] || LEGAL_STATUS_BADGE.PENDING
+                            }`}
+                          >
+                            {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ luật sư"}
+                          </span>
+                        </Tooltip>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
                       <span
                         className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                           STATUS_BADGE[a.status] || STATUS_BADGE.DRAFT
@@ -712,15 +758,17 @@ export default function AdminPartnersPage() {
                         </button>
                         {a.status === "PENDING" && (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => handleApprove(a)}
-                              disabled={actionBusy}
-                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <CheckCircle2 size={14} />
-                              Duyệt
-                            </button>
+                            <Tooltip content={approveBlockedReason(a)}>
+                              <button
+                                type="button"
+                                onClick={() => handleApprove(a)}
+                                disabled={actionBusy || a.legalReviewStatus !== "VALID"}
+                                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                <CheckCircle2 size={14} />
+                                Duyệt
+                              </button>
+                            </Tooltip>
                             <button
                               type="button"
                               onClick={() => handleReject(a)}
@@ -728,7 +776,7 @@ export default function AdminPartnersPage() {
                               className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <XCircle size={14} />
-                              Từ chối
+                              {a.legalReviewStatus === "INVALID" ? "Gửi sửa" : "Từ chối"}
                             </button>
                           </>
                         )}
@@ -1063,6 +1111,49 @@ function PartnerApplicationDetailModal({
                 </ul>
               </SectionCard>
 
+              {/* Kết quả thẩm định pháp lý (Luật sư) */}
+              <SectionCard icon={Scale} title="Kết quả thẩm định pháp lý (Luật sư)">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      LEGAL_STATUS_BADGE[a.legalReviewStatus] || LEGAL_STATUS_BADGE.PENDING
+                    }`}
+                  >
+                    {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ luật sư"}
+                  </span>
+                  {a.legalReviewerName && (
+                    <span>
+                      Luật sư: <strong>{a.legalReviewerName}</strong>
+                    </span>
+                  )}
+                  {a.legalReviewedAt && (
+                    <span>· Lúc {formatDateTime(a.legalReviewedAt)}</span>
+                  )}
+                </div>
+                {a.legalReviewNote ? (
+                  <p
+                    className={`mt-2.5 rounded-xl border px-3 py-2 text-sm ${
+                      a.legalReviewStatus === "INVALID"
+                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    <strong>
+                      {a.legalReviewStatus === "INVALID"
+                        ? "Lý do không hợp lệ:"
+                        : "Ghi chú từ luật sư:"}
+                    </strong>{" "}
+                    {a.legalReviewNote}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">
+                    {a.legalReviewStatus === "VALID"
+                      ? "Luật sư đã xác nhận giấy tờ hợp lệ. Bạn có thể phê duyệt hồ sơ."
+                      : "Đang chờ luật sư kiểm tra Thông tin người đại diện & Thông tin doanh nghiệp."}
+                  </p>
+                )}
+              </SectionCard>
+
               {/* Kết quả xử lý */}
               {(a.rejectionReason || a.reviewNote) && (
                 <SectionCard icon={AlertTriangle} title="Kết quả xử lý">
@@ -1143,21 +1234,25 @@ function PartnerApplicationDetailModal({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <XCircle size={14} />
-                    Từ chối
+                    {a.legalReviewStatus === "INVALID"
+                      ? "Gửi note yêu cầu sửa"
+                      : "Từ chối"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onApprove(a)}
-                    disabled={busy}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {busy ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <CheckCircle2 size={14} />
-                    )}
-                    Phê duyệt
-                  </button>
+                  <Tooltip content={approveBlockedReason(a)}>
+                    <button
+                      type="button"
+                      onClick={() => onApprove(a)}
+                      disabled={busy || a.legalReviewStatus !== "VALID"}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {busy ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <CheckCircle2 size={14} />
+                      )}
+                      Phê duyệt
+                    </button>
+                  </Tooltip>
                 </>
               )}
             </div>
