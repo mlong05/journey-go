@@ -3,10 +3,11 @@ import { test as base, expect } from '@playwright/test';
 /**
  * Playwright E2E quan sát luồng WF-03: Đặt tour → Thanh toán VNPay → Hoàn tiền → Admin duyệt hoàn.
  *
- * Gồm 3 kịch bản tách biệt rõ ràng (chạy tuần tự xong từng kịch bản trên 1 cửa sổ Chrome full màn hình):
- *  • Kịch bản 1 — Happy Case trọn luồng + Nhập Voucher + Unhappy 3a (chặn thiếu ảnh biên lai) → Admin duyệt 80% & chuyển khoản thủ công
- *  • Kịch bản 2 — Unhappy Case 1: Chặn đặt trùng tour khi đang có đơn giữ chỗ chưa thanh toán
+ * Gồm 4 kịch bản tách biệt rõ ràng (chạy tuần tự xong từng kịch bản trên 1 cửa sổ Chrome full màn hình):
+ *  • Kịch bản 1 — Happy Case trọn luồng (Modal hành khách đồng bộ + kiểm tra nhanh lỗi ngày sinh/onBlur + Voucher + VNPay + Hoàn tiền + Admin duyệt 80% "hủy từ 7 ngày trở lên" & chuyển khoản thủ công)
+ *  • Kịch bản 2 — Unhappy Case 1: Chặn đặt trùng tour khi đang có đơn giữ chỗ chưa thanh toán (1 khách dùng Modal đồng bộ)
  *  • Kịch bản 3 — Unhappy Case 2: Hủy ngang thanh toán VNPay (mã 24) → giữ chỗ 10 phút & nút Thanh toán lại ngay
+ *  • Kịch bản 4 — Kiểm chứng tính năng nâng cấp: Giới hạn suất (toast nổi) + Tuổi qua sinh nhật + CCCD theo độ tuổi (12–13t không bắt buộc, Trẻ em ẩn CCCD) + Nhập Excel (> 3 khách)
  *
  * ── Cách chạy ──
  * 1. Chế độ quan sát chậm full màn hình (mặc định — giả lập API có trạng thái, không cần Backend):
@@ -15,7 +16,7 @@ import { test as base, expect } from '@playwright/test';
  * 2. Tuỳ chỉnh tốc độ chậm (ms giữa mỗi thao tác, mặc định 900ms):
  *      $env:SLOW_MO="1400"; npm run test:e2e:wf03
  *
- * 3. Chỉ chạy 1 kịch bản cụ thể (ví dụ chỉ Kịch bản 1 / Kịch bản 2 / Kịch bản 3):
+ * 3. Chỉ chạy 1 kịch bản cụ thể (ví dụ chỉ Kịch bản 1 / Kịch bản 2 / Kịch bản 3 / Kịch bản 4):
  *      npx playwright test tests/e2e/wf03-booking-payment-refund.spec.js -g "Kịch bản 1" --headed --workers=1 --reporter=list --project="Google Chrome Fullscreen"
  *
  * 4. Chế độ kết nối Backend + VNPay Sandbox thật:
@@ -316,6 +317,22 @@ async function smoothCheck(page, locator) {
   await locator.check();
 }
 
+/** Mở Modal nhập thông tin hành khách (đồng bộ cho 1, 2, 3+ khách). */
+async function openPassengerModal(page) {
+  const rowBtn = page.getByRole('button', { name: /Nhập thông tin/i }).first();
+  await expect(rowBtn).toBeVisible({ timeout: 15000 });
+  await smoothClick(page, rowBtn);
+  const dialog = page.getByRole('dialog', { name: /Thông tin hành khách/i });
+  await expect(dialog).toBeVisible({ timeout: 10000 });
+  return dialog;
+}
+
+/** Xác nhận và đóng Modal nhập thông tin hành khách. */
+async function confirmPassengerModal(page, dialog) {
+  await smoothClick(page, dialog.getByRole('button', { name: 'Xác nhận', exact: true }));
+  await expect(dialog).toBeHidden({ timeout: 10000 });
+}
+
 /** Tạo ngày YYYY-MM-DD cách hiện tại N ngày. */
 function futureIsoDate(daysAhead) {
   const d = new Date(Date.now() + daysAhead * 86400000);
@@ -332,7 +349,7 @@ function futureIsoDate(daysAhead) {
  * - Hỗ trợ đầy đủ Ví Voucher + Validate Voucher (`DISAN2026` giảm 200.000đ) đồng bộ
  *   từ Checkout → VNPay → Chi tiết đơn → Admin duyệt hoàn 80% trên số tiền thực trả.
  */
-function createStatefulWf03Backend({ vnpResponseCode = '00', abandonAtGateway = false } = {}) {
+function createStatefulWf03Backend({ vnpResponseCode = '00', abandonAtGateway = false, firstDateSeats = 18 } = {}) {
   const departureDate = futureIsoDate(10); // +10 ngày → thỏa bậc 80% (>= 7 ngày)
   const departureDate2 = futureIsoDate(15);
   const departureDate3 = futureIsoDate(20);
@@ -550,7 +567,7 @@ function createStatefulWf03Backend({ vnpResponseCode = '00', abandonAtGateway = 
 
   const state = {
     remainingSeats: {
-      [departureDate]: 18,
+      [departureDate]: firstDateSeats,
       [departureDate2]: 14,
       [departureDate3]: 12,
     },
@@ -1209,12 +1226,12 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
   test.setTimeout(5 * 60 * 1000);
 
   // ==========================================================================
-  // KỊCH BẢN 1 — HAPPY CASE TRỌN LUỒNG + VOUCHER + UNHAPPY 3a (THIẾU BIÊN LAI)
+  // KỊCH BẢN 1 — HAPPY CASE TRỌN LUỒNG + MODAL ĐỒNG BỘ + VOUCHER + UNHAPPY 3a
   // ==========================================================================
-  test('Kịch bản 1 (Happy Case) — Xem trọn tour → Nhập Voucher → Thanh toán VNPay → Hoàn tiền → Admin duyệt 80%', async ({
+  test('Kịch bản 1 (Happy Case) — Xem trọn tour → Modal hành khách & Voucher → VNPay → Hoàn tiền → Admin duyệt 80%', async ({
     page,
   }) => {
-    const BADGE = 'KỊCH BẢN 1 / 3 • HAPPY CASE TRỌN LUỒNG';
+    const BADGE = 'KỊCH BẢN 1 / 4 • HAPPY CASE TRỌN LUỒNG';
     await stabilizeScrollBehavior(page);
     const mock = IS_LIVE ? null : createStatefulWf03Backend({ vnpResponseCode: '00' });
     if (mock) await mock.install(page);
@@ -1226,6 +1243,8 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
     await page.goto(`/tours/${CONFIG.tourId}`);
     const increaseAdultBtn = page.locator('button[aria-label*="Thêm"]').first();
     await expect(increaseAdultBtn).toBeVisible({ timeout: 15000 });
+    // Đảm bảo thẻ chào của AI Chatbot KHÔNG tự động bật lên che nội dung
+    await expect(page.locator('.jg-hint-pop')).toHaveCount(0);
 
     // Cuộn từ từ xem trọn bộ ảnh, giới thiệu, lịch trình, điểm dừng, bao gồm & chính sách tour
     await slowTourDetailShowcase(page);
@@ -1255,33 +1274,54 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
     await expect(bookNowBtn).toBeEnabled();
     await smoothClick(page, bookNowBtn);
 
-    // ── BƯỚC 2: Điền 2 hành khách (có CCCD) + NHẬP VOUCHER tại Checkout ─────
+    // ── BƯỚC 2: Danh sách gọn + Modal đồng bộ (2 hành khách) + Voucher tại Checkout ──
     await page.waitForURL(/\/checkout\/\d+/, { timeout: 15000 });
+    // 2 khách: dùng danh sách gọn đồng bộ (chưa hiện khối Excel vì Excel chỉ hiện khi > 3 khách)
+    await expect(page.getByText(/Đã điền đủ\s*0\/2\s*hành khách/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Nhập Excel/i })).toHaveCount(0);
+
     await showStepBanner(
       page,
-      'Bước 2/6 — Nhập thông tin hành khách & CCCD',
-      'Điền đủ Người đặt + Nguyễn Văn B (11/11/2000, tourist2@journeygo.com) — cuộn từng ô vào giữa màn hình.',
+      'Bước 2/6 — Nhập thông tin hành khách trong Modal',
+      'Mở Modal nhập 2 Người lớn; kiểm tra tự xóa ngay ngày sinh sai (11/11/1111) & báo lỗi onBlur tức thì.',
       BADGE,
     );
 
+    const passengerDialog1 = await openPassengerModal(page);
     await expect(page.locator('#p0-name')).toBeVisible({ timeout: 15000 });
+    // Banner xanh đầu Modal đã được gỡ bỏ theo yêu cầu
+    await expect(passengerDialog1.getByText(/Độ tuổi tính tại ngày khởi hành/i)).toHaveCount(0);
 
-    // Hành khách 1 (Người đặt)
+    // Hành khách 1 (Người đặt): thử gõ ngày sinh sai 11/11/1111 → tự xóa ngay lập tức & hiện lỗi
     if (!(await page.locator('#p0-name').inputValue()).trim()) {
       await smoothFill(page, page.locator('#p0-name'), 'Nguyễn Văn A');
     } else {
       await centerElement(page, page.locator('#p0-name'));
     }
+    await smoothFill(page, page.locator('#p0-birth'), '1111-11-11');
+    await expect(page.locator('#p0-birth')).toHaveValue('');
+    await expect(passengerDialog1.getByText(/Ngày sinh không hợp lệ/i)).toBeVisible();
+    await pause(page, 900);
+
     await smoothFill(page, page.locator('#p0-birth'), '1998-05-15');
     await smoothClick(page, page.locator('input[name="p0-gender"][value="MALE"]').locator('..'));
     await smoothFill(page, page.locator('#p0-identity'), '001098012345');
 
-    // Hành khách 2 (theo kịch bản demo WF-03)
+    // Hành khách 2 (theo kịch bản demo WF-03): thử nhập email sai rồi rời ô → báo lỗi ngay
     await smoothFill(page, page.locator('#p1-name'), 'Nguyễn Văn B');
     await smoothFill(page, page.locator('#p1-birth'), '2000-11-11');
     await smoothClick(page, page.locator('input[name="p1-gender"][value="MALE"]').locator('..'));
+    await smoothFill(page, page.locator('#p1-email'), 'email-sai-dinh-dang');
+    await smoothClick(page, page.locator('#p1-identity'));
+    await expect(passengerDialog1.getByText(/Email không hợp lệ/i)).toBeVisible();
+    await pause(page, 800);
+
     await smoothFill(page, page.locator('#p1-email'), 'tourist2@journeygo.com');
     await smoothFill(page, page.locator('#p1-identity'), '001200012346');
+
+    await confirmPassengerModal(page, passengerDialog1);
+    await expect(page.getByText(/Đã điền đủ\s*2\/2\s*hành khách/i)).toBeVisible();
+    await expect(page.getByText('Nguyễn Văn B')).toBeVisible();
 
     await smoothFill(page, page.locator('#booking-note'), 'Demo luồng WF-03 — Nhóm 2 người lớn có áp dụng voucher.');
 
@@ -1413,6 +1453,9 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
     await expect(reviewForm).toBeVisible({ timeout: 10000 });
     const selects = reviewForm.locator('select');
     await smoothSelect(page, selects.nth(0), 'PERSONAL');
+    // Xác minh câu chính sách 80% đã bỏ phần "/ 168 giờ"
+    await expect(reviewForm.getByText(/Áp dụng Hoàn 80% \(hủy từ 7 ngày trở lên\)/i)).toBeVisible();
+    await expect(reviewForm.getByText(/168 giờ/i)).toHaveCount(0);
     await pause(page, 700);
 
     const reasonCodeSelect = selects.nth(1);
@@ -1499,7 +1542,7 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
   }) => {
     test.skip(IS_LIVE, 'Kịch bản mô phỏng giữ chỗ chưa thanh toán chỉ chạy ở chế độ Mock để tránh tạo đơn rác trên DB thật.');
 
-    const BADGE = 'KỊCH BẢN 2 / 3 • UNHAPPY CASE 1 (CHẶN ĐẶT TRÙNG)';
+    const BADGE = 'KỊCH BẢN 2 / 4 • UNHAPPY CASE 1 (CHẶN ĐẶT TRÙNG)';
     await stabilizeScrollBehavior(page);
     const mock = createStatefulWf03Backend({ abandonAtGateway: true });
     await mock.install(page);
@@ -1511,15 +1554,19 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
     await showStepBanner(
       page,
       'Unhappy 1 (Bước 1/3) — Tạo đơn giữ chỗ',
-      'Đặt 1 người lớn để hệ thống tạo đơn Chờ thanh toán (giữ chỗ 10 phút).',
+      'Đặt 1 người lớn (dùng Modal đồng bộ) để hệ thống tạo đơn Chờ thanh toán (giữ chỗ 10 phút).',
       BADGE,
     );
     await smoothClick(page, page.getByRole('button', { name: 'Đặt tour', exact: true }));
     await page.waitForURL(/\/checkout\/\d+/, { timeout: 15000 });
+    await expect(page.getByText(/Đã điền đủ\s*0\/1\s*hành khách/i)).toBeVisible({ timeout: 15000 });
 
+    const passengerDialog2 = await openPassengerModal(page);
     await smoothFill(page, page.locator('#p0-birth'), '1998-05-15');
     await smoothClick(page, page.locator('input[name="p0-gender"][value="MALE"]').locator('..'));
     await smoothFill(page, page.locator('#p0-identity'), '001098012345');
+    await confirmPassengerModal(page, passengerDialog2);
+    await expect(page.getByText(/Đã điền đủ\s*1\/1\s*hành khách/i)).toBeVisible();
     await smoothCheck(page, page.locator('#docs-ack'));
     await smoothClick(page, page.getByRole('button', { name: /Xác nhận và thanh toán/i }));
 
@@ -1558,7 +1605,7 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
   }) => {
     test.skip(IS_LIVE, 'Kịch bản giả lập mã hủy VNPay (24) chỉ chạy ở chế độ Mock để tránh tạo đơn rác trên DB thật.');
 
-    const BADGE = 'KỊCH BẢN 3 / 3 • UNHAPPY CASE 2 (HỦY THANH TOÁN VNPAY)';
+    const BADGE = 'KỊCH BẢN 3 / 4 • UNHAPPY CASE 2 (HỦY THANH TOÁN VNPAY)';
     await stabilizeScrollBehavior(page);
     const mock = createStatefulWf03Backend({ vnpResponseCode: '24' });
     await mock.install(page);
@@ -1576,9 +1623,11 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
     await smoothClick(page, page.getByRole('button', { name: 'Đặt tour', exact: true }));
     await page.waitForURL(/\/checkout\/\d+/, { timeout: 15000 });
 
+    const passengerDialog3 = await openPassengerModal(page);
     await smoothFill(page, page.locator('#p0-birth'), '1998-05-15');
     await smoothClick(page, page.locator('input[name="p0-gender"][value="MALE"]').locator('..'));
     await smoothFill(page, page.locator('#p0-identity'), '001098012345');
+    await confirmPassengerModal(page, passengerDialog3);
     await smoothCheck(page, page.locator('#docs-ack'));
     await smoothClick(page, page.getByRole('button', { name: /Xác nhận và thanh toán/i }));
 
@@ -1613,5 +1662,157 @@ test.describe('WF-03 | Luồng Đặt tour – Thanh toán VNPay – Hoàn tiề
       BADGE,
     );
     await pause(page, 2500);
+  });
+
+  // ==========================================================================
+  // KỊCH BẢN 4 — KIỂM CHỨNG CÁC TÍNH NĂNG NÂNG CẤP (GIỚI HẠN SUẤT, TUỔI QUA
+  // SINH NHẬT, CCCD THEO ĐỘ TUỔI & NHẬP EXCEL CHO ĐOÀN > 3 KHÁCH)
+  // ==========================================================================
+  test('Kịch bản 4 (Nâng cấp UX & Validation) — Giới hạn suất + Tuổi qua sinh nhật + CCCD 12–13t + Nhập Excel (> 3 khách)', async ({
+    page,
+  }) => {
+    test.skip(IS_LIVE, 'Kịch bản kiểm chứng các rule mới chạy trên Mock để chủ động giả lập ngày còn 4 suất & tuổi qua sinh nhật.');
+
+    const BADGE = 'KỊCH BẢN 4 / 4 • KIỂM CHỨNG TÍNH NĂNG NÂNG CẤP';
+    await stabilizeScrollBehavior(page);
+    const mock = createStatefulWf03Backend({ vnpResponseCode: '00', firstDateSeats: 4 });
+    await mock.install(page);
+
+    await loginAs(page, CONFIG.touristEmail, CONFIG.touristPassword, 'Du khách', BADGE);
+
+    // ── BƯỚC 1/3: Thông báo nổi khi bấm + vượt giới hạn suất còn nhận ──────
+    await page.goto(`/tours/${CONFIG.tourId}`);
+    await showStepBanner(
+      page,
+      'Nâng cấp (1/3) — Thông báo vượt giới hạn suất',
+      'Ngày khởi hành đang chọn chỉ còn 4 suất: bấm + đến 4 rồi bấm thêm 1 lần để xem thông báo nổi chặn vượt chỗ.',
+      BADGE,
+    );
+
+    const increaseAdultBtn = page.locator('button[aria-label*="Thêm"]').first();
+    await expect(increaseAdultBtn).toBeVisible({ timeout: 15000 });
+    // 1 → 2 → 3 → 4 (đạt giới hạn 4 suất)
+    for (let step = 0; step < 3; step += 1) {
+      await smoothClick(page, increaseAdultBtn);
+    }
+    // Bấm thêm 1 lần nữa → hiện toast nổi và giữ nguyên 4
+    await smoothClick(page, increaseAdultBtn);
+    const limitToast = page.getByText(/Rất tiếc, tour hiện tại số chỗ còn nhận chỉ còn:\s*4\s*chỗ/i);
+    await expect(limitToast).toBeVisible({ timeout: 10000 });
+    await pause(page, 1600);
+
+    // ── BƯỚC 2/3: Tuổi qua sinh nhật & Quy tắc CCCD theo độ tuổi (2 NL + 1 TE = 3 khách) ──
+    await page.goto(`/checkout/${CONFIG.tourId}?date=${mock.departureDate}&adult=2&child=1`);
+    await expect(page.getByText(/Đã điền đủ\s*0\/3\s*hành khách/i)).toBeVisible({ timeout: 15000 });
+    // Đúng 3 khách → KHÔNG hiện phần nhập Excel (chỉ hiện khi > 3 khách)
+    await expect(page.getByRole('button', { name: /Tải mẫu/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Nhập Excel/i })).toHaveCount(0);
+
+    await showStepBanner(
+      page,
+      'Nâng cấp (2/3) — Tuổi qua sinh nhật & CCCD theo độ tuổi',
+      'Trẻ em ẩn CCCD + chặn 11t hôm nay qua sinh nhật 12t ngày đi; Người lớn 12–13t không bắt buộc CCCD.',
+      BADGE,
+    );
+
+    const dialog4 = await openPassengerModal(page);
+    // Trẻ em (#p2) KHÔNG có trường CCCD / Hộ chiếu
+    await expect(page.locator('#p0-identity')).toBeVisible();
+    await expect(page.locator('#p1-identity')).toBeVisible();
+    await expect(page.locator('#p2-identity')).toHaveCount(0);
+
+    // Tính ngày sinh khiến Trẻ em hôm nay 11 tuổi nhưng đến ngày đi (departureDate) tròn 12 tuổi (Người lớn)
+    const crossDate = new Date(`${mock.departureDate}T00:00:00`);
+    crossDate.setFullYear(crossDate.getFullYear() - 12);
+    crossDate.setDate(crossDate.getDate() - 3);
+    const birthdayCrossingIso = `${crossDate.getFullYear()}-${String(crossDate.getMonth() + 1).padStart(2, '0')}-${String(crossDate.getDate()).padStart(2, '0')}`;
+
+    await smoothFill(page, page.locator('#p2-birth'), birthdayCrossingIso);
+    await expect(page.locator('#p2-birth')).toHaveValue('');
+    await expect(
+      dialog4.getByText(/hiện 11 tuổi.*qua sinh nhật và tròn 12 tuổi.*thuộc loại vé Người lớn/i),
+    ).toBeVisible();
+    await expect(dialog4.getByRole('link', { name: /Quay lại trang tour để đổi loại vé/i })).toBeVisible();
+    await pause(page, 1400);
+
+    // Người lớn #2 tròn 13 tuổi tại ngày khởi hành → CCCD KHÔNG bắt buộc
+    const teen13Date = new Date(`${mock.departureDate}T00:00:00`);
+    teen13Date.setFullYear(teen13Date.getFullYear() - 13);
+    teen13Date.setMonth(teen13Date.getMonth() - 2);
+    const teen13Iso = `${teen13Date.getFullYear()}-${String(teen13Date.getMonth() + 1).padStart(2, '0')}-${String(teen13Date.getDate()).padStart(2, '0')}`;
+
+    await smoothFill(page, page.locator('#p1-name'), 'Nguyễn Minh Anh');
+    await smoothFill(page, page.locator('#p1-birth'), teen13Iso);
+    await smoothFill(page, page.locator('#p1-email'), 'minhanh13@journeygo.com');
+    await smoothClick(page, page.locator('#p1-identity'));
+    await page.locator('#p1-identity').blur();
+    await expect(dialog4.getByText(/Không bắt buộc với khách 12–13 tuổi/i)).toBeVisible();
+    await expect(page.locator('#p1-identity')).toHaveAttribute('aria-invalid', 'false');
+    await pause(page, 1200);
+
+    await confirmPassengerModal(page, dialog4);
+
+    // ── BƯỚC 3/3: Nhập nhanh danh sách từ Excel (> 3 khách: 4 Người lớn) ────
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(`/checkout/${CONFIG.tourId}?date=${mock.departureDate}&adult=4`);
+    await expect(page.getByText(/Đã điền đủ\s*0\/4\s*hành khách/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Tải mẫu/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Nhập Excel/i })).toBeVisible();
+
+    await showStepBanner(
+      page,
+      'Nâng cấp (3/3) — Nhập nhanh danh sách Excel (> 3 khách)',
+      'Thử tải file 5 khách (vượt 4 khách đã chọn) để xem hệ thống chặn, sau đó tải file đúng 4 khách hợp lệ.',
+      BADGE,
+    );
+
+    const excelInput = page.locator('input[aria-label="Chọn file Excel danh sách hành khách"]');
+
+    // Trường hợp lỗi: file có 5 khách > 4 khách đã chọn → chặn ngay
+    const overCsv = [
+      'STT,Loại khách,Họ và tên,Ngày sinh,Giới tính,Email,Số CCCD / Hộ chiếu',
+      `1,Người lớn,Nguyễn Văn A,15/05/1995,Nam,${CONFIG.touristEmail},001095000011`,
+      '2,Người lớn,Trần Thị Lan,20/08/1996,Nữ,lan.tran@journeygo.com,001096000012',
+      '3,Người lớn,Lê Hoàng Nam,10/03/1992,Nam,nam.le@journeygo.com,001092000013',
+      '4,Người lớn,Phạm Minh Châu,05/11/1998,Nữ,chau.pham@journeygo.com,001098000014',
+      '5,Người lớn,Khách Dư Ra,01/01/1990,Nam,du.khach@journeygo.com,001090000015',
+    ].join('\n');
+    await excelInput.setInputFiles({
+      name: 'danh-sach-5-khach-vuot-so-luong.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(overCsv, 'utf-8'),
+    });
+    const overAlert = page.getByText(/5 hành khách, vượt quá số lượng bạn đã chọn \(4 hành khách\)/i);
+    await expect(overAlert).toBeVisible({ timeout: 10000 });
+    await centerElement(page, overAlert);
+    await pause(page, 1400);
+
+    // Trường hợp hợp lệ: file đúng 4 khách → điền tự động đủ 4/4 hành khách
+    const validCsv = [
+      'STT,Loại khách,Họ và tên,Ngày sinh,Giới tính,Email,Số CCCD / Hộ chiếu',
+      `1,Người lớn,Nguyễn Văn A,15/05/1995,Nam,${CONFIG.touristEmail},001095000011`,
+      '2,Người lớn,Trần Thị Lan,20/08/1996,Nữ,lan.tran@journeygo.com,001096000012',
+      '3,Người lớn,Lê Hoàng Nam,10/03/1992,Nam,nam.le@journeygo.com,001092000013',
+      '4,Người lớn,Phạm Minh Châu,05/11/1998,Nữ,chau.pham@journeygo.com,001098000014',
+    ].join('\n');
+    await excelInput.setInputFiles({
+      name: 'danh-sach-4-khach-hop-le.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(validCsv, 'utf-8'),
+    });
+    const importSuccess = page.getByText(/Đã nhập thành công 4\/4 hành khách từ file Excel/i);
+    await expect(importSuccess).toBeVisible({ timeout: 10000 });
+    await centerElement(page, importSuccess, { highlight: false });
+    await expect(page.getByText(/Đã điền đủ\s*4\/4\s*hành khách/i)).toBeVisible();
+    await expect(page.getByText('Trần Thị Lan')).toBeVisible();
+    await expect(page.getByText('Phạm Minh Châu')).toBeVisible();
+
+    await showStepBanner(
+      page,
+      'HOÀN TẤT KỊCH BẢN 4 / 4!',
+      'Đã kiểm chứng đủ: Toast giới hạn suất, Tuổi qua sinh nhật, CCCD theo tuổi & Nhập Excel đoàn > 3 khách.',
+      BADGE,
+    );
+    await pause(page, 2200);
   });
 });
