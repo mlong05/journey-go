@@ -479,6 +479,14 @@ function CheckoutForm({ tourId }) {
       const priceRow = tour.prices.find((x) => x.guestType === p.guestType);
       return sum + (priceRow?.countsTowardSlot === false ? 0 : 1);
     }, 0);
+  const nonSlotCount = !tour?.prices?.length
+    ? 0
+    : passengers.reduce((sum, p) => {
+      const priceRow = tour.prices.find((x) => x.guestType === p.guestType);
+      return sum + (priceRow?.countsTowardSlot === false ? 1 : 0);
+    }, 0);
+  const adultCount = passengers.filter((p) => p.guestType === "ADULT").length;
+  const nonSlotExceeded = Boolean(tour?.prices?.length && nonSlotCount > adultCount);
   const capacityExceeded = Boolean(
     slotInfo && (!slotInfo.available || requiredSeats > Number(slotInfo.remaining ?? 0))
   );
@@ -684,6 +692,12 @@ function CheckoutForm({ tourId }) {
       );
       return;
     }
+    if (!pendingBooking && nonSlotExceeded) {
+      setError(
+        `Mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (bạn đang chọn ${nonSlotCount} khách không tính suất nhưng chỉ có ${adultCount} Người lớn). Vui lòng quay lại trang tour điều chỉnh số khách.`
+      );
+      return;
+    }
     if (!pendingBooking && hasErrors) {
       const firstErrIdx = errors.findIndex((er) => Object.keys(er).length > 0);
       if (firstErrIdx >= 0) {
@@ -730,7 +744,6 @@ function CheckoutForm({ tourId }) {
   };
 
   const clearPendingBooking = useCallback(() => setPendingBooking(null), []);
-  const adultCount = passengers.filter((p) => p.guestType === "ADULT").length;
   if (!date || !isDateInBookableWindow || !passengers.length || adultCount < 1) {
     return (
       <div className="mx-auto max-w-md px-4 py-20 text-center">
@@ -1070,6 +1083,20 @@ function CheckoutForm({ tourId }) {
               {slotInfo?.remaining > 0
                 ? `Ngày ${longDate(date, locale)} hiện chỉ còn ${slotInfo.remaining} chỗ (bạn đang chọn ${requiredSeats} chỗ). Vui lòng chọn lại số khách phù hợp.`
                 : `Ngày ${longDate(date, locale)} hiện đã hết chỗ hoặc ngừng mở bán.`}
+            </span>
+          </p>
+          <Link href={ROUTES.TOUR_DETAIL(tourId)} className="shrink-0 rounded-xl bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800">
+            {t("checkout.backToTour")}
+          </Link>
+        </section>
+      )}
+
+      {!pendingBooking && nonSlotExceeded && (
+        <section role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <p className="flex items-start gap-2 font-semibold">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-600" />
+            <span>
+              Mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (bạn đang chọn {nonSlotCount} khách không tính suất nhưng chỉ có {adultCount} Người lớn). Vui lòng quay lại trang tour điều chỉnh số khách.
             </span>
           </p>
           <Link href={ROUTES.TOUR_DETAIL(tourId)} className="shrink-0 rounded-xl bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800">
