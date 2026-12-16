@@ -3,6 +3,8 @@ package com.journeygo.modules.auth.controller;
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.auth.dto.*;
 import com.journeygo.modules.auth.service.AuthService;
 import com.journeygo.modules.user.entity.User;
@@ -29,26 +31,88 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final com.journeygo.common.service.CloudinaryService cloudinaryService;
+    private final SystemAuditLogService auditLogService;
 
     @PostMapping("/login")
     @Operation(summary = "Đăng nhập", description = "Đăng nhập bằng email và mật khẩu, trả về Access Token và Refresh Token")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse authResponse = authService.login(request);
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", authResponse));
+    public ResponseEntity<ApiResponse<AuthResponse>> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+        String ip = SystemAuditLogService.resolveClientIp(httpRequest);
+        try {
+            AuthResponse authResponse = authService.login(request);
+            UserResponse u = authResponse != null ? authResponse.user() : null;
+            String roleName = u != null && u.role() != null ? u.role().getName() : null;
+            auditLogService.logForActor(
+                    SystemAuditLog.Category.AUTH,
+                    "LOGIN_SUCCESS",
+                    u != null ? u.id() : null,
+                    u != null ? u.email() : request.email(),
+                    roleName,
+                    "User",
+                    u != null && u.id() != null ? String.valueOf(u.id()) : null,
+                    ip,
+                    SystemAuditLog.Outcome.SUCCESS,
+                    "Đăng nhập hệ thống bằng email/mật khẩu");
+            return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", authResponse));
+        } catch (RuntimeException ex) {
+            auditLogService.logForActor(
+                    SystemAuditLog.Category.AUTH,
+                    "LOGIN_FAILED",
+                    null,
+                    request.email(),
+                    null,
+                    "User",
+                    null,
+                    ip,
+                    SystemAuditLog.Outcome.FAILURE,
+                    "Đăng nhập thất bại: " + ex.getMessage());
+            throw ex;
+        }
     }
 
     @PostMapping("/register")
     @Operation(summary = "Đăng ký tài khoản", description = "Tạo tài khoản mới và tự động đăng nhập trả về Access Token và Refresh Token")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest httpRequest) {
         AuthResponse authResponse = authService.register(request);
+        UserResponse u = authResponse != null ? authResponse.user() : null;
+        String roleName = u != null && u.role() != null ? u.role().getName() : null;
+        auditLogService.logForActor(
+                SystemAuditLog.Category.AUTH,
+                "USER_REGISTERED",
+                u != null ? u.id() : null,
+                u != null ? u.email() : request.email(),
+                roleName,
+                "User",
+                u != null && u.id() != null ? String.valueOf(u.id()) : null,
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                SystemAuditLog.Outcome.SUCCESS,
+                "Đăng ký tài khoản mới");
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Đăng ký tài khoản thành công", authResponse));
     }
 
     @PostMapping("/google")
     @Operation(summary = "Đăng ký hoặc đăng nhập với Google OAuth2", description = "Xác thực Google ID Token gửi từ client (Web/Mobile), tự động tạo tài khoản nếu chưa tồn tại và trả về JWT")
-    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(
+            @Valid @RequestBody GoogleAuthRequest request,
+            HttpServletRequest httpRequest) {
         AuthResponse authResponse = authService.processGoogleAuth(request);
+        UserResponse u = authResponse != null ? authResponse.user() : null;
+        String roleName = u != null && u.role() != null ? u.role().getName() : null;
+        auditLogService.logForActor(
+                SystemAuditLog.Category.AUTH,
+                "LOGIN_GOOGLE",
+                u != null ? u.id() : null,
+                u != null ? u.email() : null,
+                roleName,
+                "User",
+                u != null && u.id() != null ? String.valueOf(u.id()) : null,
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                SystemAuditLog.Outcome.SUCCESS,
+                "Đăng nhập hệ thống bằng Google OAuth2");
         return ResponseEntity.ok(ApiResponse.success("Xác thực tài khoản Google thành công", authResponse));
     }
 
@@ -58,8 +122,22 @@ public class AuthController {
                     + "và trả về Access Token + Refresh Token. Mã chỉ dùng được 1 lần và tự hết hạn sau 60 giây. "
                     + "Mục đích: token KHÔNG BAO GIỜ nằm trên URL (tránh rò rỉ qua lịch sử trình duyệt / Referer / log proxy).")
     public ResponseEntity<ApiResponse<AuthResponse>> exchangeOAuth2Code(
-            @Valid @RequestBody OAuth2CodeExchangeRequest request) {
+            @Valid @RequestBody OAuth2CodeExchangeRequest request,
+            HttpServletRequest httpRequest) {
         AuthResponse authResponse = authService.exchangeOAuth2Code(request);
+        UserResponse u = authResponse != null ? authResponse.user() : null;
+        String roleName = u != null && u.role() != null ? u.role().getName() : null;
+        auditLogService.logForActor(
+                SystemAuditLog.Category.AUTH,
+                "LOGIN_GOOGLE",
+                u != null ? u.id() : null,
+                u != null ? u.email() : null,
+                roleName,
+                "User",
+                u != null && u.id() != null ? String.valueOf(u.id()) : null,
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                SystemAuditLog.Outcome.SUCCESS,
+                "Đăng nhập hệ thống bằng Google OAuth2");
         return ResponseEntity.ok(ApiResponse.success("Đổi mã đăng nhập thành công", authResponse));
     }
 
@@ -74,6 +152,7 @@ public class AuthController {
     @SecurityRequirement(name = "Bearer Authentication")
     @Operation(summary = "Đăng xuất", description = "Hủy phiên làm việc, thu hồi Refresh Token và vô hiệu hóa Access Token")
     public ResponseEntity<ApiResponse<Void>> logout(
+            @AuthenticationPrincipal UserPrincipal userPrincipal,
             HttpServletRequest request,
             @RequestBody(required = false) RefreshTokenRequest refreshTokenRequest) {
         String bearerToken = request.getHeader("Authorization");
@@ -84,6 +163,16 @@ public class AuthController {
 
         String refreshToken = refreshTokenRequest != null ? refreshTokenRequest.refreshToken() : null;
         authService.logout(accessToken, refreshToken);
+        if (userPrincipal != null) {
+            auditLogService.logSuccess(
+                    SystemAuditLog.Category.AUTH,
+                    "LOGOUT",
+                    userPrincipal,
+                    "User",
+                    String.valueOf(userPrincipal.getId()),
+                    SystemAuditLogService.resolveClientIp(request),
+                    "Đăng xuất khỏi phiên làm việc");
+        }
         return ResponseEntity.ok(ApiResponse.success("Đăng xuất thành công", null));
     }
 
@@ -203,13 +292,22 @@ public class AuthController {
     @Operation(summary = "Đổi mật khẩu tài khoản", description = "Người dùng đang đăng nhập đổi mật khẩu tài khoản bằng mật khẩu hiện tại")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             @AuthenticationPrincipal UserPrincipal userPrincipal,
-            @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest) {
         if (userPrincipal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "Người dùng chưa đăng nhập"));
         }
 
         authService.changePassword(userPrincipal.getId(), request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.AUTH,
+                "PASSWORD_CHANGED",
+                userPrincipal,
+                "User",
+                String.valueOf(userPrincipal.getId()),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Người dùng tự đổi mật khẩu tài khoản");
         return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công", null));
     }
 }

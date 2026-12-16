@@ -1,6 +1,7 @@
 package com.journeygo.modules.auth.controller;
 
 import com.journeygo.common.service.CloudinaryService;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.auth.dto.ChangePasswordRequest;
 import com.journeygo.modules.auth.dto.ForgotPasswordRequest;
 import com.journeygo.modules.auth.dto.GoogleAuthRequest;
@@ -61,6 +62,9 @@ class AuthControllerRbacTest extends AbstractRbacWebMvcTest {
 
     @MockBean
     private CloudinaryService cloudinaryService;
+
+    @MockBean
+    private SystemAuditLogService auditLogService;
 
     @Test
     @DisplayName("3.2 - dang nhap la PUBLIC — khong can JWT")
