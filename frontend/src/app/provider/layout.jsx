@@ -12,6 +12,7 @@ import {
   UserCog,
   GitMerge,
   Star,
+  MessageSquare,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -103,6 +104,14 @@ const PROVIDER_NAV_ITEMS = [
     href: "/provider/partner-info",
     icon: UserCog,
     group: "Hồ sơ đối tác",
+    badge: null,
+  },
+  {
+    id: "community",
+    label: "Cộng đồng",
+    href: "/community",
+    icon: MessageSquare,
+    group: "Cộng đồng",
     badge: null,
   },
 ];

@@ -343,7 +343,7 @@ function ComposerModal({ open, onClose, onCreated }) {
 export default function CommunityScreen() {
   const router = useRouter();
   const { t, locale } = useI18n();
-  const { user, isTourist } = useTouristSession();
+  const { user, canUseCommunity } = useTouristSession();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [feed, setFeed] = useState({ loading: true, items: [], last: true, total: 0, error: "", page: 0, more: false });
   const [sort, setSort] = useState(SORTS[0][0]);
@@ -383,7 +383,7 @@ export default function CommunityScreen() {
   useEffect(() => { fetchPage(0); }, [fetchPage]);
 
   const changeSort = (k) => {
-    if (k === "likesCount,desc" && !isTourist) { setLoginModalOpen(true); return; }
+    if (k === "likesCount,desc" && !canUseCommunity) { setLoginModalOpen(true); return; }
     if (k === sort) return;
     setFeed((f) => ({ ...f, loading: true }));
     setSort(k);
@@ -393,7 +393,7 @@ export default function CommunityScreen() {
 
   /** Thả tim / bỏ thả tim — cập nhật ngay. */
   const react = async (post) => {
-    if (!isTourist) { setLoginModalOpen(true); return; }
+    if (!canUseCommunity) { setLoginModalOpen(true); return; }
     try {
       const likes = await touristService.reactCommunityPost(post.id);
       setFeed((f) => ({
@@ -406,7 +406,7 @@ export default function CommunityScreen() {
   };
 
   const openComposer = () => {
-    if (!isTourist) { setLoginModalOpen(true); return; }
+    if (!canUseCommunity) { setLoginModalOpen(true); return; }
     setComposing(true);
   };
 
@@ -443,7 +443,7 @@ export default function CommunityScreen() {
             <CommunityNavCard
               sort={sort}
               onSort={changeSort}
-              isTourist={isTourist}
+              canUseCommunity={canUseCommunity}
               onCompose={openComposer}
             />
             <GuidelinesCard />
@@ -515,7 +515,7 @@ export default function CommunityScreen() {
                 {visibleItems.map((p) => (
                   <PostCard key={p.id} post={p} onReact={react}
                     // ⚠️ Backend không cho báo cáo bài của chính mình ⇒ ẩn nút cho bài đó.
-                    onReport={!isTourist || (myId && String(p.authorId) === myId) ? undefined : (post) => setReportTarget({ id: post.id, subject: post.title })} />
+                    onReport={!canUseCommunity || (myId && String(p.authorId) === myId) ? undefined : (post) => setReportTarget({ id: post.id, subject: post.title })} />
                 ))}
                 {!feed.last && !searchQuery.trim() && (
                   <button type="button" onClick={loadMore} disabled={feed.more}

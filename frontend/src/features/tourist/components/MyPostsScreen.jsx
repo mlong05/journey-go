@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Loader2, AlertTriangle, MessageCircle, PenLine, Trash2, Send, CheckCircle2,
+  Loader2, AlertTriangle, MessageCircle, PenLine, Trash2, Send, CheckCircle2, ArrowLeft, LayoutDashboard,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useT, translate, getLocale } from "@/i18n";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import AccountLayout from "./AccountLayout";
+import TouristShell from "./TouristShell";
+import RequireTourist from "./RequireTourist";
+import { useTouristSession } from "../hooks/useTouristSession";
 import { touristService } from "../services/touristService";
 import { PostCard, PostComposer } from "./CommunityScreen";
 
@@ -137,6 +141,7 @@ function EditPostDialog({ post, onClose, onSaved }) {
 export default function MyPostsScreen() {
   const router = useRouter();
   const t = useT();
+  const { isProvider, staffHome } = useTouristSession();
   const { confirm, confirmDialog } = useConfirm();
   const [state, setState] = useState({ loading: true, items: [], error: "" });
   const [composing, setComposing] = useState(false);
@@ -207,8 +212,8 @@ export default function MyPostsScreen() {
   /** Bài nào có thể gửi duyệt lại (bản nháp / bị từ chối / cần chỉnh sửa). */
   const canSubmit = (post) => ["DRAFT", "REJECTED", "NEEDS_REVISION"].includes(post.status);
 
-  return (
-    <AccountLayout title={t("account.myPosts")} description={t("community.myPostsDesc")}>
+  const content = (
+    <>
       {confirmDialog}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -335,6 +340,49 @@ export default function MyPostsScreen() {
           load();
         }}
       />
+    </>
+  );
+
+  if (isProvider) {
+    return (
+      <TouristShell>
+        <RequireTourist allowProvider>
+          <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
+            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <Link
+                  href={ROUTES.COMMUNITY}
+                  className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-teal-300 hover:text-teal-800"
+                  aria-label={t("community.backToFeed")}
+                >
+                  <ArrowLeft size={17} />
+                </Link>
+                <div className="min-w-0">
+                  <h1 className="text-[22px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[26px]">
+                    {t("account.myPosts")}
+                  </h1>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
+                    {t("community.myPostsDesc")}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href={staffHome || "/provider"}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <LayoutDashboard size={14} /> {t("shell.goToDashboard")}
+              </Link>
+            </div>
+            {content}
+          </div>
+        </RequireTourist>
+      </TouristShell>
+    );
+  }
+
+  return (
+    <AccountLayout title={t("account.myPosts")} description={t("community.myPostsDesc")}>
+      {content}
     </AccountLayout>
   );
 }

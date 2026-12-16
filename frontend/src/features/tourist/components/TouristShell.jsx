@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Bot, Compass, Mail, MapPin, Smartphone } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Bot, Compass, Mail, MapPin, Smartphone, PenSquare } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { LogoutModal, useLogout } from "@/features/auth";
 import { AiGuideFloatingWidget } from "@/features/aiguide";
@@ -104,6 +104,12 @@ function AccountMenu({ user, role, staffHome, onLogout }) {
           {staffHome ? (
             <>
               <p className="px-3 pb-2 pt-1 text-xs text-slate-500">{t("shell.staffNoticeBefore")}<b>{ROLE_LABEL[role] ? t(ROLE_LABEL[role]) : t("shell.staffAccountShort")}</b>{t("shell.staffNoticeAfter")}</p>
+              {role === "content_provider" && (
+                <Link role="menuitem" href={ROUTES.ACCOUNT_POSTS} onClick={() => setOpen(false)}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <PenSquare size={15} /> {t("account.myPosts")}
+                </Link>
+              )}
               <Link role="menuitem" href={staffHome} onClick={() => setOpen(false)}
                 className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 <LayoutDashboard size={15} /> {t("shell.goToDashboard")}

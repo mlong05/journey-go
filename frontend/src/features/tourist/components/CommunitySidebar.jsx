@@ -42,8 +42,9 @@ export function ShareCard({ user, onCompose }) {
 }
 
 /** Thanh điều hướng nhanh bên trái trên màn hình rộng (xl+) — tận dụng hợp lý không gian hai bên. */
-export function CommunityNavCard({ sort, onSort, isTourist, onCompose }) {
+export function CommunityNavCard({ sort, onSort, isTourist, canUseCommunity, onCompose }) {
   const t = useT();
+  const showMyPosts = canUseCommunity ?? isTourist;
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
       <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -72,7 +73,7 @@ export function CommunityNavCard({ sort, onSort, isTourist, onCompose }) {
           );
         })}
 
-        {isTourist && (
+        {showMyPosts && (
           <Link
             href={ROUTES.ACCOUNT_POSTS}
             className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"

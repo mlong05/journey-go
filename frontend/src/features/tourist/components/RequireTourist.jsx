@@ -13,11 +13,12 @@ import { useT } from "@/i18n";
  * Chưa đăng nhập ⇒ chuyển sang /login?callbackUrl=<trang hiện tại>.
  * Phiên lưu trong localStorage nên kiểm tra ở client (proxy không đọc được).
  */
-export default function RequireTourist({ children }) {
+export default function RequireTourist({ children, allowProvider = false }) {
   const router = useRouter();
   const pathname = usePathname() || "/";
-  const { ready, isLoggedIn, isTourist, staffHome } = useTouristSession();
+  const { ready, isLoggedIn, isTourist, isProvider, staffHome } = useTouristSession();
   const t = useT();
+  const allowed = isTourist || (allowProvider && isProvider);
 
   useEffect(() => {
     if (ready && !isLoggedIn && !(typeof window !== "undefined" && window.__jgLoggingOut)) {
@@ -32,7 +33,7 @@ export default function RequireTourist({ children }) {
       </div>
     );
   }
-  if (!isTourist) {
+  if (!allowed) {
     return (
       <div className="mx-auto max-w-md px-4 py-20 text-center">
         <ShieldAlert size={36} className="mx-auto text-amber-500" />

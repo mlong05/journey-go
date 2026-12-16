@@ -28,7 +28,7 @@ const COMMENT_MAX = 1000;
 export default function CommunityPostScreen({ postId }) {
   const router = useRouter();
   const { t, locale } = useI18n();
-  const { user, isTourist } = useTouristSession();
+  const { user, canUseCommunity } = useTouristSession();
   const [post, setPost] = useState(null);
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -67,7 +67,7 @@ export default function CommunityPostScreen({ postId }) {
   const toLogin = () => router.push(`${ROUTES.LOGIN}?callbackUrl=${encodeURIComponent(ROUTES.COMMUNITY_POST(postId))}`);
 
   const react = async () => {
-    if (!isTourist) { toLogin(); return; }
+    if (!canUseCommunity) { toLogin(); return; }
     try {
       const likes = await touristService.reactCommunityPost(postId);
       setPost((p) => (p ? {
@@ -81,7 +81,7 @@ export default function CommunityPostScreen({ postId }) {
   };
 
   const startReply = (comment) => {
-    if (!isTourist) { toLogin(); return; }
+    if (!canUseCommunity) { toLogin(); return; }
     const parentId = comment.parentCommentId || comment.id;
     setReplyingTo({
       parentId,
@@ -201,7 +201,7 @@ export default function CommunityPostScreen({ postId }) {
       <div className="space-y-4">
         <PostCard post={post} full onReact={react}
           // ⚠️ Backend không cho báo cáo bài của chính mình ⇒ ẩn mục báo cáo cho bài đó.
-          onReport={!isTourist || isMyPost ? undefined : () => setReportTarget({ kind: "post", id: post.id, subject: post.title })} />
+          onReport={!canUseCommunity || isMyPost ? undefined : () => setReportTarget({ kind: "post", id: post.id, subject: post.title })} />
 
         {isMyPost && (
           <Link href={ROUTES.ACCOUNT_POSTS} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-800">
@@ -216,7 +216,7 @@ export default function CommunityPostScreen({ postId }) {
             <MessageCircle size={17} className="text-teal-700" />{t("community.comments")} <span className="text-slate-400">({comments.length})</span>
           </h2>
 
-          {isTourist ? (
+          {canUseCommunity ? (
             <div className="mt-4">
               {replyingTo && (
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-teal-800">
@@ -305,7 +305,7 @@ export default function CommunityPostScreen({ postId }) {
                             <Trash2 size={12} />{t("community.delete")}
                           </button>
                         )}
-                        {isTourist && myId && String(c.authorId) !== myId && (
+                        {canUseCommunity && myId && String(c.authorId) !== myId && (
                           <button
                             type="button"
                             onClick={() => setReportTarget({ kind: "comment", id: c.id, subject: `“${String(c.content || "").slice(0, 80)}”` })}
@@ -353,7 +353,7 @@ export default function CommunityPostScreen({ postId }) {
                                   <Trash2 size={11} />{t("community.delete")}
                                 </button>
                               )}
-                              {isTourist && myId && String(r.authorId) !== myId && (
+                              {canUseCommunity && myId && String(r.authorId) !== myId && (
                                 <button
                                   type="button"
                                   onClick={() => setReportTarget({ kind: "comment", id: r.id, subject: `“${String(r.content || "").slice(0, 80)}”` })}
