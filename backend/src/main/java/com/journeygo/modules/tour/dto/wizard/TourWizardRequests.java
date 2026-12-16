@@ -116,7 +116,7 @@ public final class TourWizardRequests {
     @Schema(description = "Bước 2 — Giá vé, số chỗ, chính sách hủy")
     public record Pricing(
             @Valid @Size(max = 4) List<PriceItem> prices,
-            @Min(value = 1, message = "Số chỗ tối đa mỗi slot phải lớn hơn 0") @Max(value = 10000) Integer maxGuestsPerSlot,
+            @Min(value = 1, message = "Số chỗ tối đa mỗi suất phải lớn hơn 0") @Max(value = 10000) Integer maxGuestsPerSlot,
             @Size(max = 5000) String cancellationPolicy
     ) {}
 

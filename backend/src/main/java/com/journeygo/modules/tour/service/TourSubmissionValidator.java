@@ -217,11 +217,11 @@ public class TourSubmissionValidator {
             anyCountsSlot |= price.isCountsTowardSlot();
         }
         if (!anyCountsSlot) {
-            issues.add(TourValidationIssue.of(step, "prices.countsTowardSlot", "Cần ít nhất 1 loại khách tính slot"));
+            issues.add(TourValidationIssue.of(step, "prices.countsTowardSlot", "Cần ít nhất 1 loại khách tính suất"));
         }
         if (tour.getMaxGuestsPerSlot() == null || tour.getMaxGuestsPerSlot() <= 0 || tour.getMaxGuestsPerSlot() > MAX_GUESTS_PER_SLOT_LIMIT) {
             issues.add(TourValidationIssue.of(step, "maxGuestsPerSlot",
-                    "Số chỗ tối đa mỗi slot phải từ 1 đến " + MAX_GUESTS_PER_SLOT_LIMIT));
+                    "Số chỗ tối đa mỗi suất phải từ 1 đến " + MAX_GUESTS_PER_SLOT_LIMIT));
         }
         if (isBlank(tour.getCancellationPolicy())) {
             issues.add(TourValidationIssue.of(step, "cancellationPolicy", "Vui lòng nhập chính sách hủy"));
