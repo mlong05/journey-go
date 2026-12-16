@@ -1,6 +1,8 @@
 package com.journeygo.modules.voucher.controller;
 
 import com.journeygo.common.dto.ApiResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.voucher.dto.request.CreateVoucherRequest;
 import com.journeygo.modules.voucher.dto.request.UpdateVoucherRequest;
 import com.journeygo.modules.voucher.dto.request.ValidateUserVoucherRequest;
@@ -12,6 +14,7 @@ import com.journeygo.modules.voucher.service.VoucherService;
 import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -32,12 +35,25 @@ import java.util.List;
 public class VoucherController {
 
     private final VoucherService voucherService;
+    private final SystemAuditLogService auditLogService;
 
     @PostMapping("/admin")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Admin tạo voucher mới (nền tảng hoặc đối tác)")
-    public ResponseEntity<ApiResponse<VoucherResponse>> createVoucher(@Valid @RequestBody CreateVoucherRequest request) {
+    public ResponseEntity<ApiResponse<VoucherResponse>> createVoucher(
+            @Valid @RequestBody CreateVoucherRequest request,
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
         VoucherResponse response = voucherService.createVoucher(request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "VOUCHER_CREATED",
+                principal,
+                "Voucher",
+                response != null && response.id() != null ? String.valueOf(response.id()) : null,
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Tạo voucher " + (response != null ? response.code() : "")
+                        + (response != null && response.title() != null ? " — " + response.title() : ""));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Tạo voucher thành công", response));
     }
@@ -47,8 +63,18 @@ public class VoucherController {
     @Operation(summary = "Admin cập nhật thông tin voucher")
     public ResponseEntity<ApiResponse<VoucherResponse>> updateVoucher(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateVoucherRequest request) {
+            @Valid @RequestBody UpdateVoucherRequest request,
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
         VoucherResponse response = voucherService.updateVoucher(id, request);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "VOUCHER_UPDATED",
+                principal,
+                "Voucher",
+                String.valueOf(id),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Cập nhật voucher " + (response != null && response.code() != null ? response.code() : "#" + id));
         return ResponseEntity.ok(ApiResponse.success("Cập nhật voucher thành công", response));
     }
 
