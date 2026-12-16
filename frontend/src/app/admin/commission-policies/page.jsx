@@ -811,7 +811,7 @@ export default function AdminCommissionPoliciesPage() {
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
             >
               <Plus size={14} />
               Tạo chính sách
@@ -966,7 +966,7 @@ export default function AdminCommissionPoliciesPage() {
                     onClick={() => setStatusFilter(f.key)}
                     className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                       isActive
-                        ? "border-slate-800 bg-slate-900 text-white shadow-2xs"
+                        ? "border-rose-600 bg-rose-600 text-white shadow-2xs"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                     }`}
                   >
@@ -1268,7 +1268,7 @@ export default function AdminCommissionPoliciesPage() {
                 type="submit"
                 form="create-policy-form"
                 disabled={saving}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving && <Loader2 size={14} className="animate-spin" />}
                 Tạo chính sách

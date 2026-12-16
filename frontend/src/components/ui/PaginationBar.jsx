@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { INTL_LOCALE, useI18n } from "@/i18n";
 
@@ -31,6 +32,8 @@ export default function PaginationBar({
   className = "",
 }) {
   const { t, locale } = useI18n();
+  const pathname = usePathname();
+  const isAdmin = pathname?.startsWith("/admin");
   const resolvedUnit = unit ?? t("pagination.defaultUnit");
   const total = Math.max(Number(totalPages) || 0, 1);
   const current = Math.min(Math.max((Number(page) || 0) + 1, 1), total);
@@ -120,7 +123,9 @@ export default function PaginationBar({
               onClick={() => goTo(p)}
               className={`${pageBtn} ${
                 p === current
-                  ? "bg-slate-900 text-white border-slate-900"
+                  ? isAdmin
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : "bg-slate-900 text-white border-slate-900"
                   : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
               }`}
               aria-current={p === current ? "page" : undefined}

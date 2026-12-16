@@ -60,7 +60,7 @@ export const PILL = {
 /** Nút bấm. */
 export const BTN = {
   primary:
-    "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors",
+    "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors",
   soft:
     "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-colors",
   ghost:
@@ -73,7 +73,7 @@ export const RANGE = {
     "inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 border border-slate-200/80 overflow-x-auto max-w-full [scrollbar-width:none]",
   item:
     "px-3 py-1.5 rounded-lg text-[11.5px] font-bold whitespace-nowrap transition-colors text-slate-600 hover:text-slate-900",
-  itemActive: "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70",
+  itemActive: "bg-white text-rose-700 shadow-sm ring-1 ring-rose-200/80",
 };
 
 /** Thẻ KPI có sparkline. */
@@ -87,5 +87,5 @@ export const KPI = {
 /** Thanh tiến trọng số (tỷ lệ hoàn thành, tỷ lệ quay lại…). */
 export const PROGRESS = {
   track: "h-1.5 w-full rounded-full bg-slate-100 overflow-hidden",
-  bar: "h-full rounded-full bg-indigo-500",
+  bar: "h-full rounded-full bg-rose-500",
 };

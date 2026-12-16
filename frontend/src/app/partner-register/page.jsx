@@ -779,6 +779,7 @@ export default function PartnerRegisterPage() {
       clearLocalDraft();
       setDraftSaved(false);
       setSubmitted(true);
+      router.replace(ROUTES.PARTNER_REGISTER_SUCCESS);
       return result;
     } catch (err) {
       showToast("error", err?.message || t("home.pr.toast.submitFailed"));
@@ -2009,35 +2010,6 @@ export default function PartnerRegisterPage() {
           </div>
         </main>
       </div>
-
-      {/* Popup "đăng ký thành công" */}
-      {submitted && (
-        <div
-          className="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          role="alertdialog"
-          aria-modal="true"
-          aria-label={t("home.pr.submitted.title")}
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-2xl">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-100">
-              <CheckCircle2 size={30} />
-            </div>
-            <h2 className="text-lg font-bold text-slate-900">
-              {t("home.pr.submitted.title")}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">
-              {t("home.pr.submitted.desc")}
-            </p>
-            <Link
-              href={ROUTES.HOME}
-              autoFocus
-              className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white transition hover:bg-emerald-800"
-            >
-              <ArrowLeft size={16} /> {t("home.pr.submitted.backHome")}
-            </Link>
-          </div>
-        </div>
-      )}
 
       {/* Modal nhập hồ sơ từ Excel */}
       <PartnerImportDialog

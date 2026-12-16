@@ -703,7 +703,6 @@ export default function TourDetailScreen({ tourId }) {
             {tour.region?.name && <span className="inline-flex items-center gap-1"><MapPin size={15} />{tour.region.name}</span>}
             {tour.theme?.name && <span className="inline-flex items-center gap-1"><Tag size={15} />{tour.theme.name}</span>}
             {tour.providerName && <span className="inline-flex items-center gap-1"><Store size={15} />{tour.providerName}</span>}
-            {tour.totalPoints > 0 && <span className="inline-flex items-center gap-1 font-semibold text-orange-700"><Sparkles size={15} />{t("tour.maxRewardPoints", { count: tour.totalPoints })}</span>}
           </div>
         </header>
             <Gallery cover={tour.coverImageUrl} album={album} title={tour.title} tourId={tour.tourId} />
@@ -735,11 +734,6 @@ export default function TourDetailScreen({ tourId }) {
                       <div className="min-w-0">
                         <h3 className="font-bold text-slate-900">{s.name}</h3>
                         <p className="mt-1 text-sm text-slate-600">{s.shortDescription}</p>
-                        <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
-                          {s.hasCulturalStory && <span className="rounded-md bg-teal-50 px-2 py-0.5 text-teal-800">{t("tour.storyUnlockBadge")}</span>}
-                          {s.quizCount > 0 && <span className="rounded-md bg-orange-50 px-2 py-0.5 text-orange-700">{t("tour.quizCount", { count: s.quizCount })}</span>}
-                          {s.activities?.map((a) => <span key={a.activityName} className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600">{a.activityName}</span>)}
-                        </div>
                         {s.guestNote && <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-500"><Info size={13} className="mt-px shrink-0" />{s.guestNote}</p>}
                       </div>
                     </li>

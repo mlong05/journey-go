@@ -301,30 +301,17 @@ export default function AdminPartnerProfileUpdatesPage() {
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {STATUS_TABS.map((t) => (
-            <button
+            <div
               key={t.id}
-              type="button"
-              onClick={() => {
-                setStatus(t.id);
-                setPage(0);
-              }}
-              className={`rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                status === t.id
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white hover:bg-slate-50"
-              }`}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-left"
             >
-              <span
-                className={`block text-[11px] font-medium ${
-                  status === t.id ? "text-white/70" : "text-slate-500"
-                }`}
-              >
+              <span className="block text-[11px] font-medium text-slate-500">
                 {t.label}
               </span>
-              <span className="block text-lg font-bold">
+              <span className="block text-lg font-bold tabular-nums text-slate-900">
                 {t.id === "ALL" ? totalCount : stats?.[t.id] ?? 0}
               </span>
-            </button>
+            </div>
           ))}
         </div>
       </div>
@@ -341,7 +328,7 @@ export default function AdminPartnerProfileUpdatesPage() {
               }}
               className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 status === t.id
-                  ? "bg-slate-900 text-white"
+                  ? "bg-rose-600 text-white"
                   : "text-slate-600 hover:bg-white"
               }`}
             >
@@ -614,7 +601,7 @@ function CompareModal({ request, loading, busy, onClose, onApprove, onReject }) 
                       {/* Tiêu đề nhóm */}
                       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70">
                             <Icon size={14} />
                           </span>
                           <div className="min-w-0">
@@ -713,7 +700,7 @@ function CompareModal({ request, loading, busy, onClose, onApprove, onReject }) 
               {/* Lịch sử thay đổi */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4">
                 <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70">
                     <History size={14} />
                   </span>
                   Lịch sử thay đổi

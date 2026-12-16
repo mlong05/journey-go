@@ -443,7 +443,7 @@ export default function AdminPartnersPage() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       view === t.id
-                        ? "bg-slate-900 text-white"
+                        ? "bg-rose-600 text-white"
                         : "text-slate-600 hover:bg-white"
                     }`}
                   >
@@ -489,27 +489,14 @@ export default function AdminPartnersPage() {
         {view === "applications" && (
           <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
             {STATUS_TABS.map((t) => (
-              <button
+              <div
                 key={t.id}
-                type="button"
-                onClick={() => {
-                  setStatus(t.id);
-                  setPage(0);
-                }}
-                className={`rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                  status === t.id
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
-                }`}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-left"
               >
-                <span
-                  className={`block text-[11px] font-medium ${
-                    status === t.id ? "text-white/70" : "text-slate-500"
-                  }`}
-                >
+                <span className="block text-[11px] font-medium text-slate-500">
                   {t.label}
                 </span>
-                <span className="block text-lg font-bold">
+                <span className="block text-lg font-bold tabular-nums text-slate-900">
                   {t.id === "ALL"
                     ? STATUS_TABS.filter((x) => x.id !== "ALL").reduce(
                         (sum, x) => sum + Number(stats?.[x.id] ?? 0),
@@ -517,7 +504,7 @@ export default function AdminPartnersPage() {
                       )
                     : stats?.[t.id] ?? 0}
                 </span>
-              </button>
+              </div>
             ))}
           </div>
         )}
@@ -537,7 +524,7 @@ export default function AdminPartnersPage() {
                 }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   status === t.id
-                    ? "bg-slate-900 text-white"
+                    ? "bg-rose-600 text-white"
                     : "text-slate-600 hover:bg-white"
                 }`}
               >
@@ -796,7 +783,7 @@ export default function AdminPartnersPage() {
               type="button"
               autoFocus
               onClick={() => setNotice(null)}
-              className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-slate-900 px-6 text-xs font-bold text-white hover:bg-slate-800"
+              className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-rose-600 px-6 text-xs font-bold text-white hover:bg-rose-700"
             >
               Đóng
             </button>
@@ -828,7 +815,7 @@ function SectionCard({ icon: Icon, title, children }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70">
           <Icon size={14} />
         </span>
         {title}
@@ -873,11 +860,11 @@ function DocPreview({ label, url }) {
         type="button"
         onClick={() => setOpen(true)}
         title={`Xem ${label}`}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-rose-400 hover:bg-rose-50/70 hover:text-rose-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
       >
         <FileText size={14} className="text-slate-500" />
         {label}
-        <span className="ml-1 inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+        <span className="ml-1 inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
           <Eye size={11} /> Xem
         </span>
       </button>

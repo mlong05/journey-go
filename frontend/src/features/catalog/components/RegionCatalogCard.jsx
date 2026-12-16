@@ -11,7 +11,7 @@ export default function RegionCatalogCard() {
     <CatalogCard
       service={regionService}
       Icon={Globe2}
-      accent="teal"
+      accent="rose"
       noun="khu vực"
       title="Quản Lý Khu Vực"
       description="Danh sách khu vực trong dropdown “Khu vực” khi đối tác tạo tour (cũng dùng cho điểm đến)."

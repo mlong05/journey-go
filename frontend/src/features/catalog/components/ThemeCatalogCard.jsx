@@ -11,7 +11,7 @@ export default function ThemeCatalogCard() {
     <CatalogCard
       service={themeService}
       Icon={Tags}
-      accent="indigo"
+      accent="rose"
       noun="chủ đề"
       title="Quản Lý Chủ Đề Tour"
       description="Danh sách chủ đề trong dropdown “Chủ đề” khi đối tác tạo tour."
