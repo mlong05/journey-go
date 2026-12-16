@@ -72,7 +72,12 @@ export default function TourStatusBanner({ tour, busy, onJumpNote, onDuplicate }
                 <li key={n.id ?? noteIdx}>
                   <button
                     type="button"
-                    onClick={() => onJumpNote({ step: n.step, stopIndex: idx >= 0 ? idx : null })}
+                    onClick={() => onJumpNote({
+                      step: n.step,
+                      stopIndex: idx >= 0 ? idx : null,
+                      stopId: n.stopId ?? null,
+                      field: n.field || null,
+                    })}
                     className="w-full text-left px-3 py-2 rounded-xl bg-white border border-orange-200/90 hover:border-orange-300 hover:bg-orange-50/30 text-xs flex items-start gap-2.5 transition-colors cursor-pointer"
                   >
                     <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2.5">

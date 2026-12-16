@@ -16,6 +16,7 @@ import ItineraryStep from "./steps/ItineraryStep";
 import ScheduleStep from "./steps/ScheduleStep";
 import ReviewStep from "./steps/ReviewStep";
 import StepNumber from "./StepNumber";
+import { useRevisionJump } from "./RevisionHighlight";
 
 const timeText = (d) => (d ? d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "");
 
@@ -136,6 +137,7 @@ export default function TourWizard({ tourId, initialStep }) {
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState("success");
   const [submitted, setSubmitted] = useState(false);
+  const [revisionTarget, setRevisionTarget] = useState(null);
   const { confirm, confirmDialog } = useConfirm();
   // Ô nội dung bước tự cuộn (layout đối tác khóa cuộn của trang) — dùng để cuộn về đầu khi đổi bước.
   const contentRef = useRef(null);
@@ -214,14 +216,27 @@ export default function TourWizard({ tourId, initialStep }) {
   const [attemptedSteps, setAttemptedSteps] = useState(() => new Set());
   const isDraft = status === "DRAFT";
   const stepShowsErrors = (key) => !isDraft || attemptedSteps.has(key);
+  const revisionNotes = useMemo(
+    () => (status === "CHANGES_REQUESTED" ? (tour?.latestReview?.notes || []) : []),
+    [status, tour?.latestReview?.notes],
+  );
 
-  const goTo = async (key, stopIndex = null) => {
+  const goTo = async (key, stopIndex = null, field = null, stopId = null) => {
     await flush();
     setStep(key);
     setGateNotice("");
-    setFocusStop(stopIndex != null ? { index: stopIndex, nonce: (focusSeq.current += 1) } : null);
-    contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    if (field) {
+      const nonce = (focusSeq.current += 1);
+      setRevisionTarget({ step: key, field, stopIndex, stopId, nonce });
+      setFocusStop(stopIndex != null ? { index: stopIndex, field, nonce } : null);
+    } else {
+      setRevisionTarget(null);
+      setFocusStop(stopIndex != null ? { index: stopIndex, nonce: (focusSeq.current += 1) } : null);
+      contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
+
+  useRevisionJump(contentRef, revisionTarget && revisionTarget.step !== "STOPS" ? revisionTarget : null);
 
   /** Số lỗi của một bước (bỏ ô xác nhận bản quyền — chỉ tích ở bước cuối khi gửi). */
   const countStepIssues = (list, key) =>
@@ -409,7 +424,7 @@ export default function TourWizard({ tourId, initialStep }) {
 
       <div className="shrink-0 empty:hidden">
         <TourStatusBanner tour={tour} busy={busy}
-          onJumpNote={(n) => goTo(n.step, n.stopIndex)}
+          onJumpNote={(n) => goTo(n.step, n.stopIndex, n.field, n.stopId)}
           onDuplicate={() => runAction(() => providerTourService.duplicate(tourId), "Đã tạo bản nháp mới")} />
       </div>
       {notice && (
@@ -451,6 +466,7 @@ export default function TourWizard({ tourId, initialStep }) {
             {WIZARD_STEPS.map((s, i) => {
               const active = s.key === step;
               const errors = stepShowsErrors(s.key) ? stepState[s.key] : 0;
+              const revCount = revisionNotes.filter((n) => n.step === s.key).length;
               const done = stepState[s.key] === 0 && i < WIZARD_STEPS.length - 1 && (i < stepIndex || !isDraft);
               const locked = !active && isLocked(i);
               return (
@@ -462,17 +478,27 @@ export default function TourWizard({ tourId, initialStep }) {
                   title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition active:scale-[0.98] cursor-pointer disabled:cursor-wait ${
                     active
-                      ? "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
+                      ? revCount > 0
+                        ? "bg-rose-50 text-rose-900 shadow-[inset_3px_0_0_0_#e11d48]"
+                        : "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
                       : locked
                         ? "text-slate-400 hover:bg-slate-50"
-                        : "hover:bg-slate-50 text-slate-600"
+                        : revCount > 0
+                          ? "border border-rose-300 bg-rose-50/70 text-rose-900 hover:bg-rose-50"
+                          : "hover:bg-slate-50 text-slate-600"
                   }`}
                 >
-                  <StepNumber n={i + 1} status={active ? (errors ? "error" : "active") : locked ? "locked" : errors ? "error" : done ? "done" : "idle"} />
+                  <StepNumber n={i + 1} status={active ? (errors || revCount > 0 ? "error" : "active") : locked ? "locked" : errors || revCount > 0 ? "error" : done ? "done" : "idle"} />
                   <span className="text-xs font-bold whitespace-nowrap">
                     <span className="hidden sm:inline">{s.label}</span><span className="sm:hidden">{s.short}</span>
                   </span>
-                  {errors > 0 && !active && !locked && <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline">{errors} lỗi</span>}
+                  {revCount > 0 ? (
+                    <span className="ml-auto rounded-full bg-rose-100 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hidden lg:inline">
+                      Cần sửa ({revCount})
+                    </span>
+                  ) : errors > 0 && !active && !locked && (
+                    <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline">{errors} lỗi</span>
+                  )}
                 </button>
               );
             })}
@@ -520,6 +546,8 @@ export default function TourWizard({ tourId, initialStep }) {
                   regions={regions}
                   themes={themes}
                   readOnly={contentReadOnly}
+                  revisionNotes={revisionNotes.filter((n) => n.step === "BASIC_INFO")}
+                  revisionTarget={revisionTarget?.step === "BASIC_INFO" ? revisionTarget : null}
                   onSave={(body) => handleQueueSave("BASIC_INFO", body)}
                 />
               )}
@@ -530,6 +558,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   showErrors={stepShowsErrors("PRICING")}
                   readOnly={pricingReadOnly}
                   isLive={isLive}
+                  revisionNotes={revisionNotes.filter((n) => n.step === "PRICING")}
                   onSave={(body) => handleQueueSave("PRICING", body)}
                 />
               )}
@@ -540,6 +569,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   showErrors={stepShowsErrors("STOPS")}
                   readOnly={contentReadOnly}
                   focus={focusStop}
+                  revisionNotes={revisionNotes.filter((n) => n.step === "STOPS")}
                   onFlush={flush}
                   onValidate={refreshIssues}
                   onSave={(body, onSaved) => handleQueueSave("STOPS", body, onSaved)}
@@ -550,6 +580,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   key={tour.tourId}
                   {...common}
                   readOnly={contentReadOnly}
+                  revisionNotes={revisionNotes.filter((n) => n.step === "ITINERARY")}
                   onSave={(body) => handleQueueSave("ITINERARY", body)}
                 />
               )}
@@ -560,6 +591,7 @@ export default function TourWizard({ tourId, initialStep }) {
                   showErrors={stepShowsErrors("SCHEDULE")}
                   readOnly={pricingReadOnly}
                   isLive={isLive}
+                  revisionNotes={revisionNotes.filter((n) => n.step === "SCHEDULE")}
                   onSave={(body) => handleQueueSave("SCHEDULE", body)}
                 />
               )}
