@@ -1,11 +1,12 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- ảnh tour đến từ nhiều nguồn (Cloudinary, Wikimedia) do đối tác nhập */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, CalendarDays, Loader2, AlertTriangle, Lock, UserRound, Timer, CreditCard, CheckCircle2, Ticket, Check, X, ChevronRight, ChevronDown,
+  ArrowLeft, ArrowRight, CalendarDays, Loader2, AlertTriangle, Lock, UsersRound, Timer, CreditCard, CheckCircle2, Ticket, Check, X, ChevronRight, Download, Upload, FileSpreadsheet, RotateCcw,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import TouristShell from "./TouristShell";
@@ -16,6 +17,11 @@ import { useTouristSession } from "../hooks/useTouristSession";
 import { usePurchasedBooking } from "../hooks/usePurchasedBooking";
 import { notifyPaymentCompleted, PaymentCountdown, usePendingBooking } from "./PendingBooking";
 import { GUEST_TYPES, ageAt, durationLabel, longDate, todayIso, tomorrowIso, vnd } from "../utils";
+import {
+  downloadPassengerTemplate,
+  formatGuestBreakdown,
+  parseAndValidatePassengerExcel,
+} from "../utils/passengerExcel";
 import { LimitedField } from "@/components/ui/LimitedField";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useGuestTypes } from "@/lib/guestTypes";
@@ -98,7 +104,51 @@ function birthDateBounds(experienceDate, meta) {
   return { min, max };
 }
 
-function validate(passengers, date, guestTypes, t) {
+function formatDateVn(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || "";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/**
+ * Tạo thông báo lỗi độ tuổi chi tiết khi tuổi tại NGÀY KHỞI HÀNH không khớp loại vé đã chọn.
+ *
+ * Đặc biệt phát hiện các trường hợp qua sinh nhật giữa ngày đặt và ngày đi tour
+ * (VD: hôm nay 11 tuổi — Trẻ em, nhưng đến ngày đi tròn 12 tuổi — Người lớn;
+ * hoặc Em bé 1→2 tuổi, Trẻ nhỏ 4→5 tuổi…) và nêu rõ chênh lệch giá vé nếu có.
+ */
+function buildAgeMismatchMessage({ birthDate, selectedMeta, date, today, guestTypes, prices, t }) {
+  const ageOnTour = ageAt(birthDate, date);
+  const ageToday = ageAt(birthDate, today);
+  const actualMeta = guestTypes.find((g) => ageOnTour >= g.min && ageOnTour <= g.max);
+  const dateVn = formatDateVn(date);
+
+  const selectedPriceRow = Array.isArray(prices) ? prices.find((x) => x.guestType === selectedMeta.type) : null;
+  const actualPriceRow = actualMeta && Array.isArray(prices) ? prices.find((x) => x.guestType === actualMeta.type) : null;
+  const priceHint =
+    actualPriceRow?.price != null && selectedPriceRow?.price != null && Number(actualPriceRow.price) !== Number(selectedPriceRow.price)
+      ? ` (giá ${vnd(actualPriceRow.price)} thay vì ${vnd(selectedPriceRow.price)})`
+      : "";
+
+  // Trường hợp hành khách hiện tại đúng tuổi loại vé đã chọn, nhưng qua sinh nhật trước ngày đi tour
+  if (
+    actualMeta &&
+    ageToday !== null &&
+    ageToday >= selectedMeta.min &&
+    ageToday <= selectedMeta.max &&
+    ageOnTour > selectedMeta.max
+  ) {
+    return `Hành khách hiện ${ageToday} tuổi (${selectedMeta.label}), nhưng đến ngày đi ${dateVn} sẽ qua sinh nhật và tròn ${ageOnTour} tuổi — thuộc loại vé ${actualMeta.label} (${actualMeta.age})${priceHint}. Vui lòng quay lại trang tour chọn đúng loại vé ${actualMeta.label}.`;
+  }
+
+  if (actualMeta && actualMeta.type !== selectedMeta.type) {
+    return `Vào ngày khởi hành ${dateVn}, hành khách ${ageOnTour} tuổi — thuộc loại vé ${actualMeta.label} (${actualMeta.age})${priceHint}, không khớp vé ${selectedMeta.label} (${selectedMeta.age}) đã chọn. Vui lòng kiểm tra lại ngày sinh hoặc đổi loại vé.`;
+  }
+
+  return t("checkout.errBirthDateAge", { label: selectedMeta.label, ageRange: selectedMeta.age, age: ageOnTour });
+}
+
+function validate(passengers, date, guestTypes, t, prices) {
   const today = todayIso();
   const errors = passengers.map(() => ({}));
   const seen = new Map();
@@ -116,11 +166,25 @@ function validate(passengers, date, guestTypes, t) {
       const age = ageAt(p.birthDate, date);
       computedAge = age;
       if (age === null || age < 0 || age > 120) e.birthDate = t("checkout.errBirthDateInvalid");
-      else if (age < meta.min || age > meta.max) e.birthDate = t("checkout.errBirthDateAge", { label: meta.label, ageRange: meta.age, age });
+      else if (age < meta.min || age > meta.max) {
+        e.birthDate = buildAgeMismatchMessage({
+          birthDate: p.birthDate,
+          selectedMeta: meta,
+          date,
+          today,
+          guestTypes,
+          prices,
+          t,
+        });
+        e.birthDateMismatch = true;
+      }
     }
-    // CCCD / Hộ chiếu: bắt buộc với hành khách >= 14 tuổi (hoặc ADULT khi chưa nhập ngày sinh), chống trùng trong cùng đơn.
+    // Chỉ Người lớn mới có trường Email & Số CCCD / Hộ chiếu; trẻ em/trẻ nhỏ/em bé bỏ qua.
+    if (p.guestType !== "ADULT") return;
+    // Trong nhóm Người lớn: từ đủ 14 tuổi trở lên (tại ngày đi tour) bắt buộc nhập CCCD/Hộ chiếu;
+    // từ 12 đến trước 14 tuổi (12–13 tuổi) không bắt buộc, nhưng nếu nhập thì phải đúng định dạng & không trùng.
     const idNum = normalizeIdentity(p.identityNumber);
-    const idRequired = computedAge !== null ? computedAge >= IDENTITY_REQUIRED_MIN_AGE : p.guestType === "ADULT";
+    const idRequired = computedAge === null || computedAge >= IDENTITY_REQUIRED_MIN_AGE;
     if (!idNum) {
       if (idRequired) e.identityNumber = t("checkout.errIdentityRequired");
     } else if (!IDENTITY_REGEX.test(idNum)) {
@@ -130,8 +194,6 @@ function validate(passengers, date, guestTypes, t) {
     } else {
       seenIds.set(idNum, i);
     }
-    // Chỉ người lớn có ô email; trẻ em/trẻ nhỏ/em bé không cần nên bỏ qua kiểm tra.
-    if (p.guestType !== "ADULT") return;
     const email = p.email.trim().toLowerCase();
     if (!email) e.email = t("checkout.errEmailRequired");
     else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) e.email = t("checkout.errEmailInvalid");
@@ -180,14 +242,31 @@ function CheckoutForm({ tourId }) {
       return "";
     }
   });
-  // Accordion: mở sẵn toàn bộ nếu <= 2 khách; nếu đoàn đông (> 2 khách) mặc định chỉ mở hành khách đầu tiên.
-  const [expandedIndexes, setExpandedIndexes] = useState(() => (
-    rawPassengers.length <= 2
-      ? new Set(rawPassengers.map((_, idx) => idx))
-      : new Set([0])
-  ));
+  const [passengerModalOpen, setPassengerModalOpen] = useState(false);
+  const [modalFocusIdx, setModalFocusIdx] = useState(null);
   const [passengerFilter, setPassengerFilter] = useState("ALL"); // "ALL" | "INCOMPLETE"
+  const [modalFilter, setModalFilter] = useState("ALL"); // "ALL" | "INCOMPLETE"
   const [touched, setTouched] = useState(false);
+  // Theo dõi từng trường đã rời khỏi (onBlur) dạng `${index}:${field}` để báo lỗi NGAY khi nhập sai.
+  const [touchedFields, setTouchedFields] = useState({});
+  // Lưu lỗi ngày sinh vừa bị xóa sạch khi người dùng nhập ngày sai (VD: 11/11/1111, 31/02/2000, lệch tuổi)
+  // để sau khi xóa trắng ô input vẫn hiển thị đúng thông báo lỗi thay vì chỉ báo "Nhập ngày sinh".
+  const [rejectedBirth, setRejectedBirth] = useState({});
+  const markFieldTouched = useCallback((idx, field) => {
+    const key = `${idx}:${field}`;
+    setTouchedFields((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }, []);
+  const clearRejectedBirth = useCallback((idx) => {
+    setRejectedBirth((prev) => {
+      if (!prev[idx]) return prev;
+      const next = { ...prev };
+      delete next[idx];
+      return next;
+    });
+  }, []);
+  const excelInputRef = useRef(null);
+  const [excelBusy, setExcelBusy] = useState(""); // "" | "template" | "import"
+  const [excelFeedback, setExcelFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pendingActionBusy, setPendingActionBusy] = useState("");
   const [error, setError] = useState("");
@@ -388,7 +467,10 @@ function CheckoutForm({ tourId }) {
     setVoucherError("");
     setVoucherInput("");
   };
-  const errors = useMemo(() => validate(passengers, date, guestTypes, t), [passengers, date, guestTypes, t]);
+  const errors = useMemo(
+    () => validate(passengers, date, guestTypes, t, tour?.prices),
+    [passengers, date, guestTypes, t, tour?.prices],
+  );
   const hasErrors = errors.some((e) => Object.keys(e).length);
   const completedCount = errors.filter((e) => Object.keys(e).length === 0).length;
   const requiredSeats = !tour?.prices?.length
@@ -406,17 +488,163 @@ function CheckoutForm({ tourId }) {
     setPassengers((list) => list.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   };
 
-  const toggleExpanded = (idx) => {
-    setExpandedIndexes((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
+  const openPassengerModal = useCallback((focusIdx = 0, { filter = "ALL" } = {}) => {
+    setModalFilter(filter);
+    setModalFocusIdx(focusIdx);
+    setPassengerModalOpen(true);
+  }, []);
+
+  const closePassengerModal = useCallback(() => {
+    setPassengerModalOpen(false);
+    setModalFocusIdx(null);
+  }, []);
+
+  // Khoá cuộn nền & hỗ trợ phím Esc khi đang mở modal nhập thông tin hành khách.
+  useEffect(() => {
+    if (!passengerModalOpen || typeof window === "undefined") return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") closePassengerModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [passengerModalOpen, closePassengerModal]);
+
+  // Khi mở modal từ dòng #k, tự động cuộn mượt bên trong modal đến đúng hành khách #k và focus vào ô cần nhập
+  // (chỉ focus khi người dùng chưa chủ động bấm vào một ô nào bên trong modal).
+  useEffect(() => {
+    if (!passengerModalOpen || modalFocusIdx == null || typeof document === "undefined") return undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      const block = document.getElementById(`modal-passenger-${modalFocusIdx}`);
+      if (!block) return;
+      block.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      const dialog = block.closest("[role=dialog]");
+      if (dialog?.contains(document.activeElement)) return;
+      const inputs = Array.from(block.querySelectorAll("input:not([disabled]):not([type=radio])"));
+      const targetInput =
+        block.querySelector("[aria-invalid=true]") ||
+        inputs.find((el) => !el.value) ||
+        inputs[0];
+      targetInput?.focus?.({ preventScroll: true });
     });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [passengerModalOpen, modalFocusIdx]);
+
+  const handleResetModalPassengers = () => {
+    if (formLocked) return;
+    setPassengers((list) =>
+      list.map((p) => ({
+        ...p,
+        fullName: p.isBooker ? (user?.fullName || "") : "",
+        fullNameEdited: false,
+        birthDate: "",
+        gender: DEFAULT_GENDER,
+        email: p.isBooker && user?.email?.trim() ? user.email : "",
+        identityNumber: "",
+      })),
+    );
+    setTouchedFields({});
+    setRejectedBirth({});
+    setExcelFeedback(null);
   };
-  const allExpanded = passengers.length > 0 && expandedIndexes.size >= passengers.length;
-  const toggleExpandAll = () => {
-    setExpandedIndexes(allExpanded ? new Set() : new Set(passengers.map((_, idx) => idx)));
+
+  const handleDownloadExcelTemplate = async () => {
+    if (excelBusy) return;
+    setExcelBusy("template");
+    setExcelFeedback(null);
+    try {
+      await downloadPassengerTemplate({
+        tourId,
+        passengers,
+        guestTypes,
+        experienceDate: date,
+        tourTitle: tour?.title || "",
+        bookerEmail: user?.email?.trim() || "",
+      });
+    } catch {
+      setExcelFeedback({
+        type: "error",
+        title: "Không thể tạo file Excel mẫu.",
+        items: ["Vui lòng thử lại sau giây lát."],
+      });
+    } finally {
+      setExcelBusy("");
+    }
+  };
+
+  const handleImportExcel = async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file || formLocked) return;
+    setExcelBusy("import");
+    setExcelFeedback(null);
+    try {
+      const result = await parseAndValidatePassengerExcel({
+        file,
+        expectedPassengers: passengers,
+        guestTypes,
+        experienceDate: date,
+        bookerEmail: user?.email?.trim() || "",
+      });
+
+      if (!result.ok) {
+        setExcelFeedback({
+          type: "error",
+          title: "Không thể nhập danh sách từ file Excel",
+          items: result.blockingErrors,
+        });
+        return;
+      }
+
+      setPassengers(result.passengers);
+      setRejectedBirth({});
+      // Đánh dấu đã chạm toàn bộ các trường của mọi hành khách vừa nhập (hoặc còn thiếu) để hiện lỗi ngay
+      const nextTouched = {};
+      result.passengers.forEach((p, idx) => {
+        const hasAny = Boolean(p.fullName?.trim() || p.birthDate || p.email?.trim() || p.identityNumber?.trim());
+        if (hasAny || result.faultyIndexes.includes(idx)) {
+          ["fullName", "birthDate", "gender", "email", "identityNumber"].forEach((f) => {
+            nextTouched[`${idx}:${f}`] = true;
+          });
+        }
+      });
+      setTouchedFields((prev) => ({ ...prev, ...nextTouched }));
+
+      const combinedIssues = [...result.warnings, ...result.rowErrors];
+      if (result.rowErrors.length > 0 || result.warnings.length > 0) {
+        if (result.faultyIndexes.length > 0) {
+          setPassengerFilter("INCOMPLETE");
+        }
+        setExcelFeedback({
+          type: "warning",
+          title:
+            result.rowErrors.length > 0
+              ? `Đã điền ${result.importedCount}/${result.expectedCount} hành khách — còn ${result.rowErrors.length} lỗi cần kiểm tra`
+              : `Đã điền ${result.importedCount}/${result.expectedCount} hành khách từ Excel`,
+          items: combinedIssues,
+          firstFaultyIdx: result.faultyIndexes[0] ?? null,
+        });
+      } else {
+        setPassengerFilter("ALL");
+        setExcelFeedback({
+          type: "success",
+          title: `Đã nhập thành công ${result.importedCount}/${result.expectedCount} hành khách từ file Excel — toàn bộ thông tin đều hợp lệ.`,
+          items: [],
+        });
+      }
+    } catch {
+      setExcelFeedback({
+        type: "error",
+        title: "Không thể xử lý file Excel",
+        items: ["Đã xảy ra lỗi không mong muốn khi đọc file. Vui lòng thử lại bằng file mẫu."],
+      });
+    } finally {
+      setExcelBusy("");
+    }
   };
 
   const cancelPendingBooking = async () => {
@@ -459,11 +687,7 @@ function CheckoutForm({ tourId }) {
     if (!pendingBooking && hasErrors) {
       const firstErrIdx = errors.findIndex((er) => Object.keys(er).length > 0);
       if (firstErrIdx >= 0) {
-        setExpandedIndexes((prev) => new Set(prev).add(firstErrIdx));
-        setTimeout(() => {
-          document.querySelector("[aria-invalid=true]")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-          document.querySelector("[aria-invalid=true]")?.focus();
-        }, 40);
+        openPassengerModal(firstErrIdx, { filter: "ALL" });
       }
       return;
     }
@@ -484,7 +708,7 @@ function CheckoutForm({ tourId }) {
           fullName: p.fullName.trim(), birthDate: p.birthDate, gender: p.gender,
           email: p.guestType === "ADULT" ? p.email.trim() || null : null,
           guestType: p.guestType,
-          identityNumber: normalizeIdentity(p.identityNumber) || null,
+          identityNumber: p.guestType === "ADULT" ? normalizeIdentity(p.identityNumber) || null : null,
         })),
       });
       setPendingBooking(booking);
@@ -555,7 +779,235 @@ function CheckoutForm({ tourId }) {
     return <div className="flex justify-center gap-2 py-24 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />{t("checkout.checking")}</div>;
   }
 
-  const typeIndex = {};
+  const handleBirthDateChange = (i, e) => {
+    if (formLocked) return;
+    const el = e.currentTarget;
+    const val = e.target.value;
+    clearRejectedBirth(i);
+
+    if (!val) {
+      set(i, { birthDate: "" });
+      return;
+    }
+
+    // Chỉ kiểm tra & xóa tự động ngay khi đã nhập đủ năm 4 chữ số (>= 1000),
+    // tránh cắt ngang khi trình duyệt đang gõ dở từng chữ số của năm (VD: 2 → 0002 → 0020 → 0200 → 2000).
+    const yearMatch = /^(\d{4})-\d{2}-\d{2}$/.exec(val);
+    const yearNum = yearMatch ? Number(yearMatch[1]) : 0;
+    if (yearNum >= 1000) {
+      const today = todayIso();
+      const meta = guestTypes.find((g) => g.type === passengers[i]?.guestType);
+      const age = ageAt(val, date);
+      let immediateErr = "";
+      let mismatch = false;
+
+      if (val > today || age === null || age < 0 || age > 120) {
+        immediateErr = t("checkout.errBirthDateInvalid");
+      } else if (meta && (age < meta.min || age > meta.max)) {
+        immediateErr = buildAgeMismatchMessage({
+          birthDate: val,
+          selectedMeta: meta,
+          date,
+          today,
+          guestTypes,
+          prices: tour?.prices,
+          t,
+        });
+        mismatch = true;
+      }
+
+      if (immediateErr) {
+        if (el) el.value = "";
+        set(i, { birthDate: "" });
+        markFieldTouched(i, "birthDate");
+        setRejectedBirth((prev) => ({ ...prev, [i]: { message: immediateErr, mismatch } }));
+        return;
+      }
+    }
+
+    set(i, { birthDate: val });
+  };
+
+  const handleBirthDateBlur = (i, e) => {
+    markFieldTouched(i, "birthDate");
+    if (formLocked) return;
+    const el = e.currentTarget;
+    const isBadInput = Boolean(el?.validity?.badInput);
+    const currentBirth = passengers[i]?.birthDate || "";
+    const currentErr = errors[i]?.birthDate;
+
+    // Dự phòng trên onBlur cho các trường hợp năm < 1000 (VD: 0500) hoặc ngày lịch không tồn tại (31/02/2000 → badInput)
+    if (isBadInput || (currentBirth && currentErr)) {
+      const message = isBadInput ? t("checkout.errBirthDateInvalid") : currentErr;
+      const mismatch = !isBadInput && Boolean(errors[i]?.birthDateMismatch);
+      if (el) el.value = "";
+      set(i, { birthDate: "" });
+      setRejectedBirth((prev) => ({ ...prev, [i]: { message, mismatch } }));
+    }
+  };
+
+  // Tạo hàm render các ô nhập của 1 hành khách bên trong Modal nhập tập trung (đồng bộ cho mọi số lượng khách).
+  const renderPassengerInputs = (p, i) => {
+    const meta = guestTypes.find((g) => g.type === p.guestType);
+    const rowErrs = errors[i] || {};
+    const fieldErr = (f) => ((touched || Boolean(touchedFields[`${i}:${f}`])) ? rowErrs[f] : "");
+    const fullNameErr = fieldErr("fullName");
+    const rejectedInfo = !p.birthDate ? rejectedBirth[i] : null;
+    const birthErr = rejectedInfo?.message
+      || ((touched || Boolean(touchedFields[`${i}:birthDate`]) || Boolean(p.birthDate)) ? rowErrs.birthDate : "");
+    const birthMismatch = Boolean(rejectedInfo?.mismatch || rowErrs.birthDateMismatch);
+    const genderErr = fieldErr("gender");
+    const emailErr = fieldErr("email");
+    const identityErr = fieldErr("identityNumber");
+    const birthRange = birthDateBounds(date, meta);
+    const id = (f) => `p${i}-${f}`;
+    const lockBookerName = formLocked;
+    const lockBookerEmail = formLocked || Boolean(p.isBooker && user?.email?.trim());
+
+    return (
+      <>
+        {p.isBooker && lockBookerEmail && (
+          <p className="mb-3 flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+            <Lock size={12} className="shrink-0 text-slate-400" />
+            <span>{t("checkout.bookerLockedNote")}</span>
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor={id("name")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.fullName")}</label>
+            <LimitedField
+              as="input"
+              limit={200}
+              id={id("name")}
+              className={lockBookerName ? lockedInput : input}
+              value={p.fullName}
+              disabled={lockBookerName}
+              readOnly={lockBookerName}
+              onChange={(e) => { if (!lockBookerName) set(i, { fullName: e.target.value, fullNameEdited: true }); }}
+              onBlur={() => markFieldTouched(i, "fullName")}
+              aria-invalid={Boolean(fullNameErr)}
+              autoComplete={p.isBooker ? "name" : "off"}
+            />
+            {fullNameErr && <p className="mt-1 text-xs font-semibold text-rose-600">{fullNameErr}</p>}
+          </div>
+          <div>
+            <label htmlFor={id("birth")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.birthDate")}</label>
+            <input
+              id={id("birth")}
+              type="date"
+              className={formLocked ? lockedInput : input}
+              value={p.birthDate}
+              disabled={formLocked}
+              min={birthRange.min}
+              max={birthRange.max}
+              onChange={(e) => handleBirthDateChange(i, e)}
+              onBlur={(e) => handleBirthDateBlur(i, e)}
+              aria-invalid={Boolean(birthErr)}
+            />
+            {birthErr && (
+              <div className="mt-1 space-y-1">
+                <p className="text-xs font-semibold text-rose-600">{birthErr}</p>
+                {birthMismatch && (
+                  <Link
+                    href={ROUTES.TOUR_DETAIL(tourId)}
+                    onClick={closePassengerModal}
+                    className="inline-block text-xs font-bold text-teal-700 underline underline-offset-2 hover:text-teal-900"
+                  >
+                    Quay lại trang tour để đổi loại vé →
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+          <div>
+            <span id={id("gender")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.genderLabel")}</span>
+            <div
+              className="flex gap-2"
+              role="radiogroup"
+              aria-labelledby={id("gender")}
+              aria-invalid={Boolean(genderErr)}
+              onBlur={() => markFieldTouched(i, "gender")}
+            >
+              {GENDER_CODES.map((v) => (
+                <label key={v} className={`flex-1 rounded-xl border px-3 py-2.5 text-center text-sm font-semibold ${formLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${p.gender === v ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 text-slate-700"}`}>
+                  <input type="radio" name={id("gender")} value={v} checked={p.gender === v} disabled={formLocked} onChange={() => { set(i, { gender: v }); markFieldTouched(i, "gender"); }} className="sr-only" />{t(`checkout.gender.${v}`)}
+                </label>
+              ))}
+            </div>
+            {genderErr && <p className="mt-1 text-xs font-semibold text-rose-600">{genderErr}</p>}
+          </div>
+          {p.guestType === "ADULT" && (
+            <div className="sm:col-span-1">
+              <label htmlFor={id("email")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.email")}</label>
+              <input
+                id={id("email")}
+                type="email"
+                className={lockBookerEmail ? lockedInput : input}
+                value={p.email}
+                disabled={lockBookerEmail}
+                readOnly={lockBookerEmail}
+                onChange={(e) => { if (!lockBookerEmail) set(i, { email: e.target.value }); }}
+                onBlur={() => markFieldTouched(i, "email")}
+                aria-invalid={Boolean(emailErr)}
+                autoComplete={p.isBooker ? "email" : "off"}
+              />
+              {emailErr && <p className="mt-1 text-xs font-semibold text-rose-600">{emailErr}</p>}
+            </div>
+          )}
+          {p.guestType === "ADULT" && (() => {
+            const adultAge = p.birthDate ? ageAt(p.birthDate, date) : null;
+            const isAdultUnder14 = adultAge !== null && adultAge >= 12 && adultAge < IDENTITY_REQUIRED_MIN_AGE;
+            return (
+              <div className="sm:col-span-1">
+                <label htmlFor={id("identity")} className="mb-1 block text-xs font-bold text-slate-600">
+                  {t("checkout.identityNumber")}
+                  {isAdultUnder14 ? (
+                    <span className="ml-1 font-normal text-slate-400">({t("checkout.identityOptionalHint")})</span>
+                  ) : (
+                    <span className="ml-0.5 text-rose-600">*</span>
+                  )}
+                </label>
+                <input
+                  id={id("identity")}
+                  type="text"
+                  maxLength={30}
+                  disabled={formLocked}
+                  placeholder={t("checkout.identityPlaceholder")}
+                  className={`${formLocked ? lockedInput : input} font-mono uppercase`}
+                  value={p.identityNumber || ""}
+                  onChange={(e) => set(i, { identityNumber: e.target.value.toUpperCase() })}
+                  onBlur={() => markFieldTouched(i, "identityNumber")}
+                  aria-invalid={Boolean(identityErr)}
+                  autoComplete="off"
+                />
+                {identityErr && <p className="mt-1 text-xs font-semibold text-rose-600">{identityErr}</p>}
+              </div>
+            );
+          })()}
+        </div>
+      </>
+    );
+  };
+
+  // Nhóm hành khách theo loại vé (Người lớn, Trẻ em, Trẻ nhỏ, Em bé) kèm số thứ tự từng nhóm.
+  const groupedPassengers = (() => {
+    const groups = [];
+    guestTypes.forEach((meta) => {
+      const items = [];
+      let numInGroup = 0;
+      passengers.forEach((p, idx) => {
+        if (p.guestType === meta.type) {
+          numInGroup += 1;
+          items.push({ passenger: p, index: idx, groupNumber: numInGroup });
+        }
+      });
+      if (items.length > 0) {
+        groups.push({ meta, items, birthRange: birthDateBounds(date, meta) });
+      }
+    });
+    return groups;
+  })();
+
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-page px-4 py-6 sm:px-6 lg:px-8 lg:pt-0">
       {confirmDialog}
@@ -631,209 +1083,259 @@ function CheckoutForm({ tourId }) {
           <h1 className="text-[26px] font-extrabold tracking-tight text-slate-900">{t("checkout.passengerInfo")}</h1>
           <p className="mt-1 text-sm text-slate-500">{t("checkout.passengerInfoDesc")}</p>
 
-          {/* Thanh tiến độ & bộ lọc nhanh cho đoàn nhiều hành khách (VD 18 người). */}
-          {passengers.length > 2 && (
-            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-slate-800">
-                  Đã điền đủ <span className="text-teal-700 tabular-nums">{completedCount}/{passengers.length}</span> hành khách
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
+          {/* Thanh tiến độ & bộ lọc nhanh đồng bộ cho mọi số lượng hành khách (1, 2, 3+ khách). */}
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800">
+                Đã điền đủ <span className="text-teal-700 tabular-nums">{completedCount}/{passengers.length}</span> hành khách
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPassengerFilter("ALL")}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold transition ${
+                    passengerFilter === "ALL" ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Tất cả ({passengers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPassengerFilter("INCOMPLETE")}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold transition ${
+                    passengerFilter === "INCOMPLETE" ? "bg-amber-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Chưa hoàn tất ({passengers.length - completedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstIncomplete = errors.findIndex((er) => Object.keys(er).length > 0);
+                    openPassengerModal(firstIncomplete >= 0 ? firstIncomplete : 0, { filter: "ALL" });
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-teal-50 px-2.5 py-1 font-bold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
+                >
+                  {passengers.length > 1 ? "Mở form nhập tất cả" : "Mở form nhập"}
+                  <ArrowRight size={12} />
+                </button>
+              </div>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-teal-600 transition-all duration-300"
+                style={{ width: `${Math.round((completedCount / passengers.length) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Nhập nhanh từ Excel — CHỈ hiện khi đơn có trên 3 hành khách (> 3). */}
+          {passengers.length > 3 && (
+            <div className="mt-3 rounded-2xl border border-teal-200/80 bg-teal-50/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-teal-700/10 text-teal-700">
+                    <FileSpreadsheet size={16} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900">
+                      Nhập nhanh danh sách hành khách từ Excel
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                      Đoàn {passengers.length} khách ({formatGuestBreakdown(passengers, guestTypes)}). Tải file mẫu đúng cơ cấu rồi nhập lại để điền tự động.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPassengerFilter("ALL")}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold transition ${
-                      passengerFilter === "ALL" ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
+                    disabled={Boolean(excelBusy)}
+                    onClick={handleDownloadExcelTemplate}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300 bg-white px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Tất cả ({passengers.length})
+                    {excelBusy === "template" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                    Tải mẫu
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPassengerFilter("INCOMPLETE")}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold transition ${
-                      passengerFilter === "INCOMPLETE" ? "bg-amber-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
+                    disabled={Boolean(excelBusy) || formLocked}
+                    onClick={() => excelInputRef.current?.click()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Chưa hoàn tất ({passengers.length - completedCount})
+                    {excelBusy === "import" ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                    Nhập Excel
                   </button>
-                  <button
-                    type="button"
-                    onClick={toggleExpandAll}
-                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700"
-                  >
-                    {allExpanded ? "Thu gọn tất cả" : "Mở rộng tất cả"}
-                  </button>
+                  <input
+                    ref={excelInputRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    aria-label="Chọn file Excel danh sách hành khách"
+                    className="hidden"
+                    disabled={Boolean(excelBusy) || formLocked}
+                    onChange={handleImportExcel}
+                  />
                 </div>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+
+              {excelFeedback && (
                 <div
-                  className="h-full rounded-full bg-teal-600 transition-all duration-300"
-                  style={{ width: `${Math.round((completedCount / passengers.length) * 100)}%` }}
-                />
-              </div>
+                  role={excelFeedback.type === "success" ? "status" : "alert"}
+                  className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${
+                    excelFeedback.type === "error"
+                      ? "border-rose-200 bg-rose-50 text-rose-800"
+                      : excelFeedback.type === "warning"
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="flex items-start gap-1.5 font-bold">
+                      {excelFeedback.type === "success" ? (
+                        <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600" />
+                      ) : (
+                        <AlertTriangle
+                          size={14}
+                          className={`mt-0.5 shrink-0 ${excelFeedback.type === "error" ? "text-rose-600" : "text-amber-600"}`}
+                        />
+                      )}
+                      <span>{excelFeedback.title}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setExcelFeedback(null)}
+                      aria-label="Đóng thông báo nhập Excel"
+                      className="shrink-0 cursor-pointer rounded-md p-0.5 opacity-70 hover:opacity-100"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  {excelFeedback.items?.length > 0 && (
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[11.5px] leading-relaxed">
+                      {excelFeedback.items.slice(0, 8).map((msg, idx) => (
+                        <li key={idx}>{msg}</li>
+                      ))}
+                      {excelFeedback.items.length > 8 && (
+                        <li className="font-semibold">
+                          …và {excelFeedback.items.length - 8} lỗi / cảnh báo khác (bấm vào từng dòng hành khách bên dưới để sửa nhanh).
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                  {excelFeedback.type === "warning" && excelFeedback.firstFaultyIdx != null && (
+                    <button
+                      type="button"
+                      onClick={() => openPassengerModal(excelFeedback.firstFaultyIdx, { filter: "INCOMPLETE" })}
+                      className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+                    >
+                      Mở form sửa các hành khách chưa hợp lệ
+                      <ArrowRight size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           <div className="mt-4 space-y-3">
-          {passengers.map((p, i) => {
-            const meta = guestTypes.find((g) => g.type === p.guestType);
-            typeIndex[p.guestType] = (typeIndex[p.guestType] || 0) + 1;
-            const err = touched ? errors[i] : {};
-            const isComplete = Object.keys(errors[i] || {}).length === 0;
-            const hasVisibleErr = touched && Object.keys(err).length > 0;
-            const isExpanded = passengers.length <= 2 || expandedIndexes.has(i);
-            // Giữ thẻ đang mở không biến mất đột ngột ngay giữa lúc người dùng đang gõ ký tự cuối.
-            if (passengerFilter === "INCOMPLETE" && isComplete && !isExpanded) return null;
-            const birthErr = (touched || Boolean(p.birthDate)) ? errors[i]?.birthDate : "";
-            const birthRange = birthDateBounds(date, meta);
-            const id = (f) => `p${i}-${f}`;
-            // Chỉ khoá email của người đặt (họ tên cho phép sửa khớp CCCD/Hộ chiếu).
-            const lockBookerName = formLocked;
-            const lockBookerEmail = formLocked || Boolean(p.isBooker && user?.email?.trim());
-            return (
-              <fieldset key={i} className={`rounded-3xl border bg-white transition ${hasVisibleErr ? "border-rose-300" : isComplete ? "border-emerald-200/90" : "border-slate-200"}`}>
-                <legend className="sr-only">{t("checkout.passengerLegend", { index: i + 1 })}</legend>
-                <div
-                  role={passengers.length > 2 ? "button" : undefined}
-                  tabIndex={passengers.length > 2 ? 0 : undefined}
-                  aria-expanded={passengers.length > 2 ? isExpanded : undefined}
-                  onClick={passengers.length > 2 ? () => toggleExpanded(i) : undefined}
-                  onKeyDown={passengers.length > 2 ? (ev) => {
-                    if (ev.key === "Enter" || ev.key === " ") {
-                      ev.preventDefault();
-                      toggleExpanded(i);
-                    }
-                  } : undefined}
-                  className={`flex flex-wrap items-center gap-2 p-4 sm:px-5 ${passengers.length > 2 ? "cursor-pointer select-none hover:bg-slate-50/70 rounded-3xl" : "pb-0"}`}
-                >
-                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${isComplete ? "bg-emerald-50 text-emerald-700" : hasVisibleErr ? "bg-rose-50 text-rose-600" : "bg-teal-50 text-teal-700"}`}>
-                    {isComplete ? <Check size={15} /> : <UserRound size={16} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-bold text-slate-900">{meta.label} {typeIndex[p.guestType]}</p>
-                      <span className="text-xs text-slate-500">· {meta.age}</span>
-                      {p.isBooker && <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">{t("checkout.bookerBadge")}</span>}
+            {/* ── Danh sách gọn theo từng nhóm loại khách (đồng bộ cho 1, 2, 3+ khách); bấm vào từng dòng mở Modal nhập tập trung ── */}
+            <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-5">
+              {groupedPassengers.map(({ meta, items }) => {
+                const visibleItems = items.filter(({ index }) => {
+                  const isComplete = Object.keys(errors[index] || {}).length === 0;
+                  return !(passengerFilter === "INCOMPLETE" && isComplete);
+                });
+                if (!visibleItems.length) return null;
+                return (
+                  <section key={meta.type} className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <UsersRound size={16} className="shrink-0 text-teal-700" />
+                      <h2 className="font-extrabold text-slate-900">{meta.label}</h2>
+                      <span className="text-xs text-slate-500">({meta.age})</span>
                     </div>
-                    {!isExpanded && (
-                      <p className="mt-0.5 truncate text-xs text-slate-500">
-                        {p.fullName.trim() || "Chưa nhập họ tên"}
-                        {p.birthDate ? ` · ${p.birthDate}` : ""}
-                        {p.identityNumber ? ` · ${p.identityNumber}` : ""}
-                      </p>
-                    )}
-                  </div>
-                  {passengers.length > 2 && (
-                    <div className="flex items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        isComplete
-                          ? "bg-emerald-50 text-emerald-700"
-                          : hasVisibleErr
-                            ? "bg-rose-50 text-rose-700"
-                            : "bg-slate-100 text-slate-500"
-                      }`}>
-                        {isComplete ? "Đủ thông tin" : hasVisibleErr ? "Cần kiểm tra" : "Chưa xong"}
-                      </span>
-                      <ChevronDown size={16} className={`text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
-                    </div>
-                  )}
-                </div>
-                {isExpanded && (
-                <div className="px-5 pb-5 pt-3">
-                {p.isBooker && lockBookerEmail && (
-                  <p className="mb-3 flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                    <Lock size={12} className="shrink-0 text-slate-400" />
-                    <span>{t("checkout.bookerLockedNote")}</span>
-                  </p>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label htmlFor={id("name")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.fullName")}</label>
-                    <LimitedField
-                      as="input"
-                      limit={200}
-                      id={id("name")}
-                      className={lockBookerName ? lockedInput : input}
-                      value={p.fullName}
-                      disabled={lockBookerName}
-                      readOnly={lockBookerName}
-                      onChange={(e) => { if (!lockBookerName) set(i, { fullName: e.target.value, fullNameEdited: true }); }}
-                      aria-invalid={Boolean(err.fullName)}
-                      autoComplete={p.isBooker ? "name" : "off"}
-                    />
-                    {err.fullName && <p className="mt-1 text-xs font-semibold text-rose-600">{err.fullName}</p>}
-                  </div>
-                  <div>
-                    <label htmlFor={id("birth")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.birthDate")}</label>
-                    <input
-                      id={id("birth")}
-                      type="date"
-                      className={formLocked ? lockedInput : input}
-                      value={p.birthDate}
-                      disabled={formLocked}
-                      min={birthRange.min}
-                      max={birthRange.max}
-                      onChange={(e) => set(i, { birthDate: e.target.value })}
-                      aria-invalid={Boolean(birthErr)}
-                    />
-                    {birthErr && <p className="mt-1 text-xs font-semibold text-rose-600">{birthErr}</p>}
-                  </div>
-                  <div>
-                    <span id={id("gender")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.genderLabel")}</span>
-                    <div className="flex gap-2" role="radiogroup" aria-labelledby={id("gender")} aria-invalid={Boolean(err.gender)}>
-                      {GENDER_CODES.map((v) => (
-                        <label key={v} className={`flex-1 rounded-xl border px-3 py-2.5 text-center text-sm font-semibold ${formLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${p.gender === v ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 text-slate-700"}`}>
-                          <input type="radio" name={id("gender")} value={v} checked={p.gender === v} disabled={formLocked} onChange={() => set(i, { gender: v })} className="sr-only" />{t(`checkout.gender.${v}`)}
-                        </label>
-                      ))}
-                    </div>
-                    {err.gender && <p className="mt-1 text-xs font-semibold text-rose-600">{err.gender}</p>}
-                  </div>
-                  {p.guestType === "ADULT" && (
-                    <div className="sm:col-span-2">
-                      <label htmlFor={id("email")} className="mb-1 block text-xs font-bold text-slate-600">{t("checkout.email")}</label>
-                      <input
-                        id={id("email")}
-                        type="email"
-                        className={lockBookerEmail ? lockedInput : input}
-                        value={p.email}
-                        disabled={lockBookerEmail}
-                        readOnly={lockBookerEmail}
-                        onChange={(e) => { if (!lockBookerEmail) set(i, { email: e.target.value }); }}
-                        aria-invalid={Boolean(err.email)}
-                        autoComplete={p.isBooker ? "email" : "off"}
-                      />
-                      {err.email && <p className="mt-1 text-xs font-semibold text-rose-600">{err.email}</p>}
-                    </div>
-                  )}
-                  <div className="sm:col-span-2">
-                    <label htmlFor={id("identity")} className="mb-1 block text-xs font-bold text-slate-600">
-                      {t("checkout.identityNumber")}
-                      {p.guestType !== "ADULT" && (
-                        <span className="ml-1 font-normal text-slate-400">({t("checkout.identityOptionalHint")})</span>
-                      )}
-                    </label>
-                    <input
-                      id={id("identity")}
-                      type="text"
-                      maxLength={30}
-                      disabled={formLocked}
-                      placeholder={t("checkout.identityPlaceholder")}
-                      className={`${formLocked ? lockedInput : input} font-mono uppercase`}
-                      value={p.identityNumber || ""}
-                      onChange={(e) => set(i, { identityNumber: e.target.value.toUpperCase() })}
-                      aria-invalid={Boolean(err.identityNumber)}
-                      autoComplete="off"
-                    />
-                    {err.identityNumber && <p className="mt-1 text-xs font-semibold text-rose-600">{err.identityNumber}</p>}
-                  </div>
-                </div>
-                </div>
-                )}
-              </fieldset>
-            );
-          })}
+                    <ul className="space-y-2">
+                      {visibleItems.map(({ passenger: p, index: i, groupNumber }) => {
+                        const rowErrs = errors[i] || {};
+                        const fieldErr = (f) => ((touched || Boolean(touchedFields[`${i}:${f}`])) ? rowErrs[f] : "");
+                        const hasVisibleErr = Boolean(
+                          fieldErr("fullName")
+                          || ((touched || Boolean(touchedFields[`${i}:birthDate`]) || Boolean(p.birthDate)) ? rowErrs.birthDate : "")
+                          || fieldErr("gender")
+                          || fieldErr("email")
+                          || fieldErr("identityNumber"),
+                        );
+                        const isComplete = Object.keys(rowErrs).length === 0;
+                        const summaryParts = [
+                          p.fullName.trim(),
+                          p.birthDate ? formatDateVn(p.birthDate) : "",
+                          p.guestType === "ADULT" ? p.identityNumber : "",
+                        ].filter(Boolean);
+
+                        return (
+                          <li key={i} className="flex items-center gap-2.5">
+                            <span className="w-8 shrink-0 text-xs font-extrabold tabular-nums text-slate-500">
+                              #{groupNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openPassengerModal(i, { filter: "ALL" })}
+                              className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+                                hasVisibleErr
+                                  ? "border-rose-300 bg-rose-50/40 hover:border-rose-400"
+                                  : isComplete
+                                    ? "border-emerald-200 bg-emerald-50/30 hover:border-emerald-300"
+                                    : "border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/30"
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`truncate text-sm font-bold ${p.fullName.trim() ? "text-slate-900" : "text-slate-500"}`}>
+                                    {p.fullName.trim() || `${meta.label} ${groupNumber}`}
+                                  </span>
+                                  {!isComplete && <span className="text-xs font-bold text-rose-500">(*)</span>}
+                                  {p.isBooker && (
+                                    <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-bold text-orange-700">
+                                      {t("checkout.bookerBadge")}
+                                    </span>
+                                  )}
+                                </div>
+                                {summaryParts.length > 1 && (
+                                  <p className="mt-0.5 truncate text-xs text-slate-500">
+                                    {summaryParts.slice(1).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5 text-xs font-bold">
+                                {isComplete ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                                    <Check size={14} />
+                                    Đủ thông tin
+                                  </span>
+                                ) : hasVisibleErr ? (
+                                  <span className="inline-flex items-center gap-1 text-rose-600">
+                                    Cần kiểm tra
+                                    <ArrowRight size={13} />
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-rose-600">
+                                    Nhập thông tin
+                                    <ArrowRight size={13} />
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })}
+              {passengerFilter === "INCOMPLETE" && completedCount === passengers.length && (
+                <p className="py-4 text-center text-sm font-semibold text-emerald-700">
+                  ✓ Tất cả {passengers.length} hành khách đã điền đủ thông tin hợp lệ!
+                </p>
+              )}
+            </div>
           <div className="rounded-3xl border border-slate-200 bg-white p-5">
             <label htmlFor="booking-note" className="mb-1 block text-sm font-bold text-slate-800">{t("checkout.noteLabel")}<span className="font-normal text-slate-400">{t("checkout.optional")}</span></label>
             <LimitedField as="textarea" limit={1000} id="booking-note" rows={3} value={note} disabled={formLocked} onChange={(e) => setNote(e.target.value)} placeholder={t("checkout.notePlaceholder")}
@@ -1218,6 +1720,159 @@ function CheckoutForm({ tourId }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Modal nhập thông tin hành khách (đồng bộ cho mọi số lượng khách) — render qua Portal lên body (z-[100]) phủ kín cả Header & Robot AI ── */}
+      {passengerModalOpen && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6 backdrop-blur-[2px]"
+          onClick={closePassengerModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="passenger-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[min(90vh,860px)] w-[min(920px,95vw)] flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+          >
+            {/* Header modal gọn, cố định */}
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:px-8">
+              <div className="min-w-0">
+                <h2 id="passenger-modal-title" className="text-lg font-extrabold text-slate-900">
+                  {t("checkout.passengerInfo")}
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-500">
+                    Đã điền đủ <b className="text-teal-700 tabular-nums">{completedCount}/{passengers.length}</b> hành khách
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setModalFilter((f) => (f === "ALL" ? "INCOMPLETE" : "ALL"))}
+                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                      modalFilter === "INCOMPLETE"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {modalFilter === "INCOMPLETE"
+                      ? `Đang lọc: Chưa hoàn tất (${passengers.length - completedCount})`
+                      : "Chỉ xem chưa hoàn tất"}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closePassengerModal}
+                aria-label={t("common.close")}
+                className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {/* Vùng cuộn độc lập cho toàn bộ form hành khách (tiêu đề nhóm cuộn tự nhiên, KHÔNG sticky) */}
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5 sm:px-8 [scrollbar-width:thin]">
+              {groupedPassengers.map(({ meta, items, birthRange }) => {
+                const visibleItems = items.filter(({ index }) => {
+                  const isComplete = Object.keys(errors[index] || {}).length === 0;
+                  return !(modalFilter === "INCOMPLETE" && isComplete && index !== modalFocusIdx);
+                });
+                if (!visibleItems.length) return null;
+                return (
+                  <section key={meta.type} className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <UsersRound size={17} className="shrink-0 text-teal-700" />
+                      <h3 className="text-sm font-extrabold text-teal-800">{meta.label}</h3>
+                      <span className="text-xs text-slate-500">
+                        ({meta.age}
+                        {birthRange.max ? ` · sinh từ ${formatDateVn(birthRange.max)} trở về trước` : ""})
+                      </span>
+                    </div>
+
+                    <div className="space-y-5">
+                      {visibleItems.map(({ passenger: p, index: i, groupNumber }) => {
+                        const rowErrs = errors[i] || {};
+                        const isComplete = Object.keys(rowErrs).length === 0;
+                        const isHighlighted = modalFocusIdx === i;
+                        return (
+                          <div
+                            key={i}
+                            id={`modal-passenger-${i}`}
+                            className={`scroll-mt-4 rounded-2xl border p-4 sm:p-5 transition ${
+                              isHighlighted
+                                ? "border-teal-400 bg-teal-50/20 ring-2 ring-teal-500/15"
+                                : isComplete
+                                  ? "border-emerald-200 bg-white"
+                                  : "border-slate-200 bg-white"
+                            }`}
+                          >
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="grid h-6 min-w-7 place-items-center rounded-lg bg-slate-100 px-2 text-xs font-extrabold tabular-nums text-slate-700">
+                                  #{groupNumber}
+                                </span>
+                                <span className="text-sm font-extrabold text-slate-900">
+                                  {meta.label} {groupNumber}
+                                </span>
+                                {p.isBooker && (
+                                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-bold text-orange-700">
+                                    {t("checkout.bookerBadge")}
+                                  </span>
+                                )}
+                              </div>
+                              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                isComplete
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-slate-100 text-slate-500"
+                              }`}>
+                                {isComplete ? "✓ Đủ thông tin" : "Chưa xong"}
+                              </span>
+                            </div>
+                            {renderPassengerInputs(p, i)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+
+              {modalFilter === "INCOMPLETE" && completedCount === passengers.length && (
+                <p className="py-8 text-center text-sm font-bold text-emerald-700">
+                  ✓ Tất cả {passengers.length} hành khách đã điền đủ thông tin hợp lệ!
+                </p>
+              )}
+            </div>
+
+            {/* Footer cố định */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4 sm:px-8">
+              <button
+                type="button"
+                disabled={formLocked}
+                onClick={handleResetModalPassengers}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-6 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RotateCcw size={13} />
+                Đặt lại
+              </button>
+              <div className="flex items-center gap-3">
+                <span className="hidden text-xs font-semibold text-slate-500 sm:inline">
+                  {completedCount === passengers.length
+                    ? `✓ Đủ ${passengers.length}/${passengers.length} hành khách`
+                    : `Còn ${passengers.length - completedCount} hành khách chưa đủ`}
+                </span>
+                <button
+                  type="button"
+                  onClick={closePassengerModal}
+                  className="cursor-pointer rounded-full bg-teal-700 px-8 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+                >
+                  Xác nhận
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
     </form>
   );
