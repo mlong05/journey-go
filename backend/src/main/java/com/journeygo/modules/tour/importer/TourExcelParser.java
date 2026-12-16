@@ -81,6 +81,8 @@ final class TourExcelParser {
         final List<String> galleryImages;
         final List<TourWizardRequests.TimelineItem> timeline;
         final List<TourWizardRequests.GlossaryItem> glossary;
+        final BigDecimal latitude, longitude;
+        final Integer checkInRadiusMeters;
         final List<TourWizardRequests.QuestionItem> quiz = new ArrayList<>();
         final List<TourWizardRequests.ExperienceItem> experiences = new ArrayList<>();
         final List<TourWizardRequests.ArtifactItem> artifacts = new ArrayList<>();
@@ -88,7 +90,7 @@ final class TourExcelParser {
         StopDraft(int index, String name, String shortDescription, String guestNote, String imageUrl,
                   String videoUrl, String culturalContent, String funFact,
                   List<TourWizardRequests.TimelineItem> timeline, List<TourWizardRequests.GlossaryItem> glossary,
-                  List<String> galleryImages) {
+                  List<String> galleryImages, BigDecimal latitude, BigDecimal longitude, Integer checkInRadiusMeters) {
             this.index = index;
             this.name = name;
             this.shortDescription = shortDescription;
@@ -100,14 +102,16 @@ final class TourExcelParser {
             this.timeline = timeline;
             this.glossary = glossary;
             this.galleryImages = galleryImages;
+            this.latitude = latitude;
+            this.longitude = longitude;
+            this.checkInRadiusMeters = checkInRadiusMeters;
         }
 
         TourWizardRequests.StopItem toItem() {
             return new TourWizardRequests.StopItem(null, name, shortDescription, guestNote, imageUrl,
                     videoUrl, videoSourceOf(videoUrl), culturalContent, galleryImages,
                     List.copyOf(artifacts), List.copyOf(quiz), List.copyOf(experiences),
-                    // File Excel không có vị trí check-in: đối tác chọn trên bản đồ sau khi nhập.
-                    null, null, null, null, null, funFact, timeline, glossary);
+                    latitude, longitude, checkInRadiusMeters, null, null, funFact, timeline, glossary);
         }
     }
 
@@ -483,11 +487,18 @@ final class TourExcelParser {
                 result.locator.put(path + "." + fields[c], SHEET_STOPS, r, STOP_COLUMNS[c]);
             }
             result.locator.put(path + ".videoSource", SHEET_STOPS, r, STOP_COLUMNS[5]);
+            result.locator.put(path + ".location", SHEET_STOPS, r, STOP_EXTRA_COLUMNS[4]);
+            result.locator.put(path + ".latitude", SHEET_STOPS, r, STOP_EXTRA_COLUMNS[4]);
+            result.locator.put(path + ".longitude", SHEET_STOPS, r, STOP_EXTRA_COLUMNS[5]);
+            result.locator.put(path + ".checkInRadiusMeters", SHEET_STOPS, r, STOP_EXTRA_COLUMNS[6]);
             byCode.put(key, new StopDraft(i, cellText(row.getCell(1)), cellText(row.getCell(2)),
                     cellText(row.getCell(3)), cellText(row.getCell(4)), cellText(row.getCell(5)),
                     cellText(row.getCell(6)), cellText(row.getCell(7)),
                     parseTimeline(cellText(row.getCell(8))), parseGlossary(cellText(row.getCell(9))),
-                    parseImageList(cellText(row.getCell(10)))));
+                    parseImageList(cellText(row.getCell(10))),
+                    toNumber(row.getCell(11), false, SHEET_STOPS, r, STOP_EXTRA_COLUMNS[4]),
+                    toNumber(row.getCell(12), false, SHEET_STOPS, r, STOP_EXTRA_COLUMNS[5]),
+                    toInteger(row.getCell(13), SHEET_STOPS, r, STOP_EXTRA_COLUMNS[6])));
         });
 
         eachDataRow(workbook.getSheet(SHEET_QUIZ), SHEET_QUIZ, QUIZ_COLUMNS, (row, r) -> {
@@ -497,6 +508,7 @@ final class TourExcelParser {
             result.locator.put(path, SHEET_QUIZ, r, null);
             result.locator.put(path + ".content", SHEET_QUIZ, r, QUIZ_COLUMNS[1]);
             result.locator.put(path + ".answers", SHEET_QUIZ, r, QUIZ_COLUMNS[6]);
+            result.locator.put(path + ".explanation", SHEET_QUIZ, r, QUIZ_EXTRA_COLUMNS[2]);
 
             String rawType = cellText(row.getCell(7));
             QuestionType qType = parseQuizType(rawType);
@@ -505,39 +517,44 @@ final class TourExcelParser {
                         "Loại câu hỏi không hợp lệ: \"" + rawType + "\" (chọn Trắc nghiệm, Sắp xếp hoặc Nối cột)"));
                 return;
             }
+            String explanation = cellText(row.getCell(9));
 
             if (qType == QuestionType.ORDERING) {
                 List<TourWizardRequests.AnswerItem> items = new ArrayList<>();
-                for (int k = 0; k < 4; k++) {
-                    String content = cellText(row.getCell(2 + k));
+                for (int k = 0; k < 5; k++) {
+                    int colIdx = k < 4 ? 2 + k : 8;
+                    String colName = k < 4 ? QUIZ_COLUMNS[2 + k] : QUIZ_EXTRA_COLUMNS[1];
+                    String content = cellText(row.getCell(colIdx));
                     if (content != null) {
-                        result.locator.put(path + ".answers[" + items.size() + "]", SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k]);
+                        result.locator.put(path + ".answers[" + items.size() + "]", SHEET_QUIZ, r, colName);
                         items.add(new TourWizardRequests.AnswerItem(content, false));
                     }
                 }
                 stop.quiz.add(new TourWizardRequests.QuestionItem(QuestionType.ORDERING, cellText(row.getCell(1)),
-                        items, null));
+                        items, null, explanation));
                 return;
             }
 
             if (qType == QuestionType.MATCHING) {
                 List<TourWizardRequests.AnswerItem> pairs = new ArrayList<>();
-                for (int k = 0; k < 4; k++) {
-                    String raw = cellText(row.getCell(2 + k));
+                for (int k = 0; k < 5; k++) {
+                    int colIdx = k < 4 ? 2 + k : 8;
+                    String colName = k < 4 ? QUIZ_COLUMNS[2 + k] : QUIZ_EXTRA_COLUMNS[1];
+                    String raw = cellText(row.getCell(colIdx));
                     if (raw == null) continue;
                     int sep = raw.indexOf('|');
                     if (sep <= 0 || sep >= raw.length() - 1) {
-                        result.errors.add(issue(SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k],
+                        result.errors.add(issue(SHEET_QUIZ, r, colName,
                                 "Cặp nối cột phải theo dạng \"Cột A | Cột B\""));
                         continue;
                     }
                     String left = raw.substring(0, sep).trim();
                     String right = raw.substring(sep + 1).trim();
-                    result.locator.put(path + ".answers[" + pairs.size() + "]", SHEET_QUIZ, r, QUIZ_COLUMNS[2 + k]);
+                    result.locator.put(path + ".answers[" + pairs.size() + "]", SHEET_QUIZ, r, colName);
                     pairs.add(new TourWizardRequests.AnswerItem(left, false, null, right));
                 }
                 stop.quiz.add(new TourWizardRequests.QuestionItem(QuestionType.MATCHING, cellText(row.getCell(1)),
-                        pairs, null));
+                        pairs, null, explanation));
                 return;
             }
 
@@ -558,7 +575,7 @@ final class TourExcelParser {
                 answers.add(new TourWizardRequests.AnswerItem(content, k == correctIndex));
             }
             stop.quiz.add(new TourWizardRequests.QuestionItem(null, cellText(row.getCell(1)),
-                    anyAnswer || correctIndex >= 0 ? answers : List.of(), null));
+                    anyAnswer || correctIndex >= 0 ? answers : List.of(), null, explanation));
         });
 
         eachDataRow(workbook.getSheet(SHEET_EXPERIENCES), SHEET_EXPERIENCES, EXPERIENCE_COLUMNS, (row, r) -> {
@@ -573,6 +590,7 @@ final class TourExcelParser {
             }
             result.locator.put(path + ".checkpoint", SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[2]);
             result.locator.put(path + ".question", SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[6]);
+            result.locator.put(path + ".question.explanation", SHEET_EXPERIENCES, r, EXPERIENCE_EXTRA_COLUMNS[2]);
 
             BigDecimal minutes = toNumber(row.getCell(5), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[5]);
             Integer seconds = null;
@@ -588,6 +606,7 @@ final class TourExcelParser {
             String answer = cellText(row.getCell(7));
             String answerEn = cellText(row.getCell(8));
             String answerJa = cellText(row.getCell(9));
+            String explanation = cellText(row.getCell(10));
             stop.experiences.add(new TourWizardRequests.ExperienceItem(
                     cellText(row.getCell(1)),
                     toNumber(row.getCell(2), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[2]),
@@ -596,7 +615,7 @@ final class TourExcelParser {
                     seconds,
                     null, // mã QR luôn do hệ thống sinh
                     question == null && answer == null ? null
-                            : new TourWizardRequests.QuestionItem(null, question, null, answer, null,
+                            : new TourWizardRequests.QuestionItem(null, question, null, answer, explanation,
                                     null, null, null, null, answerEn, answerJa)));
         });
 

@@ -77,18 +77,25 @@ class TourExcelParserTest {
             List<TourWizardRequests.StopItem> stops = r.stops.stops();
             assertEquals(2, stops.size());
             assertEquals("Chùa Cầu", stops.get(0).name());
+            assertEquals(0, new BigDecimal("15.8771").compareTo(stops.get(0).latitude()));
+            assertEquals(0, new BigDecimal("108.3262").compareTo(stops.get(0).longitude()));
+            assertEquals(200, stops.get(0).checkInRadiusMeters());
             TourWizardRequests.QuestionItem quiz = stops.get(0).quiz().get(0);
             assertEquals(4, quiz.answers().size());
             assertTrue(quiz.answers().get(0).correct());
             assertFalse(quiz.answers().get(1).correct());
+            assertNotNull(quiz.explanation());
             TourWizardRequests.ExperienceItem exp = stops.get(0).experiences().get(0);
             assertEquals(600, exp.durationSeconds());
             assertEquals(50, exp.radiusMeters());
             assertEquals(0, new BigDecimal("15.8771").compareTo(exp.checkpointLatitude()));
             assertEquals("khỉ và chó;chó và khỉ", exp.question().referenceAnswer());
+            assertNotNull(exp.question().explanation());
             assertNull(exp.qrToken());
             assertEquals(1, stops.get(1).artifacts().size());
 
+            assertEquals("08:00", r.schedule.departureTime());
+            assertEquals("Đi bộ tham quan phố cổ kết hợp xe điện nội khu", r.schedule.transportation());
             assertEquals(List.of(TODAY.plusWeeks(1), TODAY.plusWeeks(2), TODAY.plusWeeks(3)),
                     r.schedule.departureDates());
             assertEquals(2, r.summary().stops());
@@ -305,6 +312,64 @@ class TourExcelParserTest {
                     assertTrue(stop.quiz().size() <= 4,
                             () -> file.getFileName() + " / " + stop.name() + " vượt quá 4 câu quiz");
                 }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Quiz Sắp xếp / Nối cột hỗ trợ 5 mục/cặp qua cột Đáp án E và Giải thích")
+    void fiveItemOrderingAndMatchingQuizWithExplanation() throws IOException {
+        try (XSSFWorkbook wb = template(true)) {
+            Sheet quiz = wb.getSheet(SHEET_QUIZ);
+            set(quiz, 2, 8, "Bờ sông Hoài");
+            set(quiz, 2, 9, "Giải thích sắp xếp");
+            set(quiz, 3, 8, "Sân giếng trời | Lấy sáng và thoát nước");
+            set(quiz, 3, 9, "Giải thích nối cột");
+
+            TourExcelParser.Result r = parse(wb);
+            assertTrue(r.errors.isEmpty(), () -> "Không mong có lỗi: " + r.errors);
+            var stop2Quiz = r.stops.stops().get(1).quiz();
+            assertEquals(5, stop2Quiz.get(0).answers().size());
+            assertEquals("Bờ sông Hoài", stop2Quiz.get(0).answers().get(4).content());
+            assertEquals("Giải thích sắp xếp", stop2Quiz.get(0).explanation());
+            assertEquals(5, stop2Quiz.get(1).answers().size());
+            assertEquals("Sân giếng trời", stop2Quiz.get(1).answers().get(4).content());
+            assertEquals("Lấy sáng và thoát nước", stop2Quiz.get(1).answers().get(4).matchText());
+            assertEquals("Giải thích nối cột", stop2Quiz.get(1).explanation());
+        }
+    }
+
+    @Test
+    @DisplayName("Tương thích ngược với file Excel cũ thiếu các cột/dòng mới")
+    void backwardCompatibleWithLegacyExcelFiles() throws IOException {
+        try (XSSFWorkbook wb = template(true)) {
+            Sheet general = wb.getSheet(SHEET_GENERAL);
+            for (Field f : List.of(Field.TRANSPORTATION, Field.ACCOMMODATION_INCLUDED, Field.ACCOMMODATION)) {
+                Row row = general.getRow(generalRow(f));
+                if (row != null && row.getCell(1) != null) row.removeCell(row.getCell(1));
+            }
+            stripColumnsFrom(wb.getSheet(SHEET_STOPS), STOP_COLUMNS.length);
+            stripColumnsFrom(wb.getSheet(SHEET_QUIZ), QUIZ_COLUMNS.length);
+            stripColumnsFrom(wb.getSheet(SHEET_EXPERIENCES), EXPERIENCE_COLUMNS.length);
+
+            TourExcelParser.Result r = parse(wb);
+            assertTrue(r.errors.isEmpty(), () -> "File cũ không được báo lỗi cấu trúc: " + r.errors);
+            assertNull(r.schedule.transportation());
+            assertNull(r.stops.stops().get(0).latitude());
+            assertNull(r.stops.stops().get(0).longitude());
+            assertNull(r.stops.stops().get(0).checkInRadiusMeters());
+            assertNull(r.stops.stops().get(0).quiz().get(0).explanation());
+            assertNull(r.stops.stops().get(0).experiences().get(0).question().explanation());
+        }
+    }
+
+    private static void stripColumnsFrom(Sheet sheet, int keepColumns) {
+        for (int r = 0; r <= sheet.getLastRowNum(); r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) continue;
+            for (int c = keepColumns; c < row.getLastCellNum(); c++) {
+                var cell = row.getCell(c);
+                if (cell != null) row.removeCell(cell);
             }
         }
     }

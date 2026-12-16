@@ -124,16 +124,17 @@ final class TourImportTemplateBuilder {
                 "1. Mỗi file là 1 tour. Sau khi nhập, hệ thống tạo một BẢN NHÁP — bạn mở lại trong màn hình tạo tour để kiểm tra, "
                         + "bổ sung ảnh (nếu thiếu) rồi bấm Gửi duyệt như bình thường.",
                 "2. KHÔNG đổi tên sheet, KHÔNG đổi tên / thêm / xóa cột, KHÔNG xóa dòng tiêu đề. Dòng trống sẽ được bỏ qua.",
-                "3. Các ô có danh sách thả xuống: Quyền xem tour, Hình thức, Khu vực, Chủ đề, Loại khách, Có / Không, Đáp án đúng.",
+                "3. Các ô có danh sách thả xuống: Quyền xem tour, Hình thức, Bao gồm lưu trú, Khu vực, Chủ đề, Loại khách, Có / Không, Đáp án đúng, Loại câu hỏi.",
                 "",
                 "CÁC SHEET",
-                "• " + SHEET_GENERAL + ": tên, quyền xem tour (Công khai / Tour riêng), email khách chỉ định, mã yêu cầu tour, hình thức, thời lượng, khu vực, chủ đề, mô tả, điểm nổi bật, số chỗ, các chính sách.",
+                "• " + SHEET_GENERAL + ": tên, quyền xem tour (Công khai / Tour riêng), email khách chỉ định, mã yêu cầu tour, hình thức, thời lượng, lưu trú (tour nhiều ngày), khu vực, chủ đề, mô tả, điểm nổi bật, số chỗ, các chính sách và thông tin khởi hành (giờ khởi hành, điểm tập trung, điểm đón, phương tiện di chuyển).",
                 "• " + SHEET_IMAGES + ": mỗi dòng 1 đường dẫn ảnh https: 1 ảnh bìa (đánh \"Có\" ở cột Ảnh bìa; bỏ trống = dòng đầu tiên) + từ 3 đến 8 ảnh tour.",
                 "• " + SHEET_PRICES + ": giá cho từng loại khách. Em bé luôn miễn phí.",
                 "• " + SHEET_ITINERARY + ": mỗi dòng 1 ngày, theo thứ tự 1, 2, 3… Tour trong ngày chỉ cần 1 dòng.",
-                "• " + SHEET_STOPS + ": mỗi dòng 1 điểm đến, thứ tự dòng = thứ tự tham quan. Tự đặt Mã điểm đến (D1, D2…).",
-                "• " + SHEET_QUIZ + ", " + SHEET_EXPERIENCES + ", " + SHEET_ARTIFACTS
-                        + ": mỗi dòng ghi Mã điểm đến để gắn vào đúng điểm đến.",
+                "• " + SHEET_STOPS + ": mỗi dòng 1 điểm đến, thứ tự dòng = thứ tự tham quan. Tự đặt Mã điểm đến (D1, D2…). Các cột cuối không bắt buộc: Dòng thời gian (Thời kỳ | Sự kiện), Thuật ngữ (Thuật ngữ | Giải thích), Ảnh điểm đến (mỗi dòng 1 link), Vĩ độ / Kinh độ / Bán kính check-in (50–500m).",
+                "• " + SHEET_QUIZ + ": gắn theo Mã điểm đến. Hỗ trợ 3 loại câu hỏi: Trắc nghiệm (A–D, 1 đáp án đúng), Sắp xếp (3–5 mục theo thứ tự đúng), Nối cột (3–5 cặp dạng \"Cột A | Cột B\"). Có thêm cột Đáp án E (cho câu 5 mục/cặp) và Giải thích.",
+                "• " + SHEET_EXPERIENCES + ", " + SHEET_ARTIFACTS
+                        + ": mỗi dòng ghi Mã điểm đến để gắn vào đúng điểm đến. Sheet Trải nghiệm hỗ trợ thêm cột Đáp án tiếng Anh (EN), tiếng Nhật (JA) và Giải thích.",
                 "• " + SHEET_DATES + ": mỗi dòng 1 ngày khởi hành (dd/mm/yyyy).",
                 "",
                 "LƯU Ý",
@@ -143,11 +144,11 @@ final class TourImportTemplateBuilder {
                         + "Nên kiểm tra lại vị trí trên bản đồ trong màn hình tạo tour.",
                 "",
                 "ĐIỀU KIỆN ĐỂ GỬI DUYỆT (thiếu vẫn nhập được, hệ thống sẽ liệt kê mục cần bổ sung)",
-                "• 1 ảnh bìa + đúng 5 ảnh tour (https), 3–5 điểm nổi bật, đã chọn khu vực và chủ đề, có mô tả.",
+                "• 1 ảnh bìa + từ 3 đến 8 ảnh tour (https), 3–5 điểm nổi bật, đã chọn khu vực và chủ đề, có mô tả (tối thiểu 30 ký tự); tour nhiều ngày cần chọn Bao gồm lưu trú (và Loại hình lưu trú nếu Có).",
                 "• Có giá cho cả 4 loại khách, ít nhất 1 loại khách tính vào số chỗ, có số chỗ tối đa và chính sách hủy.",
-                "• Ít nhất 1 điểm đến; mỗi điểm đến có mô tả ngắn, nội dung văn hóa, 1–4 câu đố văn hóa (đủ 4 đáp án, 1 đáp án đúng) "
-                        + "và 1–5 trải nghiệm (có tọa độ, thời gian, câu hỏi và đáp án).",
-                "• Ít nhất 1 ngày khởi hành trong tương lai.",
+                "• Ít nhất 1 điểm đến; mỗi điểm đến có vị trí & bán kính check-in (50–500m), mô tả ngắn, nội dung văn hóa, 1–4 câu đố văn hóa (Trắc nghiệm 4 đáp án 1 đúng / Sắp xếp 3–5 mục / Nối cột 3–5 cặp) "
+                        + "và 1–5 trải nghiệm (có tọa độ, bán kính 10–100m, thời gian, câu hỏi và đáp án).",
+                "• Ít nhất 1 ngày khởi hành trong tương lai, có giờ khởi hành (HH:mm), địa điểm tập trung và phương tiện di chuyển.",
         };
         for (int i = 0; i < lines.length; i++) {
             Cell cell = sheet.createRow(i).createCell(0);
@@ -234,7 +235,7 @@ final class TourImportTemplateBuilder {
         String[] allCols = new String[STOP_COLUMNS.length + STOP_EXTRA_COLUMNS.length];
         System.arraycopy(STOP_COLUMNS, 0, allCols, 0, STOP_COLUMNS.length);
         System.arraycopy(STOP_EXTRA_COLUMNS, 0, allCols, STOP_COLUMNS.length, STOP_EXTRA_COLUMNS.length);
-        header(sheet, allCols, new int[]{14, 28, 40, 34, 40, 40, 70, 46, 52, 52, 52});
+        header(sheet, allCols, new int[]{14, 28, 40, 34, 40, 40, 70, 46, 52, 52, 52, 16, 16, 22});
         if (sample) {
             rowOf(sheet, 1, "D1", "Chùa Cầu", "Biểu tượng của phố cổ, xây dựng từ thế kỷ 17.",
                     "Giữ trật tự khi vào bên trong chùa.", "https://picsum.photos/seed/journeygo-chuacau/1200/800",
@@ -243,14 +244,16 @@ final class TourImportTemplateBuilder {
                     "Hình ảnh Chùa Cầu Hội An được in trang trọng trên mặt sau tờ tiền polymer mệnh giá 20.000 đồng của Việt Nam.",
                     "Đầu thế kỷ XVII | Thương nhân Nhật Bản góp tiền dựng cầu có mái che nối hai khu phố.\n1719 | Chúa Nguyễn Phúc Chu tuần du Hội An và ban ba chữ vàng 'Lai Viễn Kiều'.",
                     "Lai Viễn Kiều | Nghĩa là 'chiếc cầu đón người bạn từ phương xa', do chúa Nguyễn Phúc Chu đặt năm 1719.\nThượng gia hạ kiều | Kiến trúc 'trên là nhà, dưới là cầu' đặc trưng ở Đông Á.",
-                    "https://picsum.photos/seed/journeygo-chuacau-1/1200/800\nhttps://picsum.photos/seed/journeygo-chuacau-2/1200/800");
+                    "https://picsum.photos/seed/journeygo-chuacau-1/1200/800\nhttps://picsum.photos/seed/journeygo-chuacau-2/1200/800",
+                    15.8771d, 108.3262d, 200d);
             rowOf(sheet, 2, "D2", "Nhà cổ Tấn Ký", "Ngôi nhà gỗ hơn 200 năm tuổi của một gia đình thương nhân.",
                     null, "https://picsum.photos/seed/journeygo-tanky/1200/800", null,
                     "Nhà cổ Tấn Ký được xây dựng năm 1741 mà không dùng một chiếc đinh sắt nào, kết nối khéo léo bằng hệ thống mộng gỗ truyền thống.\n\nNgôi nhà là sự giao thoa hài hòa giữa kiến trúc Việt, Nhật và Hoa qua 7 thế hệ gia tộc họ Lê.",
                     "Trên cột gỗ gian khách của Nhà cổ Tấn Ký vẫn lưu giữ các vạch đánh dấu mực nước của những trận đại hồng thủy lịch sử tại Hội An, trong đó cao nhất là trận lụt năm 1964.",
                     "1741 | Gia tộc họ Lê khởi dựng ngôi nhà bằng gỗ lim, gỗ mít và đá Thanh Hóa.\n1990 | Được công nhận là Di tích Lịch sử – Văn hóa cấp Quốc gia đầu tiên trong các nhà cổ Hội An.",
                     "Chồng rường giả thủ | Kiểu vì kèo gỗ xếp chồng kết hợp thanh chống chạm khắc tinh xảo mang ảnh hưởng Nhật – Việt.\nThiên tỉnh | Sân giếng trời giữa nhà giúp lấy sáng tự nhiên, thông gió và thoát nước mùa lụt.",
-                    "https://picsum.photos/seed/journeygo-tanky-1/1200/800\nhttps://picsum.photos/seed/journeygo-tanky-2/1200/800");
+                    "https://picsum.photos/seed/journeygo-tanky-1/1200/800\nhttps://picsum.photos/seed/journeygo-tanky-2/1200/800",
+                    15.8768d, 108.3291d, 200d);
         }
     }
 
@@ -259,20 +262,23 @@ final class TourImportTemplateBuilder {
         String[] allCols = new String[QUIZ_COLUMNS.length + QUIZ_EXTRA_COLUMNS.length];
         System.arraycopy(QUIZ_COLUMNS, 0, allCols, 0, QUIZ_COLUMNS.length);
         System.arraycopy(QUIZ_EXTRA_COLUMNS, 0, allCols, QUIZ_COLUMNS.length, QUIZ_EXTRA_COLUMNS.length);
-        header(sheet, allCols, new int[]{14, 50, 28, 28, 28, 28, 18, 24});
+        header(sheet, allCols, new int[]{14, 50, 28, 28, 28, 28, 18, 24, 28, 40});
         explicitDropdown(sheet, 1, DROPDOWN_LAST_ROW, 6, ANSWER_LETTERS.toArray(String[]::new));
         explicitDropdown(sheet, 1, DROPDOWN_LAST_ROW, 7, QUIZ_TYPE_MC, QUIZ_TYPE_ORDERING, QUIZ_TYPE_MATCHING);
         if (sample) {
             rowOf(sheet, 1, "D1", "Chùa Cầu được xây dựng bởi cộng đồng nào?", "Người Nhật", "Người Pháp",
-                    "Người Hà Lan", "Người Bồ Đào Nha", "A", QUIZ_TYPE_MC);
+                    "Người Hà Lan", "Người Bồ Đào Nha", "A", QUIZ_TYPE_MC, null,
+                    "Thương nhân Nhật Bản góp tiền dựng Chùa Cầu vào đầu thế kỷ XVII để nối hai khu phố.");
             rowOf(sheet, 2, "D2", "Sắp xếp các không gian Nhà cổ Tấn Ký từ mặt phố Nguyễn Thái Học ra sông Hoài:",
                     "Mặt tiền gian buôn bán xưa", "Phòng khách trưng bày hiện vật",
-                    "Sân giếng trời thiên tỉnh", "Hậu viên thông ra đường Bạch Đằng", null, QUIZ_TYPE_ORDERING);
+                    "Sân giếng trời thiên tỉnh", "Hậu viên thông ra đường Bạch Đằng", null, QUIZ_TYPE_ORDERING, null,
+                    "Nhà cổ Tấn Ký có cấu trúc nhà ống thông hai mặt phố từ Nguyễn Thái Học ra Bạch Đằng.");
             rowOf(sheet, 3, "D2", "Nối chi tiết kiến trúc tại Nhà cổ Tấn Ký với ý nghĩa tương ứng:",
                     "Mái ngói âm dương | Kiến trúc truyền thống Việt Nam",
                     "Hệ vì kèo chồng rường giả thủ | Ảnh hưởng kiến trúc Nhật Bản",
                     "Cửa vòm tròn & liễn Bách Điểu | Dấu ấn giao thoa văn hóa Hoa",
-                    "Chén Khổng Tử | Triết lý sống trung dung, vừa đủ", null, QUIZ_TYPE_MATCHING);
+                    "Chén Khổng Tử | Triết lý sống trung dung, vừa đủ", null, QUIZ_TYPE_MATCHING, null,
+                    "Ngôi nhà là sự giao thoa hài hòa giữa kiến trúc Việt, Nhật và Hoa.");
         }
     }
 
@@ -281,14 +287,16 @@ final class TourImportTemplateBuilder {
         String[] allCols = new String[EXPERIENCE_COLUMNS.length + EXPERIENCE_EXTRA_COLUMNS.length];
         System.arraycopy(EXPERIENCE_COLUMNS, 0, allCols, 0, EXPERIENCE_COLUMNS.length);
         System.arraycopy(EXPERIENCE_EXTRA_COLUMNS, 0, allCols, EXPERIENCE_COLUMNS.length, EXPERIENCE_EXTRA_COLUMNS.length);
-        header(sheet, allCols, new int[]{14, 30, 14, 14, 14, 18, 44, 36, 30, 30});
+        header(sheet, allCols, new int[]{14, 30, 14, 14, 14, 18, 44, 36, 30, 30, 40});
         if (sample) {
             rowOf(sheet, 1, "D1", "Tìm linh vật ở hai đầu cầu", 15.8771d, 108.3262d, 50d, 10d,
                     "Hai đầu Chùa Cầu có tượng con vật gì?", "khỉ và chó;chó và khỉ",
-                    "monkey and dog;dog and monkey", "猿と犬;犬と猿");
+                    "monkey and dog;dog and monkey", "猿と犬;犬と猿",
+                    "Tượng Thân (khỉ) và Tuất (chó) gắn với tích năm khởi công và năm hoàn thành Chùa Cầu.");
             rowOf(sheet, 2, "D2", "Đếm số cột gỗ trong gian chính", 15.8768d, 108.3291d, 40d, 15d,
                     "Gian chính có bao nhiêu cột gỗ?", "12;mười hai",
-                    "12;twelve", "12;十二");
+                    "12;twelve", "12;十二",
+                    "12 cột gỗ tròn đỡ phần mái theo lối kiến trúc nhà gỗ truyền thống Hội An.");
         }
     }
 
@@ -391,9 +399,10 @@ final class TourImportTemplateBuilder {
             case FORCE_MAJEURE -> "Tour có thể đổi lịch khi thời tiết xấu.";
             case REFUND_POLICY -> "Hoàn tiền trong 7 ngày làm việc.";
             case CONTACT -> "0900 000 000 — hotro@example.com";
-            case DEPARTURE_TIME -> "08:00 sáng";
+            case DEPARTURE_TIME -> "08:00";
             case MEETING_POINT -> "Hội quán Phúc Kiến, 46 Trần Phú, Hội An. Có mặt trước 15 phút.";
             case PICKUP_INFO -> "07:15 – 07:40: đón tại khách sạn trong bán kính 3 km quanh phố cổ.";
+            case TRANSPORTATION -> "Đi bộ tham quan phố cổ kết hợp xe điện nội khu";
             default -> null;
         };
     }

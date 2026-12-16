@@ -54,7 +54,7 @@ final class TourImportLayout {
         DAYS("Số ngày", "Tour nhiều ngày: từ 2 ngày trở lên."),
         NIGHTS("Số đêm", "Tour nhiều ngày: không lớn hơn số ngày."),
         ACCOMMODATION_INCLUDED("Bao gồm lưu trú", "Tour nhiều ngày: chọn Có / Không."),
-        ACCOMMODATION("Loại hình lưu trú", "Bắt buộc khi Bao gồm lưu trú = Có. Ví dụ: Khách sạn 3 sao hoặc tương đương."),
+        ACCOMMODATION("Loại hình lưu trú", "Bắt buộc khi Bao gồm lưu trú = Có. Ví dụ: Khách sạn 3 sao / 4 sao / 5 sao, Homestay địa phương, Resort nghỉ dưỡng."),
         REGION("Khu vực", "Chọn trong danh sách."),
         THEME("Chủ đề", "Chọn trong danh sách."),
         DESCRIPTION("Mô tả tour", "Giới thiệu tổng quan về tour."),
@@ -63,14 +63,14 @@ final class TourImportLayout {
         HIGHLIGHT_3("Điểm nổi bật 3", ""),
         HIGHLIGHT_4("Điểm nổi bật 4", "Không bắt buộc."),
         HIGHLIGHT_5("Điểm nổi bật 5", "Không bắt buộc."),
-        MAX_GUESTS("Số chỗ tối đa mỗi slot", "Số khách tối đa cho một ngày khởi hành."),
+        MAX_GUESTS("Số chỗ tối đa mỗi suất", "Số khách tối đa cho một ngày khởi hành."),
         CANCELLATION("Chính sách hủy", ""),
         PRICE_INCLUDES("Giá tour bao gồm", "Mỗi dòng một ý (Alt+Enter để xuống dòng trong ô)."),
         PRICE_EXCLUDES("Giá tour không bao gồm", ""),
         FORCE_MAJEURE("Trường hợp bất khả kháng", ""),
         REFUND_POLICY("Chính sách hỗ trợ hoàn tiền", ""),
         CONTACT("Liên hệ", "Số điện thoại / email hỗ trợ khách."),
-        DEPARTURE_TIME("Giờ khởi hành", "Ghi tự do, ví dụ \"07:00 sáng\". Áp dụng cho mọi ngày khởi hành."),
+        DEPARTURE_TIME("Giờ khởi hành", "Định dạng 24h (HH:mm), ví dụ \"08:00\". Áp dụng cho mọi ngày khởi hành."),
         MEETING_POINT("Địa điểm tập trung", "Địa chỉ cụ thể, nên ghi có mặt trước bao nhiêu phút."),
         PICKUP_INFO("Giờ đón và điểm đón", "Không bắt buộc. Để trống nếu không đón tận nơi."),
         TRANSPORTATION("Phương tiện di chuyển", "Bắt buộc. Ví dụ: Xe du lịch 29 chỗ máy lạnh / Đi bộ tham quan.");
@@ -86,6 +86,7 @@ final class TourImportLayout {
         static Field byLabel(String label) {
             if (label == null) return null;
             String key = normalize(label);
+            if (key.equals(normalize("Số chỗ tối đa mỗi slot"))) return MAX_GUESTS;
             for (Field f : values()) {
                 if (normalize(f.label).equals(key)) return f;
             }
@@ -102,18 +103,20 @@ final class TourImportLayout {
     static final String[] ITINERARY_COLUMNS = {"Ngày", "Chặng", "Hoạt động chính", "Nội dung"};
     static final String[] STOP_COLUMNS = {"Mã điểm đến", "Tên điểm đến", "Mô tả ngắn", "Lưu ý cho khách",
             "Ảnh (https)", "Video giới thiệu (YouTube / MP4)", "Nội dung văn hóa (câu chuyện)"};
-    /** 4 cột mở rộng không bắt buộc ở cuối sheet Điểm đến (file cũ 7 hoặc 10 cột vẫn hợp lệ). */
+    /** 7 cột mở rộng không bắt buộc ở cuối sheet Điểm đến (file cũ 7, 10 hoặc 11 cột vẫn hợp lệ). */
     static final String[] STOP_EXTRA_COLUMNS = {"Điểm nhấn / Bạn có biết?", "Dòng thời gian lịch sử",
-            "Thuật ngữ văn hóa", "Ảnh điểm đến (mỗi dòng 1 link https)"};
+            "Thuật ngữ văn hóa", "Ảnh điểm đến (mỗi dòng 1 link https)",
+            "Vĩ độ check-in", "Kinh độ check-in", "Bán kính check-in (mét)"};
     static final String[] QUIZ_COLUMNS = {"Mã điểm đến", "Câu hỏi", "Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D",
             "Đáp án đúng (A–D)"};
-    /** Cột mở rộng không bắt buộc ở cuối sheet Quiz (file cũ 7 cột vẫn hợp lệ). */
-    static final String[] QUIZ_EXTRA_COLUMNS = {"Loại câu hỏi (Trắc nghiệm / Sắp xếp / Nối cột)"};
+    /** 3 cột mở rộng không bắt buộc ở cuối sheet Quiz (file cũ 7 hoặc 8 cột vẫn hợp lệ). */
+    static final String[] QUIZ_EXTRA_COLUMNS = {"Loại câu hỏi (Trắc nghiệm / Sắp xếp / Nối cột)",
+            "Đáp án E (Sắp xếp / Nối cột)", "Giải thích"};
     static final String[] EXPERIENCE_COLUMNS = {"Mã điểm đến", "Tên hoạt động", "Vĩ độ", "Kinh độ",
             "Bán kính (mét)", "Thời gian trải nghiệm (phút)", "Câu hỏi sau trải nghiệm",
             "Đáp án đúng (nhiều đáp án cách nhau bằng ;)"};
-    /** 2 cột mở rộng không bắt buộc ở cuối sheet Trải nghiệm (file cũ 8 cột vẫn hợp lệ). */
-    static final String[] EXPERIENCE_EXTRA_COLUMNS = {"Đáp án tiếng Anh (EN)", "Đáp án tiếng Nhật (JA)"};
+    /** 3 cột mở rộng không bắt buộc ở cuối sheet Trải nghiệm (file cũ 8 hoặc 10 cột vẫn hợp lệ). */
+    static final String[] EXPERIENCE_EXTRA_COLUMNS = {"Đáp án tiếng Anh (EN)", "Đáp án tiếng Nhật (JA)", "Giải thích"};
     static final String[] ARTIFACT_COLUMNS = {"Mã điểm đến", "Tên hiện vật", "Ảnh (https)", "Mô tả ngắn",
             "Video (YouTube / MP4)"};
     static final String[] ARTIFACT_COLUMNS_LEGACY = {"Mã điểm đến", "Tên cổ vật", "Ảnh (https)", "Mô tả ngắn",
