@@ -59,7 +59,7 @@ public record ChangePassengerRequest(
         @Size(max = 150, message = "Tên ngân hàng không được vượt quá 150 ký tự")
         String bankName,
 
-        @Schema(description = "Số CCCD / Hộ chiếu hành khách mới (bắt buộc nếu từ 14 tuổi trở lên)",
+        @Schema(description = "Số CCCD / Hộ chiếu hành khách mới (chỉ áp dụng và bắt buộc nếu là Người lớn)",
                 example = "079195001234")
         @Size(max = 30, message = "Số CCCD / Hộ chiếu không được vượt quá 30 ký tự")
         String identityNumber
