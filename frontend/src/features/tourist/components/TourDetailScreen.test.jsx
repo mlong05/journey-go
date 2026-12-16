@@ -126,4 +126,21 @@ describe("TourDetailScreen — chế độ xem trước cho người được m�
     // KHÔNG phải chế độ chỉ xem của người được mời.
     expect(screen.queryByRole("button", { name: /Chỉ xem/i })).toBeNull();
   });
+
+  it("hiện thông báo nổi khi bấm + vượt quá giới hạn suất còn nhận và KHÔNG tăng quá số chỗ", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    const user = userEvent.setup();
+    render(<TourDetailScreen tourId={1} />);
+
+    const plusBtn = await screen.findByRole("button", { name: /Thêm Người lớn/i });
+    // TOUR.dates[0].remaining = 5; mặc định ADULT = 1 → bấm + 4 lần để lên 5, bấm lần thứ 5 phải báo giới hạn
+    for (let k = 0; k < 5; k++) {
+      await user.click(plusBtn);
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/số chỗ còn nhận chỉ còn:\s*5 chỗ/i);
+    // Số khách vẫn giữ nguyên 5, không tăng lên 6
+    expect(screen.getByText("5")).toBeInTheDocument();
+  });
 });

@@ -232,9 +232,9 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   /// nhóm khách đang chọn — nếu không, nút "Xác nhận" vẫn bấm được nhưng server
   /// sẽ từ chối ⇒ khách không hiểu vì sao đặt tour không được.
   bool _isIdentityRequired(PassengerDraft p, bool isAdult) {
+    if (!isAdult) return false;
     final age = _ageAtExperience(p.birthDate);
-    if (age != null) return age >= _kIdentityRequiredMinAge;
-    return isAdult;
+    return age == null || age >= _kIdentityRequiredMinAge;
   }
 
   bool _isPassengerComplete(PassengerDraft p, bool isAdult, String groupKey) {
@@ -246,9 +246,11 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     if (!isAdult && emailTrim.isNotEmpty && !_emailRegex.hasMatch(emailTrim)) {
       return false;
     }
-    final idNum = normalizeIdentityNumber(p.identityNumber);
-    if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) return false;
-    if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) return false;
+    if (isAdult) {
+      final idNum = normalizeIdentityNumber(p.identityNumber);
+      if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) return false;
+      if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) return false;
+    }
     if (_isBirthDateInvalid(p)) return false;
     if (!_ageMatchesGroup(p, groupKey)) return false;
     return true;
@@ -440,18 +442,20 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           ));
           return;
         }
-        final idNum = normalizeIdentityNumber(p.identityNumber);
-        if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) {
-          _toast('Hành khách từ $_kIdentityRequiredMinAge tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
-          return;
-        }
-        if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
-          _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
-          return;
-        }
-        if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
-          _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong nhóm hành khách');
-          return;
+        if (isAdult) {
+          final idNum = normalizeIdentityNumber(p.identityNumber);
+          if (idNum.isEmpty && _isIdentityRequired(p, isAdult)) {
+            _toast('Người lớn từ $_kIdentityRequiredMinAge tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
+            return;
+          }
+          if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
+            _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
+            return;
+          }
+          if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
+            _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong nhóm hành khách');
+            return;
+          }
         }
       }
     }
@@ -465,10 +469,10 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
           fullName: p.fullName.trim(),
           birthDate: p.birthDate,
           gender: p.gender,
-          // Chỉ người lớn cần email; trẻ em/trẻ nhỏ/em bé không gửi email.
+          // Chỉ người lớn cần email và CCCD / Hộ chiếu; trẻ em/trẻ nhỏ/em bé không gửi.
           email: type.key != 'ADULT' || p.email.trim().isEmpty ? null : p.email.trim(),
           guestType: type.key,
-          identityNumber: idNum.isEmpty ? null : idNum,
+          identityNumber: type.key != 'ADULT' || idNum.isEmpty ? null : idNum,
         ));
       }
     }
@@ -957,27 +961,29 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
                 style: const TextStyle(fontSize: 11, color: AppCultureColors.textMuted, height: 1.35),
               ),
             ),
+            const SizedBox(height: 12),
+            Builder(builder: (_) {
+              final idNum = normalizeIdentityNumber(passenger.identityNumber);
+              final idInvalid = idNum.isNotEmpty && !isValidIdentityNumber(idNum);
+              final idRequired = _isIdentityRequired(passenger, isAdult);
+              return TextField(
+                controller: _controller(passenger, 'identityNumber'),
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                maxLength: 30,
+                scrollPadding: const EdgeInsets.only(bottom: 120, left: 20, right: 20),
+                style: const TextStyle(fontSize: 14, color: AppCultureColors.textDark),
+                decoration: _inputDecoration(
+                  label: idRequired
+                      ? 'Số CCCD / Hộ chiếu *'
+                      : 'Số CCCD / Hộ chiếu (không bắt buộc cho khách 12–13 tuổi)',
+                  icon: Icons.credit_card_rounded,
+                  hint: 'VD: 079190001234 hoặc C1234567',
+                  errorText: idInvalid ? 'CCCD 12 chữ số hoặc Hộ chiếu 6–20 ký tự' : null,
+                ).copyWith(counterText: ''),
+              );
+            }),
           ],
-          const SizedBox(height: 12),
-          Builder(builder: (_) {
-            final idNum = normalizeIdentityNumber(passenger.identityNumber);
-            final idInvalid = idNum.isNotEmpty && !isValidIdentityNumber(idNum);
-            final idRequired = _isIdentityRequired(passenger, isAdult);
-            return TextField(
-              controller: _controller(passenger, 'identityNumber'),
-              textCapitalization: TextCapitalization.characters,
-              textInputAction: TextInputAction.done,
-              maxLength: 30,
-              scrollPadding: const EdgeInsets.only(bottom: 120, left: 20, right: 20),
-              style: const TextStyle(fontSize: 14, color: AppCultureColors.textDark),
-              decoration: _inputDecoration(
-                label: idRequired ? 'Số CCCD / Hộ chiếu *' : 'Số CCCD / Hộ chiếu (tuỳ chọn)',
-                icon: Icons.credit_card_rounded,
-                hint: 'VD: 079190001234 hoặc C1234567',
-                errorText: idInvalid ? 'CCCD 12 chữ số hoặc Hộ chiếu 6–20 ký tự' : null,
-              ).copyWith(counterText: ''),
-            );
-          }),
           // ⚠️ LỖI (đỏ) khi ngày sinh không khớp khoảng tuổi của nhóm đang chọn
           // ⇒ chặn xác nhận (giống màn gửi yêu cầu đổi hành khách).
           if (ageMismatch)

@@ -1,11 +1,11 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- ảnh tour đến từ nhiều nguồn (Cloudinary, Wikimedia) do đối tác nhập */
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, Clock, MapPin, Tag, Store, Check, X, Minus, Plus, CalendarDays, Loader2, AlertTriangle, ListChecks,
+  ArrowLeft, Clock, MapPin, Tag, Store, Check, X, XCircle, Minus, Plus, CalendarDays, Loader2, AlertTriangle, ListChecks,
   Footprints, Info, ShieldCheck, Sparkles, MessageCircle, Heart, MessagesSquare, CheckCircle2, Lock, Timer, BedDouble,
 } from "lucide-react";
 import { PaymentCountdown, usePendingBooking } from "./PendingBooking";
@@ -185,6 +185,16 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
   const prices = useMemo(() => (tour.prices || []).filter((p) => p.price != null), [tour.prices]);
   const [counts, setCounts] = useState({ ADULT: 1 });
   const [needLogin, setNeedLogin] = useState(false);
+  const [slotNotice, setSlotNotice] = useState("");
+  const slotNoticeTimerRef = useRef(null);
+  const showSlotNotice = (msg) => {
+    setSlotNotice(msg);
+    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
+    slotNoticeTimerRef.current = setTimeout(() => setSlotNotice(""), 3800);
+  };
+  useEffect(() => () => {
+    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
+  }, []);
   const chosen = date || open[0]?.date || "";
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
 
@@ -257,6 +267,31 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
     const priceItem = prices.find((x) => x.guestType === type);
     const countsSlot = priceItem?.countsTowardSlot ?? true;
     const nonSlotTypes = prices.filter((x) => !x.countsTowardSlot).map((x) => x.guestType);
+
+    if (delta > 0) {
+      if (!chosen || remaining <= 0) {
+        showSlotNotice("Rất tiếc, ngày khởi hành này hiện đã hết chỗ nhận đặt.");
+        return;
+      }
+      if (countsSlot) {
+        if (seats >= remaining) {
+          showSlotNotice(
+            `Rất tiếc, tour hiện tại số chỗ còn nhận chỉ còn: ${remaining} chỗ`,
+          );
+          return;
+        }
+      } else {
+        const adults = effectiveCounts.ADULT || 0;
+        const curNonSlot = effectiveCounts[type] || 0;
+        if (curNonSlot >= adults) {
+          showSlotNotice(
+            `Mỗi Người lớn chỉ được đi kèm tối đa 1 ${priceItem?.label || "Em bé"} (hiện đang chọn ${adults} Người lớn).`,
+          );
+          return;
+        }
+      }
+    }
+
     setCounts((raw) => {
       const c = clampCountsToRemaining(raw, remaining);
       const cur = c[type] || 0;
@@ -381,7 +416,7 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
               {(() => {
                 const val = effectiveCounts[p.guestType] || 0;
                 const decDisabled = paid || (p.guestType === "ADULT" ? val <= 1 : val <= 0);
-                const incDisabled = paid || !chosen || remaining <= 0 || (
+                const atLimit = !chosen || remaining <= 0 || (
                   p.countsTowardSlot
                     ? seats >= remaining
                     : val >= (effectiveCounts.ADULT || 0)
@@ -391,8 +426,17 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
                     <button type="button" onClick={() => change(p.guestType, -1)} disabled={decDisabled} aria-label={t("tour.decreaseGuest", { label: p.label })}
                       className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"><Minus size={14} /></button>
                     <span className="w-6 text-center font-bold tabular-nums" aria-live="polite">{val}</span>
-                    <button type="button" onClick={() => change(p.guestType, 1)} disabled={incDisabled} aria-label={t("tour.increaseGuest", { label: p.label })}
-                      className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"><Plus size={14} /></button>
+                    <button
+                      type="button"
+                      onClick={() => change(p.guestType, 1)}
+                      disabled={paid}
+                      aria-label={t("tour.increaseGuest", { label: p.label })}
+                      className={`grid h-8 w-8 place-items-center rounded-full border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                        atLimit
+                          ? "border-slate-200 text-slate-300 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-500"
+                          : "border-slate-200 text-slate-600 hover:border-teal-400 hover:text-teal-700"
+                      }`}
+                    ><Plus size={14} /></button>
                   </>
                 );
               })()}
@@ -462,6 +506,25 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
       <LoginRequiredModal open={needLogin} onClose={() => setNeedLogin(false)} callbackUrl={target}
         title={t("tour.loginToBookTitle")}
         message={t("tour.loginToBookMessage")} />
+
+      {/* Thông báo nổi khi bấm vượt quá giới hạn suất còn nhận / giới hạn Em bé */}
+      {slotNotice && (
+        <div
+          role="alert"
+          className="fixed right-4 top-20 z-50 flex max-w-sm items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-[0_14px_34px_rgba(15,23,42,0.16)]"
+        >
+          <XCircle size={18} className="mt-0.5 shrink-0 text-rose-500" />
+          <span className="leading-snug">{slotNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSlotNotice("")}
+            aria-label="Đóng thông báo"
+            className="ml-1 shrink-0 cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

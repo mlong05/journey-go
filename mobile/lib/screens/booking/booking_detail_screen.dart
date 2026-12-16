@@ -1834,18 +1834,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ],
             onChanged: (v) => setState(() => draft.gender = v ?? 'MALE'),
           ),
-          // ⚠️ CHỈ người lớn mới có ô email.
+          // ⚠️ CHỈ người lớn mới có ô email và ô CCCD / Hộ chiếu (14+ bắt buộc, 12–13 không bắt buộc).
           if (draft.needsEmail) ...[
             const SizedBox(height: 8),
             _field(draft.emailCtrl, l10n.bdChangeNewEmail),
+            const SizedBox(height: 8),
+            _field(
+              draft.identityCtrl,
+              (draft.ageAtExperience == null || draft.ageAtExperience! >= 14)
+                  ? 'Số CCCD / Hộ chiếu *'
+                  : 'Số CCCD / Hộ chiếu (không bắt buộc cho khách 12–13 tuổi)',
+            ),
           ],
-          const SizedBox(height: 8),
-          _field(
-            draft.identityCtrl,
-            (draft.ageAtExperience != null && draft.ageAtExperience! >= 14)
-                ? 'Số CCCD / Hộ chiếu *'
-                : 'Số CCCD / Hộ chiếu (tuỳ chọn)',
-          ),
         ],
       ],
     );
@@ -2175,18 +2175,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           return;
         }
       }
-      final idNum = normalizeIdentityNumber(draft.identityCtrl.text);
-      if (idNum.isEmpty && (draft.ageAtExperience != null && draft.ageAtExperience! >= 14)) {
-        _toast('Hành khách từ 14 tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
-        return;
-      }
-      if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
-        _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
-        return;
-      }
-      if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
-        _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong danh sách hành khách của đơn');
-        return;
+      final idNum = draft.needsEmail ? normalizeIdentityNumber(draft.identityCtrl.text) : '';
+      if (draft.needsEmail) {
+        final idRequired = draft.ageAtExperience == null || draft.ageAtExperience! >= 14;
+        if (idNum.isEmpty && idRequired) {
+          _toast('Người lớn từ 14 tuổi trở lên bắt buộc nhập số CCCD (12 số) hoặc Hộ chiếu');
+          return;
+        }
+        if (idNum.isNotEmpty && !isValidIdentityNumber(idNum)) {
+          _toast('Số CCCD (12 chữ số) hoặc Hộ chiếu (6–20 ký tự chữ và số) không hợp lệ');
+          return;
+        }
+        if (idNum.isNotEmpty && !seenIdentities.add(idNum)) {
+          _toast('Số CCCD / Hộ chiếu "$idNum" bị trùng trong danh sách hành khách của đơn');
+          return;
+        }
       }
       items.add(PassengerChangeInput(
         passengerId: id,
@@ -2195,7 +2198,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         gender: draft.gender,
         email: draft.needsEmail ? draft.emailCtrl.text.trim() : null,
         guestType: draft.guestType,
-        identityNumber: idNum.isEmpty ? null : idNum,
+        identityNumber: draft.needsEmail && idNum.isNotEmpty ? idNum : null,
       ));
     }
 
