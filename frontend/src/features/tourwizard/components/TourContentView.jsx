@@ -330,8 +330,6 @@ export default function TourContentView({
   const stopFlagCount = (stopId) =>
     flaggedNotes.filter((n) => n.step === "STOPS" && String(n.stopId) === String(stopId)).length;
 
-  const adultPrice = (tour.prices || []).find((p) => p.guestType === "ADULT")?.price;
-
   return (
     <div className="space-y-4">
       <Section id="sec-BASIC_INFO" index={1} title="Thông tin Tour" step="BASIC_INFO" onEdit={onEdit} accent={moderationMode}>
@@ -370,10 +368,10 @@ export default function TourContentView({
             </div>
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Users size={11} className="text-teal-600" /> Giá NL · Số chỗ
+                <Users size={11} className="text-teal-600" /> Số suất/ngày
               </dt>
               <dd className="mt-0.5 text-xs font-extrabold text-slate-900 truncate">
-                {adultPrice != null ? money(adultPrice) : "—"} · {tour.maxGuestsPerSlot ?? "—"} chỗ
+                {tour.maxGuestsPerSlot ?? "—"}
               </dd>
             </div>
             {tour.tourFormat === "MULTI_DAY" && tour.durationDays >= 2 && tour.accommodationIncluded && tour.accommodation && (
@@ -428,7 +426,7 @@ export default function TourContentView({
       <Section id="sec-PRICING" index={2} title="Giá vé & Chính sách hủy" step="PRICING" onEdit={onEdit} accent={moderationMode}>
         <Block anchor={{ step: "PRICING", field: "prices" }} label="Bảng giá và số chỗ">
           <div className="flex flex-wrap gap-2 text-xs mb-2">
-            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold inline-flex items-center gap-1"><Users size={12} />{tour.maxGuestsPerSlot ?? "—"} chỗ / suất</span>
+            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold inline-flex items-center gap-1"><Users size={12} />{tour.maxGuestsPerSlot ?? "—"} suất / ngày khởi hành</span>
             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">Tính suất: {slotTypes.join(", ") || "—"}</span>
           </div>
           <table className="w-full text-sm">
