@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- ảnh tour đến từ nhiều nguồn (Cloudinary, Wikimedia) do đối tác nhập */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -185,18 +186,18 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
   const prices = useMemo(() => (tour.prices || []).filter((p) => p.price != null), [tour.prices]);
   const [counts, setCounts] = useState({ ADULT: 1 });
   const [needLogin, setNeedLogin] = useState(false);
-  const [slotNotice, setSlotNotice] = useState("");
-  const slotNoticeTimerRef = useRef(null);
-  const showSlotNotice = (msg) => {
-    setSlotNotice(msg);
-    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
-    slotNoticeTimerRef.current = setTimeout(() => setSlotNotice(""), 3800);
-  };
-  useEffect(() => () => {
-    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
-  }, []);
+  const [slotNotice, setSlotNotice] = useState(null);
   const chosen = date || open[0]?.date || "";
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
+  const activeSlotNotice = slotNotice && slotNotice.date === chosen ? slotNotice : null;
+  const showSlotNotice = (message) => {
+    setSlotNotice((prev) => ({ id: (prev?.id ?? 0) + 1, message, date: chosen }));
+  };
+  useEffect(() => {
+    if (!activeSlotNotice) return undefined;
+    const timer = window.setTimeout(() => setSlotNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [activeSlotNotice]);
 
   // Hàm thuần điều chỉnh (clamp) số khách theo số chỗ còn lại của ngày đã chọn.
   const clampCountsToRemaining = (raw, cap) => {
@@ -291,6 +292,8 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
         }
       }
     }
+
+    if (delta < 0) setSlotNotice(null);
 
     setCounts((raw) => {
       const c = clampCountsToRemaining(raw, remaining);
@@ -507,23 +510,25 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
         title={t("tour.loginToBookTitle")}
         message={t("tour.loginToBookMessage")} />
 
-      {/* Thông báo nổi khi bấm vượt quá giới hạn suất còn nhận / giới hạn Em bé */}
-      {slotNotice && (
+      {/* Thông báo nổi khi bấm vượt quá giới hạn suất còn nhận / giới hạn Em bé — tự tắt sau 5 giây */}
+      {activeSlotNotice && typeof document !== "undefined" && createPortal(
         <div
+          key={activeSlotNotice.id}
           role="alert"
-          className="fixed right-4 top-20 z-50 flex max-w-sm items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-[0_14px_34px_rgba(15,23,42,0.16)]"
+          className="fixed right-4 top-20 z-[90] flex max-w-sm items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-[0_14px_34px_rgba(15,23,42,0.16)]"
         >
           <XCircle size={18} className="mt-0.5 shrink-0 text-rose-500" />
-          <span className="leading-snug">{slotNotice}</span>
+          <span className="leading-snug">{activeSlotNotice.message}</span>
           <button
             type="button"
-            onClick={() => setSlotNotice("")}
+            onClick={() => setSlotNotice(null)}
             aria-label="Đóng thông báo"
             className="ml-1 shrink-0 cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X size={14} />
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

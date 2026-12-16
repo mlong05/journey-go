@@ -127,20 +127,36 @@ describe("TourDetailScreen — chế độ xem trước cho người được m�
     expect(screen.queryByRole("button", { name: /Chỉ xem/i })).toBeNull();
   });
 
-  it("hiện thông báo nổi khi bấm + vượt quá giới hạn suất còn nhận và KHÔNG tăng quá số chỗ", async () => {
-    const { default: userEvent } = await import("@testing-library/user-event");
-    const user = userEvent.setup();
+  it("hiện thông báo nổi khi bấm + vượt quá giới hạn suất còn nhận, giữ nguyên số chỗ và tự ẩn sau 5 giây", async () => {
+    const { fireEvent, act } = await import("@testing-library/react");
     render(<TourDetailScreen tourId={1} />);
 
     const plusBtn = await screen.findByRole("button", { name: /Thêm Người lớn/i });
-    // TOUR.dates[0].remaining = 5; mặc định ADULT = 1 → bấm + 4 lần để lên 5, bấm lần thứ 5 phải báo giới hạn
-    for (let k = 0; k < 5; k++) {
-      await user.click(plusBtn);
-    }
+    vi.useFakeTimers();
+    try {
+      // TOUR.dates[0].remaining = 5; mặc định ADULT = 1 → bấm + 4 lần để lên 5, bấm lần thứ 5 phải báo giới hạn
+      for (let k = 0; k < 5; k++) {
+        fireEvent.click(plusBtn);
+      }
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/số chỗ còn nhận chỉ còn:\s*5 chỗ/i);
-    // Số khách vẫn giữ nguyên 5, không tăng lên 6
-    expect(screen.getByText("5")).toBeInTheDocument();
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toMatch(/số chỗ còn nhận chỉ còn:\s*5 chỗ/i);
+      // Số khách vẫn giữ nguyên 5, không tăng lên 6
+      expect(screen.getByText("5")).toBeInTheDocument();
+
+      // Trước 5 giây vẫn còn hiển thị
+      act(() => {
+        vi.advanceTimersByTime(4900);
+      });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+
+      // Đủ 5 giây tự động ẩn đi
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
