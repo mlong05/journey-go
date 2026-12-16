@@ -1,23 +1,27 @@
 <#
 .SYNOPSIS
-    Deploy JourneyGo lên Docker Compose trên máy chủ (self-hosted runner).
+    Deploy JourneyGo with Docker Compose on the self-hosted runner.
 
 .DESCRIPTION
-    Quy trình deploy an toàn, KHÔNG mất dữ liệu PostgreSQL:
+    Safe deployment flow without losing PostgreSQL data:
 
-      1. Kiểm tra môi trường (.env, Docker, image cũ).
-      2. BACKUP PostgreSQL trước khi đụng vào container.
-      3. `docker compose build` — build image mới (backend + frontend).
-      4. `docker compose up -d` — recreate container với image mới.
-         ⚠️ KHÔNG dùng `down -v` ⇒ named volume `postgres_data` được giữ nguyên.
-      5. Health-check: đợi backend/frontend/nginx báo healthy.
-      6. Nếu health-check thất bại ⇒ ROLLBACK về image tag cũ (nếu có) và báo lỗi.
+      1. Check environment (.env, Docker, current images).
+      2. Backup PostgreSQL before touching containers.
+      3. `docker compose build` - build new backend + frontend images.
+      4. `docker compose up -d` - recreate containers with new images.
+         WARNING: Never use `down -v` so the `postgres_data` named volume stays intact.
+      5. Health-check: wait for backend/frontend/nginx to report healthy.
+      6. If health-check fails, rollback to previous images and exit non-zero.
+      7. Smoke-test core routes via nginx (with automatic container fallback if host loopback fails).
+
+    NOTE: Keep this file strictly ASCII-only so Windows PowerShell 5.1 always
+    parses it cleanly even if an editor strips the UTF-8 BOM.
 
 .PARAMETER SkipBuild
-    Bỏ qua bước build (dùng image đã có sẵn).
+    Skip building images (use existing local images).
 
 .PARAMETER SkipBackup
-    Bỏ qua bước backup (KHÔNG khuyến nghị).
+    Skip PostgreSQL backup (not recommended outside CI workflow where backup already ran).
 
 .EXAMPLE
     .\scripts\deploy\deploy.ps1
@@ -29,19 +33,17 @@ param(
     [switch]$SkipBackup
 )
 
-# `Continue` (không phải `Stop`): Docker CLI ghi thông tin ra STDERR (ví dụ
-# "Container ... Running") và PowerShell 5.1 sẽ coi đó là terminating error
-# nếu ErrorActionPreference = Stop. Mọi lỗi thật đều được kiểm tra bằng
-# $LASTEXITCODE ngay sau mỗi lệnh docker.
+# Keep Continue (not Stop): Docker CLI writes progress ("Container ... Running")
+# to STDERR, which PowerShell 5.1 treats as a terminating error under Stop.
+# Real failures are checked explicitly via $LASTEXITCODE after every docker call.
 $ErrorActionPreference = "Continue"
 
-# Xuất UTF-8 cho console để hiển thị đúng tiếng Việt trong log CI.
 try {
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     $OutputEncoding = [System.Text.Encoding]::UTF8
 } catch { }
 
-# ── Xác định thư mục gốc repo ───────────────────────────────────────────────────
+# -- Resolve repository root ----------------------------------------------------
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot  = Split-Path -Parent (Split-Path -Parent $scriptDir)
 Set-Location $repoRoot
@@ -51,28 +53,28 @@ $envFile = Join-Path $repoRoot ".env"
 
 function Write-Step($msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "[OK] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[CẢNH BÁO] $msg" -ForegroundColor Yellow }
-function Write-Err($msg)  { Write-Host "[LỖI] $msg" -ForegroundColor Red }
+function Write-Warn($msg) { Write-Host "[WARN] $msg" -ForegroundColor Yellow }
+function Write-Err($msg)  { Write-Host "[ERROR] $msg" -ForegroundColor Red }
 
-# ── 1. Kiểm tra môi trường ─────────────────────────────────────────────────────
-Write-Step "Kiểm tra môi trường"
+# -- 1. Check environment -------------------------------------------------------
+Write-Step "Check environment"
 
 if (-not (Test-Path $envFile)) {
-    Write-Err "Không tìm thấy .env tại $repoRoot. Deploy cần file .env có sẵn (gitignored)."
+    Write-Err "Missing .env at $repoRoot. Deploy requires a local .env file (gitignored)."
     exit 1
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    Write-Err "Không tìm thấy lệnh 'docker'. Hãy cài Docker Desktop và mở terminal trong Docker context."
+    Write-Err "Command 'docker' not found. Install Docker Desktop and check PATH."
     exit 1
 }
 docker compose version | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Write-Err "'docker compose' không hoạt động. Hãy mở Docker Desktop rồi thử lại."
+    Write-Err "'docker compose' is not working. Start Docker Desktop and try again."
     exit 1
 }
-Write-Ok "Docker + Compose sẵn sàng."
+Write-Ok "Docker + Compose ready."
 
-# Docker daemon có chạy không? Nếu chưa, thử bật Docker Desktop và chờ.
+# Check if Docker daemon is responsive; if not, try starting Docker Desktop.
 function Test-DockerEngine {
     try {
         docker info --format "{{.ServerVersion}}" 2>$null | Out-Null
@@ -82,7 +84,7 @@ function Test-DockerEngine {
 
 function Start-DockerEngine([int]$TimeoutSec = 240) {
     if (Test-DockerEngine) { return $true }
-    Write-Host "    Docker Engine không phản hồi - thử khởi động Docker Desktop..."
+    Write-Host "    Docker Engine not responding - attempting to start Docker Desktop..."
     $exe = @(
         "C:\Program Files\Docker\Docker\Docker Desktop.exe"
     ) + @(Get-ChildItem "C:\Users" -Directory -ErrorAction SilentlyContinue |
@@ -100,12 +102,12 @@ function Start-DockerEngine([int]$TimeoutSec = 240) {
 }
 
 if (-not (Start-DockerEngine)) {
-    Write-Err "Docker Engine không phản hồi. Hãy khởi động Docker Desktop rồi chạy lại."
+    Write-Err "Docker Engine did not respond. Start Docker Desktop and retry."
     exit 1
 }
-Write-Ok "Docker Engine đang chạy."
+Write-Ok "Docker Engine is running."
 
-# ── 2. Ghi nhận image hiện tại (để rollback) ────────────────────────────────────
+# -- 2. Record current images (for rollback) ------------------------------------
 $currentImages = @{}
 foreach ($svc in @("backend", "frontend")) {
     $cid = (docker compose ps -q $svc 2>$null)
@@ -115,32 +117,32 @@ foreach ($svc in @("backend", "frontend")) {
     }
 }
 if ($currentImages.Count -gt 0) {
-    Write-Ok "Image hiện tại (để rollback): $($currentImages.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })"
+    Write-Ok "Current images (for rollback): $($currentImages.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })"
 }
 
-# ── 3. BACKUP trước khi deploy ─────────────────────────────────────────────────
+# -- 3. Backup PostgreSQL before deploy -----------------------------------------
 if (-not $SkipBackup) {
-    Write-Step "Backup PostgreSQL trước khi deploy"
+    Write-Step "Backup PostgreSQL before deploy"
     & (Join-Path $scriptDir "..\backup\backup-postgres.ps1")
     if ($LASTEXITCODE -ne 0) {
-        Write-Err "Backup thất bại ⇒ DỪNG deploy (không deploy khi chưa có bản sao lưu)."
+        Write-Err "Backup failed -> stopping deploy (never deploy without a backup)."
         exit 1
     }
-    Write-Ok "Backup hoàn tất."
+    Write-Ok "Backup complete."
 } else {
-    Write-Step "BỎ QUA backup (theo yêu cầu)"
+    Write-Step "Skip backup (requested via -SkipBackup)"
 }
 
-# ── 4. Build ────────────────────────────────────────────────────────────────────
+# -- 4. Build -------------------------------------------------------------------
 if (-not $SkipBuild) {
-    Write-Step "Build image mới (backend + frontend)"
+    Write-Step "Build new images (backend + frontend)"
     $ErrorActionPreference = "SilentlyContinue"
     docker compose -f $compose build --pull 2>&1 | Out-Host
     $buildExit = $LASTEXITCODE
     $ErrorActionPreference = "Continue"
-    # Docker Desktop có thể crash giữa chừng (thiếu RAM khi build) ⇒ bật lại và build lại 1 lần.
+    # Docker Desktop can crash mid-build under memory pressure -> restart and retry once.
     if ($buildExit -ne 0 -and -not (Test-DockerEngine)) {
-        Write-Host "    Docker Engine bị ngắt trong lúc build - khởi động lại và thử build lần 2..."
+        Write-Host "    Docker Engine disconnected during build - restarting and retrying build..."
         if (Start-DockerEngine) {
             $ErrorActionPreference = "SilentlyContinue"
             docker compose -f $compose build 2>&1 | Out-Host
@@ -149,33 +151,32 @@ if (-not $SkipBuild) {
         }
     }
     if ($buildExit -ne 0) {
-        Write-Err "Build thất bại ⇒ stack cũ vẫn đang chạy, không có thay đổi nào."
+        Write-Err "Build failed -> existing stack is still running unchanged."
         exit 1
     }
-    Write-Ok "Build thành công."
+    Write-Ok "Build succeeded."
 } else {
-    Write-Step "BỎ QUA build (dùng image có sẵn)"
+    Write-Step "Skip build (using existing images)"
 }
 
-# ── 5. Triển khai ───────────────────────────────────────────────────────────────
-Write-Step "Triển khai container mới (KHÔNG dùng down -v ⇒ volume được giữ nguyên)"
+# -- 5. Deploy ------------------------------------------------------------------
+Write-Step "Deploy new containers (never use down -v so volumes stay intact)"
 
-# Docker Compose ghi trạng thái ("Container ... Running/Healthy") ra STDERR.
-# PowerShell 5.1 render stderr của native command thành NativeCommandError.
-# Tạm hạ ErrorActionPreference xuống SilentlyContinue để các dòng thông tin
-# này hiển thị bình thường; lỗi thật vẫn được bắt qua $LASTEXITCODE.
+# Docker Compose writes container lifecycle messages ("Container ... Running/Healthy")
+# to STDERR. Lower ErrorActionPreference temporarily so PowerShell 5.1 does not
+# emit NativeCommandError records; real failures are checked via $LASTEXITCODE.
 $ErrorActionPreference = "SilentlyContinue"
 docker compose -f $compose up -d --remove-orphans 2>&1 | Out-Host
 $exitCode = $LASTEXITCODE
 $ErrorActionPreference = "Continue"
 
 if ($exitCode -ne 0) {
-    Write-Err "'docker compose up -d' thất bại (exit code $exitCode)."
+    Write-Err "'docker compose up -d' failed (exit code $exitCode)."
     exit 1
 }
 
-# ── 6. Health-check ─────────────────────────────────────────────────────────────
-Write-Step "Chờ các container healthy (tối đa 300s)"
+# -- 6. Health-check ------------------------------------------------------------
+Write-Step "Wait for containers to become healthy (timeout 300s)"
 $deadline = (Get-Date).AddSeconds(300)
 $healthy  = $false
 
@@ -189,9 +190,7 @@ while ((Get-Date) -lt $deadline) {
         $hlth = if ($parts.Count -gt 1) { $parts[1] } else { "" }
         $state = if ($parts.Count -gt 2) { $parts[2] } else { "" }
 
-        # cloudflared không có healthcheck ⇒ chỉ coi là OK khi đang chạy (running).
-        # Trạng thái "restarting" xảy ra khi tunnel token chưa được cấu hình —
-        # KHÔNG nên chặn deploy (phần còn lại của stack vẫn hoạt động bình thường).
+        # cloudflared has no healthcheck -> treat as OK unless exited/dead.
         if ($svc -eq "cloudflared") {
             if ($state -eq "exited" -or $state -eq "dead") { $bad += "$svc($state)" }
             continue
@@ -205,31 +204,31 @@ while ((Get-Date) -lt $deadline) {
         $healthy = $true
         break
     }
-    Write-Host "    Đang chờ: $($bad -join ', ')"
+    Write-Host "    Waiting for: $($bad -join ', ')"
     Start-Sleep -Seconds 5
 }
 
 if (-not $healthy) {
-    Write-Err "Health-check thất bại trong 300s."
+    Write-Err "Health-check failed within 300s."
 
-    # ── ROLLBACK ───────────────────────────────────────────────────────────────
+    # -- ROLLBACK ---------------------------------------------------------------
     if ($currentImages.Count -gt 0) {
-        Write-Step "ROLLBACK về image cũ"
+        Write-Step "ROLLBACK to previous images"
         foreach ($svc in $currentImages.Keys) {
-            Write-Host "    → $svc = $($currentImages[$svc])"
+            Write-Host "    -> $svc = $($currentImages[$svc])"
         }
-        Write-Host "    (Hãy đặt lại tag image trong docker-compose.yml về bản cũ rồi chạy lại deploy.)"
+        Write-Host "    (Restore image tags in docker-compose.yml and re-run deploy if needed.)"
         docker compose -f $compose up -d 2>&1 | Out-Host
         docker compose ps | Out-Host
-        Write-Err "Rollback đã được khởi động. Kiểm tra log: docker compose logs -f backend"
+        Write-Err "Rollback triggered. Inspect logs with: docker compose logs -f backend"
     }
     exit 1
 }
 
-Write-Ok "Tất cả container đã healthy."
+Write-Ok "All containers are healthy."
 
-# ── 7. Smoke test qua nginx nội bộ ─────────────────────────────────────────────
-Write-Step "Smoke test qua nginx (127.0.0.1:8080)"
+# -- 7. Smoke test through internal nginx ---------------------------------------
+Write-Step "Smoke test through nginx (127.0.0.1:8080)"
 
 function Invoke-HostNginxCheck([string]$Path) {
     $errFile = [System.IO.Path]::GetTempFileName()
@@ -264,13 +263,13 @@ function Invoke-ContainerNginxCheck([string]$Path) {
     }
 }
 
-# Kiểm tra port-forwarding host 127.0.0.1:8080 trước. Trên Windows + Docker Desktop
-# (runner chạy dưới quyền SYSTEM), cầu nối loopback 127.0.0.1:8080 đôi khi bị kẹt
-# sau khi build/recreate dù container nginx và mạng Docker (Cloudflare Tunnel) vẫn khỏe.
+# Verify host port-forwarding 127.0.0.1:8080 first. On Windows + Docker Desktop
+# (runner running as SYSTEM), host loopback forwarding can stall after build/recreate
+# even though nginx and the Docker bridge network (used by Cloudflare Tunnel) are healthy.
 $useContainerFallback = $false
 $probe = Invoke-HostNginxCheck "/actuator/health/liveness"
 if ($probe.Code -eq "000" -or [string]::IsNullOrWhiteSpace($probe.Code)) {
-    Write-Warn "Không kết nối được 127.0.0.1:8080 từ host ($($probe.Error)). Thử tạo lại container nginx để khôi phục port-binding..."
+    Write-Warn "Cannot reach 127.0.0.1:8080 from host ($($probe.Error)). Recreating nginx to repair port binding..."
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "SilentlyContinue"
     docker compose -f $compose up -d --force-recreate --no-deps nginx 2>&1 | Out-Host
@@ -285,10 +284,10 @@ if ($probe.Code -eq "000" -or [string]::IsNullOrWhiteSpace($probe.Code)) {
 
     $probe = Invoke-HostNginxCheck "/actuator/health/liveness"
     if ($probe.Code -eq "000" -or [string]::IsNullOrWhiteSpace($probe.Code)) {
-        Write-Warn "Host loopback 127.0.0.1:8080 vẫn trả về 000 ($($probe.Error)). Chuyển sang smoke test trực tiếp bên trong container nginx (đúng đường đi của Cloudflare Tunnel)."
+        Write-Warn "Host loopback 127.0.0.1:8080 still returned 000 ($($probe.Error)). Falling back to smoke test directly inside the nginx container (same path Cloudflare Tunnel uses)."
         $useContainerFallback = $true
     } else {
-        Write-Ok "Khôi phục kết nối 127.0.0.1:8080 thành công (HTTP $($probe.Code))."
+        Write-Ok "Recovered host 127.0.0.1:8080 connection (HTTP $($probe.Code))."
     }
 }
 
@@ -298,8 +297,8 @@ $checks = @(
     @{ path = "/actuator/health/liveness";      expect = 200 }
 )
 $failed = $false
-# Container vừa tạo lại có IP mới; nginx chỉ resolve lại tên service sau tối đa 10s
-# (`resolver ... valid=10s`) ⇒ ngay sau deploy có thể nhận 502 thoáng qua. Thử lại vài lần.
+# Newly recreated containers get new IPs; nginx re-resolves service DNS within 10s
+# (`resolver ... valid=10s`), so retry a few times to absorb brief 502s.
 $maxAttempts = 6
 foreach ($c in $checks) {
     $code = ""
@@ -314,16 +313,16 @@ foreach ($c in $checks) {
         $lastErr = $res.Error
         if ($code -eq "$($c.expect)") { break }
         if ($attempt -lt $maxAttempts) {
-            Write-Host "    $($c.path) → $code, thử lại sau 5s ($attempt/$maxAttempts)"
+            Write-Host "    $($c.path) -> $code, retrying in 5s ($attempt/$maxAttempts)"
             Start-Sleep -Seconds 5
         }
     }
-    $via = if ($useContainerFallback) { " (qua container nginx)" } else { "" }
+    $via = if ($useContainerFallback) { " (via nginx container)" } else { "" }
     if ($code -eq "$($c.expect)") {
-        Write-Ok "$($c.path) → $code$via"
+        Write-Ok "$($c.path) -> $code$via"
     } else {
-        Write-Err "$($c.path) → $code$via (mong đợi $($c.expect))"
-        if ($lastErr) { Write-Host "    Chi tiết: $lastErr" }
+        Write-Err "$($c.path) -> $code$via (expected $($c.expect))"
+        if ($lastErr) { Write-Host "    Details: $lastErr" }
         $failed = $true
     }
 }
@@ -331,10 +330,10 @@ foreach ($c in $checks) {
 docker compose ps | Out-Host
 
 if ($failed) {
-    Write-Err "Smoke test thất bại sau khi deploy."
+    Write-Err "Smoke test failed after deploy."
     exit 1
 }
 
 Write-Host ""
-Write-Host "✅ DEPLOY THÀNH CÔNG — JourneyGo đang chạy phiên bản mới." -ForegroundColor Green
+Write-Host "[SUCCESS] DEPLOY COMPLETE - JourneyGo is running the new version." -ForegroundColor Green
 exit 0
