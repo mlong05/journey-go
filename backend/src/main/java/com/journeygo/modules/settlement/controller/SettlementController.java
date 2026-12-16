@@ -2,6 +2,8 @@ package com.journeygo.modules.settlement.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.settlement.dto.request.CreateBatchSettlementRequest;
 import com.journeygo.modules.settlement.dto.request.CreateSettlementRequest;
 import com.journeygo.modules.settlement.dto.request.RejectSettlementRequest;
@@ -23,6 +25,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -47,6 +50,7 @@ public class SettlementController {
     private final SettlementService settlementService;
     private final BatchSettlementService batchSettlementService;
     private final FinanceSummaryService financeSummaryService;
+    private final SystemAuditLogService auditLogService;
 
     // ── Ứng viên tất toán ────────────────────────────────────────────────────
 
@@ -110,10 +114,19 @@ public class SettlementController {
                     + "của từng đối tác theo đúng số tiền của họ.")
     public ResponseEntity<ApiResponse<SettlementResponse>> createBatch(
             @Valid @RequestBody CreateBatchSettlementRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SettlementResponse res = batchSettlementService.createBatchSettlement(request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "SETTLEMENT_BATCH_CREATED",
+                principal,
+                "Settlement",
+                res != null && res.id() != null ? String.valueOf(res.id()) : request.revenuePeriod(),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Tạo đợt tất toán tổng kỳ " + request.revenuePeriod());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Tạo đợt tất toán tổng thành công",
-                        batchSettlementService.createBatchSettlement(request, principal.getId())));
+                .body(ApiResponse.success("Tạo đợt tất toán tổng thành công", res));
     }
 
     @PostMapping("/batch/{settlementId}/approve")
@@ -124,9 +137,19 @@ public class SettlementController {
                     + "CÙNG một transaction (lỗi một đối tác ⇒ rollback cả đợt).")
     public ResponseEntity<ApiResponse<SettlementResponse>> approveBatch(
             @PathVariable Long settlementId,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Duyệt đợt tất toán tổng thành công",
-                batchSettlementService.approveBatchSettlement(settlementId, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SettlementResponse res = batchSettlementService.approveBatchSettlement(settlementId, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "SETTLEMENT_BATCH_APPROVED",
+                principal,
+                "Settlement",
+                String.valueOf(settlementId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt đợt tất toán tổng #" + settlementId
+                        + (res != null && res.revenuePeriod() != null ? " (kỳ " + res.revenuePeriod() + ")" : ""));
+        return ResponseEntity.ok(ApiResponse.success("Duyệt đợt tất toán tổng thành công", res));
     }
 
     // ── Tổng hợp số liệu ─────────────────────────────────────────────────────
@@ -179,10 +202,19 @@ public class SettlementController {
                     + "chuyển sang IN_SETTLEMENT nên không thể bị chọn vào đợt khác trong lúc chờ xử lý.")
     public ResponseEntity<ApiResponse<SettlementResponse>> create(
             @Valid @RequestBody CreateSettlementRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SettlementResponse res = settlementService.createSettlement(request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "SETTLEMENT_CREATED",
+                principal,
+                "Settlement",
+                res != null && res.id() != null ? String.valueOf(res.id()) : request.revenuePeriod(),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Tạo đợt tất toán kỳ " + request.revenuePeriod() + " cho đối tác #" + request.providerProfileId());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Tạo đợt tất toán thành công",
-                        settlementService.createSettlement(request, principal.getId())));
+                .body(ApiResponse.success("Tạo đợt tất toán thành công", res));
     }
 
     @PostMapping("/{settlementId}/approve")
@@ -194,9 +226,18 @@ public class SettlementController {
                     + "lỗi một bước thì rollback toàn bộ. Một Settlement chỉ tạo được một giao dịch cộng tiền.")
     public ResponseEntity<ApiResponse<SettlementResponse>> approve(
             @PathVariable Long settlementId,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Duyệt đợt tất toán thành công",
-                settlementService.approveSettlement(settlementId, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SettlementResponse res = settlementService.approveSettlement(settlementId, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "SETTLEMENT_APPROVED",
+                principal,
+                "Settlement",
+                String.valueOf(settlementId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt đợt tất toán #" + settlementId);
+        return ResponseEntity.ok(ApiResponse.success("Duyệt đợt tất toán thành công", res));
     }
 
     @PostMapping("/{settlementId}/reject")
@@ -208,9 +249,19 @@ public class SettlementController {
     public ResponseEntity<ApiResponse<SettlementResponse>> reject(
             @PathVariable Long settlementId,
             @Valid @RequestBody RejectSettlementRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Từ chối đợt tất toán thành công",
-                settlementService.rejectSettlement(settlementId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SettlementResponse res = settlementService.rejectSettlement(settlementId, request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "SETTLEMENT_REJECTED",
+                principal,
+                "Settlement",
+                String.valueOf(settlementId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Từ chối đợt tất toán #" + settlementId
+                        + (request.reason() != null ? " — lý do: " + request.reason() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Từ chối đợt tất toán thành công", res));
     }
 
     // ── Read ──────────────────────────────────────────────────────────────────

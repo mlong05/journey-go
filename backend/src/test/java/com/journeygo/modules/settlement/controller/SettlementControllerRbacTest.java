@@ -1,6 +1,7 @@
 package com.journeygo.modules.settlement.controller;
 
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.settlement.dto.response.SettlementResponse;
 import com.journeygo.modules.settlement.service.BatchSettlementService;
 import com.journeygo.modules.settlement.service.FinanceSummaryService;
@@ -54,6 +55,9 @@ class SettlementControllerRbacTest extends AbstractRbacWebMvcTest {
 
     @MockBean
     private FinanceSummaryService financeSummaryService;
+
+    @MockBean
+    private SystemAuditLogService auditLogService;
 
     @Test
     @DisplayName("3.2 - du khach KHONG duoc xem ung vien tat toan")

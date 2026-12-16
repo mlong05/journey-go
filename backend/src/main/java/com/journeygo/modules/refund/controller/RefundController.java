@@ -3,6 +3,8 @@ package com.journeygo.modules.refund.controller;
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
 import com.journeygo.common.security.AuthorizationGuard;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.refund.dto.request.CreateRefundRequest;
 import com.journeygo.modules.refund.dto.request.ManualTransferRequest;
 import com.journeygo.modules.refund.dto.request.ReviewRefundRequest;
@@ -14,6 +16,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -36,6 +39,7 @@ import java.util.List;
 public class RefundController {
 
     private final RefundService refundService;
+    private final SystemAuditLogService auditLogService;
 
     // ── Tourist ───────────────────────────────────────────────────────────────
 
@@ -160,9 +164,26 @@ public class RefundController {
     public ResponseEntity<ApiResponse<RefundResponse>> review(
             @PathVariable Long refundId,
             @Valid @RequestBody ReviewRefundRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Xử lý yêu cầu hoàn tiền thành công",
-                refundService.reviewRefund(refundId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        RefundResponse result = refundService.reviewRefund(refundId, request, principal.getId());
+        boolean approved = Boolean.TRUE.equals(request.approve());
+        String code = result != null && result.refundCode() != null ? result.refundCode() : String.valueOf(refundId);
+        String detail = approved
+                ? "Duyệt yêu cầu hoàn tiền " + code
+                        + (result != null && result.approvedAmount() != null ? " — số tiền: " + result.approvedAmount() + " VND" : "")
+                        + (request.method() != null ? " (" + request.method() + ")" : "")
+                : "Từ chối yêu cầu hoàn tiền " + code
+                        + (request.rejectionReason() != null ? " — lý do: " + request.rejectionReason() : "");
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                approved ? "REFUND_APPROVED" : "REFUND_REJECTED",
+                principal,
+                "RefundRequest",
+                String.valueOf(refundId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                detail);
+        return ResponseEntity.ok(ApiResponse.success("Xử lý yêu cầu hoàn tiền thành công", result));
     }
 
     @PostMapping("/{refundId}/manual-transfer")
@@ -175,9 +196,19 @@ public class RefundController {
     public ResponseEntity<ApiResponse<RefundResponse>> confirmManualTransfer(
             @PathVariable Long refundId,
             @Valid @RequestBody ManualTransferRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Ghi nhận chuyển khoản thủ công thành công",
-                refundService.confirmManualTransfer(refundId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        RefundResponse result = refundService.confirmManualTransfer(refundId, request, principal.getId());
+        String code = result != null && result.refundCode() != null ? result.refundCode() : String.valueOf(refundId);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "REFUND_MANUAL_TRANSFER_CONFIRMED",
+                principal,
+                "RefundRequest",
+                String.valueOf(refundId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Xác nhận chuyển khoản thủ công hoàn tiền " + code + " — mã tham chiếu: " + request.transferReference());
+        return ResponseEntity.ok(ApiResponse.success("Ghi nhận chuyển khoản thủ công thành công", result));
     }
 
     @PostMapping("/{refundId}/switch-to-manual-transfer")
@@ -190,9 +221,19 @@ public class RefundController {
                     + "Chỉ được phép khi VNPay đã phản hồi dứt khoát là không hỗ trợ — tránh hoàn tiền hai lần.")
     public ResponseEntity<ApiResponse<RefundResponse>> switchToManualTransfer(
             @PathVariable Long refundId,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Đã chuyển sang chuyển khoản thủ công",
-                refundService.switchToManualTransfer(refundId, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        RefundResponse result = refundService.switchToManualTransfer(refundId, principal.getId());
+        String code = result != null && result.refundCode() != null ? result.refundCode() : String.valueOf(refundId);
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.FINANCE,
+                "REFUND_SWITCHED_TO_MANUAL",
+                principal,
+                "RefundRequest",
+                String.valueOf(refundId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Chuyển yêu cầu hoàn tiền " + code + " sang phương thức chuyển khoản thủ công");
+        return ResponseEntity.ok(ApiResponse.success("Đã chuyển sang chuyển khoản thủ công", result));
     }
 
     @PostMapping("/{refundId}/refresh-status")
