@@ -1,6 +1,7 @@
 package com.journeygo.modules.refund.controller;
 
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.refund.dto.response.RefundResponse;
 import com.journeygo.modules.refund.service.RefundService;
 import com.journeygo.support.AbstractRbacWebMvcTest;
@@ -45,6 +46,9 @@ class RefundControllerRbacTest extends AbstractRbacWebMvcTest {
 
     @MockBean
     private RefundService refundService;
+
+    @MockBean
+    private SystemAuditLogService auditLogService;
 
     @Test
     @DisplayName("3.2 - du khach KHONG duoc xem danh sach refund toan he thong")

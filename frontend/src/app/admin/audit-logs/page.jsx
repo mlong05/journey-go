@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Clock,
+  FileSpreadsheet,
+  FileText,
   Filter,
   Loader2,
   RefreshCw,
@@ -18,6 +20,7 @@ import {
   Panel,
 } from "@/components/admin/AdminUI";
 import { auditLogService } from "@/features/auditlog";
+import { exportService } from "@/features/export";
 import { formatDateTimeVN } from "@/lib/money";
 
 /** Nhóm thao tác — khớp với `SystemAuditLog.Category` ở backend. */
@@ -37,6 +40,62 @@ const OUTCOME_STYLES = {
   SUCCESS: "bg-emerald-50 text-emerald-700 border-emerald-200",
   FAILURE: "bg-amber-50 text-amber-700 border-amber-200",
   DENIED: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
+/** Nhãn tiếng Việt cho các mã hành động phổ biến (có fallback về mã gốc). */
+const ACTION_LABELS = {
+  LOGIN_SUCCESS: "Đăng nhập thành công",
+  LOGIN_FAILED: "Đăng nhập thất bại",
+  LOGIN_GOOGLE: "Đăng nhập Google",
+  USER_REGISTERED: "Đăng ký tài khoản",
+  LOGOUT: "Đăng xuất",
+  PASSWORD_CHANGED: "Đổi mật khẩu",
+  USER_ROLE_CHANGED: "Đổi vai trò tài khoản",
+  USER_ACTIVATED: "Mở khóa tài khoản",
+  USER_DEACTIVATED: "Khóa tài khoản",
+  REFUND_APPROVED: "Duyệt hoàn tiền",
+  REFUND_REJECTED: "Từ chối hoàn tiền",
+  REFUND_MANUAL_TRANSFER_CONFIRMED: "Xác nhận chuyển khoản hoàn tiền",
+  REFUND_SWITCHED_TO_MANUAL: "Chuyển hoàn tiền thủ công",
+  SETTLEMENT_BATCH_CREATED: "Tạo đợt tất toán tổng",
+  SETTLEMENT_BATCH_APPROVED: "Duyệt đợt tất toán tổng",
+  SETTLEMENT_CREATED: "Tạo đợt tất toán",
+  SETTLEMENT_APPROVED: "Duyệt đợt tất toán",
+  SETTLEMENT_REJECTED: "Từ chối đợt tất toán",
+  COMMISSION_POLICY_CREATED: "Tạo chính sách hoa hồng",
+  COMMISSION_POLICY_CANCELLED: "Hủy chính sách hoa hồng",
+  VOUCHER_CREATED: "Tạo voucher",
+  VOUCHER_UPDATED: "Cập nhật voucher",
+  TOUR_APPROVED: "Duyệt tour",
+  TOUR_CHANGES_REQUESTED: "Yêu cầu sửa tour",
+  TOUR_REJECTED: "Từ chối tour",
+  DESTINATION_APPROVED: "Duyệt điểm đến",
+  DESTINATION_REJECTED: "Từ chối điểm đến",
+  PARTNER_APPLICATION_APPROVED: "Duyệt hồ sơ đối tác",
+  PARTNER_APPLICATION_REJECTED: "Từ chối hồ sơ đối tác",
+  PARTNER_PROFILE_UPDATE_APPROVED: "Duyệt đổi hồ sơ đối tác",
+  PARTNER_PROFILE_UPDATE_REJECTED: "Từ chối đổi hồ sơ đối tác",
+  REVIEW_HIDDEN: "Ẩn đánh giá",
+  REVIEW_RESTORED: "Khôi phục đánh giá",
+  REVIEW_REPORT_RESOLVED: "Xử lý báo cáo đánh giá",
+  REVIEW_REPORT_DISMISSED: "Bác báo cáo đánh giá",
+  DATA_EXPORTED: "Xuất báo cáo dữ liệu",
+};
+
+/** Nhãn tiếng Việt cho loại đối tượng (dùng khi không có mô tả chi tiết). */
+const ENTITY_LABELS = {
+  User: "Tài khoản người dùng",
+  RefundRequest: "Yêu cầu hoàn tiền",
+  Settlement: "Đợt tất toán",
+  CommissionPolicy: "Chính sách hoa hồng",
+  Voucher: "Mã ưu đãi",
+  Tour: "Tour du lịch",
+  Destination: "Điểm đến",
+  PartnerApplication: "Hồ sơ đăng ký đối tác",
+  PartnerProfileUpdate: "Yêu cầu đổi hồ sơ đối tác",
+  TourReview: "Đánh giá tour",
+  ReviewReport: "Báo cáo đánh giá",
+  ExportDataset: "Báo cáo dữ liệu",
 };
 
 const PAGE_SIZE = 20;
@@ -63,6 +122,8 @@ export default function AdminAuditLogsPage() {
   const [search, setSearch] = useState("");
 
   const [actionOptions, setActionOptions] = useState([]);
+  const [downloading, setDownloading] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
 
   // Debounce từ khoá tìm kiếm.
   useEffect(() => {
@@ -117,6 +178,33 @@ export default function AdminAuditLogsPage() {
     queueMicrotask(() => load());
   }, [load]);
 
+  const handleDownload = useCallback(
+    async (format) => {
+      setDownloading(format);
+      setError("");
+      setExportNotice("");
+      try {
+        const result = await exportService.downloadExport(
+          "audit-logs",
+          {
+            status: category || undefined,
+            keyword: search || action || undefined,
+          },
+          format,
+        );
+        exportService.saveDownloadedFile(result, `journeygo_audit-logs.${format}`);
+        setExportNotice(`Đã tải xuống nhật ký kiểm toán (${format.toUpperCase()}).`);
+        load();
+      } catch (err) {
+        console.error("Lỗi xuất nhật ký kiểm toán:", err);
+        setError(err?.message || "Không tải được file nhật ký kiểm toán.");
+      } finally {
+        setDownloading("");
+      }
+    },
+    [category, action, search, load],
+  );
+
   const rows = pageData.content || [];
 
   const categoryLabel = useMemo(() => {
@@ -130,12 +218,6 @@ export default function AdminAuditLogsPage() {
       <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-900" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
-                An Toàn & Truy Vết Hệ Thống
-              </span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               Nhật Ký Kiểm Toán Toàn Sàn
             </h1>
@@ -160,6 +242,11 @@ export default function AdminAuditLogsPage() {
       </div>
 
       {error && <ErrorBox text={error} />}
+      {exportNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
+          {exportNotice}
+        </div>
+      )}
 
       {/* ── Bộ lọc ── */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex flex-col sm:flex-row sm:items-center gap-3">
@@ -204,10 +291,39 @@ export default function AdminAuditLogsPage() {
             <option value="">Tất cả hành động</option>
             {actionOptions.map((a) => (
               <option key={a} value={a}>
-                {a}
+                {ACTION_LABELS[a] || a}
               </option>
             ))}
           </select>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleDownload("xlsx")}
+              disabled={!!downloading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            >
+              {downloading === "xlsx" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <FileSpreadsheet size={13} />
+              )}
+              Tải Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownload("csv")}
+              disabled={!!downloading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {downloading === "csv" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <FileText size={13} />
+              )}
+              Tải CSV
+            </button>
+          </div>
         </div>
       </div>
 
@@ -232,7 +348,7 @@ export default function AdminAuditLogsPage() {
                 <th className="py-3 px-3">TÀI KHOẢN THỰC HIỆN</th>
                 <th className="py-3 px-3">NHÓM</th>
                 <th className="py-3 px-3">HÀNH ĐỘNG</th>
-                <th className="py-3 px-3">ĐỐI TƯỢNG</th>
+                <th className="py-3 px-3">CHI TIẾT</th>
                 <th className="py-3 px-3">IP NGUỒN</th>
                 <th className="py-3 px-4 text-right">KẾT QUẢ</th>
               </tr>
@@ -262,21 +378,18 @@ export default function AdminAuditLogsPage() {
                   <td className="py-3 px-3 text-slate-600">
                     {categoryLabel(log.category)}
                   </td>
-                  <td className="py-3 px-3 font-mono text-slate-700">{log.action}</td>
+                  <td className="py-3 px-3">
+                    <div className="font-semibold text-slate-800">
+                      {ACTION_LABELS[log.action] || log.action}
+                    </div>
+                  </td>
                   <td className="py-3 px-3 text-slate-600">
-                    {log.entityType ? (
-                      <span className="font-mono">
-                        {log.entityType}
-                        {log.entityId ? `#${log.entityId}` : ""}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                    {log.detail && (
-                      <div className="mt-0.5 max-w-[280px] truncate text-[10.5px] text-slate-400">
-                        {log.detail}
-                      </div>
-                    )}
+                    <div
+                      title={log.detail || ENTITY_LABELS[log.entityType] || ""}
+                      className="max-w-[340px] truncate text-xs text-slate-600"
+                    >
+                      {log.detail || ENTITY_LABELS[log.entityType] || "—"}
+                    </div>
                   </td>
                   <td className="py-3 px-3 font-mono text-slate-500">{log.ipAddress || "—"}</td>
                   <td className="py-3 px-4 text-right">

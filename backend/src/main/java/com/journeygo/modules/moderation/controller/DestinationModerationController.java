@@ -2,6 +2,8 @@ package com.journeygo.modules.moderation.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.dto.PageResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.moderation.dto.DestinationReviewResponse;
 import com.journeygo.modules.moderation.dto.DestinationReviewDecisionRequest;
 import com.journeygo.modules.moderation.entity.enums.DestinationReviewStatus;
@@ -18,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +32,7 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name = "Bearer Authentication")
 public class DestinationModerationController {
     private final DestinationModerationService moderationService;
+    private final SystemAuditLogService auditLogService;
 
     @GetMapping("/approved")
     @Operation(summary = "Lấy danh sách điểm đến đã được duyệt")
@@ -91,18 +95,40 @@ public class DestinationModerationController {
     @Operation(summary = "Duyệt và xuất bản điểm đến")
     public ResponseEntity<ApiResponse<DestinationReviewResponse>> approve(@PathVariable Long destinationId,
             @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody(required = false) DestinationReviewDecisionRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đã duyệt điểm đến",
-                moderationService.approve(destinationId, principal.getId(), request == null ? null : request.note())));
+            @Valid @RequestBody(required = false) DestinationReviewDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        DestinationReviewResponse res = moderationService.approve(
+                destinationId, principal.getId(), request == null ? null : request.note());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.MODERATION,
+                "DESTINATION_APPROVED",
+                principal,
+                "Destination",
+                String.valueOf(destinationId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt và xuất bản điểm đến #" + destinationId);
+        return ResponseEntity.ok(ApiResponse.success("Đã duyệt điểm đến", res));
     }
 
     @PatchMapping("/{destinationId}/reject")
     @PreAuthorize("hasRole('CONTENT_MODERATOR')")
     @Operation(summary = "Từ chối điểm đến")
     public ResponseEntity<ApiResponse<DestinationReviewResponse>> reject(@PathVariable Long destinationId,
-            @AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody DestinationReviewDecisionRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đã từ chối điểm đến",
-                moderationService.reject(destinationId, principal.getId(), request.note(), request.reason(), request.otherReason())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody DestinationReviewDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        DestinationReviewResponse res = moderationService.reject(
+                destinationId, principal.getId(), request.note(), request.reason(), request.otherReason());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.MODERATION,
+                "DESTINATION_REJECTED",
+                principal,
+                "Destination",
+                String.valueOf(destinationId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Từ chối điểm đến #" + destinationId
+                        + (request.note() != null && !request.note().isBlank() ? " — " + request.note() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Đã từ chối điểm đến", res));
     }
 
     private Role role(UserPrincipal principal) {

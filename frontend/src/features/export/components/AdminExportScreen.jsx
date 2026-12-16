@@ -137,12 +137,6 @@ export default function AdminExportScreen() {
       <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-900" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
-                Báo Cáo & Đối Soát
-              </span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               Xuất Dữ Liệu
             </h1>
@@ -240,7 +234,7 @@ export default function AdminExportScreen() {
               type="button"
               onClick={() => handleDownload("xlsx")}
               disabled={!dataset || !!downloading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
             >
               {downloading === "xlsx" ? (
                 <Loader2 size={13} className="animate-spin" />
