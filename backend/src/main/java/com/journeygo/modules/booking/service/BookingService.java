@@ -604,6 +604,7 @@ public class BookingService {
         List<PassengerDraft> drafts = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         int slotCount = 0;
+        int nonSlotCount = 0;
         int adultCount = 0;
         java.util.Set<String> seenEmails = new java.util.LinkedHashSet<>();
         java.util.Set<String> seenIdentities = new java.util.LinkedHashSet<>();
@@ -664,9 +665,9 @@ public class BookingService {
                         "Email \"" + email + "\" bị trùng trong nhóm hành khách");
             }
 
-            // Số CCCD / Hộ chiếu: bắt buộc với hành khách từ 14 tuổi trở lên, không được trùng trong cùng đơn.
+            // Số CCCD / Hộ chiếu: chỉ áp dụng với Người lớn; bắt buộc từ 14 tuổi trở lên, 12–13 tuổi không bắt buộc.
             String identityNumber = com.journeygo.modules.booking.support.PassengerIdentityValidator
-                    .normalizeAndValidate(p.identityNumber(), age, p.fullName());
+                    .normalizeAndValidate(p.identityNumber(), guestType == GuestType.ADULT, age, p.fullName());
             if (identityNumber != null && !seenIdentities.add(identityNumber)) {
                 throw new AppException(ErrorCode.VALIDATION_ERROR,
                         "Số CCCD / Hộ chiếu \"" + identityNumber + "\" bị trùng trong nhóm hành khách");
@@ -685,6 +686,8 @@ public class BookingService {
             total = total.add(price);
             if (countsSlot) {
                 slotCount++;
+            } else {
+                nonSlotCount++;
             }
         }
 
@@ -692,6 +695,16 @@ public class BookingService {
             throw new AppException(ErrorCode.BOOKING_NO_ADULT_PASSENGER,
                     "Đơn đặt phải có ít nhất 1 hành khách từ "
                             + MIN_ADULT_AGE + " tuổi trở lên");
+        }
+
+        // Quy tắc đi kèm chỉ áp dụng cho các loại khách KHÔNG tính suất (countsTowardSlot = false):
+        // mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (tính gộp tất cả loại không tính suất).
+        // Nếu đối tác tick "Tính slot" cho loại khách đó (countsTowardSlot = true) thì đã trừ vào suất chính
+        // nên KHÔNG áp dụng giới hạn 1 Người lớn kèm 1 khách.
+        if (nonSlotCount > adultCount) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR,
+                    "Mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (hiện có "
+                            + nonSlotCount + " khách không tính suất nhưng chỉ có " + adultCount + " Người lớn)");
         }
 
         // Chọn đúng hành khách đóng vai chủ đơn (isBookingCustomer):
@@ -761,14 +774,28 @@ public class BookingService {
         if (resolved == null || resolved == claimed) {
             return;
         }
-        Integer age = GuestAgeResolver.ageAt(p.birthDate(), experienceDate);
-        String ageRange = claimed.getAgeRange();
-        String detail = age == null
+        LocalDate todayVn = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        Integer ageAtTour = GuestAgeResolver.ageAt(p.birthDate(), experienceDate);
+        Integer ageToday = GuestAgeResolver.ageAt(p.birthDate(), todayVn);
+        GuestType resolvedToday = GuestAgeResolver.resolveGuestType(p.birthDate(), todayVn);
+        String dateVn = experienceDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String who = (p.fullName() != null && !p.fullName().isBlank()) ? " (" + p.fullName().trim() + ")" : "";
+
+        if (ageAtTour != null && ageToday != null && resolvedToday == claimed && ageAtTour > ageToday) {
+            throw new AppException(ErrorCode.BOOKING_GUEST_TYPE_MISMATCH,
+                    "Hành khách" + who + " hiện " + ageToday + " tuổi (" + claimed.getLabel()
+                            + "), nhưng đến ngày khởi hành (" + dateVn + ") sẽ qua sinh nhật và tròn "
+                            + ageAtTour + " tuổi — thuộc loại vé \"" + resolved.getLabel() + "\" ("
+                            + resolved.getAgeRange() + "). Vui lòng chọn lại đúng loại vé theo tuổi tại ngày khởi hành.");
+        }
+
+        String detail = ageAtTour == null
                 ? ""
-                : " (hiện " + age + " tuổi vào ngày đi tour, cần " + ageRange + ")";
+                : " — vào ngày khởi hành (" + dateVn + ") hành khách " + ageAtTour + " tuổi, thuộc loại vé \""
+                        + resolved.getLabel() + "\" (" + resolved.getAgeRange() + ")";
         throw new AppException(ErrorCode.BOOKING_GUEST_TYPE_MISMATCH,
                 "Ngày sinh không khớp với loại hành khách đã chọn (\""
-                        + claimed.getLabel() + "\" — " + ageRange + ")" + detail);
+                        + claimed.getLabel() + "\" — " + claimed.getAgeRange() + ")" + detail);
     }
 
     // ── Read ──────────────────────────────────────────────────────────────────

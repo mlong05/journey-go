@@ -172,7 +172,7 @@ export default function TaskTypeManagerModal({ isOpen, onClose }) {
                 setEditingType(null);
                 setIsCreating(true);
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
             >
               <Plus size={14} />
               Thêm loại mới
@@ -300,7 +300,7 @@ export default function TaskTypeManagerModal({ isOpen, onClose }) {
                         }}
                         title="Chỉnh sửa"
                         aria-label={`Sửa ${item.name}`}
-                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-violet-50 hover:text-violet-700"
+                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-700"
                       >
                         <Pencil size={14} />
                       </button>
@@ -451,7 +451,7 @@ function TaskTypeFormDialog({ taskType, onClose, onSaved }) {
             type="submit"
             form="task-type-form"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <Loader2 size={14} className="animate-spin" />

@@ -10,6 +10,7 @@ import { PAGE_SIZE } from "@/lib/pagination";
 
 /** Bộ màu cố định (Tailwind cần class tĩnh). */
 const ACCENTS = {
+  rose: { icon: "text-rose-600", btn: "bg-rose-600 hover:bg-rose-700", tab: "bg-rose-600", ring: "focus:ring-rose-500/20", hover: "hover:text-rose-700 hover:bg-rose-50" },
   teal: { icon: "text-teal-600", btn: "bg-teal-600 hover:bg-teal-700", tab: "bg-teal-700", ring: "focus:ring-teal-500/20", hover: "hover:text-teal-700 hover:bg-teal-50" },
   indigo: { icon: "text-indigo-600", btn: "bg-indigo-600 hover:bg-indigo-700", tab: "bg-indigo-700", ring: "focus:ring-indigo-500/20", hover: "hover:text-indigo-700 hover:bg-indigo-50" },
 };

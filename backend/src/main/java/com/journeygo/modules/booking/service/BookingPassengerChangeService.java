@@ -249,10 +249,10 @@ public class BookingPassengerChangeService {
                 }
             }
 
-            // Kiểm tra định dạng và chống trùng CCCD/Hộ chiếu (nếu khách cung cấp; bắt buộc với >= 14 tuổi).
+            // Số CCCD / Hộ chiếu: chỉ áp dụng với Người lớn; bắt buộc từ 14 tuổi trở lên, 12–13 tuổi không bắt buộc.
             Integer newAge = GuestAgeResolver.ageAt(item.birthDate(), experienceDate);
             String normalizedIdentity = com.journeygo.modules.booking.support.PassengerIdentityValidator
-                    .normalizeAndValidate(item.identityNumber(), newAge, item.fullName());
+                    .normalizeAndValidate(item.identityNumber(), newGuestType == GuestType.ADULT, newAge, item.fullName());
             if (normalizedIdentity != null && !activeIdentities.add(normalizedIdentity)) {
                 throw new AppException(ErrorCode.VALIDATION_ERROR,
                         "Số CCCD / Hộ chiếu \"" + normalizedIdentity + "\" đã tồn tại trong danh sách hành khách của đơn");
@@ -1080,11 +1080,23 @@ public class BookingPassengerChangeService {
         if (claimed == null || claimed == resolvedFromBirthDate) {
             return;
         }
-        Integer age = GuestAgeResolver.ageAt(item.birthDate(), experienceDate);
+        LocalDate todayVn = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        Integer ageAtTour = GuestAgeResolver.ageAt(item.birthDate(), experienceDate);
+        Integer ageToday = GuestAgeResolver.ageAt(item.birthDate(), todayVn);
+        GuestType resolvedToday = GuestAgeResolver.resolveGuestType(item.birthDate(), todayVn);
+        String dateVn = experienceDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        if (ageAtTour != null && ageToday != null && resolvedToday == claimed && ageAtTour > ageToday) {
+            throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_GUEST_TYPE_MISMATCH,
+                    "Hành khách hiện " + ageToday + " tuổi (" + claimed.getLabel()
+                            + "), nhưng đến ngày khởi hành (" + dateVn + ") sẽ qua sinh nhật và tròn "
+                            + ageAtTour + " tuổi — thuộc loại vé \"" + resolvedFromBirthDate.getLabel()
+                            + "\" (" + resolvedFromBirthDate.getAgeRange() + ").");
+        }
         String ageRange = claimed.getAgeRange();
-        String detail = age == null
+        String detail = ageAtTour == null
                 ? ""
-                : " (hiện " + age + " tuổi vào ngày đi tour, cần " + ageRange + ")";
+                : " — vào ngày khởi hành (" + dateVn + ") hành khách " + ageAtTour + " tuổi, thuộc loại vé \""
+                        + resolvedFromBirthDate.getLabel() + "\" (" + resolvedFromBirthDate.getAgeRange() + ")";
         throw new AppException(ErrorCode.BOOKING_PASSENGER_CHANGE_GUEST_TYPE_MISMATCH,
                 "Ngày sinh không khớp với loại hành khách đã chọn (\""
                         + claimed.getLabel() + "\" — " + ageRange + ")" + detail);

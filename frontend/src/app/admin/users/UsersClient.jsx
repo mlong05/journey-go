@@ -639,7 +639,7 @@ export default function AdminUsersClient() {
           <button
             type="button"
             onClick={() => setRoleManagerOpen(true)}
-            className="h-9 px-3.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-sm shadow-indigo-900/20 text-xs transition-all cursor-pointer"
+            className="h-9 px-3.5 bg-white border border-slate-200 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-700 active:scale-95 text-slate-700 font-bold rounded-xl flex items-center gap-1.5 text-xs transition-all cursor-pointer"
             title="Xem danh mục vai trò hệ thống và tạo vai trò mới (Dành cho ADMIN)"
           >
             <ShieldCheck size={14} strokeWidth={2.4} />
@@ -648,7 +648,7 @@ export default function AdminUsersClient() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-sm shadow-emerald-900/20 text-xs transition-all cursor-pointer"
+            className="h-9 px-3.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-sm shadow-rose-900/15 text-xs transition-all cursor-pointer"
           >
             <UserPlus size={14} strokeWidth={2.4} />
             <span>Thêm người dùng mới</span>
@@ -656,7 +656,7 @@ export default function AdminUsersClient() {
           <button
             type="button"
             onClick={handleExportCSV}
-            className="h-9 px-3.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-sm shadow-rose-600/20 text-xs transition-all cursor-pointer"
+            className="h-9 px-3.5 bg-white border border-slate-200 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-700 active:scale-95 text-slate-700 font-bold rounded-xl flex items-center gap-1.5 text-xs transition-all cursor-pointer"
           >
             <Download size={14} strokeWidth={2.4} />
             <span>Xuất file Excel</span>
@@ -703,7 +703,7 @@ export default function AdminUsersClient() {
           count={roleStats.moderators}
           unit="kiểm duyệt viên"
           icon={ShieldCheck}
-          iconClass="text-indigo-600 bg-indigo-50"
+          iconClass="text-rose-600 bg-rose-50"
           interactive={false}
         />
         <KpiCard
@@ -711,7 +711,7 @@ export default function AdminUsersClient() {
           count={roleStats.users}
           unit="khách du lịch"
           icon={Compass}
-          iconClass="text-sky-600 bg-sky-50"
+          iconClass="text-rose-600 bg-rose-50"
           interactive={false}
         />
       </section>
@@ -732,8 +732,8 @@ export default function AdminUsersClient() {
               onClick={() => handleRoleFilterChange("all")}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 roleFilter === "all"
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
               Tất cả vai trò
@@ -743,8 +743,8 @@ export default function AdminUsersClient() {
               onClick={() => handleRoleFilterChange(ROLES.TOURIST)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 roleFilter === ROLES.TOURIST
-                  ? "bg-sky-600 text-white shadow-xs"
-                  : "bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200"
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
               <Compass size={13} />
@@ -755,8 +755,8 @@ export default function AdminUsersClient() {
               onClick={() => handleRoleFilterChange(ROLES.PROVIDER)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 roleFilter === ROLES.PROVIDER
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200"
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
               <Building2 size={13} />
@@ -767,8 +767,8 @@ export default function AdminUsersClient() {
               onClick={() => handleRoleFilterChange(ROLES.MODERATOR)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 roleFilter === ROLES.MODERATOR
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "bg-indigo-50 text-indigo-800 hover:bg-indigo-100 border border-indigo-200"
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
               <ShieldCheck size={13} />
@@ -780,7 +780,7 @@ export default function AdminUsersClient() {
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 roleFilter === ROLES.ADMIN
                   ? "bg-rose-600 text-white shadow-xs"
-                  : "bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
               <Users size={13} />
@@ -2092,7 +2092,7 @@ function CreateModal({ onClose, onCreate, isSubmitting = false }) {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm shadow-emerald-900/20 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm shadow-rose-900/15 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSubmitting ? (
               <Loader2 size={12} className="animate-spin" />

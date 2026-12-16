@@ -124,7 +124,7 @@ export default function AdminSettlementsPage() {
               onClick={() => setTab(t.id)}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === t.id
-                  ? "bg-slate-900 text-white"
+                  ? "bg-rose-600 text-white"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >

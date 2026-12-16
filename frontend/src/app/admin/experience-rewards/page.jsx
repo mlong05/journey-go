@@ -41,7 +41,7 @@ export default function AdminExperienceRewardsPage() {
       <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200 bg-violet-50 text-violet-700">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600">
               <Sparkles size={18} />
             </div>
             <div className="min-w-0">
@@ -72,7 +72,7 @@ export default function AdminExperienceRewardsPage() {
                 onClick={() => setTab(t.id)}
                 className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   tab === t.id
-                    ? "bg-slate-900 text-white shadow-2xs"
+                    ? "bg-rose-600 text-white shadow-2xs"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >

@@ -16,10 +16,10 @@ const DEFAULTS = {
   ADULT: { label: "Người lớn", minAge: 12 },
 };
 const TONE = {
-  INFANT: { bar: "bg-pink-400", dot: "bg-pink-400", text: "text-pink-700" },
-  TODDLER: { bar: "bg-amber-400", dot: "bg-amber-400", text: "text-amber-700" },
-  CHILD: { bar: "bg-sky-400", dot: "bg-sky-400", text: "text-sky-700" },
-  ADULT: { bar: "bg-emerald-500", dot: "bg-emerald-500", text: "text-emerald-700" },
+  INFANT: { bar: "bg-rose-200 text-rose-900", dot: "bg-rose-200 ring-1 ring-rose-300" },
+  TODDLER: { bar: "bg-rose-300 text-rose-950", dot: "bg-rose-300" },
+  CHILD: { bar: "bg-rose-500 text-white", dot: "bg-rose-500" },
+  ADULT: { bar: "bg-rose-700 text-white", dot: "bg-rose-700" },
 };
 
 const toRows = (list) => ORDER.map((t) => {
@@ -114,7 +114,7 @@ export default function AdminGuestTypesPage() {
                 const w = r.ok ? Math.max(0, ((Math.min(end, scaleMax) - r.min) / scaleMax) * 100) : 0;
                 return w > 0 ? (
                   <div key={r.guestType} style={{ width: `${w}%` }} title={`${r.label}: ${ageRangeText(r.min, r.max)}`}
-                    className={`flex min-w-0 items-center justify-center border-r-2 border-white px-1 text-[11px] font-bold text-white last:border-r-0 ${TONE[r.guestType].bar}`}>
+                    className={`flex min-w-0 items-center justify-center border-r-2 border-white px-1 text-[11px] font-bold last:border-r-0 ${TONE[r.guestType].bar}`}>
                     <span className="truncate">{r.label}</span>
                   </div>
                 ) : null;
@@ -150,18 +150,18 @@ export default function AdminGuestTypesPage() {
                       <td className="px-3 py-2.5">
                         <LimitedField as="input" limit={50} counter="near" value={r.label} aria-label={`Tên hiển thị ${r.guestType}`}
                           onChange={(ev) => set(r.guestType, { label: ev.target.value })}
-                          className={`w-44 rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 ${e.label ? "border-rose-300" : "border-slate-200 focus:border-emerald-400"}`} />
+                          className={`w-44 rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-rose-500/20 ${e.label ? "border-rose-300" : "border-slate-200 focus:border-rose-400"}`} />
                         {e.label && <p className="mt-1 text-[11px] font-semibold text-rose-600">{e.label}</p>}
                       </td>
                       <td className="px-3 py-2.5">
                         <input type="number" inputMode="numeric" min={0} max={120} value={r.minAge} disabled={i === 0}
                           aria-label={`Tuổi bắt đầu ${r.label}`} title={i === 0 ? "Loại nhỏ tuổi nhất luôn bắt đầu từ 0 tuổi" : undefined}
                           onChange={(ev) => set(r.guestType, { minAge: ev.target.value.replace(/\D/g, "").slice(0, 3) })}
-                          className={`w-20 rounded-lg border px-3 py-2 text-sm tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-50 disabled:text-slate-400 ${e.minAge ? "border-rose-300" : "border-slate-200 focus:border-emerald-400"}`} />
+                          className={`w-20 rounded-lg border px-3 py-2 text-sm tabular-nums outline-none focus:ring-2 focus:ring-rose-500/20 disabled:bg-slate-50 disabled:text-slate-400 ${e.minAge ? "border-rose-300" : "border-slate-200 focus:border-rose-400"}`} />
                         {e.minAge && <p className="mt-1 text-[11px] font-semibold text-rose-600">{e.minAge}</p>}
                       </td>
                       <td className="px-3 py-3 tabular-nums text-slate-600">{r.max == null ? "Không giới hạn" : r.ok ? r.max : "—"}</td>
-                      <td className={`px-5 py-3 font-semibold ${TONE[r.guestType].text}`}>{r.ok ? ageRangeText(r.min, r.max) : "—"}</td>
+                      <td className="px-5 py-3 font-semibold text-slate-700">{r.ok ? ageRangeText(r.min, r.max) : "—"}</td>
                     </tr>
                   );
                 })}
@@ -184,7 +184,7 @@ export default function AdminGuestTypesPage() {
                 Huỷ thay đổi
               </button>
               <button type="button" disabled={!dirty || !valid || busy} onClick={save}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}Lưu cấu hình
               </button>
             </div>

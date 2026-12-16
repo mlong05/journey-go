@@ -85,7 +85,7 @@ public record CreateBookingRequest(
             @Schema(description = "Loại khách — để trống thì hệ thống tự tính theo tuổi tại ngày trải nghiệm")
             GuestType guestType,
 
-            @Schema(description = "Số CCCD (12 chữ số) hoặc Hộ chiếu — bắt buộc với hành khách từ 14 tuổi trở lên",
+            @Schema(description = "Số CCCD (12 chữ số) hoặc Hộ chiếu — chỉ áp dụng và bắt buộc với hành khách Người lớn",
                     example = "079190001234")
             @Size(max = 30)
             String identityNumber

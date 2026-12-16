@@ -176,27 +176,30 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
           }));
         return;
       }
-      // Chỉ người lớn mới cần email.
-      if (f.guestType === "ADULT" && !f.email.trim()) {
-        setError(t("checkout.group.errNewEmailRequired"));
-        return;
+      // Chỉ người lớn mới cần email và số CCCD / Hộ chiếu:
+      // trong nhóm Người lớn, từ đủ 14 tuổi trở lên bắt buộc nhập CCCD; 12–13 tuổi không bắt buộc.
+      if (f.guestType === "ADULT") {
+        if (!f.email.trim()) {
+          setError(t("checkout.group.errNewEmailRequired"));
+          return;
+        }
+        const newAge = ageAt(f.birthDate, booking?.experienceDate);
+        const normId = normalizeIdentity(f.identityNumber);
+        const idRequired = newAge == null || newAge >= IDENTITY_REQUIRED_MIN_AGE;
+        if (!normId && idRequired) {
+          setError(t("checkout.group.errNewIdentityRequired"));
+          return;
+        }
+        if (normId && !IDENTITY_REGEX.test(normId)) {
+          setError(t("checkout.group.errNewIdentityInvalid"));
+          return;
+        }
+        if (normId && seenIds.has(normId)) {
+          setError(`Số CCCD / Hộ chiếu "${normId}" bị trùng trong danh sách hành khách của đơn.`);
+          return;
+        }
+        if (normId) seenIds.add(normId);
       }
-      // CCCD / Hộ chiếu: bắt buộc từ 14 tuổi trở lên và không được trùng trong đơn.
-      const newAge = ageAt(f.birthDate, booking?.experienceDate);
-      const normId = normalizeIdentity(f.identityNumber);
-      if (!normId && newAge != null && newAge >= IDENTITY_REQUIRED_MIN_AGE) {
-        setError(t("checkout.group.errNewIdentityRequired"));
-        return;
-      }
-      if (normId && !IDENTITY_REGEX.test(normId)) {
-        setError(t("checkout.group.errNewIdentityInvalid"));
-        return;
-      }
-      if (normId && seenIds.has(normId)) {
-        setError(`Số CCCD / Hộ chiếu "${normId}" bị trùng trong danh sách hành khách của đơn.`);
-        return;
-      }
-      if (normId) seenIds.add(normId);
     }
     setBusy("change-batch"); setError("");
     try {
@@ -207,7 +210,7 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
           birthDate: items[id]?.birthDate,
           gender: items[id]?.gender || "MALE",
           email: items[id]?.guestType === "ADULT" ? ((items[id]?.email || "").trim() || "") : "",
-          identityNumber: normalizeIdentity(items[id]?.identityNumber) || null,
+          identityNumber: items[id]?.guestType === "ADULT" ? (normalizeIdentity(items[id]?.identityNumber) || null) : null,
           guestType: items[id]?.guestType,
         })),
         reason: reason.trim() || null,
@@ -509,26 +512,28 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
                             <option key={k} value={k}>{t(`checkout.gender.${k}`)}</option>
                           ))}
                         </select>
-                        {/* ⚠️ CHỈ người lớn mới có ô email — trẻ em/trẻ nhỏ/em bé không. */}
+                        {/* ⚠️ CHỈ người lớn mới có ô email và ô CCCD / Hộ chiếu — trẻ em/trẻ nhỏ/em bé không. */}
                         {isAdult && (
-                          <input
-                            aria-label={t("checkout.group.newEmailAria")}
-                            type="email"
-                            placeholder={t("checkout.group.newEmailPlaceholder")}
-                            value={f.email}
-                            onChange={(e) => setItem(p.id, { email: e.target.value })}
-                            className={input}
-                          />
+                          <>
+                            <input
+                              aria-label={t("checkout.group.newEmailAria")}
+                              type="email"
+                              placeholder={t("checkout.group.newEmailPlaceholder")}
+                              value={f.email}
+                              onChange={(e) => setItem(p.id, { email: e.target.value })}
+                              className={input}
+                            />
+                            <input
+                              aria-label={t("checkout.group.newIdentityAria")}
+                              type="text"
+                              maxLength={30}
+                              placeholder={t("checkout.group.newIdentityPlaceholder")}
+                              value={f.identityNumber || ""}
+                              onChange={(e) => setItem(p.id, { identityNumber: e.target.value.toUpperCase() })}
+                              className={`${input} font-mono uppercase sm:col-span-2`}
+                            />
+                          </>
                         )}
-                        <input
-                          aria-label={t("checkout.group.newIdentityAria")}
-                          type="text"
-                          maxLength={30}
-                          placeholder={t("checkout.group.newIdentityPlaceholder")}
-                          value={f.identityNumber || ""}
-                          onChange={(e) => setItem(p.id, { identityNumber: e.target.value.toUpperCase() })}
-                          className={`${input} font-mono uppercase sm:col-span-2`}
-                        />
                       </div>
                       {ageErr && (
                         <p className="mt-1.5 text-[11px] font-semibold text-rose-600">

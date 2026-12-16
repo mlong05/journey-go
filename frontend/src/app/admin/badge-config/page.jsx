@@ -261,10 +261,10 @@ export default function AdminBadgeConfigPage() {
         0,
       );
       return [
-        { label: "Tổng thành tựu", value: fmt(achievements.length), color: "text-sky-600" },
+        { label: "Tổng thành tựu", value: fmt(achievements.length), color: "text-slate-900" },
         { label: "Đang hoạt động", value: fmt(activeCount), color: "text-emerald-600" },
         { label: "Chờ nhận thưởng", value: fmt(totalAchieved), color: "text-amber-600" },
-        { label: "Đã nhận thưởng", value: fmt(totalClaimed), color: "text-violet-600" },
+        { label: "Đã nhận thưởng", value: fmt(totalClaimed), color: "text-rose-600" },
       ];
     }
 
@@ -275,10 +275,10 @@ export default function AdminBadgeConfigPage() {
       0,
     );
     return [
-      { label: "Tổng huy hiệu", value: fmt(badges.length), color: "text-sky-600" },
+      { label: "Tổng huy hiệu", value: fmt(badges.length), color: "text-slate-900" },
       { label: "Đang hoạt động", value: fmt(activeCount), color: "text-emerald-600" },
       { label: "Huy hiệu điểm đến", value: fmt(checkinCount), color: "text-amber-600" },
-      { label: "Tổng lượt đạt", value: fmt(totalEarned), color: "text-violet-600" },
+      { label: "Tổng lượt đạt", value: fmt(totalEarned), color: "text-rose-600" },
     ];
   }, [tab, achievements, badges]);
 
@@ -310,7 +310,7 @@ export default function AdminBadgeConfigPage() {
                   aria-selected={tab === id}
                   onClick={() => handleTabChange(id)}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id
-                    ? "bg-slate-900 text-white shadow-2xs"
+                    ? "bg-rose-600 text-white shadow-2xs"
                     : "text-slate-600 hover:bg-white"
                     }`}
                 >
@@ -445,7 +445,7 @@ export default function AdminBadgeConfigPage() {
                 setPage(0);
               }}
               className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-all ${activeFilter === opt.value
-                ? "border-emerald-400 bg-emerald-50 text-emerald-700"
+                ? "border-rose-300 bg-rose-50 text-rose-700"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                 }`}
             >

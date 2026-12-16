@@ -301,7 +301,7 @@ export default function OverviewHeader({
                         ? "Vui lòng chọn đầy đủ ngày bắt đầu và kết thúc."
                         : "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Áp dụng
                   <ChevronDown size={13} className="-rotate-90" />
