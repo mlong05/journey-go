@@ -195,9 +195,15 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   /// Tổng số hành khách.
   int get _totalGuests => _counts.values.fold(0, (a, b) => a + b);
 
-  /// Số hành khách CHIẾM SLOT (em bé không tính).
+  /// Số hành khách CHIẾM SLOT (các loại khách được đối tác tick "Tính slot").
   int get _usedSlots => _types
       .where((t) => t.countsTowardSlot)
+      .fold(0, (sum, t) => sum + _countOf(t.key));
+
+  /// Tổng số hành khách KHÔNG chiếm slot (gộp chung tất cả loại `countsTowardSlot == false`).
+  /// Mỗi Người lớn chỉ được kèm tối đa 1 khách không tính suất.
+  int get _nonSlotGuests => _types
+      .where((t) => !t.countsTowardSlot)
       .fold(0, (sum, t) => sum + _countOf(t.key));
 
   /// Số chỗ còn của ngày đã chọn (null = chưa biết ⇒ không giới hạn cứng).
@@ -214,6 +220,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
   bool get _canConfirm {
     if (_totalGuests == 0 || _countOf('ADULT') < 1) return false;
     if (_usedSlots > _maxSlots) return false;
+    if (_nonSlotGuests > _countOf('ADULT')) return false;
     // Mọi hành khách phải đủ họ tên + ngày sinh + giới tính; người lớn cần thêm email hợp lệ.
     // Ngày sinh phải hợp lệ và khớp khoảng tuổi của nhóm (khớp màn đổi hành khách).
     for (final entry in _passengers.entries) {
@@ -295,8 +302,8 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
       if (type.countsTowardSlot) {
         if (_usedSlots >= _maxSlots) return;
       } else {
-        // Em bé đi kèm ⇒ không được nhiều hơn số NGƯỜI LỚN đi kèm.
-        if (current >= adultCount) return;
+        // Khách không tính suất (gộp chung mọi loại không tick "Tính slot") ⇒ tổng không được vượt quá số Người lớn.
+        if (_nonSlotGuests >= adultCount) return;
       }
     }
     final next = (current + delta).clamp(minCount, 1 << 20);
@@ -321,20 +328,24 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
         // Hành khách mới ⇒ mở sẵn accordion để khách điền thông tin ngay.
         _justAdded.add(draft.id);
       }
-      // Nếu giảm số người lớn ⇒ tự cắt giảm số khách không chiếm slot (em bé) vượt quá số người lớn.
+      // Nếu giảm số người lớn ⇒ tự cắt giảm tổng số khách không chiếm slot (gộp chung) sao cho <= số người lớn mới.
       if (type.key == 'ADULT') {
-        for (final other in _types) {
-          if (!other.countsTowardSlot) {
-            final otherCount = _countOf(other.key);
-            if (otherCount > next) {
-              _counts[other.key] = next;
-              final otherList = _passengers[other.key];
-              if (otherList != null) {
-                while (otherList.length > next) {
-                  _discardPassenger(otherList.removeLast());
-                }
+        final nonSlotTypes = _types.where((other) => !other.countsTowardSlot).toList();
+        var excess = nonSlotTypes.fold(0, (sum, o) => sum + _countOf(o.key)) - next;
+        for (var i = nonSlotTypes.length - 1; i >= 0 && excess > 0; i--) {
+          final other = nonSlotTypes[i];
+          final otherCount = _countOf(other.key);
+          final drop = otherCount < excess ? otherCount : excess;
+          if (drop > 0) {
+            final newCount = otherCount - drop;
+            _counts[other.key] = newCount;
+            final otherList = _passengers[other.key];
+            if (otherList != null) {
+              while (otherList.length > newCount) {
+                _discardPassenger(otherList.removeLast());
               }
             }
+            excess -= drop;
           }
         }
       }
@@ -683,7 +694,7 @@ class _BookingGroupSheetState extends State<_BookingGroupSheet> {
     final minCount = type.key == 'ADULT' ? 1 : 0;
     final canAdd = type.countsTowardSlot
         ? _usedSlots < _maxSlots
-        : count < _countOf('ADULT');
+        : _nonSlotGuests < _countOf('ADULT');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(

@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- ảnh tour đến từ nhiều nguồn (Cloudinary, Wikimedia) do đối tác nhập */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -185,25 +186,46 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
   const prices = useMemo(() => (tour.prices || []).filter((p) => p.price != null), [tour.prices]);
   const [counts, setCounts] = useState({ ADULT: 1 });
   const [needLogin, setNeedLogin] = useState(false);
-  const [slotNotice, setSlotNotice] = useState("");
-  const slotNoticeTimerRef = useRef(null);
-  const showSlotNotice = (msg) => {
-    setSlotNotice(msg);
-    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
-    slotNoticeTimerRef.current = setTimeout(() => setSlotNotice(""), 3800);
-  };
-  useEffect(() => () => {
-    if (slotNoticeTimerRef.current) clearTimeout(slotNoticeTimerRef.current);
-  }, []);
+  const [slotNotice, setSlotNotice] = useState(null);
   const chosen = date || open[0]?.date || "";
   const remaining = dates.find((d) => d.date === chosen)?.remaining ?? 0;
+  const activeSlotNotice = slotNotice && slotNotice.date === chosen ? slotNotice : null;
+  const showSlotNotice = (message) => {
+    setSlotNotice((prev) => ({ id: (prev?.id ?? 0) + 1, message, date: chosen }));
+  };
+  useEffect(() => {
+    if (!activeSlotNotice) return undefined;
+    const timer = window.setTimeout(() => setSlotNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [activeSlotNotice]);
+
+  const isSlotType = (p) => p?.countsTowardSlot !== false;
+
+  // Cắt giảm tổng số khách KHÔNG tính suất (tính gộp mọi loại countsTowardSlot = false)
+  // sao cho tổng không vượt quá số Người lớn (1 Người lớn kèm tối đa 1 khách không tính suất).
+  const trimNonSlotToAdults = (next, nonSlotTypes) => {
+    const maxAccompanied = next.ADULT || 0;
+    let totalNonSlot = nonSlotTypes.reduce((sum, k) => sum + (next[k] || 0), 0);
+    if (totalNonSlot <= maxAccompanied) return next;
+    let excess = totalNonSlot - maxAccompanied;
+    for (let idx = nonSlotTypes.length - 1; idx >= 0 && excess > 0; idx -= 1) {
+      const k = nonSlotTypes[idx];
+      const cur = next[k] || 0;
+      const drop = Math.min(cur, excess);
+      if (drop > 0) {
+        next[k] = cur - drop;
+        excess -= drop;
+      }
+    }
+    return next;
+  };
 
   // Hàm thuần điều chỉnh (clamp) số khách theo số chỗ còn lại của ngày đã chọn.
   const clampCountsToRemaining = (raw, cap) => {
     if (!chosen || cap <= 0) return raw;
     const next = { ...raw };
-    const slotTypes = prices.filter((p) => p.countsTowardSlot).map((p) => p.guestType);
-    const nonSlotTypes = prices.filter((p) => !p.countsTowardSlot).map((p) => p.guestType);
+    const slotTypes = prices.filter(isSlotType).map((p) => p.guestType);
+    const nonSlotTypes = prices.filter((p) => !isSlotType(p)).map((p) => p.guestType);
     if ((next.ADULT || 0) < 1 && cap >= 1) next.ADULT = 1;
     let used = slotTypes.reduce((sum, k) => sum + (next[k] || 0), 0);
     if (used > cap) {
@@ -219,11 +241,7 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
         }
       }
     }
-    const maxInfants = next.ADULT || 0;
-    for (const k of nonSlotTypes) {
-      if ((next[k] || 0) > maxInfants) next[k] = maxInfants;
-    }
-    return next;
+    return trimNonSlotToAdults(next, nonSlotTypes);
   };
 
   // ── ĐÃ MUA TOUR ⇒ khoá ngày + số khách, nút "Đã thanh toán" ──────────────
@@ -255,7 +273,8 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
     ? prices.reduce((acc, p) => ({ ...acc, [p.guestType]: bookedCounts[p.guestType] || 0 }), {})
     : clampCountsToRemaining(counts, remaining);
 
-  const seats = prices.reduce((s, p) => s + (p.countsTowardSlot ? effectiveCounts[p.guestType] || 0 : 0), 0);
+  const seats = prices.reduce((s, p) => s + (isSlotType(p) ? effectiveCounts[p.guestType] || 0 : 0), 0);
+  const nonSlotTotal = prices.reduce((s, p) => s + (!isSlotType(p) ? effectiveCounts[p.guestType] || 0 : 0), 0);
   const total = prices.reduce((s, p) => s + Number(p.price || 0) * (effectiveCounts[p.guestType] || 0), 0);
   const guests = Object.values(effectiveCounts).reduce((a, b) => a + b, 0);
   const problem = paid ? "" : !open.length ? t("tour.noAvailableDates")
@@ -265,8 +284,9 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
   const change = (type, delta) => {
     if (paid) return;
     const priceItem = prices.find((x) => x.guestType === type);
-    const countsSlot = priceItem?.countsTowardSlot ?? true;
-    const nonSlotTypes = prices.filter((x) => !x.countsTowardSlot).map((x) => x.guestType);
+    const countsSlot = isSlotType(priceItem);
+    const nonSlotItems = prices.filter((x) => !isSlotType(x));
+    const nonSlotTypes = nonSlotItems.map((x) => x.guestType);
 
     if (delta > 0) {
       if (!chosen || remaining <= 0) {
@@ -281,28 +301,33 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
           return;
         }
       } else {
+        // Chỉ áp dụng quy tắc 1 Người lớn kèm tối đa 1 khách không tính suất (tính gộp tất cả loại không tick "Tính slot").
+        // Nếu đối tác đã tick "Tính slot" thì loại khách đó trừ thẳng vào số chỗ còn nhận, không áp quy tắc kèm theo Người lớn.
         const adults = effectiveCounts.ADULT || 0;
-        const curNonSlot = effectiveCounts[type] || 0;
-        if (curNonSlot >= adults) {
+        if (nonSlotTotal >= adults) {
+          const nonSlotLabels = nonSlotItems.map((x) => x.label).filter(Boolean).join(" hoặc ");
           showSlotNotice(
-            `Mỗi Người lớn chỉ được đi kèm tối đa 1 ${priceItem?.label || "Em bé"} (hiện đang chọn ${adults} Người lớn).`,
+            `Mỗi Người lớn chỉ được kèm tối đa 1 ${nonSlotLabels || priceItem?.label || "khách không tính suất"} (hiện đang chọn ${adults} Người lớn).`,
           );
           return;
         }
       }
     }
 
+    if (delta < 0) setSlotNotice(null);
+
     setCounts((raw) => {
       const c = clampCountsToRemaining(raw, remaining);
       const cur = c[type] || 0;
       if (delta > 0) {
         if (countsSlot) {
-          const curSeats = prices.reduce((s, x) => s + (x.countsTowardSlot ? c[x.guestType] || 0 : 0), 0);
+          const curSeats = prices.reduce((s, x) => s + (isSlotType(x) ? c[x.guestType] || 0 : 0), 0);
           if (remaining <= 0 || curSeats >= remaining) return c;
         } else {
-          // Khách không tính chỗ (VD Em bé) đi kèm tối đa 1:1 theo số Người lớn.
+          // Tổng khách không tính suất (gộp tất cả loại không tính slot) không vượt quá số Người lớn.
           const adults = c.ADULT || 0;
-          if (cur >= adults) return c;
+          const curNonSlotSum = nonSlotTypes.reduce((sum, k) => sum + (c[k] || 0), 0);
+          if (curNonSlotSum >= adults) return c;
         }
       }
       const minVal = type === "ADULT" ? 1 : 0;
@@ -310,9 +335,7 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
       if (nextVal === cur) return c;
       const next = { ...c, [type]: nextVal };
       if (type === "ADULT") {
-        for (const k of nonSlotTypes) {
-          if ((next[k] || 0) > nextVal) next[k] = nextVal;
-        }
+        trimNonSlotToAdults(next, nonSlotTypes);
       }
       return next;
     });
@@ -410,16 +433,16 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
           <div key={p.guestType} className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-800">{p.label} <span className="font-normal text-slate-500">· {p.ageRange}</span></p>
-              <p className="text-xs text-slate-500">{`${Number(p.price) > 0 ? vnd(p.price) : t("common.free")}${p.countsTowardSlot ? "" : t("tour.notCountedTowardSlot")}`}</p>
+              <p className="text-xs text-slate-500">{`${Number(p.price) > 0 ? vnd(p.price) : t("common.free")}${isSlotType(p) ? "" : t("tour.notCountedTowardSlot")}`}</p>
             </div>
             <div className="flex items-center gap-2">
               {(() => {
                 const val = effectiveCounts[p.guestType] || 0;
                 const decDisabled = paid || (p.guestType === "ADULT" ? val <= 1 : val <= 0);
                 const atLimit = !chosen || remaining <= 0 || (
-                  p.countsTowardSlot
+                  isSlotType(p)
                     ? seats >= remaining
-                    : val >= (effectiveCounts.ADULT || 0)
+                    : nonSlotTotal >= (effectiveCounts.ADULT || 0)
                 );
                 return (
                   <>
@@ -507,23 +530,25 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
         title={t("tour.loginToBookTitle")}
         message={t("tour.loginToBookMessage")} />
 
-      {/* Thông báo nổi khi bấm vượt quá giới hạn suất còn nhận / giới hạn Em bé */}
-      {slotNotice && (
+      {/* Thông báo nổi khi bấm vượt quá giới hạn suất còn nhận / giới hạn Em bé — tự tắt sau 5 giây */}
+      {activeSlotNotice && typeof document !== "undefined" && createPortal(
         <div
+          key={activeSlotNotice.id}
           role="alert"
-          className="fixed right-4 top-20 z-50 flex max-w-sm items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-[0_14px_34px_rgba(15,23,42,0.16)]"
+          className="fixed right-4 top-20 z-[90] flex max-w-sm items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-[0_14px_34px_rgba(15,23,42,0.16)]"
         >
           <XCircle size={18} className="mt-0.5 shrink-0 text-rose-500" />
-          <span className="leading-snug">{slotNotice}</span>
+          <span className="leading-snug">{activeSlotNotice.message}</span>
           <button
             type="button"
-            onClick={() => setSlotNotice("")}
+            onClick={() => setSlotNotice(null)}
             aria-label="Đóng thông báo"
             className="ml-1 shrink-0 cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X size={14} />
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

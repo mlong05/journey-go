@@ -604,6 +604,7 @@ public class BookingService {
         List<PassengerDraft> drafts = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         int slotCount = 0;
+        int nonSlotCount = 0;
         int adultCount = 0;
         java.util.Set<String> seenEmails = new java.util.LinkedHashSet<>();
         java.util.Set<String> seenIdentities = new java.util.LinkedHashSet<>();
@@ -685,6 +686,8 @@ public class BookingService {
             total = total.add(price);
             if (countsSlot) {
                 slotCount++;
+            } else {
+                nonSlotCount++;
             }
         }
 
@@ -692,6 +695,16 @@ public class BookingService {
             throw new AppException(ErrorCode.BOOKING_NO_ADULT_PASSENGER,
                     "Đơn đặt phải có ít nhất 1 hành khách từ "
                             + MIN_ADULT_AGE + " tuổi trở lên");
+        }
+
+        // Quy tắc đi kèm chỉ áp dụng cho các loại khách KHÔNG tính suất (countsTowardSlot = false):
+        // mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (tính gộp tất cả loại không tính suất).
+        // Nếu đối tác tick "Tính slot" cho loại khách đó (countsTowardSlot = true) thì đã trừ vào suất chính
+        // nên KHÔNG áp dụng giới hạn 1 Người lớn kèm 1 khách.
+        if (nonSlotCount > adultCount) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR,
+                    "Mỗi Người lớn chỉ được kèm tối đa 1 hành khách không tính suất (hiện có "
+                            + nonSlotCount + " khách không tính suất nhưng chỉ có " + adultCount + " Người lớn)");
         }
 
         // Chọn đúng hành khách đóng vai chủ đơn (isBookingCustomer):
