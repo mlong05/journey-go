@@ -2,6 +2,7 @@ package com.journeygo.modules.partnerapplication.dto.response;
 
 import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplicationHistory;
+import com.journeygo.modules.partnerapplication.entity.enums.LegalReviewStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -52,6 +53,10 @@ public record PartnerApplicationResponse(
         @Schema(description = "ID tài khoản ứng viên (null nếu chưa có tài khoản)") Long applicantUserId,
         @Schema(description = "Lý do từ chối") String rejectionReason,
         @Schema(description = "Ghi chú của Admin") String reviewNote,
+        @Schema(description = "Kết quả thẩm định pháp lý của luật sư") LegalReviewStatus legalReviewStatus,
+        @Schema(description = "Lý do / ghi chú từ luật sư") String legalReviewNote,
+        @Schema(description = "Tên luật sư thẩm định") String legalReviewerName,
+        @Schema(description = "Thời điểm luật sư thẩm định") Instant legalReviewedAt,
         @Schema(description = "Thời điểm gửi đơn") Instant submittedAt,
         @Schema(description = "Thời điểm xử lý") Instant reviewedAt,
         @Schema(description = "Thời điểm tạo") Instant createdAt,
@@ -94,6 +99,10 @@ public record PartnerApplicationResponse(
                 app.getApplicant() == null ? null : app.getApplicant().getId(),
                 app.getRejectionReason(),
                 app.getReviewNote(),
+                app.getLegalReviewStatus(),
+                app.getLegalReviewNote(),
+                app.getLegalReviewer() == null ? null : app.getLegalReviewer().getFullName(),
+                app.getLegalReviewedAt(),
                 app.getSubmittedAt(),
                 app.getReviewedAt(),
                 app.getCreatedAt(),

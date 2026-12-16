@@ -1,5 +1,6 @@
 package com.journeygo.modules.partnerapplication.entity;
 
+import com.journeygo.modules.partnerapplication.entity.enums.LegalReviewStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerType;
 import com.journeygo.modules.partnerapplication.entity.enums.RepresentativePosition;
@@ -170,6 +171,22 @@ public class PartnerApplication {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reviewer_id")
     private User reviewer;
+
+    /** Kết quả thẩm định pháp lý của Luật sư (chỉ kiểm tra giấy tờ, không tự duyệt đơn). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "legal_review_status", nullable = false, length = 20)
+    @Builder.Default
+    private LegalReviewStatus legalReviewStatus = LegalReviewStatus.PENDING;
+
+    @Column(name = "legal_review_note", columnDefinition = "TEXT")
+    private String legalReviewNote;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "legal_reviewer_id")
+    private User legalReviewer;
+
+    @Column(name = "legal_reviewed_at")
+    private Instant legalReviewedAt;
 
     @Column(name = "rejection_reason", columnDefinition = "TEXT")
     private String rejectionReason;

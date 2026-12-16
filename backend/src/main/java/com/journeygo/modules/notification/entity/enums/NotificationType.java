@@ -19,6 +19,8 @@ public enum NotificationType {
     ADJUSTMENT_PENDING(Category.FINANCE),
     PARTNER_APPLICATION_PENDING(Category.REVIEW),
     PARTNER_PROFILE_UPDATE_PENDING(Category.REVIEW),
+    PARTNER_LEGAL_REVIEW_VALID(Category.APPROVED),
+    PARTNER_LEGAL_REVIEW_INVALID(Category.REJECTED),
 
     // ── Provider ─────────────────────────────────────────────────────────────
     TOUR_REQUEST_NEW(Category.BOOKING),

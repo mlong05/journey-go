@@ -1,6 +1,7 @@
 package com.journeygo.modules.partnerapplication.repository;
 
 import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
+import com.journeygo.modules.partnerapplication.entity.enums.LegalReviewStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +54,12 @@ public interface PartnerApplicationRepository extends JpaRepository<PartnerAppli
     List<PartnerApplication> findByStatusIn(List<PartnerApplicationStatus> statuses);
 
     long countByStatus(PartnerApplicationStatus status);
+
+    Page<PartnerApplication> findByStatusAndLegalReviewStatus(PartnerApplicationStatus status,
+                                                              LegalReviewStatus legalReviewStatus,
+                                                              Pageable pageable);
+
+    long countByStatusAndLegalReviewStatus(PartnerApplicationStatus status, LegalReviewStatus legalReviewStatus);
 
     /** Đơn được gửi trong khoảng thời gian — dùng cho báo cáo. */
     long countByStatusAndSubmittedAtBetween(PartnerApplicationStatus status, Instant from, Instant to);

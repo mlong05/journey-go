@@ -45,7 +45,7 @@ public class PartnerApplicationHistory {
     private User actor;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 50)
     private PartnerApplicationAction action;
 
     @Enumerated(EnumType.STRING)

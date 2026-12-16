@@ -3,13 +3,16 @@ package com.journeygo.modules.partnerapplication.controller;
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.service.CloudinaryService;
 import com.journeygo.modules.partnerapplication.dto.request.ApprovePartnerApplicationRequest;
+import com.journeygo.modules.partnerapplication.dto.request.LegalReviewPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDraftRequest;
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.SendPartnerOtpRequest;
 import com.journeygo.modules.partnerapplication.dto.request.VerifyPartnerOtpRequest;
+import com.journeygo.modules.partnerapplication.dto.response.LawyerPartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
+import com.journeygo.modules.partnerapplication.entity.enums.LegalReviewStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import com.journeygo.modules.partnerapplication.importer.PartnerImportService;
 import com.journeygo.modules.partnerapplication.importer.dto.PartnerImportResult;
@@ -254,6 +257,53 @@ public class PartnerApplicationController {
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success("Lấy chi tiết đơn đăng ký thành công",
                 partnerApplicationService.getById(applicationId, principal.getId(), isAdmin)));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  NHÓM LUẬT SƯ — thẩm định pháp lý (chỉ xem thông tin đại diện & doanh nghiệp)
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/lawyer/queue")
+    @PreAuthorize("hasRole('LAWYER')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Danh sách hồ sơ đối tác chờ thẩm định pháp lý (Luật sư)")
+    public ResponseEntity<ApiResponse<org.springframework.data.domain.Page<LawyerPartnerApplicationResponse>>> lawyerQueue(
+            @RequestParam(required = false) LegalReviewStatus legalStatus,
+            @PageableDefault(size = 20, sort = "submittedAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách hồ sơ thẩm định pháp lý thành công",
+                partnerApplicationService.getLawyerQueue(legalStatus, pageable)));
+    }
+
+    @GetMapping("/lawyer/stats")
+    @PreAuthorize("hasRole('LAWYER')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Thống kê số lượng hồ sơ theo trạng thái thẩm định pháp lý (Luật sư)")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> lawyerStats() {
+        return ResponseEntity.ok(ApiResponse.success("Lấy thống kê thẩm định pháp lý thành công",
+                partnerApplicationService.getLawyerStats()));
+    }
+
+    @GetMapping("/lawyer/{applicationId}")
+    @PreAuthorize("hasRole('LAWYER')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp cho Luật sư")
+    public ResponseEntity<ApiResponse<LawyerPartnerApplicationResponse>> lawyerGetById(
+            @PathVariable Long applicationId) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy thông tin thẩm định pháp lý thành công",
+                partnerApplicationService.getLawyerById(applicationId)));
+    }
+
+    @PatchMapping("/lawyer/{applicationId}/legal-review")
+    @PreAuthorize("hasRole('LAWYER')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @Operation(summary = "Luật sư gửi kết quả thẩm định giấy tờ cho Admin",
+            description = "Luật sư chỉ xác nhận hợp lệ hoặc báo không hợp lệ kèm lý do; không tự phê duyệt hồ sơ")
+    public ResponseEntity<ApiResponse<LawyerPartnerApplicationResponse>> submitLegalReview(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody LegalReviewPartnerApplicationRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.success("Đã gửi kết quả thẩm định pháp lý tới Quản trị viên",
+                partnerApplicationService.submitLegalReview(applicationId, request, principal.getId())));
     }
 
     // ═════════════════════════════════════════════════════════════════════════

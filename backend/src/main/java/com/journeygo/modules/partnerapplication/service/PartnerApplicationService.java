@@ -3,11 +3,15 @@ package com.journeygo.modules.partnerapplication.service;
 import com.journeygo.common.exception.AppException;
 import com.journeygo.common.exception.ErrorCode;
 import com.journeygo.common.service.CloudinaryService;
+import com.journeygo.modules.notification.entity.enums.NotificationType;
+import com.journeygo.modules.notification.service.NotificationPublisher;
 import com.journeygo.modules.partnerapplication.dto.request.ApprovePartnerApplicationRequest;
+import com.journeygo.modules.partnerapplication.dto.request.LegalReviewPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDraftRequest;
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.SendPartnerOtpRequest;
 import com.journeygo.modules.partnerapplication.dto.request.VerifyPartnerOtpRequest;
+import com.journeygo.modules.partnerapplication.dto.response.LawyerPartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
@@ -17,6 +21,7 @@ import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplicationHistory;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplicationOtp;
 import com.journeygo.modules.partnerapplication.entity.PartnerVerificationToken;
+import com.journeygo.modules.partnerapplication.entity.enums.LegalReviewStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationAction;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerApplicationStatus;
 import com.journeygo.modules.partnerapplication.entity.enums.PartnerType;
@@ -105,6 +110,7 @@ public class PartnerApplicationService {
     private final PasswordEncoder passwordEncoder;
     private final PartnerApplicationEmailService emailService;
     private final CloudinaryService cloudinaryService;
+    private final NotificationPublisher notificationPublisher;
 
     @Value("${app.partner.otp-expiry-minutes:5}")
     private int otpExpiryMinutes;
@@ -459,6 +465,11 @@ public class PartnerApplicationService {
         application.setStatus(PartnerApplicationStatus.PENDING);
         application.setSubmittedAt(Instant.now());
         application.setRejectionReason(null);
+        // Mỗi lần gửi / gửi lại hồ sơ đều cần luật sư thẩm định pháp lý lại từ đầu.
+        application.setLegalReviewStatus(LegalReviewStatus.PENDING);
+        application.setLegalReviewNote(null);
+        application.setLegalReviewer(null);
+        application.setLegalReviewedAt(null);
 
         PartnerApplication saved = applicationRepository.save(application);
 
@@ -471,6 +482,18 @@ public class PartnerApplicationService {
                 .statusAfter(PartnerApplicationStatus.PENDING)
                 .reason(before == PartnerApplicationStatus.REJECTED ? "Người đăng ký sửa và gửi lại hồ sơ" : null)
                 .build());
+
+        if (notificationPublisher != null) {
+            notificationPublisher.send(NotificationType.PARTNER_APPLICATION_PENDING)
+                    .toRole(Role.LAWYER)
+                    .title("Hồ sơ đối tác mới cần thẩm định pháp lý")
+                    .body("Đơn đăng ký của " + NotificationPublisher.quote(saved.getBusinessName())
+                            + " đang chờ luật sư kiểm tra giấy tờ.")
+                    .link("/lawyer")
+                    .ref("PARTNER_APPLICATION", saved.getId())
+                    .queue(NotificationPublisher.Queue.PARTNER_LEGAL_REVIEW)
+                    .publish();
+        }
 
         log.info("[PartnerApplication] Đơn id={} ({}) đã được gửi đi duyệt", saved.getId(), saved.getEmail());
         return PartnerApplicationResponse.fromEntity(saved, loadHistory(saved.getId()));
@@ -586,6 +609,110 @@ public class PartnerApplicationService {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
+    //  LUẬT SƯ — THẨM ĐỊNH PHÁP LÝ (CHỈ XÁC MINH GIẤY TỜ, KHÔNG TỰ DUYỆT ĐƠN)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Luật sư gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin.
+     *
+     * <p>Trạng thái đơn {@code status} vẫn giữ nguyên {@link PartnerApplicationStatus#PENDING}:
+     * chỉ Admin mới có quyền phê duyệt hoặc từ chối hồ sơ.
+     */
+    @Transactional
+    public LawyerPartnerApplicationResponse submitLegalReview(Long applicationId,
+                                                              LegalReviewPartnerApplicationRequest request,
+                                                              Long lawyerId) {
+        PartnerApplication application = findOrThrow(applicationId);
+        if (application.getStatus() != PartnerApplicationStatus.PENDING) {
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_INVALID_STATUS,
+                    "Chỉ thẩm định pháp lý được đơn đang ở trạng thái chờ duyệt");
+        }
+        if (application.getLegalReviewStatus() != null
+                && application.getLegalReviewStatus() != LegalReviewStatus.PENDING) {
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_LEGAL_REVIEW_ALREADY_PROCESSED);
+        }
+
+        boolean valid = request != null && Boolean.TRUE.equals(request.valid());
+        String note = request == null ? null : trimToNull(request.note());
+        if (!valid && note == null) {
+            throw new AppException(ErrorCode.PARTNER_LEGAL_REVIEW_REASON_REQUIRED);
+        }
+
+        User lawyer = userRepository.getReferenceById(lawyerId);
+        application.setLegalReviewStatus(valid ? LegalReviewStatus.VALID : LegalReviewStatus.INVALID);
+        application.setLegalReviewNote(note);
+        application.setLegalReviewer(lawyer);
+        application.setLegalReviewedAt(Instant.now());
+        PartnerApplication saved = applicationRepository.save(application);
+
+        historyRepository.save(PartnerApplicationHistory.builder()
+                .application(saved)
+                .actor(lawyer)
+                .action(valid ? PartnerApplicationAction.LEGAL_VERIFIED : PartnerApplicationAction.LEGAL_FLAGGED_INVALID)
+                .statusBefore(PartnerApplicationStatus.PENDING)
+                .statusAfter(PartnerApplicationStatus.PENDING)
+                .reason(note)
+                .build());
+
+        if (notificationPublisher != null) {
+            String businessLabel = NotificationPublisher.quote(saved.getBusinessName());
+            if (valid) {
+                notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_VALID)
+                        .toRole(Role.ADMIN)
+                        .title("Luật sư xác nhận giấy tờ đối tác hợp lệ")
+                        .body(NotificationPublisher.withNote(
+                                "Hồ sơ " + businessLabel + " đã được luật sư xác minh giấy tờ hợp lệ và sẵn sàng phê duyệt.",
+                                note))
+                        .link("/admin/partners?tab=applications")
+                        .ref("PARTNER_APPLICATION", saved.getId())
+                        .queue(NotificationPublisher.Queue.PARTNER_LEGAL_REVIEW)
+                        .publish();
+            } else {
+                notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_INVALID)
+                        .toRole(Role.ADMIN)
+                        .title("Luật sư báo giấy tờ đối tác không hợp lệ")
+                        .body("Hồ sơ " + businessLabel + " có giấy tờ chưa hợp lệ: " + note
+                                + ". Vui lòng gửi thông báo yêu cầu đối tác sửa lại.")
+                        .link("/admin/partners?tab=applications")
+                        .ref("PARTNER_APPLICATION", saved.getId())
+                        .queue(NotificationPublisher.Queue.PARTNER_LEGAL_REVIEW)
+                        .publish();
+            }
+        }
+
+        log.info("[PartnerApplication] Luật sư {} đã thẩm định đơn id={} ({}) => {}",
+                lawyerId, saved.getId(), saved.getEmail(), saved.getLegalReviewStatus());
+        return LawyerPartnerApplicationResponse.fromEntity(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LawyerPartnerApplicationResponse> getLawyerQueue(LegalReviewStatus legalStatus, Pageable pageable) {
+        Page<PartnerApplication> page = (legalStatus != null)
+                ? applicationRepository.findByStatusAndLegalReviewStatus(
+                        PartnerApplicationStatus.PENDING, legalStatus, pageable)
+                : applicationRepository.findByStatus(PartnerApplicationStatus.PENDING, pageable);
+        return page.map(LawyerPartnerApplicationResponse::fromEntity);
+    }
+
+    @Transactional(readOnly = true)
+    public LawyerPartnerApplicationResponse getLawyerById(Long applicationId) {
+        return LawyerPartnerApplicationResponse.fromEntity(findOrThrow(applicationId));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> getLawyerStats() {
+        Map<String, Long> stats = new LinkedHashMap<>();
+        long total = 0;
+        for (LegalReviewStatus s : LegalReviewStatus.values()) {
+            long count = applicationRepository.countByStatusAndLegalReviewStatus(PartnerApplicationStatus.PENDING, s);
+            stats.put(s.name(), count);
+            total += count;
+        }
+        stats.put("ALL", total);
+        return stats;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
     //  ADMIN — DUYỆT / TỪ CHỐI
     // ═══════════════════════════════════════════════════════════════════════════
 
@@ -610,6 +737,13 @@ public class PartnerApplicationService {
         if (application.getStatus() != PartnerApplicationStatus.PENDING) {
             throw new AppException(ErrorCode.PARTNER_APPLICATION_INVALID_STATUS,
                     "Chỉ duyệt được đơn đang ở trạng thái chờ duyệt");
+        }
+
+        if (application.getLegalReviewStatus() == LegalReviewStatus.INVALID) {
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_LEGAL_REVIEW_INVALID);
+        }
+        if (application.getLegalReviewStatus() != LegalReviewStatus.VALID) {
+            throw new AppException(ErrorCode.PARTNER_APPLICATION_LEGAL_REVIEW_PENDING);
         }
 
         // 1. Kiểm tra hồ sơ hợp lệ.
