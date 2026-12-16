@@ -2,6 +2,8 @@ package com.journeygo.modules.partnerapplication.controller;
 
 import com.journeygo.common.dto.ApiResponse;
 import com.journeygo.common.service.CloudinaryService;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.partnerapplication.dto.request.ApprovePartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDraftRequest;
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
@@ -18,6 +20,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -58,6 +61,7 @@ public class PartnerApplicationController {
             MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final PartnerApplicationService partnerApplicationService;
+    private final SystemAuditLogService auditLogService;
     private final PartnerImportService partnerImportService;
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -289,9 +293,19 @@ public class PartnerApplicationController {
     public ResponseEntity<ApiResponse<PartnerApplicationDecisionResponse>> approve(
             @PathVariable Long applicationId,
             @Valid @RequestBody(required = false) ApprovePartnerApplicationRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Duyệt đơn đăng ký thành công",
-                partnerApplicationService.approve(applicationId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        PartnerApplicationDecisionResponse res = partnerApplicationService.approve(
+                applicationId, request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.CONTENT,
+                "PARTNER_APPLICATION_APPROVED",
+                principal,
+                "PartnerApplication",
+                String.valueOf(applicationId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt đơn đăng ký đối tác #" + applicationId);
+        return ResponseEntity.ok(ApiResponse.success("Duyệt đơn đăng ký thành công", res));
     }
 
     @PatchMapping("/{applicationId}/reject")
@@ -302,8 +316,19 @@ public class PartnerApplicationController {
     public ResponseEntity<ApiResponse<PartnerApplicationDecisionResponse>> reject(
             @PathVariable Long applicationId,
             @Valid @RequestBody RejectPartnerApplicationRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Từ chối đơn đăng ký thành công",
-                partnerApplicationService.reject(applicationId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        PartnerApplicationDecisionResponse res = partnerApplicationService.reject(
+                applicationId, request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.CONTENT,
+                "PARTNER_APPLICATION_REJECTED",
+                principal,
+                "PartnerApplication",
+                String.valueOf(applicationId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Từ chối đơn đăng ký đối tác #" + applicationId
+                        + (request.reason() != null && !request.reason().isBlank() ? " — lý do: " + request.reason() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Từ chối đơn đăng ký thành công", res));
     }
 }

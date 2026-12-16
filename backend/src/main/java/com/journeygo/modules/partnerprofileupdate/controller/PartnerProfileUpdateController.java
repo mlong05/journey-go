@@ -1,6 +1,8 @@
 package com.journeygo.modules.partnerprofileupdate.controller;
 
 import com.journeygo.common.dto.ApiResponse;
+import com.journeygo.modules.audit.entity.SystemAuditLog;
+import com.journeygo.modules.audit.service.SystemAuditLogService;
 import com.journeygo.modules.partnerprofileupdate.dto.request.PartnerProfileUpdateDecisionRequest;
 import com.journeygo.modules.partnerprofileupdate.dto.request.PartnerProfileUpdateSubmitRequest;
 import com.journeygo.modules.partnerprofileupdate.dto.request.RejectPartnerProfileUpdateRequest;
@@ -12,6 +14,7 @@ import com.journeygo.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -50,6 +53,7 @@ import java.util.Map;
 public class PartnerProfileUpdateController {
 
     private final PartnerProfileUpdateService service;
+    private final SystemAuditLogService auditLogService;
 
     // ═════════════════════════════════════════════════════════════════════════
     //  NHÓM ĐỐI TÁC
@@ -120,9 +124,18 @@ public class PartnerProfileUpdateController {
     public ResponseEntity<ApiResponse<PartnerProfileUpdateResponse>> approve(
             @PathVariable Long requestId,
             @Valid @RequestBody(required = false) PartnerProfileUpdateDecisionRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Duyệt yêu cầu đổi thông tin thành công",
-                service.approve(requestId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        PartnerProfileUpdateResponse res = service.approve(requestId, request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.CONTENT,
+                "PARTNER_PROFILE_UPDATE_APPROVED",
+                principal,
+                "PartnerProfileUpdate",
+                String.valueOf(requestId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Duyệt yêu cầu đổi thông tin đối tác #" + requestId);
+        return ResponseEntity.ok(ApiResponse.success("Duyệt yêu cầu đổi thông tin thành công", res));
     }
 
     @PatchMapping("/{requestId}/reject")
@@ -134,8 +147,18 @@ public class PartnerProfileUpdateController {
     public ResponseEntity<ApiResponse<PartnerProfileUpdateResponse>> reject(
             @PathVariable Long requestId,
             @Valid @RequestBody RejectPartnerProfileUpdateRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.success("Từ chối yêu cầu đổi thông tin thành công",
-                service.reject(requestId, request, principal.getId())));
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        PartnerProfileUpdateResponse res = service.reject(requestId, request, principal.getId());
+        auditLogService.logSuccess(
+                SystemAuditLog.Category.CONTENT,
+                "PARTNER_PROFILE_UPDATE_REJECTED",
+                principal,
+                "PartnerProfileUpdate",
+                String.valueOf(requestId),
+                SystemAuditLogService.resolveClientIp(httpRequest),
+                "Từ chối yêu cầu đổi thông tin đối tác #" + requestId
+                        + (request.reason() != null && !request.reason().isBlank() ? " — lý do: " + request.reason() : ""));
+        return ResponseEntity.ok(ApiResponse.success("Từ chối yêu cầu đổi thông tin thành công", res));
     }
 }
