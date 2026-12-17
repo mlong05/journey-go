@@ -57,6 +57,7 @@ import PartnerAddressFields from "@/features/partnerapplication/components/Partn
 import PartnerImportDialog from "@/features/partnerapplication/components/PartnerImportDialog";
 import LegalDocumentModal from "@/features/partnerapplication/components/LegalDocumentModal";
 import { Tooltip } from "@/components/ui";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   CheckRow,
   Field,
@@ -276,6 +277,7 @@ function SummaryCard({ title, onEdit, editLabel, rows }) {
 export default function PartnerRegisterPage() {
   const t = useT();
   const router = useRouter();
+  const { confirm, confirmDialog } = useConfirm();
 
   const [step, setStep] = useState(1);
   const [maxReachedStep, setMaxReachedStep] = useState(1);
@@ -771,6 +773,17 @@ export default function PartnerRegisterPage() {
       showToast("error", t("home.pr.toast.emailNotVerified"));
       return;
     }
+
+    const confirmed = await confirm({
+      tone: "success",
+      icon: "check",
+      title: t("home.pr.confirm.title"),
+      subject: form.businessName?.trim() || form.email?.trim() || undefined,
+      description: t("home.pr.confirm.desc"),
+      confirmLabel: t("home.pr.confirm.confirmLabel"),
+      cancelLabel: t("home.pr.confirm.cancelLabel"),
+    });
+    if (!confirmed) return;
 
     setSubmitting(true);
     try {
@@ -2033,6 +2046,7 @@ export default function PartnerRegisterPage() {
         sections={privacyPolicyDoc.sections}
         onClose={() => setLegalDoc(null)}
       />
+      {confirmDialog}
 
       {/* Toast */}
       {toast && (
