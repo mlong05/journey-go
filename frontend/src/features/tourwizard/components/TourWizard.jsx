@@ -3,11 +3,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save, Flag, ChevronRight } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useTourDraft, issuesForStep } from "../hooks/useTourDraft";
 import { providerTourService, catalogService, extractIssues } from "../services/providerTourService";
-import { WIZARD_STEPS, TOUR_STATUS, CONTENT_EDITABLE, PRICING_EDITABLE } from "../constants";
+import { WIZARD_STEPS, TOUR_STATUS, CONTENT_EDITABLE, PRICING_EDITABLE, STEP_LABEL, formatReviewField } from "../constants";
 import TourStatusBanner from "./TourStatusBanner";
 import BasicInfoStep from "./steps/BasicInfoStep";
 import PricingStep from "./steps/PricingStep";
@@ -220,6 +220,7 @@ export default function TourWizard({ tourId, initialStep }) {
     () => (status === "CHANGES_REQUESTED" ? (tour?.latestReview?.notes || []) : []),
     [status, tour?.latestReview?.notes],
   );
+  const revisionDecisionNote = status === "CHANGES_REQUESTED" ? (tour?.latestReview?.decisionNote || "").trim() : "";
 
   const goTo = async (key, stopIndex = null, field = null, stopId = null) => {
     await flush();
@@ -424,7 +425,6 @@ export default function TourWizard({ tourId, initialStep }) {
 
       <div className="shrink-0 empty:hidden">
         <TourStatusBanner tour={tour} busy={busy}
-          onJumpNote={(n) => goTo(n.step, n.stopIndex, n.field, n.stopId)}
           onDuplicate={() => runAction(() => providerTourService.duplicate(tourId), "Đã tạo bản nháp mới")} />
       </div>
       {notice && (
@@ -441,68 +441,131 @@ export default function TourWizard({ tourId, initialStep }) {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[244px_1fr] lg:grid-rows-[minmax(0,1fr)] gap-5">
+      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[260px_1fr] lg:grid-rows-[minmax(0,1fr)] gap-5">
         {/* Thanh tiến độ — giữ cố định, không cuộn theo nội dung */}
-        <aside className="self-start rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2.5 shadow-2xs">
-          {/* Thanh tiến trình theo bước hiện tại (khớp 100% với 6 bước tạo tour) */}
-          {(() => {
-            const currentStepNum = stepIndex + 1;
-            const totalSteps = WIZARD_STEPS.length;
-            const pct = Math.round((currentStepNum / totalSteps) * 100);
-            return (
-              <div className="hidden lg:block px-2 pt-1 pb-2 border-b border-slate-100">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1.5">
-                  <span>Tiến trình</span>
-                  <span className="tabular-nums text-emerald-700">Bước {currentStepNum}/{totalSteps}</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            );
-          })()}
-
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto" aria-label="Các bước tạo tour">
-            {WIZARD_STEPS.map((s, i) => {
-              const active = s.key === step;
-              const errors = stepShowsErrors(s.key) ? stepState[s.key] : 0;
-              const revCount = revisionNotes.filter((n) => n.step === s.key).length;
-              const done = stepState[s.key] === 0 && i < WIZARD_STEPS.length - 1 && (i < stepIndex || !isDraft);
-              const locked = !active && isLocked(i);
+        <aside className="min-h-0 flex flex-col gap-3 lg:h-full lg:overflow-hidden">
+          <div className="shrink-0 rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2.5 shadow-2xs">
+            {/* Thanh tiến trình theo bước hiện tại (khớp 100% với 6 bước tạo tour) */}
+            {(() => {
+              const currentStepNum = stepIndex + 1;
+              const totalSteps = WIZARD_STEPS.length;
+              const pct = Math.round((currentStepNum / totalSteps) * 100);
               return (
-                <button
-                  key={s.key}
-                  type="button"
-                  onClick={() => navigate(s.key)}
-                  disabled={checking}
-                  title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition active:scale-[0.98] cursor-pointer disabled:cursor-wait ${
-                    active
-                      ? revCount > 0
-                        ? "bg-rose-50 text-rose-900 shadow-[inset_3px_0_0_0_#e11d48]"
-                        : "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
-                      : locked
-                        ? "text-slate-400 hover:bg-slate-50"
-                        : revCount > 0
-                          ? "border border-rose-300 bg-rose-50/70 text-rose-900 hover:bg-rose-50"
-                          : "hover:bg-slate-50 text-slate-600"
-                  }`}
-                >
-                  <StepNumber n={i + 1} status={active ? (errors || revCount > 0 ? "error" : "active") : locked ? "locked" : errors || revCount > 0 ? "error" : done ? "done" : "idle"} />
-                  <span className="text-xs font-bold whitespace-nowrap">
-                    <span className="hidden sm:inline">{s.label}</span><span className="sm:hidden">{s.short}</span>
-                  </span>
-                  {revCount > 0 ? (
-                    <span className="ml-auto rounded-full bg-rose-100 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hidden lg:inline">
-                      Cần sửa ({revCount})
-                    </span>
-                  ) : errors > 0 && !active && !locked && (
-                    <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline">{errors} lỗi</span>
-                  )}
-                </button>
+                <div className="hidden lg:block px-2 pt-1 pb-2 border-b border-slate-100">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1.5">
+                    <span>Tiến trình</span>
+                    <span className="tabular-nums text-emerald-700">Bước {currentStepNum}/{totalSteps}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
               );
-            })}
-          </nav>
+            })()}
+
+            <nav className="flex lg:flex-col gap-1 overflow-x-auto" aria-label="Các bước tạo tour">
+              {WIZARD_STEPS.map((s, i) => {
+                const active = s.key === step;
+                const errors = stepShowsErrors(s.key) ? stepState[s.key] : 0;
+                const revCount = revisionNotes.filter((n) => n.step === s.key).length;
+                const done = stepState[s.key] === 0 && i < WIZARD_STEPS.length - 1 && (i < stepIndex || !isDraft);
+                const locked = !active && isLocked(i);
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => navigate(s.key)}
+                    disabled={checking}
+                    title={locked ? "Hoàn thành các bước trước để mở bước này" : undefined}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left shrink-0 transition active:scale-[0.98] cursor-pointer disabled:cursor-wait ${
+                      active
+                        ? revCount > 0
+                          ? "bg-rose-50 text-rose-900 shadow-[inset_3px_0_0_0_#e11d48]"
+                          : "bg-emerald-50 text-emerald-900 shadow-[inset_3px_0_0_0_#047857]"
+                        : locked
+                          ? "text-slate-400 hover:bg-slate-50"
+                          : revCount > 0
+                            ? "border border-rose-300 bg-rose-50/70 text-rose-900 hover:bg-rose-50"
+                            : "hover:bg-slate-50 text-slate-600"
+                    }`}
+                  >
+                    <StepNumber n={i + 1} status={active ? (errors || revCount > 0 ? "error" : "active") : locked ? "locked" : errors || revCount > 0 ? "error" : done ? "done" : "idle"} />
+                    <span className="text-xs font-bold whitespace-nowrap">
+                      <span className="hidden sm:inline">{s.label}</span><span className="sm:hidden">{s.short}</span>
+                    </span>
+                    {revCount > 0 ? (
+                      <span
+                        className="ml-auto inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                        title={`${revCount} ghi chú cần chỉnh sửa`}
+                      >
+                        <Flag size={9} />
+                        {revCount}
+                      </span>
+                    ) : errors > 0 && !active && !locked && (
+                      <span className="ml-auto text-[10px] font-bold text-rose-600 hidden lg:inline shrink-0 whitespace-nowrap">{errors} lỗi</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {(revisionNotes.length > 0 || revisionDecisionNote) && (
+            <div className="flex max-h-44 lg:max-h-none lg:flex-1 min-h-0 flex-col rounded-2xl border border-rose-200/90 bg-white shadow-2xs overflow-hidden">
+              <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-rose-50/80 border-b border-rose-100">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-800">
+                  <Flag size={12} className="text-rose-600 shrink-0" />
+                  Cần chỉnh sửa
+                </span>
+                <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 tabular-nums">
+                  {revisionNotes.length}
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 [scrollbar-width:thin] [scrollbar-color:#fda4af_transparent]">
+                {revisionDecisionNote && (
+                  <div className="rounded-xl bg-amber-50/90 border border-amber-200/80 px-2.5 py-2 text-[11px] text-amber-950 whitespace-pre-line break-words leading-snug">
+                    <span className="font-bold">Nhận xét chung: </span>
+                    {revisionDecisionNote}
+                  </div>
+                )}
+                {revisionNotes.map((n, noteIdx) => {
+                  const stopIdx = n.stopId != null ? (tour.stops || []).findIndex((s) => s.id === n.stopId) : -1;
+                  const isCurrentStep = n.step === step;
+                  const isActiveTarget =
+                    revisionTarget &&
+                    revisionTarget.step === n.step &&
+                    (revisionTarget.field || null) === (n.field || null) &&
+                    (revisionTarget.stopId ?? null) === (n.stopId ?? null);
+                  return (
+                    <button
+                      key={n.id ?? noteIdx}
+                      type="button"
+                      onClick={() => goTo(n.step, stopIdx >= 0 ? stopIdx : null, n.field || null, n.stopId ?? null)}
+                      className={`w-full text-left rounded-xl border px-2.5 py-2 transition-colors cursor-pointer flex items-start gap-1.5 ${
+                        isActiveTarget
+                          ? "border-rose-400 bg-rose-50 ring-1 ring-rose-300"
+                          : isCurrentStep
+                            ? "border-rose-200 bg-rose-50/50 hover:bg-rose-50"
+                            : "border-slate-200/80 bg-white hover:border-rose-300 hover:bg-rose-50/40"
+                      }`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[10px] font-bold text-rose-700 leading-snug break-words">
+                          {STEP_LABEL[n.step] || n.step}
+                          {stopIdx >= 0 ? ` · Điểm ${stopIdx + 1}` : ""}
+                          {n.field ? ` · ${formatReviewField(n.field)}` : ""}
+                        </p>
+                        <p className="text-[11px] text-slate-700 leading-snug mt-0.5 line-clamp-2 break-words" title={n.note}>
+                          {n.note}
+                        </p>
+                      </div>
+                      <ChevronRight size={13} className="text-rose-400 shrink-0 mt-0.5" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </aside>
 
         {/* Khung nội dung bước + thanh điều hướng cố định phía dưới */}

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Lock, MessageSquareWarning, XCircle, Copy, Store, ChevronRight, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import React from "react";
+import { Lock, XCircle, Copy, Store, Loader2 } from "lucide-react";
 import { STEP_LABEL, REJECTION_REASONS, formatReviewField } from "../constants";
 
 const reasonText = (review) => {
@@ -14,10 +14,8 @@ const reasonText = (review) => {
 /**
  * Banner theo trạng thái tour (mục 8 tài liệu): khóa nội dung, ghi chú Moderator, lý do từ chối.
  */
-export default function TourStatusBanner({ tour, busy, onJumpNote, onDuplicate }) {
-  const [notesCollapsed, setNotesCollapsed] = useState(false);
+export default function TourStatusBanner({ tour, busy, onDuplicate }) {
   const review = tour.latestReview;
-  const stopIndexOf = (stopId) => (tour.stops || []).findIndex((s) => s.id === stopId);
 
   if (tour.status === "PENDING_REVIEW") {
     return (
@@ -27,74 +25,6 @@ export default function TourStatusBanner({ tour, busy, onJumpNote, onDuplicate }
           <p className="font-bold">Tour đang chờ kiểm duyệt (lần gửi thứ {tour.versionNumber || 1})</p>
           <p className="text-xs mt-0.5">Tạm khóa chỉnh sửa (chế độ chỉ xem) trong lúc chờ kết quả kiểm duyệt.</p>
         </div>
-      </div>
-    );
-  }
-
-  if (tour.status === "CHANGES_REQUESTED") {
-    const notes = review?.notes || [];
-    return (
-      <div className="rounded-2xl border border-orange-200 bg-orange-50/90 p-4 space-y-2.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <MessageSquareWarning size={18} className="text-orange-600 mt-0.5 shrink-0" />
-            <div className="text-sm text-orange-900 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-bold">Kiểm duyệt viên yêu cầu chỉnh sửa</p>
-                {notes.length > 0 && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-100 border border-orange-200/80 text-[11px] font-bold text-orange-800">
-                    {notes.length} ghi chú
-                  </span>
-                )}
-              </div>
-              {review?.decisionNote && (
-                <p className="text-xs mt-1 whitespace-pre-line break-words leading-relaxed">{review.decisionNote}</p>
-              )}
-              <p className="text-xs mt-0.5 text-orange-800/85">Sửa theo các ghi chú bên dưới rồi gửi duyệt lại ở bước 6.</p>
-            </div>
-          </div>
-          {notes.length > 1 && (
-            <button
-              type="button"
-              onClick={() => setNotesCollapsed((v) => !v)}
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-orange-200 bg-white/80 hover:bg-white text-[11px] font-bold text-orange-800 transition-colors cursor-pointer"
-            >
-              {notesCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-              {notesCollapsed ? "Hiện ghi chú" : "Thu gọn"}
-            </button>
-          )}
-        </div>
-        {!notesCollapsed && notes.length > 0 && (
-          <ul className="space-y-1.5 max-h-56 overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:#fdba74_transparent]">
-            {notes.map((n, noteIdx) => {
-              const idx = n.stopId != null ? stopIndexOf(n.stopId) : -1;
-              return (
-                <li key={n.id ?? noteIdx}>
-                  <button
-                    type="button"
-                    onClick={() => onJumpNote({
-                      step: n.step,
-                      stopIndex: idx >= 0 ? idx : null,
-                      stopId: n.stopId ?? null,
-                      field: n.field || null,
-                    })}
-                    className="w-full text-left px-3 py-2 rounded-xl bg-white border border-orange-200/90 hover:border-orange-300 hover:bg-orange-50/30 text-xs flex items-start gap-2.5 transition-colors cursor-pointer"
-                  >
-                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2.5">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200/70 font-bold text-orange-800 shrink-0 w-fit max-w-full break-words">
-                        {STEP_LABEL[n.step] || n.step}{idx >= 0 ? ` · Điểm ${idx + 1}` : ""}{n.field ? ` · ${formatReviewField(n.field)}` : ""}
-                      </span>
-                      <span className="flex-1 min-w-0 text-slate-700 leading-relaxed whitespace-pre-line break-words sm:pt-0.5">
-                        {n.note}
-                      </span>
-                    </div>
-                    <ChevronRight size={14} className="text-orange-500 shrink-0 mt-1" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </div>
     );
   }

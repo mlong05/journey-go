@@ -110,9 +110,8 @@ describe("Revision jump, Provider community comment, and Moderator flag button",
     Element.prototype.scrollIntoView = vi.fn();
   });
 
-  it("TourStatusBanner truyền đủ field & stopId và useRevisionJump tô tối tạm thời rồi tắt", async () => {
-    const onJumpNote = vi.fn();
-    render(
+  it("TourStatusBanner không còn hiển thị hộp CHANGES_REQUESTED và useRevisionJump tô tối tạm thời rồi tắt", () => {
+    const { container } = render(
       <TourStatusBanner
         tour={{
           status: "CHANGES_REQUESTED",
@@ -122,19 +121,12 @@ describe("Revision jump, Provider community comment, and Moderator flag button",
           },
         }}
         busy={false}
-        onJumpNote={onJumpNote}
         onDuplicate={vi.fn()}
       />,
     );
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Bổ sung nguồn lịch sử/i }));
-    expect(onJumpNote).toHaveBeenCalledWith({
-      step: "STOPS",
-      stopIndex: 0,
-      stopId: 88,
-      field: "culturalContent",
-    });
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText(/Kiểm duyệt viên yêu cầu chỉnh sửa/i)).not.toBeInTheDocument();
 
     vi.useFakeTimers();
     render(<JumpHarness />);
