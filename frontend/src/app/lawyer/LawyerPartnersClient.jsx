@@ -583,11 +583,11 @@ function DocPreview({ label, url }) {
         type="button"
         onClick={() => setOpen(true)}
         title={`Xem ${label}`}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-amber-600 hover:bg-amber-50 hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-rose-400 hover:bg-rose-50/70 hover:text-rose-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
       >
         <FileText size={14} className="text-slate-500" />
         {label}
-        <span className="ml-1 inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+        <span className="ml-1 inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
           <Eye size={11} /> Xem
         </span>
       </button>
