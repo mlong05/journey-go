@@ -294,6 +294,8 @@
   "home.pr.s2.travelScope.INTERNATIONAL": "Giấy phép lữ hành Quốc tế",
   "home.pr.s2.travelScope.DOMESTIC": "Giấy phép lữ hành Nội địa",
   "home.pr.s2.taxCode": "Mã số thuế",
+  "home.pr.s2.taxCodeRemaining": "Còn có thể nhập {remaining} số ({count}/10)",
+  "home.pr.s2.taxCodeFull": "Đã nhập đủ 10/10 số (còn 0 số)",
   "home.pr.s2.bizRegInfo": "Thông tin đăng ký kinh doanh",
   "home.pr.s2.bizRegInfoPlaceholder": "Số GPKD / hộ kinh doanh, ngày cấp...",
   "home.pr.s2.opLicense": "Giấy phép hoạt động",

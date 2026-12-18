@@ -282,6 +282,8 @@
   "home.pr.s2.travelScope.INTERNATIONAL": "国際旅行業許可証",
   "home.pr.s2.travelScope.DOMESTIC": "国内旅行業許可証",
   "home.pr.s2.taxCode": "納税者番号",
+  "home.pr.s2.taxCodeRemaining": "残り{remaining}桁入力可能（{count}/10）",
+  "home.pr.s2.taxCodeFull": "10/10桁入力済み（残り0桁）",
   "home.pr.s2.bizRegInfo": "事業者登録情報",
   "home.pr.s2.bizRegInfoPlaceholder": "登録番号、発行日など…",
   "home.pr.s2.opLicense": "営業許可証",

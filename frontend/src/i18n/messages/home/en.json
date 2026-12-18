@@ -321,6 +321,8 @@
   "home.pr.s2.travelScope.INTERNATIONAL": "International Travel License",
   "home.pr.s2.travelScope.DOMESTIC": "Domestic Travel License",
   "home.pr.s2.taxCode": "Tax code",
+  "home.pr.s2.taxCodeRemaining": "{remaining} digits remaining ({count}/10)",
+  "home.pr.s2.taxCodeFull": "10/10 digits entered (0 remaining)",
   "home.pr.s2.bizRegInfo": "Business registration details",
   "home.pr.s2.bizRegInfoPlaceholder": "Registration number, issue date...",
   "home.pr.s2.opLicense": "Operating license",

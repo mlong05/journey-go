@@ -1586,6 +1586,19 @@ export default function PartnerRegisterPage() {
                             error={errors.taxCode}
                             className="tabular-nums"
                           />
+                          {!errors.taxCode && (() => {
+                            const len = (form.taxCode || "").length;
+                            const remaining = Math.max(0, 10 - len);
+                            return remaining === 0 ? (
+                              <p className="mt-1.5 text-xs font-medium tabular-nums text-amber-700">
+                                {t("home.pr.s2.taxCodeFull")}
+                              </p>
+                            ) : (
+                              <p className="mt-1.5 text-xs tabular-nums text-slate-500">
+                                {t("home.pr.s2.taxCodeRemaining", { remaining, count: len })}
+                              </p>
+                            );
+                          })()}
                         </Field>
                         <Field
                           label={t("home.pr.s2.bizRegInfo")}
