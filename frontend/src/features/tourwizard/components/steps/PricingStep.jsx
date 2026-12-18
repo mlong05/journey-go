@@ -148,7 +148,7 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
       </section>
 
       <Field label="Số chỗ tối đa mà địa điểm đó có thể cung cấp trong ngày khởi hành" required error={err("maxGuestsPerSlot")}
-        hint={`Từ 1 đến ${LIMITS.MAX_GUESTS_MAX} chỗ. Mỗi ngày khởi hành có quỹ chỗ riêng; chỉ những loại khách được chọn Tính suất mới trừ vào quỹ chỗ.`}>
+        hint={`Từ 1 đến ${LIMITS.MAX_GUESTS_MAX} chỗ. Mỗi ngày khởi hành có quỹ chỗ riêng; chỉ những loại khách được chọn Tính suất mới trừ vào quỹ chỗ. Sức chứa tối đa của điểm đến trong ngày diễn ra tour.`}>
         <div className="max-w-[200px]">
           <NumberInput value={form.maxGuestsPerSlot} min={1} max={LIMITS.MAX_GUESTS_MAX} suffix="chỗ" disabled={readOnly}
             error={err("maxGuestsPerSlot")} onBlur={() => markTouched("maxGuestsPerSlot")} onChange={(v) => update({ maxGuestsPerSlot: v }, "maxGuestsPerSlot")} />

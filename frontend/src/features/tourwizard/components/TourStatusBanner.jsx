@@ -65,7 +65,7 @@ export default function TourStatusBanner({ tour, busy, onDuplicate }) {
           <div className="text-sm text-emerald-900">
             <p className="font-bold">Tour đã được duyệt và đang bán</p>
             <p className="text-xs mt-0.5">
-              Bạn vẫn có thể cập nhật <b>giá vé</b> và <b>lịch khởi hành</b> mà không cần duyệt lại. Để thay đổi thông tin hoặc điểm đến, vui lòng tạo tour mới hoặc liên hệ hỗ trợ.
+              Để thay đổi thông tin hoặc điểm đến, vui lòng tạo tour mới hoặc liên hệ hỗ trợ.
             </p>
           </div>
         </div>
