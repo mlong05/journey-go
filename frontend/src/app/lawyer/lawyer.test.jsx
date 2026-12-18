@@ -75,7 +75,7 @@ describe("LawyerPartnersClient", () => {
       expect(screen.getByText("Công ty Du lịch Di Sản")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: /Xem hồ sơ/i }));
+    await user.click(screen.getByRole("button", { name: /^Đang xử lý$/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Thông tin người đại diện")).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("LawyerPartnersClient", () => {
     expect(screen.queryByText("Ngân hàng thụ hưởng")).not.toBeInTheDocument();
   });
 
-  it("cho phép luật sư gửi kết quả hợp lệ hoặc báo không hợp lệ kèm lý do tới Admin", async () => {
+  it("cho phép luật sư gửi kết quả hợp lệ hoặc báo không hợp lệ kèm lý do bên trong modal chi tiết", async () => {
     const user = userEvent.setup();
     render(<LawyerPartnersClient />);
 
@@ -96,8 +96,13 @@ describe("LawyerPartnersClient", () => {
       expect(screen.getByText("Công ty Du lịch Di Sản")).toBeInTheDocument();
     });
 
-    // Xác nhận hợp lệ
-    await user.click(screen.getByRole("button", { name: /^Hợp lệ$/i }));
+    // Ngoài bảng không hiển thị nút Hợp lệ / Không hợp lệ
+    expect(screen.queryByRole("button", { name: /^Hợp lệ$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Không hợp lệ$/i })).not.toBeInTheDocument();
+
+    // Mở chi tiết và xác nhận hợp lệ
+    await user.click(screen.getByRole("button", { name: /^Đang xử lý$/i }));
+    await user.click(await screen.findByRole("button", { name: /Xác nhận hợp lệ/i }));
     await user.click(await screen.findByRole("button", { name: /Gửi xác nhận hợp lệ/i }));
 
     await waitFor(() => {
@@ -110,8 +115,8 @@ describe("LawyerPartnersClient", () => {
     const alertDialog = await screen.findByRole("alertdialog");
     await user.click(within(alertDialog).getByRole("button", { name: /^Đóng$/i }));
 
-    // Báo không hợp lệ kèm lý do
-    await user.click(screen.getByRole("button", { name: /^Không hợp lệ$/i }));
+    // Báo không hợp lệ kèm lý do bên trong modal chi tiết
+    await user.click(screen.getByRole("button", { name: /^Báo không hợp lệ$/i }));
     const reasonInput = await screen.findByPlaceholderText(/Ảnh giấy phép lữ hành bị mờ/i);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Hủy bỏ/i })).toHaveFocus();
@@ -162,8 +167,8 @@ describe("LawyerPartnersClient", () => {
     expect(screen.queryByRole("button", { name: /^Hợp lệ$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Không hợp lệ$/i })).not.toBeInTheDocument();
 
-    // Mở chi tiết hồ sơ đã xử lý
-    const viewButtons = screen.getAllByRole("button", { name: /Xem hồ sơ/i });
+    // Mở chi tiết hồ sơ đã xử lý (nút hiển thị "Chi tiết" thay vì "Đang xử lý")
+    const viewButtons = screen.getAllByRole("button", { name: /^Chi tiết$/i });
     await user.click(viewButtons[1]);
 
     await waitFor(() => {

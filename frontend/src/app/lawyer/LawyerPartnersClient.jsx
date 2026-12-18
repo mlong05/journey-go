@@ -420,33 +420,15 @@ export default function LawyerPartnersClient() {
                         <button
                           type="button"
                           onClick={() => openDetail(a.id)}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                            a.legalReviewStatus === "PENDING"
+                              ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
                         >
                           <FileText size={14} />
-                          Xem hồ sơ
+                          {a.legalReviewStatus === "PENDING" ? "Đang xử lý" : "Chi tiết"}
                         </button>
-                        {a.legalReviewStatus === "PENDING" && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleVerifyValid(a)}
-                              disabled={actionBusy}
-                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <CheckCircle2 size={14} />
-                              Hợp lệ
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleFlagInvalid(a)}
-                              disabled={actionBusy}
-                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <XCircle size={14} />
-                              Không hợp lệ
-                            </button>
-                          </>
-                        )}
                       </div>
                     </td>
                   </tr>
