@@ -17,6 +17,11 @@
   "misc.activate.confirmPasswordLabel": "Confirm password",
   "misc.activate.confirmPasswordPlaceholder": "Re-enter password",
   "misc.activate.submit": "Set password",
+  "misc.activate.partnerBadge": "Partner account activation",
+  "misc.activate.ruleMinLength": "At least 8 characters",
+  "misc.activate.passwordMatch": "Passwords match",
+  "misc.activate.showPassword": "Show password",
+  "misc.activate.hidePassword": "Hide password",
 
   "misc.carousel.viewHome": "Back to home",
   "misc.carousel.viewSlide": "View {name}",

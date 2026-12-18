@@ -17,6 +17,11 @@
   "misc.activate.confirmPasswordLabel": "パスワード（確認）",
   "misc.activate.confirmPasswordPlaceholder": "パスワードを再入力",
   "misc.activate.submit": "パスワードを設定",
+  "misc.activate.partnerBadge": "パートナーアカウント有効化",
+  "misc.activate.ruleMinLength": "8文字以上",
+  "misc.activate.passwordMatch": "パスワードが一致しています",
+  "misc.activate.showPassword": "パスワードを表示",
+  "misc.activate.hidePassword": "パスワードを隠す",
 
   "misc.carousel.viewHome": "ホームを見る",
   "misc.carousel.viewSlide": "{name}を表示",

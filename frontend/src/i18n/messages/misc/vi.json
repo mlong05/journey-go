@@ -17,6 +17,11 @@
   "misc.activate.confirmPasswordLabel": "Xác nhận mật khẩu",
   "misc.activate.confirmPasswordPlaceholder": "Nhập lại mật khẩu",
   "misc.activate.submit": "Thiết lập mật khẩu",
+  "misc.activate.partnerBadge": "Kích hoạt tài khoản đối tác",
+  "misc.activate.ruleMinLength": "Tối thiểu 8 ký tự",
+  "misc.activate.passwordMatch": "Mật khẩu xác nhận khớp",
+  "misc.activate.showPassword": "Hiện mật khẩu",
+  "misc.activate.hidePassword": "Ẩn mật khẩu",
 
   "misc.carousel.viewHome": "Xem trang chủ",
   "misc.carousel.viewSlide": "Xem {name}",
