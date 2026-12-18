@@ -738,35 +738,15 @@ export default function AdminPartnersPage() {
                         <button
                           type="button"
                           onClick={() => openDetail(a.id)}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                            a.status === "PENDING"
+                              ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
                         >
                           <FileText size={14} />
-                          Chi tiết
+                          {a.status === "PENDING" ? "Đang xử lý" : "Chi tiết"}
                         </button>
-                        {a.status === "PENDING" && (
-                          <>
-                            <Tooltip content={approveBlockedReason(a)}>
-                              <button
-                                type="button"
-                                onClick={() => handleApprove(a)}
-                                disabled={actionBusy || a.legalReviewStatus !== "VALID"}
-                                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <CheckCircle2 size={14} />
-                                Duyệt
-                              </button>
-                            </Tooltip>
-                            <button
-                              type="button"
-                              onClick={() => handleReject(a)}
-                              disabled={actionBusy}
-                              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <XCircle size={14} />
-                              {a.legalReviewStatus === "INVALID" ? "Gửi sửa" : "Từ chối"}
-                            </button>
-                          </>
-                        )}
                       </div>
                     </td>
                   </tr>

@@ -37,6 +37,7 @@ vi.mock("@/features/providerprofile/services/providerProfileService", () => ({
 
 const AdminPartnersPage = (await import("@/app/admin/partners/page")).default;
 const {
+  getById,
   getQueue,
   getStats,
 } = await import("@/features/partnerapplication/services/partnerApplicationService");
@@ -186,26 +187,35 @@ describe("AdminPartnersPage — smoke", () => {
   });
 
   it("khóa nút Duyệt khi luật sư chưa xác minh hợp lệ và mở khóa khi legalReviewStatus = VALID", async () => {
+    const user = userEvent.setup();
     window.__searchParams = "tab=applications";
+    getById.mockResolvedValue(APPLICATIONS.content[0]);
     const { unmount } = render(<AdminPartnersPage />);
 
     await waitFor(() => {
       expect(screen.getByText("Công ty Lữ hành ABC")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: /^Duyệt$/i })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Duyệt$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Từ chối$/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Đang xử lý$/i }));
+    expect(await screen.findByRole("button", { name: /Phê duyệt/i })).toBeDisabled();
     unmount();
 
+    const validApp = { ...APPLICATIONS.content[0], legalReviewStatus: "VALID" };
     getQueue.mockResolvedValue({
-      content: [{ ...APPLICATIONS.content[0], legalReviewStatus: "VALID" }],
+      content: [validApp],
       totalElements: 1,
       totalPages: 1,
     });
+    getById.mockResolvedValue(validApp);
     render(<AdminPartnersPage />);
 
     await waitFor(() => {
       expect(screen.getByText("Công ty Lữ hành ABC")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: /^Duyệt$/i })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: /^Đang xử lý$/i }));
+    expect(await screen.findByRole("button", { name: /Phê duyệt/i })).toBeEnabled();
   });
 });
