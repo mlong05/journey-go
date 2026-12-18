@@ -209,7 +209,11 @@ describe("Revision jump, Provider community comment, and Moderator flag button",
 
     expect(screen.queryByRole("button", { name: /Gửi yêu cầu sửa đổi/i })).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /Đạt tất cả/i }));
+    expect(screen.getByText(/Đạt 5\/5/i)).toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: /Gắn cờ \/ ghi chú cho: Tên tour/i }));
+    expect(screen.getByText(/Đạt 0\/5/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Gửi yêu cầu sửa đổi/i })).toBeInTheDocument();
 
     // Đóng khung ghi chú khi chưa lưu ghi chú nào -> nút lại ẩn đi

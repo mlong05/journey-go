@@ -236,7 +236,12 @@ export default function TourReviewScreen({ tourId }) {
   const canReject = pending && answered && (reasons.length > 0 || generalNote.trim()) && (!reasons.includes("OTHER") || otherReason.trim());
   const noteBody = () => generalNote.trim() || null;
 
+  const resetCriteriaIfAllPassed = useCallback(() => {
+    setCriteria((prev) => (REVIEW_CRITERIA.every((c) => prev[c.key] === true) ? {} : prev));
+  }, []);
+
   const setFlagOpen = useCallback((id, open) => {
+    if (open) resetCriteriaIfAllPassed();
     setOpenFlagIds((prev) => {
       const has = prev.has(id);
       if (Boolean(open) === has) return prev;
@@ -245,15 +250,18 @@ export default function TourReviewScreen({ tourId }) {
       else next.delete(id);
       return next;
     });
-  }, []);
+  }, [resetCriteriaIfAllPassed]);
 
   const notesCtx = useMemo(() => ({
     notes,
     readOnly: !pending,
-    addNote: (n) => setNotes((prev) => [...prev, { ...n, localId: `n${++noteSeq}` }]),
+    addNote: (n) => {
+      resetCriteriaIfAllPassed();
+      setNotes((prev) => [...prev, { ...n, localId: `n${++noteSeq}` }]);
+    },
     removeNote: (id) => setNotes((prev) => prev.filter((n) => n.localId !== id)),
     setFlagOpen,
-  }), [notes, pending, setFlagOpen]);
+  }), [notes, pending, resetCriteriaIfAllPassed, setFlagOpen]);
 
   const scrollTo = (n) => {
     setTab("content");
