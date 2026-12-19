@@ -356,29 +356,127 @@ class JourneyServiceTest {
     }
 
     @Test
-    void checkInDestination_WhenDestinationIsNotCurrent_ShouldBeRejected() {
-        // Điểm đến thứ 3 trong khi hành trình đang mở điểm thứ 1 ⇒ không được check-in trước.
-        JourneyDestinationProgress later = JourneyDestinationProgress.builder()
-                .id(201L).journey(sampleJourney).destinationId(103L).destinationName("Lăng Tự Đức")
-                .orderIndex(3).status(DestinationProgressStatus.NOT_STARTED)
-                .checkedIn(false).tasksCompleted(0).totalTasks(0).tasks(new ArrayList<>()).build();
+    void checkInDestination_WhenDestinationIsEarlierThanCurrent_ShouldBeRejected() {
+        // Hành trình đang ở điểm thứ 2 ⇒ không cho quay ngược check-in điểm thứ 1.
+        sampleJourney.setCurrentDestinationOrder(2);
 
         CheckInJourneyRequest req = new CheckInJourneyRequest(
                 CheckInVerificationMethod.GPS,
-                new BigDecimal("16.4526000"),
-                new BigDecimal("107.5458000"),
+                new BigDecimal("16.4698000"),
+                new BigDecimal("107.5784000"),
                 null
         );
 
         when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
-        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 103L))
-                .thenReturn(Optional.of(later));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 101L))
+                .thenReturn(Optional.of(sampleDestProgress));
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                journeyService.checkInDestination(50L, 103L, req, 10L));
+                journeyService.checkInDestination(50L, 101L, req, 10L));
 
         assertEquals("DEST-OUT-OF-ORDER", ex.getCode());
-        assertFalse(later.isCheckedIn());
+        assertFalse(sampleDestProgress.isCheckedIn());
+    }
+
+    @Test
+    void checkInDestination_WhenForwardOutOfRange_ShouldNotSkipPreviousStop() {
+        JourneyDestinationProgress stop2 = JourneyDestinationProgress.builder()
+                .id(201L).journey(sampleJourney).destinationId(102L).destinationName("Chùa Thiên Mụ")
+                .orderIndex(2).status(DestinationProgressStatus.NOT_STARTED)
+                .checkedIn(false).tasksCompleted(0).totalTasks(1).tasks(new ArrayList<>()).build();
+        sampleJourney.getDestinations().add(stop2);
+        sampleJourney.setTotalDestinations(2);
+
+        TourInfo.TourDestinationInfo dest2Info = new TourInfo.TourDestinationInfo(
+                102L, "Chùa Thiên Mụ", 2, 202L,
+                new BigDecimal("16.4535000"), new BigDecimal("107.5450000"), 100, null, List.of());
+        TourInfo twoStops = new TourInfo(100L, "Tour Huế", List.of(dest2Info));
+
+        // Đứng ở Đại Nội (xa Chùa Thiên Mụ > 100m)
+        CheckInJourneyRequest req = new CheckInJourneyRequest(
+                CheckInVerificationMethod.GPS,
+                new BigDecimal("16.4698000"),
+                new BigDecimal("107.5784000"),
+                null
+        );
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 102L))
+                .thenReturn(Optional.of(stop2));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(twoStops);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                journeyService.checkInDestination(50L, 102L, req, 10L));
+
+        assertEquals("GPS-OUT-OF-RANGE", ex.getCode());
+        assertFalse(stop2.isCheckedIn());
+        assertEquals(DestinationProgressStatus.IN_PROGRESS, sampleDestProgress.getStatus());
+        assertEquals(1, sampleJourney.getCurrentDestinationOrder());
+    }
+
+    @Test
+    void checkInDestination_WhenForwardValidGps_ShouldCloseUnfinishedTasksAndKeepCompletedPoints() {
+        JourneyTaskProgress completedQuiz = JourneyTaskProgress.builder()
+                .id(301L).journey(sampleJourney).destinationProgress(sampleDestProgress)
+                .taskId(401L).taskName("Quiz 1").taskType("QUIZ").orderIndex(1)
+                .status(TaskProgressStatus.COMPLETED).pointsEarned(20).attempts(1).build();
+        JourneyTaskProgress openActivity = JourneyTaskProgress.builder()
+                .id(302L).journey(sampleJourney).destinationProgress(sampleDestProgress)
+                .taskId(402L).taskName("Trải nghiệm 1").taskType("REAL_WORLD_EXPERIENCE").orderIndex(2)
+                .status(TaskProgressStatus.NOT_STARTED).pointsEarned(0).attempts(0).build();
+        sampleDestProgress.setCheckedIn(true);
+        sampleDestProgress.setTasks(new ArrayList<>(List.of(completedQuiz, openActivity)));
+        sampleDestProgress.setTasksCompleted(1);
+        sampleDestProgress.setTotalTasks(2);
+
+        JourneyTaskProgress stop2Task = JourneyTaskProgress.builder()
+                .id(303L).journey(sampleJourney)
+                .taskId(403L).taskName("Quiz 2").taskType("QUIZ").orderIndex(1)
+                .status(TaskProgressStatus.NOT_STARTED).pointsEarned(0).attempts(0).build();
+        JourneyDestinationProgress stop2 = JourneyDestinationProgress.builder()
+                .id(201L).journey(sampleJourney).destinationId(102L).destinationName("Chùa Thiên Mụ")
+                .orderIndex(2).status(DestinationProgressStatus.NOT_STARTED)
+                .checkedIn(false).tasksCompleted(0).totalTasks(1).tasks(new ArrayList<>()).build();
+        stop2.addTask(stop2Task);
+        sampleJourney.getDestinations().add(stop2);
+        sampleJourney.setTotalDestinations(2);
+
+        TourInfo.TourDestinationInfo dest2Info = new TourInfo.TourDestinationInfo(
+                102L, "Chùa Thiên Mụ", 2, 202L,
+                new BigDecimal("16.4535000"), new BigDecimal("107.5450000"), 100, null, List.of());
+        TourInfo twoStops = new TourInfo(100L, "Tour Huế", List.of(dest2Info));
+
+        CheckInJourneyRequest req = new CheckInJourneyRequest(
+                CheckInVerificationMethod.GPS,
+                new BigDecimal("16.4535100"),
+                new BigDecimal("107.5450100"),
+                null
+        );
+
+        when(journeyRepository.findByIdWithDestinations(50L)).thenReturn(Optional.of(sampleJourney));
+        when(destinationProgressRepository.findByJourneyIdAndDestinationId(50L, 102L))
+                .thenReturn(Optional.of(stop2));
+        when(tourInfoProvider.getTourInfo(1L)).thenReturn(twoStops);
+
+        CheckInResultResponse result = journeyService.checkInDestination(50L, 102L, req, 10L);
+
+        assertTrue(result.success());
+        assertEquals(1, result.skippedDestinationCount());
+        assertEquals(1, result.skippedTaskCount());
+        assertTrue(stop2.isCheckedIn());
+        assertEquals(2, sampleJourney.getCurrentDestinationOrder());
+        assertEquals(DestinationProgressStatus.SKIPPED, sampleDestProgress.getStatus());
+        assertEquals(TaskProgressStatus.COMPLETED, completedQuiz.getStatus());
+        assertEquals(20, completedQuiz.getPointsEarned());
+        assertEquals(TaskProgressStatus.SKIPPED, openActivity.getStatus());
+        assertEquals(0, openActivity.getPointsEarned());
+
+        // Nhiệm vụ đã SKIPPED không thể nộp bài lại
+        when(taskProgressRepository.findByJourneyId(50L)).thenReturn(List.of(completedQuiz, openActivity, stop2Task));
+        SubmitTaskRequest submitReq = new SubmitTaskRequest(List.of(), null, null, null);
+        BusinessException submitEx = assertThrows(BusinessException.class, () ->
+                journeyService.submitTask(50L, 402L, submitReq, 10L));
+        assertEquals("TASK-SKIPPED", submitEx.getCode());
     }
 
     @Test
