@@ -868,8 +868,15 @@ export default function TourContentView({
                             <HelpCircle size={14} className="text-sky-700" />
                             2. Câu đố văn hóa tại điểm đến
                           </span>
-                          <span className="rounded-md bg-white/90 border border-sky-200/80 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                            {(s.quiz || []).length} câu đố
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            {(s.quiz || []).length > 2 && (
+                              <span className="rounded-md bg-sky-100/80 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                                Rút ngẫu nhiên 2 câu / khách
+                              </span>
+                            )}
+                            <span className="rounded-md bg-white/90 border border-sky-200/80 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                              {(s.quiz || []).length} câu đố
+                            </span>
                           </span>
                         </div>
                         <div className="p-3 space-y-2.5">
@@ -948,8 +955,33 @@ export default function TourContentView({
                                       <div><ExperienceQr token={e.qrToken} label={e.activityName} compact /></div>
                                     )}
 
-                                    <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 p-2.5">
-                                      <QuestionView q={e.question} label="Câu hỏi nghiệm thu sau trải nghiệm" />
+                                    <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-2.5">
+                                      {(() => {
+                                        const pool = Array.isArray(e.questions) && e.questions.length > 0
+                                          ? e.questions
+                                          : e.question ? [e.question] : [];
+                                        return (
+                                          <>
+                                            {pool.length > 1 && (
+                                              <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70">
+                                                <span className="text-[11px] font-bold text-emerald-800">
+                                                  Ngân hàng câu hỏi sau trải nghiệm ({pool.length} câu)
+                                                </span>
+                                                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                  Rút ngẫu nhiên 1 câu / khách
+                                                </span>
+                                              </div>
+                                            )}
+                                            {pool.map((pq, pqi) => (
+                                              <QuestionView
+                                                key={pq.id || pqi}
+                                                q={pq}
+                                                label={pool.length > 1 ? `Câu hỏi dự phòng ${pqi + 1}` : "Câu hỏi nghiệm thu sau trải nghiệm"}
+                                              />
+                                            ))}
+                                          </>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
                                 </Block>
