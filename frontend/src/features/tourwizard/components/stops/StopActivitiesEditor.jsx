@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, MapPin, Timer, HelpCircle, Footprints, CheckCircle2, QrCode, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, MapPin, Timer, HelpCircle, Footprints, CheckCircle2, QrCode, AlertTriangle, Shuffle } from "lucide-react";
 import GoongMapPickerModal from "@/features/destination/components/GoongMapPickerModal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Field, TextInput, NumberInput, PointsBadge } from "../FormKit";
@@ -15,16 +15,26 @@ let keySeq = 0;
 const newKey = () => `a${Date.now().toString(36)}${(keySeq++).toString(36)}`;
 
 const blankQuiz = () => ({ ...emptyQuestion(), type: "MULTIPLE_CHOICE", _key: newKey() });
-const blankExperience = () => ({
-  _key: newKey(),
-  activityName: "",
-  checkpointLatitude: null,
-  checkpointLongitude: null,
-  radiusMeters: LIMITS.RADIUS_DEFAULT,
-  durationSeconds: 600,
-  qrToken: newExperienceQrToken(),
-  question: { ...emptyQuestion(), type: "TEXT", answers: [] },
-});
+const blankPostQuestion = () => ({ ...emptyQuestion(), type: "TEXT", answers: [], _key: newKey() });
+const blankExperience = () => {
+  const firstQ = blankPostQuestion();
+  return {
+    _key: newKey(),
+    activityName: "",
+    checkpointLatitude: null,
+    checkpointLongitude: null,
+    radiusMeters: LIMITS.RADIUS_DEFAULT,
+    durationSeconds: 600,
+    qrToken: newExperienceQrToken(),
+    question: firstQ,
+    questions: [firstQ],
+  };
+};
+
+const getExperienceQuestions = (e) => {
+  if (Array.isArray(e?.questions) && e.questions.length > 0) return e.questions;
+  return e?.question ? [e.question] : [];
+};
 
 const hasAcceptedAnswer = (value) => (value || "").split(";").some((s) => s.trim());
 
@@ -36,8 +46,14 @@ function experienceError(e) {
     return `Bán kính phải từ ${LIMITS.RADIUS_MIN} đến ${LIMITS.RADIUS_MAX} mét.`;
   }
   if (!e.durationSeconds || e.durationSeconds <= 0) return "Vui lòng nhập thời gian trải nghiệm.";
-  if (!e.question?.content?.trim()) return "Vui lòng nhập câu hỏi sau trải nghiệm.";
-  if (!hasAcceptedAnswer(e.question?.referenceAnswer)) return "Vui lòng nhập đáp án đúng cho câu hỏi sau trải nghiệm.";
+  const pool = getExperienceQuestions(e);
+  if (pool.length === 0) return "Vui lòng thêm ít nhất 1 câu hỏi sau trải nghiệm.";
+  for (let i = 0; i < pool.length; i++) {
+    const q = pool[i];
+    const tag = pool.length > 1 ? ` (câu ${i + 1})` : "";
+    if (!q?.content?.trim()) return `Vui lòng nhập câu hỏi sau trải nghiệm${tag}.`;
+    if (!hasAcceptedAnswer(q?.referenceAnswer)) return `Vui lòng nhập đáp án đúng cho câu hỏi sau trải nghiệm${tag}.`;
+  }
   return null;
 }
 
@@ -161,7 +177,14 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
   const startEdit = (kind, index) => {
     const source = kind === "quiz" ? quiz[index] : experiences[index];
     const draft = structuredClone(source);
-    if (kind === "experience" && !draft.qrToken) draft.qrToken = newExperienceQrToken();
+    if (kind === "experience") {
+      if (!draft.qrToken) draft.qrToken = newExperienceQrToken();
+      const pool = getExperienceQuestions(draft);
+      draft.questions = pool.length > 0
+        ? pool.map((q) => ({ ...q, _key: q._key || newKey() }))
+        : [blankPostQuestion()];
+      draft.question = draft.questions[0];
+    }
     setEditing({ kind, index, draft, error: null });
   };
   const setDraft = (patch) => setEditing((prev) => ({ ...prev, draft: { ...prev.draft, ...patch }, error: null }));
@@ -254,8 +277,68 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
           <p className="text-xs font-bold text-slate-700">Quét mã QR sau khi trải nghiệm</p>
           <ExperienceQr token={d.qrToken} label={d.activityName} />
         </div>
-        <QuestionEditor label="Câu hỏi sau trải nghiệm (khách nhập chữ)" value={d.question} fixedType="TEXT"
-          onChange={(question) => setDraft({ question })} />
+        <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
+                <Shuffle size={13} className="text-emerald-600" />
+                Ngân hàng câu hỏi sau trải nghiệm ({getExperienceQuestions(d).length}/{LIMITS.EXPERIENCE_QUESTIONS_MAX})
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {getExperienceQuestions(d).length > 1
+                  ? "Sau khi quét QR, mỗi du khách nhận ngẫu nhiên 1 câu cố định (chống truyền miệng đáp án)."
+                  : "Có thể thêm tối đa 5 câu hỏi dự phòng để mỗi du khách nhận ngẫu nhiên 1 câu khác nhau."}
+              </p>
+            </div>
+            {getExperienceQuestions(d).length > 1 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                <Shuffle size={10} /> Rút 1 câu / khách
+              </span>
+            )}
+          </div>
+          <div className="space-y-2.5">
+            {getExperienceQuestions(d).map((qItem, qi) => {
+              const pool = getExperienceQuestions(d);
+              const updatePool = (nextPool) => setDraft({ questions: nextPool, question: nextPool[0] || null });
+              return (
+                <div key={qItem._key || qi} className="rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-slate-600">
+                      Câu hỏi {qi + 1}{qi === 0 && pool.length === 1 ? " (chính)" : ""}
+                    </span>
+                    {pool.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => updatePool(pool.filter((_, j) => j !== qi))}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 size={12} /> Xóa
+                      </button>
+                    )}
+                  </div>
+                  <QuestionEditor
+                    label=""
+                    value={qItem}
+                    fixedType="TEXT"
+                    onChange={(nextQ) => updatePool(pool.map((x, j) => (j === qi ? { ...nextQ, _key: x._key } : x)))}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          {getExperienceQuestions(d).length < LIMITS.EXPERIENCE_QUESTIONS_MAX && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextPool = [...getExperienceQuestions(d), blankPostQuestion()];
+                setDraft({ questions: nextPool, question: nextPool[0] });
+              }}
+              className="w-full px-3 py-2 rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-300 text-xs font-bold text-emerald-800 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Plus size={14} /> Thêm câu hỏi dự phòng ({getExperienceQuestions(d).length}/{LIMITS.EXPERIENCE_QUESTIONS_MAX})
+            </button>
+          )}
+        </div>
         {formError && <p className="text-[11px] font-bold text-rose-600">{formError}</p>}
         <FormActions onCancel={() => setEditing(null)} onSave={saveDraft} saveLabel="Lưu trải nghiệm" />
       </div>
@@ -268,9 +351,20 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
 
       {/* ── Giai đoạn 1: Câu đố văn hóa ── */}
       <section className="space-y-2.5">
-        <h4 className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
-          <HelpCircle size={14} className="text-emerald-600" /> Câu đố văn hóa ({quiz.length}/{LIMITS.QUIZ_MAX})
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
+            <HelpCircle size={14} className="text-emerald-600" /> Câu đố văn hóa ({quiz.length}/{LIMITS.QUIZ_MAX})
+          </h4>
+          {quiz.length > LIMITS.QUIZ_DRAW_COUNT ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[10px] font-bold text-sky-700">
+              <Shuffle size={10} /> Phát ngẫu nhiên {LIMITS.QUIZ_DRAW_COUNT} câu / khách · Xáo đáp án
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-500">
+              Thêm từ 3 câu trở lên để hệ thống rút ngẫu nhiên {LIMITS.QUIZ_DRAW_COUNT} câu/khách
+            </span>
+          )}
+        </div>
         {stopErr("quiz") && <p className="text-[11px] font-bold text-rose-600">{stopErr("quiz")}</p>}
 
         {quiz.length === 0 && !isOpen("quiz", null) && (
@@ -317,16 +411,21 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                   <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                     <span className="inline-flex items-center gap-1"><MapPin size={11} />{e.radiusMeters ?? "—"} m</span>
                     <span className="inline-flex items-center gap-1"><Timer size={11} />{durationText(e.durationSeconds)}</span>
-                    <span>Câu hỏi: {e.question?.content || "—"}</span>
-                    <span>Đáp án: {e.question?.referenceAnswer || "—"}</span>
-                    {e.question?.referenceAnswerEn && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        EN: {e.question.referenceAnswerEn}
+                    {getExperienceQuestions(e).length > 1 && (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <Shuffle size={10} /> Ngân hàng {getExperienceQuestions(e).length} câu · rút 1
                       </span>
                     )}
-                    {e.question?.referenceAnswerJa && (
+                    <span>Câu hỏi: {getExperienceQuestions(e)[0]?.content || "—"}</span>
+                    <span>Đáp án: {getExperienceQuestions(e)[0]?.referenceAnswer || "—"}</span>
+                    {getExperienceQuestions(e)[0]?.referenceAnswerEn && (
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        JA: {e.question.referenceAnswerJa}
+                        EN: {getExperienceQuestions(e)[0].referenceAnswerEn}
+                      </span>
+                    )}
+                    {getExperienceQuestions(e)[0]?.referenceAnswerJa && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        JA: {getExperienceQuestions(e)[0].referenceAnswerJa}
                       </span>
                     )}
                     {e.qrToken && !readOnly && <span className="inline-flex items-center gap-1 font-mono"><QrCode size={11} />{e.qrToken}</span>}
