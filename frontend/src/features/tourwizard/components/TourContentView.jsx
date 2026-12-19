@@ -20,6 +20,205 @@ const money = (v) => (v == null ? "—" : `${Number(v).toLocaleString("vi-VN")} 
 /** Ngày `LocalDate` (YYYY-MM-DD) → "dd/MM/yyyy" — không lệch múi giờ. */
 const fmtDate = (s) => formatLocalDate(s) || s;
 
+const WEEKDAYS_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const MAX_VISIBLE_MONTHS = 6;
+const pad2 = (n) => String(n).padStart(2, "0");
+
+function todayVN() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function parseIsoDate(iso) {
+  const [y, m, d] = String(iso || "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return { y, m, d, key: `${y}-${pad2(m)}`, weekday: WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()] };
+}
+
+/**
+ * Hiển thị ngày mở bán gom gọn theo từng tháng (dùng chung cho Moderator & Provider bước 6).
+ * - Ít ngày (≤ 1 tháng và ≤ 10 ngày): hiện trực tiếp.
+ * - Nhiều tháng: accordion chia dòng phẳng, mặc định mở tháng gần nhất còn ngày sắp tới,
+ *   giới hạn 6 tháng đầu kèm nút "Xem thêm X tháng còn lại".
+ */
+function DepartureDatesByMonth({ dates }) {
+  const today = React.useMemo(() => todayVN(), []);
+  const { sorted, groups, defaultOpenKey } = React.useMemo(() => {
+    const uniq = [...new Set((dates || []).filter(Boolean).map((d) => String(d).slice(0, 10)))].sort();
+    const map = new Map();
+    for (const iso of uniq) {
+      const parsed = parseIsoDate(iso);
+      if (!parsed) continue;
+      if (!map.has(parsed.key)) {
+        map.set(parsed.key, {
+          key: parsed.key,
+          label: `Tháng ${parsed.m}/${parsed.y}`,
+          items: [],
+          pastCount: 0,
+        });
+      }
+      const g = map.get(parsed.key);
+      const isPast = iso < today;
+      if (isPast) g.pastCount += 1;
+      g.items.push({ iso, day: `${pad2(parsed.d)}/${pad2(parsed.m)}`, weekday: parsed.weekday, isPast });
+    }
+    const list = [...map.values()];
+    const firstUpcoming = list.find((g) => g.pastCount < g.items.length)?.key ?? list[0]?.key ?? null;
+    return { sorted: uniq, groups: list, defaultOpenKey: firstUpcoming };
+  }, [dates, today]);
+
+  const [openKeys, setOpenKeys] = useState(() => new Set(defaultOpenKey ? [defaultOpenKey] : []));
+  const [showAllMonths, setShowAllMonths] = useState(false);
+
+  if (sorted.length === 0) {
+    return (
+      <p className="text-xs text-slate-400 italic inline-flex items-center gap-1.5">
+        <CalendarDays size={13} /> Chưa chọn ngày mở bán
+      </p>
+    );
+  }
+
+  const rangeText =
+    sorted.length === 1
+      ? fmtDate(sorted[0])
+      : `${fmtDate(sorted[0])} – ${fmtDate(sorted[sorted.length - 1])}`;
+
+  const renderChip = (item) => (
+    <span
+      key={item.iso}
+      title={item.isPast ? `${fmtDate(item.iso)} (đã qua)` : fmtDate(item.iso)}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+        item.isPast
+          ? "border-slate-200 bg-slate-50 text-slate-400 line-through decoration-slate-300"
+          : "border-emerald-200/70 bg-emerald-50 text-emerald-800"
+      }`}
+    >
+      <span className={item.isPast ? "text-slate-400 font-medium" : "text-emerald-600/80 font-medium"}>{item.weekday},</span>
+      <span>{item.day}</span>
+    </span>
+  );
+
+  // Ít ngày trong 1 tháng: hiện thẳng, khỏi bắt bấm mở
+  if (groups.length === 1 && sorted.length <= 10) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <CalendarDays size={13} className="shrink-0 text-slate-400" />
+          <span className="font-semibold text-slate-700">{sorted.length} ngày mở bán</span>
+          <span aria-hidden>·</span>
+          <span className="tabular-nums">{rangeText}</span>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {groups[0].items.map(renderChip)}
+        </div>
+      </div>
+    );
+  }
+
+  const visibleGroups = showAllMonths ? groups : groups.slice(0, MAX_VISIBLE_MONTHS);
+  const hiddenCount = groups.length - visibleGroups.length;
+  const allOpen = groups.length > 0 && groups.every((g) => openKeys.has(g.key));
+
+  const toggleMonth = (key) => {
+    setOpenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allOpen) {
+      setOpenKeys(new Set());
+    } else {
+      setOpenKeys(new Set(groups.map((g) => g.key)));
+      setShowAllMonths(true);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <CalendarDays size={13} className="shrink-0 text-slate-400" />
+          <span className="font-semibold text-slate-700">{sorted.length} ngày mở bán</span>
+          <span aria-hidden>·</span>
+          <span className="tabular-nums">{rangeText}</span>
+          <span className="text-slate-400">({groups.length} tháng)</span>
+        </p>
+        {groups.length > 1 && (
+          <button
+            type="button"
+            onClick={toggleAll}
+            className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+          >
+            {allOpen ? "Thu gọn tất cả" : "Mở tất cả"}
+          </button>
+        )}
+      </div>
+
+      <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+        {visibleGroups.map((g) => {
+          const isOpen = openKeys.has(g.key);
+          const panelId = `dep-month-${g.key}`;
+          return (
+            <div key={g.key} className={isOpen ? "bg-slate-50/40" : "bg-white"}>
+              <button
+                type="button"
+                onClick={() => toggleMonth(g.key)}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50/80 cursor-pointer"
+              >
+                <span className="text-sm font-semibold text-slate-800">{g.label}</span>
+                <span className="text-xs text-slate-500 tabular-nums">{g.items.length} ngày</span>
+                {g.pastCount > 0 && (
+                  <span className="text-[11px] text-slate-400 tabular-nums">({g.pastCount} đã qua)</span>
+                )}
+                <ChevronDown
+                  size={15}
+                  className={`ml-auto shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+              <div
+                id={panelId}
+                className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${
+                  isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-3.5 pb-3 pt-0.5 flex flex-wrap gap-1.5">
+                    {g.items.map(renderChip)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {groups.length > MAX_VISIBLE_MONTHS && (
+        <button
+          type="button"
+          onClick={() => setShowAllMonths((v) => !v)}
+          className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+        >
+          {showAllMonths ? (
+            <>Thu gọn bớt tháng <ChevronUp size={13} /></>
+          ) : (
+            <>Xem thêm {hiddenCount} tháng còn lại <ChevronDown size={13} /></>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function durationText(tour) {
   if (tour.tourFormat === "MULTI_DAY") return `${tour.durationDays || "?"} ngày ${tour.durationNights ?? "?"} đêm`;
   return "Trong ngày";
@@ -32,21 +231,19 @@ function DefaultBlock({ children, className = "" }) {
 
 function Section({ id, index, title, subtitle, step, onEdit, rightSlot, accent = false, children }) {
   return (
-    <section id={id} className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs scroll-mt-4 overflow-hidden">
+    <section id={id} className="rounded-xl border border-slate-200 bg-white scroll-mt-4 overflow-hidden">
       <header className={`px-4 py-3 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 ${
-        accent ? "bg-indigo-50/50 border-l-4 border-l-indigo-600" : "bg-slate-50/80"
+        accent ? "bg-slate-50/90" : "bg-slate-50/60"
       }`}>
         <div className="flex items-center gap-2.5 min-w-0">
-          {index != null && (
-            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg text-[11px] font-extrabold text-white ${
-              accent ? "bg-indigo-600" : "bg-slate-900"
-            }`}>
-              {index}
-            </span>
-          )}
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold text-slate-900 truncate">{title}</h3>
-            {subtitle && <p className="text-[11px] text-slate-500 truncate">{subtitle}</p>}
+            <h3 className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
+              {index != null && (
+                <span className="text-slate-400 font-semibold tabular-nums">{index}.</span>
+              )}
+              <span className="truncate">{title}</span>
+            </h3>
+            {subtitle && <p className="text-[11px] text-slate-500 truncate mt-0.5">{subtitle}</p>}
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -388,9 +585,9 @@ export default function TourContentView({
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">Mô tả & Điểm nổi bật</p>
           <p className="text-sm text-slate-700 whitespace-pre-line">{tour.description || <i className="text-slate-400">Chưa có mô tả</i>}</p>
           {tour.highlights?.length > 0 && (
-            <ul className="mt-2 space-y-1">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700 marker:text-slate-300">
               {tour.highlights.map((h, i) => (
-                <li key={i} className="text-sm text-slate-700 flex items-start gap-1.5"><CheckCircle2 size={14} className="text-emerald-600 mt-0.5 shrink-0" />{h}</li>
+                <li key={i}>{h}</li>
               ))}
             </ul>
           )}
@@ -814,12 +1011,7 @@ export default function TourContentView({
             </dl>
           </Block>
           <Block anchor={{ step: "SCHEDULE", field: "departureDates" }} label="Ngày khởi hành">
-            <p className="text-xs text-slate-500 mb-2 inline-flex items-center gap-1"><CalendarDays size={12} />{(tour.departureDates || []).length} ngày mở bán</p>
-            <div className="flex flex-wrap gap-1.5">
-              {(tour.departureDates || []).map((d) => (
-                <span key={d} className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold">{fmtDate(d)}</span>
-              ))}
-            </div>
+            <DepartureDatesByMonth dates={tour.departureDates} />
           </Block>
         </Section>
       )}
