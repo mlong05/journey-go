@@ -1886,5 +1886,19 @@
   "scModeCards": "Cards",
   "scModeFull": "Full text",
   "scPartOf": "PART {current} / {total}",
-  "scExploreDetail": "Tap to explore details"
+  "scExploreDetail": "Tap to explore details",
+  "jsAheadArrivedTitle": "You've arrived at stop {order}!",
+  "jsAheadArrivedBody": "{name} is ready for your heritage stamp. Check in to continue here (unfinished challenges at earlier stops will close with 0 pts).",
+  "jsAheadCheckInNow": "Check in now",
+  "jsForwardConfirmTitle": "Move ahead to stop {order}?",
+  "jsForwardConfirmBodyWithTasks": "You still have {tasks} unfinished challenges at {stops}. Checking in at {target} will mark them as not completed (0 pts) and forfeit the full-tour bonus.",
+  "jsForwardConfirmBodyNoTasks": "Checking in at {target} will close {stops} and forfeit the full-tour completion bonus.",
+  "jsForwardStay": "Stay at current stop",
+  "jsForwardProceed": "Continue check-in",
+  "jsStopSkippedClosed": "This stop was closed when you moved ahead to the next stop.",
+  "jsReadyToCheckIn": "In check-in zone · Tap to unlock",
+  "jsTapToUnlockAhead": "Tap to check in or scan QR on arrival",
+  "jsSkippedPartialPoints": "Closed · +{points} pts",
+  "seTaskSkipped": "Not completed",
+  "tkMissionSkipped": "This challenge was closed because you moved ahead to the next stop (0 pts)."
 }
