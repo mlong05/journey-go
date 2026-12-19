@@ -602,21 +602,47 @@ final class TourExcelParser {
                     seconds = s.intValue();
                 }
             }
+            String activityName = cellText(row.getCell(1));
+            BigDecimal lat = toNumber(row.getCell(2), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[2]);
+            BigDecimal lng = toNumber(row.getCell(3), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[3]);
+            Integer radius = toInteger(row.getCell(4), SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[4]);
             String question = cellText(row.getCell(6));
             String answer = cellText(row.getCell(7));
             String answerEn = cellText(row.getCell(8));
             String answerJa = cellText(row.getCell(9));
             String explanation = cellText(row.getCell(10));
+            TourWizardRequests.QuestionItem qItem = (question == null && answer == null) ? null
+                    : new TourWizardRequests.QuestionItem(null, question, null, answer, explanation,
+                            null, null, null, null, answerEn, answerJa);
+
+            // Nếu đã có trải nghiệm ở điểm đến này và dòng sau để trống tên hoạt động (hoặc trùng tên)
+            // ⇒ gom câu hỏi vào ngân hàng câu hỏi của đúng trải nghiệm đó (1–5 câu, khách rút ngẫu nhiên 1 câu).
+            if (!stop.experiences.isEmpty()) {
+                TourWizardRequests.ExperienceItem first = stop.experiences.get(stop.experiences.size() - 1);
+                boolean sameOrBlankName = activityName == null
+                        || (first.activityName() != null && first.activityName().equalsIgnoreCase(activityName));
+                if (sameOrBlankName && qItem != null) {
+                    List<TourWizardRequests.QuestionItem> bank = new ArrayList<>(first.resolvedQuestions());
+                    bank.add(qItem);
+                    stop.experiences.set(stop.experiences.size() - 1, new TourWizardRequests.ExperienceItem(
+                            first.activityName(),
+                            first.checkpointLatitude(),
+                            first.checkpointLongitude(),
+                            first.radiusMeters(),
+                            first.durationSeconds(),
+                            first.qrToken(),
+                            bank.get(0),
+                            List.copyOf(bank)));
+                    return;
+                }
+            }
+
+            List<TourWizardRequests.QuestionItem> bank = qItem == null ? List.of() : List.of(qItem);
             stop.experiences.add(new TourWizardRequests.ExperienceItem(
-                    cellText(row.getCell(1)),
-                    toNumber(row.getCell(2), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[2]),
-                    toNumber(row.getCell(3), false, SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[3]),
-                    toInteger(row.getCell(4), SHEET_EXPERIENCES, r, EXPERIENCE_COLUMNS[4]),
-                    seconds,
+                    activityName, lat, lng, radius, seconds,
                     null, // mã QR luôn do hệ thống sinh
-                    question == null && answer == null ? null
-                            : new TourWizardRequests.QuestionItem(null, question, null, answer, explanation,
-                                    null, null, null, null, answerEn, answerJa)));
+                    qItem,
+                    bank));
         });
 
         Sheet artifactSheet = workbook.getSheet(SHEET_ARTIFACTS);

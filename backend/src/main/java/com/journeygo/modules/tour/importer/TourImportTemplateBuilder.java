@@ -132,9 +132,9 @@ final class TourImportTemplateBuilder {
                 "• " + SHEET_PRICES + ": giá cho từng loại khách. Em bé luôn miễn phí.",
                 "• " + SHEET_ITINERARY + ": mỗi dòng 1 ngày, theo thứ tự 1, 2, 3… Tour trong ngày chỉ cần 1 dòng.",
                 "• " + SHEET_STOPS + ": mỗi dòng 1 điểm đến, thứ tự dòng = thứ tự tham quan. Tự đặt Mã điểm đến (D1, D2…). Các cột cuối không bắt buộc: Dòng thời gian (Thời kỳ | Sự kiện), Thuật ngữ (Thuật ngữ | Giải thích), Ảnh điểm đến (mỗi dòng 1 link), Vĩ độ / Kinh độ / Bán kính check-in (50–500m).",
-                "• " + SHEET_QUIZ + ": gắn theo Mã điểm đến. Hỗ trợ 3 loại câu hỏi: Trắc nghiệm (A–D, 1 đáp án đúng), Sắp xếp (3–5 mục theo thứ tự đúng), Nối cột (3–5 cặp dạng \"Cột A | Cột B\"). Có thêm cột Đáp án E (cho câu 5 mục/cặp) và Giải thích.",
+                "• " + SHEET_QUIZ + ": gắn theo Mã điểm đến (1–10 câu). Nếu từ 3 câu trở lên, mỗi du khách nhận ngẫu nhiên 2 câu và xáo trộn đáp án A–D. Hỗ trợ 3 loại: Trắc nghiệm (A–D, 1 đáp án đúng), Sắp xếp (3–5 mục), Nối cột (3–5 cặp dạng \"Cột A | Cột B\"). Có thêm cột Đáp án E và Giải thích.",
                 "• " + SHEET_EXPERIENCES + ", " + SHEET_ARTIFACTS
-                        + ": mỗi dòng ghi Mã điểm đến để gắn vào đúng điểm đến. Sheet Trải nghiệm hỗ trợ thêm cột Đáp án tiếng Anh (EN), tiếng Nhật (JA) và Giải thích.",
+                        + ": mỗi dòng ghi Mã điểm đến. Mỗi điểm đến có 1 trải nghiệm thực tế kèm ngân hàng 1–5 câu hỏi (du khách quét QR nhận ngẫu nhiên 1 câu). Để thêm câu hỏi dự phòng, thêm dòng cùng Mã điểm đến và để trống Tên hoạt động/tọa độ.",
                 "• " + SHEET_DATES + ": mỗi dòng 1 ngày khởi hành (dd/mm/yyyy).",
                 "",
                 "LƯU Ý",
@@ -146,8 +146,8 @@ final class TourImportTemplateBuilder {
                 "ĐIỀU KIỆN ĐỂ GỬI DUYỆT (thiếu vẫn nhập được, hệ thống sẽ liệt kê mục cần bổ sung)",
                 "• 1 ảnh bìa + từ 3 đến 8 ảnh tour (https), 3–5 điểm nổi bật, đã chọn khu vực và chủ đề, có mô tả (tối thiểu 30 ký tự); tour nhiều ngày cần chọn Bao gồm lưu trú (và Loại hình lưu trú nếu Có).",
                 "• Có giá cho cả 4 loại khách, ít nhất 1 loại khách tính vào số chỗ, có số chỗ tối đa và chính sách hủy.",
-                "• Ít nhất 1 điểm đến; mỗi điểm đến có vị trí & bán kính check-in (50–500m), mô tả ngắn, nội dung văn hóa, 1–4 câu đố văn hóa (Trắc nghiệm 4 đáp án 1 đúng / Sắp xếp 3–5 mục / Nối cột 3–5 cặp) "
-                        + "và 1–5 trải nghiệm (có tọa độ, bán kính 10–100m, thời gian, câu hỏi và đáp án).",
+                "• Ít nhất 1 điểm đến; mỗi điểm đến có vị trí & bán kính check-in (50–500m), mô tả ngắn, nội dung văn hóa, 1–10 câu đố văn hóa (nếu ≥ 3 câu sẽ rút ngẫu nhiên 2 câu/khách) "
+                        + "và 1 trải nghiệm thực tế (có tọa độ, bán kính 10–100m, thời gian, và ngân hàng 1–5 câu hỏi kèm đáp án).",
                 "• Ít nhất 1 ngày khởi hành trong tương lai, có giờ khởi hành (HH:mm), địa điểm tập trung và phương tiện di chuyển.",
         };
         for (int i = 0; i < lines.length; i++) {
