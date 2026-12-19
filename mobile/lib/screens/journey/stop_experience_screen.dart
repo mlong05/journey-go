@@ -417,6 +417,8 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
         ? (appL10n.sePartial, AppCultureColors.amberDark, Icons.timelapse_rounded)
         : task.isFailed
         ? (appL10n.seNoAttempts, AppCultureColors.error, Icons.cancel_outlined)
+        : task.isSkipped
+        ? (appL10n.seTaskSkipped, AppInk.muted, Icons.remove_circle_outline_rounded)
         // Hoạt động thực địa đang đếm ngược cục bộ trên máy ⇒ hiện đồng hồ trực tiếp / chờ quét QR
         : activeTimer != null
         ? (activeTimer.isDone
@@ -451,7 +453,7 @@ class _StopExperienceScreenState extends State<StopExperienceScreen> {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _open(task),
+          onTap: task.isSkipped ? null : () => _open(task),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
