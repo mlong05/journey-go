@@ -127,7 +127,15 @@ public record TourDetailResponse(
     public record Experience(Long id, String activityName, BigDecimal checkpointLatitude,
                              BigDecimal checkpointLongitude, Integer radiusMeters, Integer durationSeconds,
                              @Schema(description = "Mã QR xác nhận hoàn thành (in và dán tại điểm)") String qrToken,
-                             Integer points, Question question) {}
+                             Integer points, Question question,
+                             @Schema(description = "Ngân hàng câu hỏi sau trải nghiệm (1–5 câu)") List<Question> questions) {
+        public Experience(Long id, String activityName, BigDecimal checkpointLatitude,
+                          BigDecimal checkpointLongitude, Integer radiusMeters, Integer durationSeconds,
+                          String qrToken, Integer points, Question question) {
+            this(id, activityName, checkpointLatitude, checkpointLongitude, radiusMeters, durationSeconds,
+                    qrToken, points, question, question == null ? List.of() : List.of(question));
+        }
+    }
 
     public record Stop(Long id, int sequenceOrder, String name, String shortDescription, String guestNote,
                        String imageUrl, String videoUrl, VideoSource videoSource,

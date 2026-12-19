@@ -192,7 +192,7 @@ public final class TourWizardRequests {
             VideoSource videoSource
     ) {}
 
-    @Schema(description = "Trải nghiệm thực tế")
+    @Schema(description = "Trải nghiệm thực tế (1 hoạt động / điểm đến; ngân hàng 1–5 câu hỏi sau trải nghiệm)")
     public record ExperienceItem(
             @Size(max = 200) String activityName,
             @DecimalMin(value = "-90") @DecimalMax(value = "90") BigDecimal checkpointLatitude,
@@ -203,9 +203,22 @@ public final class TourWizardRequests {
             @Min(value = 1, message = "Thời gian trải nghiệm phải lớn hơn 0") @Max(value = 86400) Integer durationSeconds,
             @Schema(description = "Mã QR xác nhận hoàn thành (JGE- + 16 ký tự hex). Gửi lại mã cũ để giữ QR đã in; để trống thì sinh mã mới")
             @Size(max = 40) String qrToken,
-            @Schema(description = "Câu hỏi sau trải nghiệm (nhập chữ)")
-            @Valid QuestionItem question
-    ) {}
+            @Schema(description = "Câu hỏi sau trải nghiệm (tương thích ngược — dùng questions khi có ngân hàng nhiều câu)")
+            @Valid QuestionItem question,
+            @Schema(description = "Ngân hàng câu hỏi sau trải nghiệm (1–5 câu; du khách nhận ngẫu nhiên 1 câu)")
+            @Valid @Size(max = 5, message = "Ngân hàng câu hỏi trải nghiệm tối đa 5 câu") List<QuestionItem> questions
+    ) {
+        public ExperienceItem(String activityName, BigDecimal checkpointLatitude, BigDecimal checkpointLongitude,
+                              Integer radiusMeters, Integer durationSeconds, String qrToken, QuestionItem question) {
+            this(activityName, checkpointLatitude, checkpointLongitude, radiusMeters, durationSeconds, qrToken,
+                    question, null);
+        }
+
+        public List<QuestionItem> resolvedQuestions() {
+            if (questions != null && !questions.isEmpty()) return questions;
+            return question == null ? List.of() : List.of(question);
+        }
+    }
 
     @Schema(description = "Mốc thời gian lịch sử")
     public record TimelineItem(
@@ -233,10 +246,10 @@ public final class TourWizardRequests {
             @Size(max = 20000) String culturalContent,
             @Size(max = 20) List<@Size(max = 1000) String> culturalImages,
             @Valid @Size(max = 20) List<ArtifactItem> artifacts,
-            @Schema(description = "Câu đố văn hóa (1–4 câu khi gửi duyệt): chọn đáp án, chọn ảnh, xếp thứ tự hoặc đoán số")
-            @Valid @Size(max = 4, message = "Câu đố văn hóa tối đa 4 câu") List<QuestionItem> quiz,
-            @Schema(description = "Trải nghiệm thực tế (1–5 khi gửi duyệt)")
-            @Valid @Size(max = 5, message = "Tối đa 5 trải nghiệm thực tế mỗi điểm đến") List<ExperienceItem> experiences,
+            @Schema(description = "Câu đố văn hóa (1–10 câu; nếu ≥ 3 câu, mỗi du khách nhận ngẫu nhiên 2 câu)")
+            @Valid @Size(max = 10, message = "Câu đố văn hóa tối đa 10 câu") List<QuestionItem> quiz,
+            @Schema(description = "Trải nghiệm thực tế (tối đa 1 hoạt động mỗi điểm đến)")
+            @Valid @Size(max = 1, message = "Mỗi điểm đến tối đa 1 trải nghiệm thực tế") List<ExperienceItem> experiences,
             @Schema(description = "Vĩ độ vị trí check-in trạm (nên đặt tại cổng / lối vào chính)")
             @DecimalMin(value = "-90") @DecimalMax(value = "90") BigDecimal latitude,
             @Schema(description = "Kinh độ vị trí check-in trạm")
