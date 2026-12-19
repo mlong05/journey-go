@@ -314,13 +314,19 @@ public class JourneyService {
                     "Phương thức xác thực không hợp lệ — chỉ chấp nhận GPS hoặc quét mã QR");
         }
 
-        // ⚠️ Thứ tự điểm đến: chỉ check-in được điểm đang mở (orderIndex = currentDestinationOrder).
-        // Không có bước này, du khách check-in trạm 3 trước trạm 1 rồi tự ý "mở khoá" trải nghiệm.
+        // ⚠️ Thứ tự điểm đến: không cho quay ngược lại trạm cũ đã đóng (destOrder < currentOrder)
+        // hoặc trạm đã bị SKIPPED. Cho phép check-in vượt lên trạm kế tiếp (destOrder > currentOrder):
+        // chỉ sau khi GPS/QR của trạm mới hợp lệ, hệ thống mới tự động chốt các trạm & nhiệm vụ
+        // chưa hoàn thành phía trước thành SKIPPED (0 điểm).
+        if (destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("DEST-ALREADY-SKIPPED",
+                    "Điểm đến này đã bị đóng trước đó, không thể check-in lại");
+        }
         int currentOrder = journey.getCurrentDestinationOrder() != null ? journey.getCurrentDestinationOrder() : 1;
         int destOrder = destProgress.getOrderIndex() != null ? destProgress.getOrderIndex() : 1;
-        if (destOrder != currentOrder) {
+        if (destOrder < currentOrder) {
             throw new BusinessException("DEST-OUT-OF-ORDER",
-                    "Bạn cần hoàn thành điểm đến trước đó trước khi check-in điểm này");
+                    "Điểm đến này đã qua, bạn không thể quay lại check-in");
         }
 
         TourInfo tourInfo = tourInfoProvider.getTourInfo(journey.getTourId());
@@ -364,6 +370,30 @@ public class JourneyService {
             if (!request.qrValue().trim().equalsIgnoreCase(currentDestInfo.qrToken())) {
                 throw new BusinessException("QR-INVALID", "Mã QR không khớp với điểm đến này");
             }
+        }
+
+        // GPS / QR của điểm đến mới đã hợp lệ ⇒ nếu khách check-in vượt trạm (destOrder > currentOrder),
+        // tự động chốt các trạm trước đó và đánh dấu nhiệm vụ chưa làm thành SKIPPED (0 điểm).
+        int skippedDestinationCount = 0;
+        int skippedTaskCount = 0;
+        if (destOrder > currentOrder) {
+            Instant now = Instant.now();
+            for (JourneyDestinationProgress prev : journey.getDestinations()) {
+                int prevOrder = prev.getOrderIndex() != null ? prev.getOrderIndex() : 0;
+                if (prevOrder >= destOrder) continue;
+                if (prev.getStatus() == DestinationProgressStatus.COMPLETED
+                        || prev.getStatus() == DestinationProgressStatus.SKIPPED) {
+                    continue;
+                }
+                skippedTaskCount += closeUnfinishedTasks(prev, now);
+                prev.setStatus(DestinationProgressStatus.SKIPPED);
+                if (prev.getCompletedAt() == null) prev.setCompletedAt(now);
+                destinationProgressRepository.save(prev);
+                skippedDestinationCount++;
+            }
+            journey.setCurrentDestinationOrder(destOrder);
+            log.info("Check-in vượt trạm: user={}, journey={}, {} -> {} (đóng {} trạm, {} nhiệm vụ chưa làm)",
+                    userId, journeyId, currentOrder, destOrder, skippedDestinationCount, skippedTaskCount);
         }
 
         destProgress.setCheckedIn(true);
@@ -412,6 +442,8 @@ public class JourneyService {
                 .badgeName(awardedBadge != null ? awardedBadge.getBadge().getName() : null)
                 .badgeIconUrl(awardedBadge != null ? awardedBadge.getBadge().getIconUrl() : null)
                 .checkedInAt(destProgress.getCheckedInAt())
+                .skippedDestinationCount(skippedDestinationCount)
+                .skippedTaskCount(skippedTaskCount)
                 .build();
     }
 
@@ -474,7 +506,9 @@ public class JourneyService {
         int max = task.maxAttempts() != null ? task.maxAttempts() : 3;
         int total = task.questions() == null ? 0 : task.questions().size();
         boolean finished = taskProgress.getStatus() == TaskProgressStatus.COMPLETED
-                || taskProgress.getStatus() == TaskProgressStatus.FAILED;
+                || taskProgress.getStatus() == TaskProgressStatus.FAILED
+                || taskProgress.getStatus() == TaskProgressStatus.SKIPPED
+                || taskProgress.getDestinationProgress().getStatus() == DestinationProgressStatus.SKIPPED;
 
         TaskQuestionsResponse.TaskQuestionsResponseBuilder base = TaskQuestionsResponse.builder()
                 .taskId(taskId)
@@ -541,6 +575,10 @@ public class JourneyService {
         }
         if (taskProgress.getStatus() == TaskProgressStatus.FAILED) {
             throw new BusinessException("TASK-ATTEMPTS-EXHAUSTED", "Bạn đã hết số lần làm nhiệm vụ này");
+        }
+        if (taskProgress.getStatus() == TaskProgressStatus.SKIPPED
+                || destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("TASK-SKIPPED", "Nhiệm vụ này đã đóng vì bạn đã chuyển sang điểm tiếp theo");
         }
 
         if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
@@ -694,6 +732,10 @@ public class JourneyService {
         if (taskProgress.getStatus() == TaskProgressStatus.COMPLETED
                 || taskProgress.getStatus() == TaskProgressStatus.FAILED) {
             throw new BusinessException("TASK-ALREADY-DONE", "Bạn đã làm xong nhiệm vụ này");
+        }
+        if (taskProgress.getStatus() == TaskProgressStatus.SKIPPED
+                || destProgress.getStatus() == DestinationProgressStatus.SKIPPED) {
+            throw new BusinessException("TASK-SKIPPED", "Nhiệm vụ này đã đóng vì bạn đã chuyển sang điểm tiếp theo");
         }
         if (journey.getStatus() != JourneyStatus.IN_PROGRESS) {
             throw new BusinessException("JOURNEY-NOT-ACTIVE", "Hành trình hiện không ở trạng thái hoạt động");
@@ -1229,8 +1271,10 @@ public class JourneyService {
                     "Bạn chỉ có thể bỏ qua điểm đến đang mở hiện tại");
         }
 
+        Instant now = Instant.now();
+        closeUnfinishedTasks(destProgress, now);
         destProgress.setStatus(DestinationProgressStatus.SKIPPED);
-        destProgress.setCompletedAt(Instant.now());
+        destProgress.setCompletedAt(now);
 
         int nextOrder = destProgress.getOrderIndex() + 1;
         journey.setCurrentDestinationOrder(nextOrder);
@@ -1254,6 +1298,26 @@ public class JourneyService {
 
         log.info("Du khách {} đã bỏ qua điểm đến {}", userId, destProgress.getDestinationName());
         return JourneyDestinationProgressResponse.fromEntity(destProgress);
+    }
+
+    /**
+     * Đóng mọi nhiệm vụ chưa hoàn thành (NOT_STARTED / IN_PROGRESS) của một trạm thành SKIPPED (0 điểm).
+     * Các nhiệm vụ đã COMPLETED hoặc FAILED giữ nguyên trạng thái và điểm thưởng đã nhận.
+     */
+    private int closeUnfinishedTasks(JourneyDestinationProgress destProgress, Instant closedAt) {
+        if (destProgress.getTasks() == null || destProgress.getTasks().isEmpty()) return 0;
+        int closed = 0;
+        for (JourneyTaskProgress task : destProgress.getTasks()) {
+            if (task.getStatus() == TaskProgressStatus.NOT_STARTED
+                    || task.getStatus() == TaskProgressStatus.IN_PROGRESS) {
+                task.setStatus(TaskProgressStatus.SKIPPED);
+                task.setPointsEarned(0);
+                task.setCompletedAt(closedAt);
+                taskProgressRepository.save(task);
+                closed++;
+            }
+        }
+        return closed;
     }
 
     /**
