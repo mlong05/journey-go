@@ -79,6 +79,10 @@ public class JourneyTaskProgress {
     @Column(name = "is_correct")
     private Boolean isCorrect;
 
+    /** Danh sách ID câu hỏi đã rút ngẫu nhiên cho du khách (vd: "51,56" hoặc "128"), khóa cố định. */
+    @Column(name = "assigned_question_ids", length = 255)
+    private String assignedQuestionIds;
+
     @Column(name = "started_at")
     private Instant startedAt;
 
