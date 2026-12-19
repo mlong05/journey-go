@@ -1335,6 +1335,13 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             AppCultureColors.lacquer100,
             AppCultureColors.error,
           )
+        else if (task.isSkipped)
+          _banner(
+            Icons.remove_circle_outline_rounded,
+            appL10n.tkMissionSkipped,
+            AppCultureColors.surfaceSubtle,
+            AppCultureColors.textMuted,
+          )
         else
           Row(
             children: [
