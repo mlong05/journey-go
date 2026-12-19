@@ -398,9 +398,10 @@ public class TourDraftService {
                     .durationSeconds(experience.durationSeconds())
                     .qrToken(TourStopExperience.keepOrNewQrToken(experience.qrToken()))
                     .build();
-            if (experience.question() != null) {
-                TourStopQuestion question = buildQuestion(experience.question(), StopQuestionKind.POST_EXPERIENCE,
-                        QuestionType.TEXT, 1);
+            int pq = 1;
+            for (TourWizardRequests.QuestionItem qItem : experience.resolvedQuestions()) {
+                TourStopQuestion question = buildQuestion(qItem, StopQuestionKind.POST_EXPERIENCE,
+                        QuestionType.TEXT, pq++);
                 question.setExperience(entity);
                 entity.getQuestions().add(question);
             }

@@ -146,13 +146,25 @@ public class TourDetailMapper {
                 .toList();
         List<TourDetailResponse.Experience> experiences = stop.getExperiences().stream()
                 .sorted(Comparator.comparingInt(TourStopExperience::getSequenceOrder))
-                .map(e -> new TourDetailResponse.Experience(e.getId(), e.getActivityName(),
-                        e.getCheckpointLatitude(), e.getCheckpointLongitude(), e.getRadiusMeters(),
-                        e.getDurationSeconds(), e.getQrToken(),
-                        e.getPointsReward() != null ? e.getPointsReward() : experiencePoints,
-                        e.getQuestion() == null ? null : toQuestion(e.getQuestion(), null)))
+                .map(e -> {
+                    List<TourDetailResponse.Question> expQuestions = e.getQuestions().stream()
+                            .sorted(Comparator.comparingInt(TourStopQuestion::getSequenceOrder))
+                            .map(q -> toQuestion(q, null))
+                            .toList();
+                    return new TourDetailResponse.Experience(e.getId(), e.getActivityName(),
+                            e.getCheckpointLatitude(), e.getCheckpointLongitude(), e.getRadiusMeters(),
+                            e.getDurationSeconds(), e.getQrToken(),
+                            e.getPointsReward() != null ? e.getPointsReward() : experiencePoints,
+                            expQuestions.isEmpty() ? null : expQuestions.get(0),
+                            expQuestions);
+                })
                 .toList();
-        int maxPoints = quiz.stream().mapToInt(q -> q.points() == null ? 0 : q.points()).sum()
+        int quizDrawCount = Math.min(quiz.size(), TourSubmissionValidator.QUIZ_DRAW_COUNT);
+        int maxQuizPoints = quiz.stream()
+                .mapToInt(q -> q.points() == null ? 0 : q.points())
+                .limit(quizDrawCount)
+                .sum();
+        int maxPoints = maxQuizPoints
                 + experiences.stream().mapToInt(e -> e.points() == null ? 0 : e.points()).sum();
         return new TourDetailResponse.Stop(stop.getId(), stop.getSequenceOrder(), stop.getName(),
                 stop.getShortDescription(), stop.getGuestNote(), stop.getImageUrl(),
