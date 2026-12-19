@@ -6382,4 +6382,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scExploreDetail => 'Tap to explore details';
+
+  @override
+  String jsAheadArrivedTitle(int order) {
+    return 'You\'ve arrived at stop $order!';
+  }
+
+  @override
+  String jsAheadArrivedBody(String name) {
+    return '$name is ready for your heritage stamp. Check in to continue here (unfinished challenges at earlier stops will close with 0 pts).';
+  }
+
+  @override
+  String get jsAheadCheckInNow => 'Check in now';
+
+  @override
+  String jsForwardConfirmTitle(int order) {
+    return 'Move ahead to stop $order?';
+  }
+
+  @override
+  String jsForwardConfirmBodyWithTasks(int tasks, String stops, String target) {
+    return 'You still have $tasks unfinished challenges at $stops. Checking in at $target will mark them as not completed (0 pts) and forfeit the full-tour bonus.';
+  }
+
+  @override
+  String jsForwardConfirmBodyNoTasks(String stops, String target) {
+    return 'Checking in at $target will close $stops and forfeit the full-tour completion bonus.';
+  }
+
+  @override
+  String get jsForwardStay => 'Stay at current stop';
+
+  @override
+  String get jsForwardProceed => 'Continue check-in';
+
+  @override
+  String get jsStopSkippedClosed =>
+      'This stop was closed when you moved ahead to the next stop.';
+
+  @override
+  String get jsReadyToCheckIn => 'In check-in zone · Tap to unlock';
+
+  @override
+  String get jsTapToUnlockAhead => 'Tap to check in or scan QR on arrival';
+
+  @override
+  String jsSkippedPartialPoints(int points) {
+    return 'Closed · +$points pts';
+  }
+
+  @override
+  String get seTaskSkipped => 'Not completed';
+
+  @override
+  String get tkMissionSkipped =>
+      'This challenge was closed because you moved ahead to the next stop (0 pts).';
 }

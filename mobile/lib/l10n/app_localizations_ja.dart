@@ -4135,8 +4135,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get jsCompleteAllHint =>
-      'すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。';
+  String get jsCompleteAllHint => 'すべての地点を完了して、完走ボーナスと旅のまとめを獲得しましょう。';
 
   @override
   String jsSkippedNoBonus(int count) {
@@ -5823,4 +5822,58 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get scExploreDetail => 'タップして詳細を見る';
+
+  @override
+  String jsAheadArrivedTitle(int order) {
+    return 'スポット$orderに到着しました！';
+  }
+
+  @override
+  String jsAheadArrivedBody(String name) {
+    return '$nameでスタンプを押せます。チェックインして旅を続けましょう（前のスポットの未完了チャレンジは0ptで終了します）。';
+  }
+
+  @override
+  String get jsAheadCheckInNow => '今すぐチェックイン';
+
+  @override
+  String jsForwardConfirmTitle(int order) {
+    return 'スポット$orderへ進みますか？';
+  }
+
+  @override
+  String jsForwardConfirmBodyWithTasks(int tasks, String stops, String target) {
+    return '$stopsに未完了のチャレンジが$tasks件あります。$targetにチェックインすると未完了（0pt）となり、完走ボーナスは対象外になります。';
+  }
+
+  @override
+  String jsForwardConfirmBodyNoTasks(String stops, String target) {
+    return '$targetにチェックインすると$stopsは終了となり、完走ボーナスは対象外になります。';
+  }
+
+  @override
+  String get jsForwardStay => '今のスポットにとどまる';
+
+  @override
+  String get jsForwardProceed => 'チェックインへ進む';
+
+  @override
+  String get jsStopSkippedClosed => '次のスポットへ進んだため、このスポットは終了しました。';
+
+  @override
+  String get jsReadyToCheckIn => 'チェックイン圏内 · タップして解放';
+
+  @override
+  String get jsTapToUnlockAhead => '到着したらチェックインまたはQRスキャン';
+
+  @override
+  String jsSkippedPartialPoints(int points) {
+    return '終了 · +$points pt';
+  }
+
+  @override
+  String get seTaskSkipped => '未完了';
+
+  @override
+  String get tkMissionSkipped => '次のスポットへ進んだため、このチャレンジは終了しました（0pt）。';
 }

@@ -7470,7 +7470,7 @@ abstract class AppLocalizations {
   /// No description provided for @jsCompleteAllHint.
   ///
   /// In vi, this message translates to:
-  /// **'Nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi. Bỏ qua trạm nào thì không có thưởng hoàn thành.'**
+  /// **'Hoàn thành tất cả các trạm để nhận điểm thưởng hoàn thành và bảng tổng kết chuyến đi.'**
   String get jsCompleteAllHint;
 
   /// No description provided for @jsSkippedNoBonus.
@@ -10424,6 +10424,90 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Chạm để khám phá chi tiết'**
   String get scExploreDetail;
+
+  /// No description provided for @jsAheadArrivedTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đã tới trạm {order}!'**
+  String jsAheadArrivedTitle(int order);
+
+  /// No description provided for @jsAheadArrivedBody.
+  ///
+  /// In vi, this message translates to:
+  /// **'{name} đã sẵn sàng đóng dấu di sản. Check-in để tiếp tục hành trình tại đây (thử thách chưa xong ở trạm trước sẽ khép lại, 0 điểm).'**
+  String jsAheadArrivedBody(String name);
+
+  /// No description provided for @jsAheadCheckInNow.
+  ///
+  /// In vi, this message translates to:
+  /// **'Check-in ngay'**
+  String get jsAheadCheckInNow;
+
+  /// No description provided for @jsForwardConfirmTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chuyển sang trạm {order}?'**
+  String jsForwardConfirmTitle(int order);
+
+  /// No description provided for @jsForwardConfirmBodyWithTasks.
+  ///
+  /// In vi, this message translates to:
+  /// **'Còn {tasks} thử thách chưa hoàn thành ở {stops}. Khi check-in tại {target}, các thử thách này sẽ bị đánh dấu chưa hoàn thành (0 điểm) và không nhận thưởng trọn hành trình.'**
+  String jsForwardConfirmBodyWithTasks(int tasks, String stops, String target);
+
+  /// No description provided for @jsForwardConfirmBodyNoTasks.
+  ///
+  /// In vi, this message translates to:
+  /// **'Khi check-in tại {target}, {stops} phía trước sẽ được đóng lại và bạn sẽ không nhận thưởng hoàn thành trọn hành trình.'**
+  String jsForwardConfirmBodyNoTasks(String stops, String target);
+
+  /// No description provided for @jsForwardStay.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ở lại trạm hiện tại'**
+  String get jsForwardStay;
+
+  /// No description provided for @jsForwardProceed.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tiếp tục check-in'**
+  String get jsForwardProceed;
+
+  /// No description provided for @jsStopSkippedClosed.
+  ///
+  /// In vi, this message translates to:
+  /// **'Trạm này đã khép lại khi bạn chuyển sang điểm tiếp theo.'**
+  String get jsStopSkippedClosed;
+
+  /// No description provided for @jsReadyToCheckIn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang trong vùng check-in · Chạm để mở trạm'**
+  String get jsReadyToCheckIn;
+
+  /// No description provided for @jsTapToUnlockAhead.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chạm để check-in hoặc quét QR khi tới nơi'**
+  String get jsTapToUnlockAhead;
+
+  /// No description provided for @jsSkippedPartialPoints.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã khép · +{points} điểm'**
+  String jsSkippedPartialPoints(int points);
+
+  /// No description provided for @seTaskSkipped.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa hoàn thành'**
+  String get seTaskSkipped;
+
+  /// No description provided for @tkMissionSkipped.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thử thách này đã khép lại vì bạn đã chuyển sang trạm tiếp theo (0 điểm).'**
+  String get tkMissionSkipped;
 }
 
 class _AppLocalizationsDelegate

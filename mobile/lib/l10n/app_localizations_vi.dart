@@ -6015,4 +6015,60 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get scExploreDetail => 'Chạm để khám phá chi tiết';
+
+  @override
+  String jsAheadArrivedTitle(int order) {
+    return 'Bạn đã tới trạm $order!';
+  }
+
+  @override
+  String jsAheadArrivedBody(String name) {
+    return '$name đã sẵn sàng đóng dấu di sản. Check-in để tiếp tục hành trình tại đây (thử thách chưa xong ở trạm trước sẽ khép lại, 0 điểm).';
+  }
+
+  @override
+  String get jsAheadCheckInNow => 'Check-in ngay';
+
+  @override
+  String jsForwardConfirmTitle(int order) {
+    return 'Chuyển sang trạm $order?';
+  }
+
+  @override
+  String jsForwardConfirmBodyWithTasks(int tasks, String stops, String target) {
+    return 'Còn $tasks thử thách chưa hoàn thành ở $stops. Khi check-in tại $target, các thử thách này sẽ bị đánh dấu chưa hoàn thành (0 điểm) và không nhận thưởng trọn hành trình.';
+  }
+
+  @override
+  String jsForwardConfirmBodyNoTasks(String stops, String target) {
+    return 'Khi check-in tại $target, $stops phía trước sẽ được đóng lại và bạn sẽ không nhận thưởng hoàn thành trọn hành trình.';
+  }
+
+  @override
+  String get jsForwardStay => 'Ở lại trạm hiện tại';
+
+  @override
+  String get jsForwardProceed => 'Tiếp tục check-in';
+
+  @override
+  String get jsStopSkippedClosed =>
+      'Trạm này đã khép lại khi bạn chuyển sang điểm tiếp theo.';
+
+  @override
+  String get jsReadyToCheckIn => 'Đang trong vùng check-in · Chạm để mở trạm';
+
+  @override
+  String get jsTapToUnlockAhead => 'Chạm để check-in hoặc quét QR khi tới nơi';
+
+  @override
+  String jsSkippedPartialPoints(int points) {
+    return 'Đã khép · +$points điểm';
+  }
+
+  @override
+  String get seTaskSkipped => 'Chưa hoàn thành';
+
+  @override
+  String get tkMissionSkipped =>
+      'Thử thách này đã khép lại vì bạn đã chuyển sang trạm tiếp theo (0 điểm).';
 }
