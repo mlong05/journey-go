@@ -490,7 +490,11 @@ class _DestinationRecap extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        skipped ? appL10n.jsSkippedStatus : appL10n.sumDestinationStats(dest.tasksCompleted, dest.totalTasks, points),
+                        skipped
+                            ? (points > 0
+                                ? appL10n.jsSkippedPartialPoints(points)
+                                : appL10n.jsSkippedStatus)
+                            : appL10n.sumDestinationStats(dest.tasksCompleted, dest.totalTasks, points),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -503,7 +507,7 @@ class _DestinationRecap extends StatelessWidget {
                 if (dest.badgeAwarded) const Icon(Icons.workspace_premium_rounded, color: AppCultureColors.gold),
               ],
             ),
-            if (!skipped && dest.tasks.isNotEmpty) ...[
+            if ((!skipped || dest.tasksCompleted > 0) && dest.tasks.isNotEmpty) ...[
               const SizedBox(height: 10),
               for (final t in dest.tasks)
                 Padding(
@@ -515,12 +519,16 @@ class _DestinationRecap extends StatelessWidget {
                             ? Icons.check_circle_rounded
                             : t.isCompleted
                             ? Icons.remove_circle_rounded
+                            : t.isSkipped
+                            ? Icons.remove_circle_outline_rounded
                             : Icons.cancel_rounded,
                         size: 18,
                         color: t.isPassed
                             ? AppCultureColors.heritageJade
                             : t.isCompleted
                             ? AppCultureColors.warning
+                            : t.isSkipped
+                            ? AppCultureColors.textMuted
                             : AppCultureColors.error,
                       ),
                       const SizedBox(width: 8),
@@ -533,7 +541,11 @@ class _DestinationRecap extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        t.isFailed ? appL10n.sumNoAttempts : '+${t.pointsEarned}',
+                        t.isFailed
+                            ? appL10n.sumNoAttempts
+                            : t.isSkipped
+                            ? appL10n.seTaskSkipped
+                            : '+${t.pointsEarned}',
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
