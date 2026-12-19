@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus, Layers, Pencil, Clock, Store, Loader2, Eye, Trash2, MapPin, ImageOff,
-  FileSpreadsheet, Search, X,
+  FileSpreadsheet, Search, X, Sparkles,
 } from "lucide-react";
 import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -14,6 +14,7 @@ import { providerTourService } from "../services/providerTourService";
 import TourImportDialog from "./TourImportDialog";
 import { TOUR_STATUS, TOUR_STATUS_ORDER, CONTENT_EDITABLE } from "../constants";
 import { formatDateTimeVN } from "@/lib/money";
+import { useProviderAi, AiTourBadge } from "@/features/providerai";
 
 /** Chuẩn thời gian CHUNG: "14:19 15/11/2026" (giờ Việt Nam). */
 const fmt = (iso) => (iso ? formatDateTimeVN(iso) || "—" : "—");
@@ -35,6 +36,14 @@ export default function ProviderToursList() {
   const [toast, setToast] = useState("");
   const [page, setPage] = useState(1);
   const { confirm, confirmDialog } = useConfirm();
+  const providerAi = useProviderAi();
+  const aiSavedDraftCount = useMemo(
+    () => (providerAi?.batches || []).reduce(
+      (sum, b) => sum + (b.items || []).filter((it) => it.status === "saved").length,
+      0,
+    ),
+    [providerAi?.batches],
+  );
 
   /** Tải danh sách (setState chỉ sau await). */
   const load = useCallback(async () => {
@@ -56,7 +65,7 @@ export default function ProviderToursList() {
       .catch((err) => alive && setError(err?.message || "Không tải được danh sách tour."))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, []);
+  }, [aiSavedDraftCount]);
 
   const counts = useMemo(() => {
     const c = { all: tours.length };
@@ -115,6 +124,12 @@ export default function ProviderToursList() {
 
   const header = (
     <PageHeader compact title="Tour Du Lịch Của Tôi">
+      {providerAi && (
+        <button type="button" onClick={() => providerAi.openDrawer("chat")}
+          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold h-9 px-3.5 rounded-lg flex items-center gap-1.5 shadow-xs text-[13px] cursor-pointer transition-all duration-200 active:scale-[0.97]">
+          <Sparkles size={15} className="text-emerald-600" /> Tạo tour bằng AI
+        </button>
+      )}
       <button type="button" onClick={() => setImportOpen(true)}
         className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold h-9 px-4 rounded-lg flex items-center gap-1.5 shadow-xs text-[13px] cursor-pointer transition-all duration-200 active:scale-[0.97]">
         <FileSpreadsheet size={16} className="text-emerald-600" /> Nhập từ Excel
@@ -222,6 +237,7 @@ export default function ProviderToursList() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className={`text-sm font-bold truncate ${t.title ? "text-slate-900" : "text-slate-400 italic"}`}>{t.title || "Tour chưa đặt tên"}</span>
+                        {providerAi?.isAiTour?.(t.tourId) && <AiTourBadge compact />}
                         <span className={`md:hidden px-1.5 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${meta.cls}`}>{meta.label}</span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5 truncate">
