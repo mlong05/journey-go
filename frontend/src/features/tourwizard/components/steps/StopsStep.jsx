@@ -37,16 +37,23 @@ const stopFromServer = (s) => ({
     thenLabel: t.thenLabel || "", caption: t.caption || "", credit: t.credit || "",
   })),
   quiz: (s.quiz || []).map((q) => ({ ...normalizeQuestion(q), _key: newKey() })),
-  experiences: (s.experiences || []).map((e) => ({
-    _key: newKey(),
-    activityName: e.activityName || "",
-    checkpointLatitude: e.checkpointLatitude ?? null,
-    checkpointLongitude: e.checkpointLongitude ?? null,
-    radiusMeters: e.radiusMeters ?? 50,
-    durationSeconds: e.durationSeconds ?? null,
-    qrToken: e.qrToken || null,
-    question: normalizeQuestion(e.question),
-  })),
+  experiences: (s.experiences || []).map((e) => {
+    const rawPool = Array.isArray(e.questions) && e.questions.length > 0
+      ? e.questions
+      : e.question ? [e.question] : [];
+    const questions = rawPool.map((q) => ({ ...normalizeQuestion(q), _key: newKey() }));
+    return {
+      _key: newKey(),
+      activityName: e.activityName || "",
+      checkpointLatitude: e.checkpointLatitude ?? null,
+      checkpointLongitude: e.checkpointLongitude ?? null,
+      radiusMeters: e.radiusMeters ?? 50,
+      durationSeconds: e.durationSeconds ?? null,
+      qrToken: e.qrToken || null,
+      question: questions[0] || normalizeQuestion(e.question),
+      questions,
+    };
+  }),
 });
 
 const emptyStop = () => ({
@@ -81,7 +88,13 @@ const stopsBody = (stops) => ({
     artifacts: s.artifacts.map(({ _key, ...a }) => ({ ...a, videoUrl: null, videoSource: null })),
     thenNow: (s.thenNow || []).map(({ _key, ...t }) => t),
     quiz: s.quiz.map(questionBody),
-    experiences: s.experiences.map(({ _key, question, ...e }) => ({ ...e, question: question ? questionBody(question) : null })),
+    experiences: s.experiences.map(({ _key, question, questions, ...e }) => {
+      const pool = Array.isArray(questions) && questions.length > 0
+        ? questions
+        : question ? [question] : [];
+      const bodyPool = pool.map(questionBody);
+      return { ...e, question: bodyPool[0] || null, questions: bodyPool };
+    }),
   })),
 });
 
