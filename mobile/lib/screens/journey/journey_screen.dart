@@ -20,6 +20,8 @@ import '../common/ink.dart';
 import '../common/photo.dart';
 import '../tours/tour_detail_sections.dart' show showStopPreview;
 import '../tours/tour_detail_opener.dart';
+import 'activity_timer_bubble.dart';
+import 'activity_timer_store.dart';
 import 'check_in_sheet.dart';
 import 'journey_map.dart';
 import 'journey_summary_screen.dart';
@@ -212,11 +214,108 @@ class _JourneyScreenState extends State<JourneyScreen> {
         message.contains('booking_tour_locked');
   }
 
+  /// Trạm nằm phía sau trạm hiện tại và chưa check-in / chưa đóng.
+  bool _isAheadStop(JourneyDestination dest) {
+    final journey = _journey;
+    if (journey == null || journey.isCompleted) return false;
+    return !dest.isDone && !dest.checkedIn && dest.orderIndex > journey.currentOrder;
+  }
+
+  /// Trạm kế tiếp gần nhất mà GPS du khách đã lọt vào bán kính check-in.
+  JourneyDestination? get _nearbyAheadDestination {
+    final journey = _journey;
+    if (journey == null || journey.isCompleted) return null;
+    for (final d in journey.destinations) {
+      if (_isAheadStop(d) && _inCheckInRange(d)) return d;
+    }
+    return null;
+  }
+
+  /// Chỉ tự bật banner gợi ý chuyển trạm khi du khách ĐÃ RỜI khỏi vùng GPS trạm hiện tại
+  /// và đi vào vùng GPS trạm sau (tránh làm phiền khi 2 bán kính chồng nhau lúc demo gần).
+  bool get _shouldShowAheadBanner {
+    final ahead = _nearbyAheadDestination;
+    if (ahead == null) return false;
+    final cur = _currentDestination;
+    return cur == null || !_inCheckInRange(cur);
+  }
+
+  /// Hộp thoại xác nhận 1 bước khi du khách chủ động check-in vượt lên trạm kế tiếp.
+  Future<bool> _confirmForwardCheckIn(JourneyDestination target) async {
+    final journey = _journey;
+    if (journey == null) return true;
+    final earlier = journey.destinations
+        .where((d) => d.orderIndex < target.orderIndex && !d.isDone)
+        .toList();
+    if (earlier.isEmpty) return true;
+
+    final openTasks = earlier.fold<int>(0, (sum, d) => sum + d.tasks.where((t) => t.isOpen).length);
+    final stopNames = earlier.map((d) => d.name).join(', ');
+    final body = openTasks > 0
+        ? appL10n.jsForwardConfirmBodyWithTasks(openTasks, stopNames, target.name)
+        : appL10n.jsForwardConfirmBodyNoTasks(stopNames, target.name);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppInk.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        icon: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppCultureColors.rewardBg,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppCultureColors.rewardBorder),
+          ),
+          child: const Icon(Icons.explore_rounded, color: AppInk.lacquer, size: 24),
+        ),
+        title: Text(
+          appL10n.jsForwardConfirmTitle(target.orderIndex),
+          textAlign: TextAlign.center,
+          style: AppType.display(size: 18),
+        ),
+        content: Text(
+          body,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppInk.muted),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+        actions: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: _filledStyle(),
+                child: Text(appL10n.jsForwardProceed),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(
+                  appL10n.jsForwardStay,
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppInk.muted),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   /// Bấm "Check-in trạm": KHÔNG gửi lên máy chủ ngay. Mở bảng xác nhận có bản đồ, đo GPS mới, cho du khách
   /// thấy mình đang ở đâu so với vùng check-in. Chỉ khi nằm trong vùng mới được xác nhận; chưa tới thì
   /// chỉ đường; không dùng được GPS thì quét QR.
   Future<void> _checkIn(JourneyDestination dest) async {
     if (_blockRepeatCheckIn(dest)) return;
+    if (_isAheadStop(dest)) {
+      final ok = await _confirmForwardCheckIn(dest);
+      if (!ok || !mounted) return;
+    }
     final point = _coords[dest.destinationId];
     if (point == null) {
       // Trạm chưa có toạ độ ⇒ không có gì để so vị trí: chỉ còn cách quét QR tại trạm.
@@ -263,6 +362,10 @@ class _JourneyScreenState extends State<JourneyScreen> {
   /// Check-in bằng cách quét mã QR đặt tại điểm đến.
   Future<void> _checkInQr(JourneyDestination dest) async {
     if (_blockRepeatCheckIn(dest)) return;
+    if (_isAheadStop(dest)) {
+      final ok = await _confirmForwardCheckIn(dest);
+      if (!ok || !mounted) return;
+    }
     final journey = _journey!;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
@@ -283,6 +386,19 @@ class _JourneyScreenState extends State<JourneyScreen> {
   }
 
   Future<void> _afterCheckIn(CheckInResult result, JourneyDestination dest) async {
+    final prevJourney = _journey;
+    if (prevJourney != null && result.skippedDestinationCount > 0) {
+      // Dọn sạch đồng hồ đếm ngược hoạt động thực địa của các trạm trước vừa bị khép lại.
+      for (final d in prevJourney.destinations) {
+        if (d.orderIndex < dest.orderIndex) {
+          for (final t in d.tasks) {
+            ActivityTimerStore.clear(journeyId: prevJourney.id, taskId: t.taskId);
+            ActiveActivityTimer.instance.clear(journeyId: prevJourney.id, taskId: t.taskId);
+          }
+        }
+      }
+      _expanded.removeWhere((id) => prevJourney.destinations.any((d) => d.destinationId == id && d.orderIndex < dest.orderIndex));
+    }
     if (_navDestination?.destinationId == dest.destinationId) _endNavigation();
     await _load(silent: true);
     if (!mounted) return;
@@ -448,6 +564,10 @@ class _JourneyScreenState extends State<JourneyScreen> {
             ? appL10n.jsCheckedInAllDone(dest.name)
             : appL10n.jsCheckedInContinue(dest.name),
       );
+      return true;
+    }
+    if (dest.isSkipped) {
+      _showAlreadyCheckedIn(appL10n.jsStopSkippedClosed);
       return true;
     }
     if (journey.isCompleted) {
@@ -998,6 +1118,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
             ),
           ),
           SliverToBoxAdapter(child: _routeHeader(journey)),
+          if (_shouldShowAheadBanner && _nearbyAheadDestination != null)
+            SliverToBoxAdapter(child: _aheadArrivalBanner(_nearbyAheadDestination!)),
           if (_error != null)
             SliverToBoxAdapter(
               child: Container(
@@ -1343,20 +1465,91 @@ class _JourneyScreenState extends State<JourneyScreen> {
 
   TextStyle _railText(Color color) => TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color);
 
+  /// Thẻ khám phá di sản nổi lên khi GPS du khách đã rời trạm hiện tại và đi vào vùng check-in trạm sau.
+  Widget _aheadArrivalBanner(JourneyDestination dest) {
+    final busy = _busyDestinationId == dest.destinationId;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppCultureColors.rewardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppCultureColors.rewardBorder, width: 1.2),
+        boxShadow: [BoxShadow(color: AppInk.ink.withValues(alpha: 0.06), blurRadius: 14, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppInk.lacquer.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.flag_rounded, size: 18, color: AppInk.lacquer),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  appL10n.jsAheadArrivedTitle(dest.orderIndex),
+                  style: AppType.display(size: 16, color: AppCultureColors.rewardText),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            appL10n.jsAheadArrivedBody(dest.name),
+            style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppCultureColors.rewardText),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: busy ? null : () => _checkIn(dest),
+                  style: _filledStyle().copyWith(minimumSize: const WidgetStatePropertyAll(Size(0, 42))),
+                  icon: const Icon(Icons.where_to_vote_rounded, size: 18),
+                  label: Text(appL10n.jsAheadCheckInNow),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => _checkInQr(dest),
+                style: _outlineStyle().copyWith(minimumSize: const WidgetStatePropertyAll(Size(0, 42))),
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                label: Text(appL10n.jsScanQrShort),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _stopCompact(JourneyDestination dest) {
     final skipped = dest.status == ProgressStatus.skipped;
+    final ahead = _isAheadStop(dest);
+    final aheadInRange = ahead && _inCheckInRange(dest);
     final points = dest.tasks.fold(0, (s, t) => s + t.pointsEarned);
     final sub = skipped
-        ? appL10n.jsNoPointsStop
+        ? (points > 0 ? appL10n.jsSkippedPartialPoints(points) : appL10n.jsNoPointsStop)
         : dest.isDone
         ? appL10n.jsDoneReview(points)
+        : aheadInRange
+        ? appL10n.jsReadyToCheckIn
+        : ahead
+        ? '${appL10n.jsTapToUnlockAhead}${dest.totalTasks > 0 ? ' · ${appL10n.jsChallengeCount(dest.totalTasks)}' : ''}'
         : dest.orderIndex > 1
         ? '${appL10n.jsUnlockAfter(dest.orderIndex - 1)}${dest.totalTasks > 0 ? ' · ${appL10n.jsChallengeCount(dest.totalTasks)}' : ''}'
         : appL10n.jsLocked;
     final stop = _stopOf(dest);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: dest.isDone && !skipped
+      onTap: (dest.isDone && !skipped) || ahead
           ? () => setState(() => _expanded.add(dest.destinationId))
           : stop != null
           ? () => showStopPreview(context, stop)
@@ -1399,8 +1592,12 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   sub,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: dest.isDone && !skipped ? FontWeight.w600 : FontWeight.w400,
-                    color: dest.isDone && !skipped ? AppCultureColors.jadeDark : AppInk.muted,
+                    fontWeight: (dest.isDone && !skipped) || aheadInRange ? FontWeight.w600 : FontWeight.w400,
+                    color: aheadInRange
+                        ? AppInk.accent
+                        : dest.isDone && !skipped
+                        ? AppCultureColors.jadeDark
+                        : AppInk.muted,
                   ),
                 ),
               ],
@@ -1459,7 +1656,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
         const SizedBox(height: 10),
         _stopPhoto(dest),
         if (!skipped) _unlockTiles(dest),
-        if (dest.isCurrent && !dest.checkedIn) _checkInActions(dest),
+        if ((dest.isCurrent || _isAheadStop(dest)) && !dest.checkedIn) _checkInActions(dest),
       ],
     );
   }
@@ -1584,6 +1781,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
 
   Widget _checkInActions(JourneyDestination dest) {
     final busy = _busyDestinationId == dest.destinationId;
+    final ahead = _isAheadStop(dest);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1594,6 +1792,23 @@ class _JourneyScreenState extends State<JourneyScreen> {
           style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppInk.muted),
         ),
         const SizedBox(height: 12),
+        if (ahead && _inCheckInRange(dest)) ...[
+          FilledButton.icon(
+            onPressed: busy ? null : () => _checkIn(dest),
+            style: _filledStyle(),
+            icon: const Icon(Icons.where_to_vote_rounded, size: 20),
+            label: Text(appL10n.jsCheckInStop),
+          ),
+          const SizedBox(height: 8),
+        ] else if (ahead && _coords[dest.destinationId] != null) ...[
+          FilledButton.icon(
+            onPressed: busy ? null : () => _openDirections(dest),
+            style: _filledStyle(),
+            icon: const Icon(Icons.directions_rounded, size: 20),
+            label: Text(appL10n.jsDirections),
+          ),
+          const SizedBox(height: 8),
+        ],
         // Nút chính của trạm hiện tại (Chỉ đường, hoặc Check-in khi đã trong bán kính) nằm ở thanh
         // "Trạm kế tiếp" dưới cùng — không lặp lại trên thẻ. Thẻ chỉ giữ đường dự phòng: quét mã QR tại điểm.
         OutlinedButton.icon(
@@ -2071,7 +2286,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
               ),
             ],
           ),
-          if (dest.isCurrent) ...[
+          if (dest.isCurrent || _isAheadStop(dest)) ...[
             const SizedBox(height: 12),
             if (!dest.checkedIn)
               // Chưa check-in: trong bán kính ⇒ "Check-in"; ở xa ⇒ "Chỉ đường"; luôn kèm "Quét QR" (dự phòng)
