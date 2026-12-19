@@ -77,7 +77,8 @@ class JourneyTask {
 
   bool get isCompleted => status == ProgressStatus.completed;
   bool get isFailed => status == ProgressStatus.failed;
-  bool get isOpen => !isCompleted && !isFailed && status != ProgressStatus.skipped;
+  bool get isSkipped => status == ProgressStatus.skipped;
+  bool get isOpen => !isCompleted && !isFailed && !isSkipped;
 
   /// Câu đố trả lời từng câu đang làm dở ⇒ danh sách nhiệm vụ hiện "2/3 câu".
   bool get isQuizInProgress {
@@ -137,6 +138,7 @@ class JourneyDestination {
   bool get isDone => status == ProgressStatus.completed || status == ProgressStatus.skipped;
   bool get isCurrent => status == ProgressStatus.inProgress;
   bool get isLocked => status == ProgressStatus.notStarted;
+  bool get isSkipped => status == ProgressStatus.skipped;
 }
 
 class TourJourney {
@@ -247,6 +249,12 @@ class CheckInResult {
   /// Điểm đến đã check-in từ trước: không check-in lại, chỉ báo cho du khách.
   final bool alreadyCheckedIn;
 
+  /// Số trạm phía trước vừa được tự động đóng khi check-in vượt trạm.
+  final int skippedDestinationCount;
+
+  /// Số nhiệm vụ chưa hoàn thành ở các trạm trước vừa bị chuyển sang SKIPPED (0 điểm).
+  final int skippedTaskCount;
+
   const CheckInResult({
     required this.success,
     required this.message,
@@ -255,6 +263,8 @@ class CheckInResult {
     required this.badgeName,
     required this.badgeIconUrl,
     this.alreadyCheckedIn = false,
+    this.skippedDestinationCount = 0,
+    this.skippedTaskCount = 0,
   });
 
   factory CheckInResult.fromJson(Map<String, dynamic> j) => CheckInResult(
@@ -265,6 +275,8 @@ class CheckInResult {
         badgeName: j['badgeName']?.toString(),
         badgeIconUrl: j['badgeIconUrl']?.toString(),
         alreadyCheckedIn: j['alreadyCheckedIn'] == true,
+        skippedDestinationCount: _int(j['skippedDestinationCount']),
+        skippedTaskCount: _int(j['skippedTaskCount']),
       );
 }
 
@@ -475,7 +487,8 @@ class TaskContent {
 
   bool get isCompleted => status == ProgressStatus.completed;
   bool get isFailed => status == ProgressStatus.failed;
-  bool get isFinished => isCompleted || isFailed;
+  bool get isSkipped => status == ProgressStatus.skipped;
+  bool get isFinished => isCompleted || isFailed || isSkipped;
 
   TaskContent withProgress({
     required int attempts,
