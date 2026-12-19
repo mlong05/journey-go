@@ -17,6 +17,10 @@ public record CheckInResultResponse(
         String badgeIconUrl,
         Instant checkedInAt,
         /** true khi điểm đến đã được check-in từ trước: không check-in lại, chỉ báo cho du khách */
-        boolean alreadyCheckedIn
+        boolean alreadyCheckedIn,
+        /** Số trạm phía trước vừa được tự động đóng (SKIPPED) khi check-in vượt trạm */
+        int skippedDestinationCount,
+        /** Số nhiệm vụ chưa hoàn thành ở các trạm trước vừa bị đánh SKIPPED (0 điểm) */
+        int skippedTaskCount
 ) {
 }
