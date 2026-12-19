@@ -146,7 +146,10 @@ public class RealTourInfoProvider implements TourInfoProvider {
                         .map(q -> wizardQuestion(q, null,
                                 q.getPointsReward() != null ? q.getPointsReward() : defaultQuizPoints))
                         .toList();
-                int total = questions.stream().mapToInt(q -> q.points() == null ? 0 : q.points()).sum();
+                int drawCount = Math.min(questions.size(),
+                        com.journeygo.modules.tour.service.TourSubmissionValidator.QUIZ_DRAW_COUNT);
+                int total = questions.stream().mapToInt(q -> q.points() == null ? 0 : q.points())
+                        .limit(drawCount).sum();
                 tasks.add(new TourInfo.TourTaskInfo(
                         -stop.getId(), "Câu đố tại " + stop.getName(), "QUIZ", taskOrder++, total, 1,
                         "Trả lời các câu hỏi về " + stop.getName() + ". Đúng câu nào được cộng điểm câu đó.",
@@ -154,8 +157,10 @@ public class RealTourInfoProvider implements TourInfoProvider {
             }
 
             for (TourStopExperience e : experiences) {
-                TourStopQuestion post = e.getQuestion();
-                List<TourInfo.QuestionInfo> questions = post == null ? List.of() : List.of(wizardQuestion(post, e, null));
+                List<TourInfo.QuestionInfo> questions = e.getQuestions().stream()
+                        .sorted(Comparator.comparingInt(TourStopQuestion::getSequenceOrder))
+                        .map(q -> wizardQuestion(q, e, null))
+                        .toList();
                 String name = e.getActivityName() != null && !e.getActivityName().isBlank()
                         ? e.getActivityName() : "Hoạt động thực địa";
                 tasks.add(new TourInfo.TourTaskInfo(
