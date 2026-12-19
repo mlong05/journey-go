@@ -4148,5 +4148,70 @@
       }
     }
   },
-  "scExploreDetail": "Chạm để khám phá chi tiết"
+  "scExploreDetail": "Chạm để khám phá chi tiết",
+  "jsAheadArrivedTitle": "Bạn đã tới trạm {order}!",
+  "@jsAheadArrivedTitle": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+  "jsAheadArrivedBody": "{name} đã sẵn sàng đóng dấu di sản. Check-in để tiếp tục hành trình tại đây (thử thách chưa xong ở trạm trước sẽ khép lại, 0 điểm).",
+  "@jsAheadArrivedBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "jsAheadCheckInNow": "Check-in ngay",
+  "jsForwardConfirmTitle": "Chuyển sang trạm {order}?",
+  "@jsForwardConfirmTitle": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+  "jsForwardConfirmBodyWithTasks": "Còn {tasks} thử thách chưa hoàn thành ở {stops}. Khi check-in tại {target}, các thử thách này sẽ bị đánh dấu chưa hoàn thành (0 điểm) và không nhận thưởng trọn hành trình.",
+  "@jsForwardConfirmBodyWithTasks": {
+    "placeholders": {
+      "tasks": {
+        "type": "int"
+      },
+      "stops": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "jsForwardConfirmBodyNoTasks": "Khi check-in tại {target}, {stops} phía trước sẽ được đóng lại và bạn sẽ không nhận thưởng hoàn thành trọn hành trình.",
+  "@jsForwardConfirmBodyNoTasks": {
+    "placeholders": {
+      "stops": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "jsForwardStay": "Ở lại trạm hiện tại",
+  "jsForwardProceed": "Tiếp tục check-in",
+  "jsStopSkippedClosed": "Trạm này đã khép lại khi bạn chuyển sang điểm tiếp theo.",
+  "jsReadyToCheckIn": "Đang trong vùng check-in · Chạm để mở trạm",
+  "jsTapToUnlockAhead": "Chạm để check-in hoặc quét QR khi tới nơi",
+  "jsSkippedPartialPoints": "Đã khép · +{points} điểm",
+  "@jsSkippedPartialPoints": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "seTaskSkipped": "Chưa hoàn thành",
+  "tkMissionSkipped": "Thử thách này đã khép lại vì bạn đã chuyển sang trạm tiếp theo (0 điểm)."
 }
