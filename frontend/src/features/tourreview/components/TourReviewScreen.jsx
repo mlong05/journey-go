@@ -361,76 +361,29 @@ export default function TourReviewScreen({ tourId }) {
     <ReviewNotesContext.Provider value={notesCtx}>
       {confirmDialog}
       {done && <DecisionNotice kind={done} onDone={() => router.push(AFTER_DECISION_HREF)} />}
-      {/* 2 cột chạy từ trên cùng. Trái: header + tab đứng yên, chỉ nội dung tự cuộn. Phải: cột tổng hợp đứng yên. */}
-      <div className={`flex-1 min-h-0 h-full grid grid-cols-1 xl:grid-cols-[1fr_360px] xl:grid-rows-[minmax(0,1fr)] gap-5 overflow-y-auto xl:overflow-hidden ${SCROLL}`}>
-        <div className="min-w-0 xl:min-h-0 xl:h-full flex flex-col gap-4">
-        <div className="shrink-0 flex items-center gap-3">
-          <button type="button" onClick={() => router.push("/moderator/tours")} className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer" aria-label="Quay lại"><ArrowLeft size={16} /></button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <p className="text-[11px] font-bold text-teal-700 uppercase tracking-wide">Thẩm định tour</p>
-              {tour.visibility === "SPECIFIC_USER" && (
-                <span className="inline-flex items-center gap-1 rounded bg-teal-100 text-teal-800 px-2 py-0.5 text-[10px] font-bold">
-                  <Sparkles size={11} /> Tour riêng theo yêu cầu
-                </span>
-              )}
-            </div>
-            <h1 className="text-lg font-bold text-slate-900 truncate">{tour.title}</h1>
-            {(submitterName || submittedAt) && (
-              <p className="text-xs text-slate-500 truncate">
-                {submitterName && <>Người gửi: <b className="text-slate-700">{submitterName}</b></>}
-                {submitterName && submittedAt && " · "}
-                {submittedAt && <>Gửi lúc {fmt(submittedAt)}</>}
-              </p>
-            )}
-          </div>
-          <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${meta.cls}`}>{meta.label}</span>
-        </div>
-
-        {tour.visibility === "SPECIFIC_USER" && (
-          <div className="shrink-0 p-3.5 rounded-xl border border-teal-200 bg-teal-50/70 text-xs text-teal-900 flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-teal-100 text-teal-800 shrink-0 mt-0.5">
-              <Lock size={15} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-sm text-teal-950 flex items-center gap-1.5">
-                Tour được thiết kế riêng theo yêu cầu của khách hàng
-                {tour.tourRequestId && <span className="text-xs font-normal text-teal-700 font-mono">(Mã yêu cầu: #{tour.tourRequestId})</span>}
-              </p>
-              <p className="mt-1 text-slate-700">
-                Tour này chỉ mở quyền xem và đặt mua cho duy nhất tài khoản:{" "}
-                <b className="font-semibold text-teal-900 underline">{tour.specificUserEmail || "Chưa có email"}</b>.
-                Khi bạn duyệt, hệ thống sẽ tự động gửi thông báo trực tiếp đến khách hàng này.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {!pending && (
-          <div className="shrink-0 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
-            {decision
-              ? "Tour đã được kiểm duyệt — đang hiển thị kết quả lần duyệt gần nhất (chỉ xem)."
-              : "Tour không ở trạng thái Chờ duyệt — chỉ xem nội dung và lịch sử kiểm duyệt."}
-          </div>
-        )}
-
-        {/* Tách rõ 2 tầng điều hướng: hàng 1 là Tab chính, hàng 2 là Mục lục hồ sơ có ScrollSpy */}
+      {/* 2 cột cuộn độc lập. Trái: thanh tab + mục lục đứng yên, tiêu đề/banner cuộn cùng nội dung để tối đa vùng đọc. Phải: cột tổng hợp / xem trước đứng yên. */}
+      <div className={`flex-1 min-h-0 h-full grid grid-cols-1 xl:grid-cols-[1fr_360px] xl:grid-rows-[minmax(0,1fr)] gap-4 overflow-y-auto xl:overflow-hidden ${SCROLL}`}>
+        <div className="min-w-0 xl:min-h-0 xl:h-full flex flex-col gap-2.5">
+        {/* Thanh điều hướng cố định gọn nhẹ: nút Quay lại + Tab chính, hàng 2 là Mục lục hồ sơ có ScrollSpy */}
         <div className="shrink-0 space-y-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-            {[["content", "Nội dung tour", FileText], ["preview", "Xem trước phía khách", Eye], ["history", "Lịch sử kiểm duyệt", History]].map(([k, l, Icon]) => (
-              <button key={k} type="button" onClick={() => setTab(k)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                  tab === k
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
-                }`}>
-                <Icon size={13} />{l}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => router.push("/moderator/tours")} className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer shrink-0" aria-label="Quay lại"><ArrowLeft size={16} /></button>
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              {[["content", "Nội dung tour", FileText], ["preview", "Xem trước phía khách", Eye], ["history", "Lịch sử kiểm duyệt", History]].map(([k, l, Icon]) => (
+                <button key={k} type="button" onClick={() => setTab(k)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    tab === k
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+                  }`}>
+                  <Icon size={13} />{l}
+                </button>
+              ))}
+            </div>
           </div>
 
           {(tab === "content" || tab === "preview") && (
-            <nav aria-label="Mục lục hồ sơ tour" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 shadow-2xs">
+            <nav aria-label="Mục lục hồ sơ tour" className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2 py-1.5 shadow-2xs">
               {[
                 ["BASIC_INFO", "1. Thông tin"],
                 ["PRICING", "2. Giá vé"],
@@ -480,7 +433,57 @@ export default function TourReviewScreen({ tourId }) {
           )}
         </div>
 
-          <div ref={scrollRef} className={`min-w-0 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 pb-6 ${SCROLL}`}>
+          <div ref={scrollRef} className={`min-w-0 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 pb-6 space-y-3 ${SCROLL}`}>
+            {/* Tiêu đề & banner nằm trong vùng cuộn để khi đọc sâu có tối đa diện tích màn hình */}
+            <header className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] font-bold text-teal-700 uppercase tracking-wide">Thẩm định tour</p>
+                  {tour.visibility === "SPECIFIC_USER" && (
+                    <span className="inline-flex items-center gap-1 rounded bg-teal-100 text-teal-800 px-2 py-0.5 text-[10px] font-bold">
+                      <Sparkles size={11} /> Tour riêng theo yêu cầu
+                    </span>
+                  )}
+                </div>
+                <h1 className="mt-0.5 text-lg font-bold text-slate-900 break-words">{tour.title}</h1>
+                {(submitterName || submittedAt || !pending) && (
+                  <p className="mt-0.5 text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {submitterName && <span>Người gửi: <b className="text-slate-700">{submitterName}</b></span>}
+                    {submitterName && submittedAt && <span aria-hidden>·</span>}
+                    {submittedAt && <span>Gửi lúc {fmt(submittedAt)}</span>}
+                    {!pending && (
+                      <>
+                        {(submitterName || submittedAt) && <span aria-hidden>·</span>}
+                        <span className="text-slate-500">
+                          {decision ? "Đã kiểm duyệt (chỉ xem kết quả gần nhất)" : "Không ở trạng thái Chờ duyệt (chỉ xem)"}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+              <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${meta.cls}`}>{meta.label}</span>
+            </header>
+
+            {tour.visibility === "SPECIFIC_USER" && (
+              <div className="p-3.5 rounded-xl border border-teal-200 bg-teal-50/70 text-xs text-teal-900 flex items-start gap-3">
+                <div className="p-1.5 rounded-lg bg-teal-100 text-teal-800 shrink-0 mt-0.5">
+                  <Lock size={15} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-sm text-teal-950 flex items-center gap-1.5">
+                    Tour được thiết kế riêng theo yêu cầu của khách hàng
+                    {tour.tourRequestId && <span className="text-xs font-normal text-teal-700 font-mono">(Mã yêu cầu: #{tour.tourRequestId})</span>}
+                  </p>
+                  <p className="mt-1 text-slate-700 break-words">
+                    Tour này chỉ mở quyền xem và đặt mua cho duy nhất tài khoản:{" "}
+                    <b className="font-semibold text-teal-900 underline [overflow-wrap:anywhere]">{tour.specificUserEmail || "Chưa có email"}</b>.
+                    Khi bạn duyệt, hệ thống sẽ tự động gửi thông báo trực tiếp đến khách hàng này.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Tab "Xem trước": cột trái vẫn hiện nội dung để đối chiếu, điện thoại nằm ở cột phải */}
             {(tab === "content" || tab === "preview") && (
               <>
