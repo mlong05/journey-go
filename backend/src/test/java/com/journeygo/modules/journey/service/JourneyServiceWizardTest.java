@@ -399,6 +399,7 @@ class JourneyServiceWizardTest {
         assertEquals(JourneyStatus.COMPLETED, journey.getStatus());
         assertEquals("PARTIAL", journey.completionRank());
         assertEquals(0, journey.completionBonusPoints());
+        assertEquals(TaskProgressStatus.SKIPPED, activityProgress.getStatus());
         verify(gamificationService, never()).awardPoints(anyLong(), anyInt(), any(), anyString(), anyString());
     }
 }
