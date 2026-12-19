@@ -44,7 +44,9 @@ public class TourSubmissionValidator {
     public static final int MAX_GUESTS_PER_SLOT_LIMIT = 500;
     private static final Pattern SIMPLE_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     public static final int QUIZ_MIN = 1;
-    public static final int QUIZ_MAX = 4;
+    public static final int QUIZ_MAX = 10;
+    /** Số câu đố văn hóa tối đa rút ngẫu nhiên cho mỗi du khách khi ngân hàng câu hỏi lớn hơn ngưỡng này. */
+    public static final int QUIZ_DRAW_COUNT = 2;
     public static final int ORDERING_MIN = 3;
     public static final int ORDERING_MAX = 5;
     public static final int MATCHING_MIN = 3;
@@ -52,7 +54,9 @@ public class TourSubmissionValidator {
     /** Thanh trượt quá rộng thì trên điện thoại không kéo chính xác được. */
     public static final int NUMBER_RANGE_MAX = 1000;
     public static final int EXPERIENCES_MIN = 1;
-    public static final int EXPERIENCES_MAX = 5;
+    public static final int EXPERIENCES_MAX = 1;
+    public static final int EXPERIENCE_QUESTIONS_MIN = 1;
+    public static final int EXPERIENCE_QUESTIONS_MAX = 5;
     public static final int RADIUS_MIN = 10;
     public static final int RADIUS_MAX = 100;
     /** Bán kính check-in trạm (đối tác tự nhập). */
@@ -327,13 +331,21 @@ public class TourSubmissionValidator {
         if (exp.getDurationSeconds() == null || exp.getDurationSeconds() <= 0) {
             issues.add(TourValidationIssue.stop(stopIndex, path + ".durationSeconds", "Vui lòng nhập thời gian trải nghiệm"));
         }
-        // Câu hỏi sau trải nghiệm: đúng 1 câu, khách nhập chữ, có đáp án đúng.
-        if (exp.getQuestions().size() != 1) {
-            issues.add(TourValidationIssue.stop(stopIndex, path + ".question", "Cần đúng 1 câu hỏi sau trải nghiệm"));
-        } else if (!exp.getQuestion().isTextQuestion()) {
-            issues.add(TourValidationIssue.stop(stopIndex, path + ".question", "Câu hỏi sau trải nghiệm phải là dạng nhập chữ"));
+        // Ngân hàng câu hỏi sau trải nghiệm: 1–5 câu, khách nhập chữ, có đáp án đúng.
+        int postCount = exp.getQuestions().size();
+        if (postCount < EXPERIENCE_QUESTIONS_MIN || postCount > EXPERIENCE_QUESTIONS_MAX) {
+            issues.add(TourValidationIssue.stop(stopIndex, path + ".questions",
+                    "Trải nghiệm thực tế cần từ " + EXPERIENCE_QUESTIONS_MIN + " đến " + EXPERIENCE_QUESTIONS_MAX + " câu hỏi"));
         } else {
-            validateQuestion(exp.getQuestion(), stopIndex, path + ".question", issues);
+            for (int pq = 0; pq < postCount; pq++) {
+                TourStopQuestion post = exp.getQuestions().get(pq);
+                String qPath = postCount == 1 ? path + ".question" : path + ".questions[" + pq + "]";
+                if (!post.isTextQuestion()) {
+                    issues.add(TourValidationIssue.stop(stopIndex, qPath, "Câu hỏi sau trải nghiệm phải là dạng nhập chữ"));
+                } else {
+                    validateQuestion(post, stopIndex, qPath, issues);
+                }
+            }
         }
     }
 
