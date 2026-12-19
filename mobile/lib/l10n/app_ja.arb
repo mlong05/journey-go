@@ -1886,5 +1886,19 @@
   "scModeCards": "カード",
   "scModeFull": "全文",
   "scPartOf": "パート {current} / {total}",
-  "scExploreDetail": "タップして詳細を見る"
+  "scExploreDetail": "タップして詳細を見る",
+  "jsAheadArrivedTitle": "スポット{order}に到着しました！",
+  "jsAheadArrivedBody": "{name}でスタンプを押せます。チェックインして旅を続けましょう（前のスポットの未完了チャレンジは0ptで終了します）。",
+  "jsAheadCheckInNow": "今すぐチェックイン",
+  "jsForwardConfirmTitle": "スポット{order}へ進みますか？",
+  "jsForwardConfirmBodyWithTasks": "{stops}に未完了のチャレンジが{tasks}件あります。{target}にチェックインすると未完了（0pt）となり、完走ボーナスは対象外になります。",
+  "jsForwardConfirmBodyNoTasks": "{target}にチェックインすると{stops}は終了となり、完走ボーナスは対象外になります。",
+  "jsForwardStay": "今のスポットにとどまる",
+  "jsForwardProceed": "チェックインへ進む",
+  "jsStopSkippedClosed": "次のスポットへ進んだため、このスポットは終了しました。",
+  "jsReadyToCheckIn": "チェックイン圏内 · タップして解放",
+  "jsTapToUnlockAhead": "到着したらチェックインまたはQRスキャン",
+  "jsSkippedPartialPoints": "終了 · +{points} pt",
+  "seTaskSkipped": "未完了",
+  "tkMissionSkipped": "次のスポットへ進んだため、このチャレンジは終了しました（0pt）。"
 }
