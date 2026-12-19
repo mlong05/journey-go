@@ -492,7 +492,7 @@ public class JourneyService {
      * chỉ khi du khách đã tới địa điểm của câu đó (latitude/longitude trong bán kính, hoặc qrValue đúng);
      * chưa tới nơi thì trả thông tin địa điểm kế tiếp để dẫn đường.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public TaskQuestionsResponse getTaskQuestions(Long journeyId, Long taskId, Long userId,
                                                   BigDecimal latitude, BigDecimal longitude, String qrValue) {
         Journey journey = findJourneyAndVerifyOwner(journeyId, userId);
@@ -503,8 +503,9 @@ public class JourneyService {
         }
 
         TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
+        List<TourInfo.QuestionInfo> assigned = resolveAssignedQuestions(taskProgress, task, true);
         int max = task.maxAttempts() != null ? task.maxAttempts() : 3;
-        int total = task.questions() == null ? 0 : task.questions().size();
+        int total = assigned.size();
         boolean finished = taskProgress.getStatus() == TaskProgressStatus.COMPLETED
                 || taskProgress.getStatus() == TaskProgressStatus.FAILED
                 || taskProgress.getStatus() == TaskProgressStatus.SKIPPED
@@ -528,8 +529,8 @@ public class JourneyService {
                 .totalQuestions(total);
 
         if (!task.requiresLocation()) {
-            List<TaskQuestionsResponse.Question> questions = finished ? null : task.questions().stream()
-                    .map(this::toTouristQuestion).toList();
+            List<TaskQuestionsResponse.Question> questions = finished ? null : assigned.stream()
+                    .map(q -> toTouristQuestion(q, journeyId)).toList();
             // Câu đố trả lời từng câu: questionIndex = câu đang làm dở (mở lại thì làm tiếp, không làm lại từ đầu)
             int resumeAt = task.perQuestionPoints() && taskProgress.getCurrentQuestionIndex() != null
                     ? Math.min(taskProgress.getCurrentQuestionIndex(), total) : 0;
@@ -544,18 +545,18 @@ public class JourneyService {
         // Nhiệm vụ tương tác ngoài thực tế: từng câu một, theo từng địa điểm
         int index = Math.min(taskProgress.getCurrentQuestionIndex(), Math.max(total - 1, 0));
         base.questionIndex(finished ? total : index);
-        base.stations(toStationList(task.questions(), finished ? total : index));
+        base.stations(toStationList(assigned, finished ? total : index));
         if (finished || total == 0) {
             return base.unlocked(!finished).questions(finished ? null : List.of()).build();
         }
 
-        TourInfo.QuestionInfo current = task.questions().get(index);
+        TourInfo.QuestionInfo current = assigned.get(index);
         LocationCheck location = checkLocation(task, current, latitude, longitude, qrValue);
         return base
                 .unlocked(location.unlocked())
                 .distanceMeters(location.distanceMeters())
                 .station(toStation(current))
-                .questions(location.unlocked() ? List.of(toTouristQuestion(current)) : null)
+                .questions(location.unlocked() ? List.of(toTouristQuestion(current, journeyId)) : null)
                 .build();
     }
 
@@ -586,8 +587,9 @@ public class JourneyService {
         }
 
         TourInfo.TourTaskInfo task = requireTaskInfo(journey, taskId);
+        List<TourInfo.QuestionInfo> assigned = resolveAssignedQuestions(taskProgress, task, true);
         int max = task.maxAttempts() != null ? task.maxAttempts() : 3;
-        int total = task.questions() == null ? 0 : task.questions().size();
+        int total = assigned.size();
 
         if (taskProgress.getStartedAt() == null) taskProgress.setStartedAt(Instant.now());
         taskProgress.setStatus(TaskProgressStatus.IN_PROGRESS);
@@ -602,7 +604,7 @@ public class JourneyService {
             // ── Từng câu theo từng địa điểm ──
             int index = taskProgress.getCurrentQuestionIndex();
             if (index >= total) index = 0;
-            TourInfo.QuestionInfo current = task.questions().get(index);
+            TourInfo.QuestionInfo current = assigned.get(index);
 
             SubmitTaskRequest.QuestionAnswer given = findAnswerFor(request, current.questionId());
             if (given == null) {
@@ -636,14 +638,14 @@ public class JourneyService {
             }
         } else if (task.perQuestionPoints()) {
             // ── Câu đố tour 5 bước: nộp một lần, đúng câu nào cộng điểm câu đó ──
-            GradeResult grade = gradeTask(task, request.answers());
+            GradeResult grade = gradeQuestions(assigned, request.answers());
             correctCount = grade.correct();
             questionIndex = 0;
             lastAnswerCorrect = grade.passed();
             taskProgress.setIsCorrect(grade.passed());
             taskProgress.setAttempts(taskProgress.getAttempts() + 1);
             completeTask(task, taskProgress, destProgress, userId, journeyId, grade.points());
-            reviewed = task.questions(); // nộp một lần là xong: xem lại mọi câu
+            reviewed = assigned; // nộp một lần là xong: xem lại đúng bộ câu đã giao
         } else {
             // ── Nộp bài cả nhiệm vụ một lần ──
             GradeResult grade = gradeTask(task, request.answers());
@@ -745,7 +747,7 @@ public class JourneyService {
         if (!task.perQuestionPoints() || task.requiresLocation()) {
             throw new BusinessException("TASK-NOT-PER-QUESTION", "Nhiệm vụ này nộp bài một lần, không trả lời từng câu");
         }
-        List<TourInfo.QuestionInfo> questions = task.questions() == null ? List.of() : task.questions();
+        List<TourInfo.QuestionInfo> questions = resolveAssignedQuestions(taskProgress, task, true);
         int total = questions.size();
         int index = taskProgress.getCurrentQuestionIndex() == null ? 0 : taskProgress.getCurrentQuestionIndex();
         if (index >= total) {
@@ -961,7 +963,10 @@ public class JourneyService {
 
     /** Chấm cả nhiệm vụ thường; câu bỏ trống tính là sai. Nhiệm vụ không có câu hỏi thì đạt ngay. */
     private GradeResult gradeTask(TourInfo.TourTaskInfo task, List<SubmitTaskRequest.QuestionAnswer> submitted) {
-        List<TourInfo.QuestionInfo> questions = task.questions() == null ? List.of() : task.questions();
+        return gradeQuestions(task.questions() == null ? List.of() : task.questions(), submitted);
+    }
+
+    private GradeResult gradeQuestions(List<TourInfo.QuestionInfo> questions, List<SubmitTaskRequest.QuestionAnswer> submitted) {
         Map<Long, SubmitTaskRequest.QuestionAnswer> byQuestion = new HashMap<>();
         if (submitted != null) {
             for (SubmitTaskRequest.QuestionAnswer a : submitted) {
@@ -1105,7 +1110,72 @@ public class JourneyService {
 
     // ── Chuyển đổi dữ liệu trả về (không bao giờ kèm đáp án đúng hay mã QR) ─────
 
+    /**
+     * Rút ngẫu nhiên và khóa cố định bộ câu hỏi cho từng du khách (chống truyền miệng & chống thoát ra vào lại đổi câu):
+     * - QUIZ (perQuestionPoints && !requiresLocation): tối đa {@link com.journeygo.modules.tour.service.TourSubmissionValidator#QUIZ_DRAW_COUNT} (2) câu.
+     * - REAL_WORLD (requiresLocation): 1 câu sau trải nghiệm.
+     * Các trường hợp còn lại (hoặc ngân hàng không vượt ngưỡng) trả nguyên danh sách.
+     */
+    private List<TourInfo.QuestionInfo> resolveAssignedQuestions(JourneyTaskProgress progress,
+                                                                 TourInfo.TourTaskInfo task,
+                                                                 boolean allowPersist) {
+        List<TourInfo.QuestionInfo> pool = task.questions() == null ? List.of() : task.questions();
+        int drawLimit = (task.requiresLocation() && task.qrRequired())
+                ? 1
+                : (task.perQuestionPoints()
+                        ? com.journeygo.modules.tour.service.TourSubmissionValidator.QUIZ_DRAW_COUNT
+                        : pool.size());
+        if (pool.size() <= drawLimit) {
+            return pool;
+        }
+
+        // Thử đọc lại bộ câu hỏi đã khóa trước đó cho hành trình này.
+        String saved = progress.getAssignedQuestionIds();
+        if (saved != null && !saved.isBlank()) {
+            Map<Long, TourInfo.QuestionInfo> byId = new HashMap<>();
+            for (TourInfo.QuestionInfo q : pool) {
+                if (q.questionId() != null) byId.put(q.questionId(), q);
+            }
+            List<TourInfo.QuestionInfo> matched = new ArrayList<>();
+            for (String rawId : saved.split(",")) {
+                try {
+                    TourInfo.QuestionInfo found = byId.get(Long.parseLong(rawId.trim()));
+                    if (found != null) matched.add(found);
+                } catch (NumberFormatException ignored) {
+                    // Bỏ qua ID lỗi, sẽ rút lại bên dưới nếu không đủ
+                }
+            }
+            if (matched.size() == drawLimit) {
+                return matched;
+            }
+        }
+
+        // Chưa có (hoặc câu cũ bị xóa khi sửa tour) → rút ngẫu nhiên cố định theo progress.
+        List<TourInfo.QuestionInfo> shuffled = new ArrayList<>(pool);
+        long seed = progress.getId() != null
+                ? progress.getId() * 37L + (task.taskId() == null ? 0L : task.taskId())
+                : System.nanoTime();
+        java.util.Collections.shuffle(shuffled, new java.util.Random(seed));
+        List<TourInfo.QuestionInfo> chosen = List.copyOf(shuffled.subList(0, drawLimit));
+        String encoded = chosen.stream()
+                .map(TourInfo.QuestionInfo::questionId)
+                .filter(java.util.Objects::nonNull)
+                .map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(","));
+        if (!encoded.isBlank()) {
+            progress.setAssignedQuestionIds(encoded);
+            if (allowPersist) {
+                taskProgressRepository.save(progress);
+            }
+        }
+        return chosen;
+    }
+
     private TaskQuestionsResponse.Question toTouristQuestion(TourInfo.QuestionInfo q) {
+        return toTouristQuestion(q, null);
+    }
+
+    private TaskQuestionsResponse.Question toTouristQuestion(TourInfo.QuestionInfo q, Long journeyId) {
         String type = q.questionType();
         List<TaskQuestionsResponse.Option> options;
         if ("TEXT".equals(type) || "NUMBER".equals(type) || q.answers() == null) {
@@ -1113,6 +1183,14 @@ public class JourneyService {
         } else if ("ORDERING".equals(type)) {
             options = shuffledForOrdering(q).stream()
                     .map(x -> new TaskQuestionsResponse.Option(x.answerId(), x.content(), null, null))
+                    .toList();
+        } else if ("MULTIPLE_CHOICE".equals(type) && journeyId != null && q.answers().size() > 1) {
+            // Xáo trộn vị trí A/B/C/D cố định theo journeyId + questionId để chống truyền miệng "chọn câu B".
+            List<TourInfo.AnswerInfo> shuffled = new ArrayList<>(q.answers());
+            long seed = journeyId * 53L + (q.questionId() == null ? 0L : q.questionId()) * 17L;
+            java.util.Collections.shuffle(shuffled, new java.util.Random(seed));
+            options = shuffled.stream()
+                    .map(x -> new TaskQuestionsResponse.Option(x.answerId(), x.content(), x.orderIndex(), x.imageUrl()))
                     .toList();
         } else {
             options = q.answers().stream()
