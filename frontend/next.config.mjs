@@ -36,6 +36,11 @@ const nextConfig = {
         protocol: "https",
         hostname: "res.cloudinary.com",
       },
+      {
+        // Ảnh địa danh thật tìm từ Wikipedia / Wikimedia Commons cho tour AI tạo.
+        protocol: "https",
+        hostname: "upload.wikimedia.org",
+      },
     ],
   },
 };

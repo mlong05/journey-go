@@ -3,8 +3,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save, Flag, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle, Loader2, CloudOff, CheckCircle2, RotateCw, Save, Flag, ChevronRight, Sparkles } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useProviderAi, AiTourBadge } from "@/features/providerai";
 import { useTourDraft, issuesForStep } from "../hooks/useTourDraft";
 import { providerTourService, catalogService, extractIssues } from "../services/providerTourService";
 import { WIZARD_STEPS, TOUR_STATUS, CONTENT_EDITABLE, PRICING_EDITABLE, STEP_LABEL, formatReviewField } from "../constants";
@@ -138,7 +139,11 @@ export default function TourWizard({ tourId, initialStep }) {
   const [noticeTone, setNoticeTone] = useState("success");
   const [submitted, setSubmitted] = useState(false);
   const [revisionTarget, setRevisionTarget] = useState(null);
+  const [syncVersion, setSyncVersion] = useState(0);
   const { confirm, confirmDialog } = useConfirm();
+  const providerAi = useProviderAi();
+  const registerActiveTour = providerAi?.registerActiveTour;
+  const unregisterActiveTour = providerAi?.unregisterActiveTour;
   // Ô nội dung bước tự cuộn (layout đối tác khóa cuộn của trang) — dùng để cuộn về đầu khi đổi bước.
   const contentRef = useRef(null);
   // Ghi nhớ người dùng đã bấm "Lưu nháp" chủ động và chưa có chỉnh sửa mới ⇒ rời trang không hỏi lại.
@@ -195,6 +200,30 @@ export default function TourWizard({ tourId, initialStep }) {
     catalogService.regions().then(setRegions).catch(() => {});
     catalogService.themes().then(setThemes).catch(() => {});
   }, []);
+
+  // Đồng bộ tour đang mở với Trợ lý AI Đối tác để giữ ngữ cảnh khi review & áp dụng gợi ý 1-click.
+  useEffect(() => {
+    if (!registerActiveTour || !tour?.tourId) return undefined;
+    registerActiveTour(
+      tour,
+      step,
+      (updatedTour) => {
+        setTour(updatedTour);
+        setSyncVersion((v) => v + 1);
+        refreshIssues();
+        setNoticeTone("success");
+        setNotice("Đã áp dụng gợi ý của AI vào bản nháp tour.");
+        clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = setTimeout(() => setNotice(""), 3500);
+      },
+      flush,
+    );
+    return undefined;
+  }, [registerActiveTour, tour, step, setTour, refreshIssues, flush]);
+
+  useEffect(() => () => {
+    unregisterActiveTour?.();
+  }, [unregisterActiveTour]);
 
   const status = tour?.status;
   const contentReadOnly = !CONTENT_EDITABLE.includes(status);
@@ -419,8 +448,20 @@ export default function TourWizard({ tourId, initialStep }) {
             <h1 className={`text-lg font-bold truncate ${tour.title ? "text-slate-900" : "text-slate-400 italic"}`}>{tour.title || "Tour chưa đặt tên"}</h1>
           </div>
           <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${meta.cls}`}>{meta.label}</span>
+          {providerAi?.isAiTour?.(tour.tourId) && <AiTourBadge />}
         </div>
-        <SaveIndicator saveState={saveState} lastSavedAt={lastSavedAt} saveError={saveError} onRetry={retry} />
+        <div className="flex items-center gap-2.5 shrink-0">
+          {providerAi && (
+            <button
+              type="button"
+              onClick={() => providerAi.openDrawer("chat")}
+              className="h-8 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+            >
+              <Sparkles size={13} className="text-emerald-600" /> Hỏi AI tối ưu
+            </button>
+          )}
+          <SaveIndicator saveState={saveState} lastSavedAt={lastSavedAt} saveError={saveError} onRetry={retry} />
+        </div>
       </div>
 
       <div className="shrink-0 empty:hidden">
@@ -603,7 +644,7 @@ export default function TourWizard({ tourId, initialStep }) {
             <div key={step} className="jg-page-enter">
               {step === "BASIC_INFO" && (
                 <BasicInfoStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   showErrors={stepShowsErrors("BASIC_INFO")}
                   regions={regions}
@@ -616,7 +657,7 @@ export default function TourWizard({ tourId, initialStep }) {
               )}
               {step === "PRICING" && (
                 <PricingStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   showErrors={stepShowsErrors("PRICING")}
                   readOnly={pricingReadOnly}
@@ -627,7 +668,7 @@ export default function TourWizard({ tourId, initialStep }) {
               )}
               {step === "STOPS" && (
                 <StopsStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   showErrors={stepShowsErrors("STOPS")}
                   readOnly={contentReadOnly}
@@ -640,7 +681,7 @@ export default function TourWizard({ tourId, initialStep }) {
               )}
               {step === "ITINERARY" && (
                 <ItineraryStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   readOnly={contentReadOnly}
                   revisionNotes={revisionNotes.filter((n) => n.step === "ITINERARY")}
@@ -649,7 +690,7 @@ export default function TourWizard({ tourId, initialStep }) {
               )}
               {step === "SCHEDULE" && (
                 <ScheduleStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   showErrors={stepShowsErrors("SCHEDULE")}
                   readOnly={pricingReadOnly}
@@ -660,7 +701,7 @@ export default function TourWizard({ tourId, initialStep }) {
               )}
               {step === "REVIEW" && (
                 <ReviewStep
-                  key={tour.tourId}
+                  key={`${tour.tourId}-${syncVersion}`}
                   {...common}
                   readOnly={contentReadOnly}
                   onEdit={(k) => goTo(k)}

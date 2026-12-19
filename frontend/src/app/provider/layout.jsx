@@ -13,6 +13,7 @@ import {
   GitMerge,
   Star,
   MessageSquare,
+  KeyRound,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -20,6 +21,7 @@ import { Sidebar, DashboardHeader, NotificationBell } from "@/components/layout"
 import { NotificationProvider, useQueueRefresh } from "@/context/NotificationContext";
 import NotificationToaster from "@/components/notifications/NotificationToaster";
 import { providerChatService } from "@/features/providerchat/services/providerChatService";
+import { ProviderAiProvider, ProviderAiFloatingWidget } from "@/features/providerai";
 
 /**
  * Danh mục điều hướng Sidebar của Đối tác — nhóm theo luồng nghiệp vụ.
@@ -114,6 +116,14 @@ const PROVIDER_NAV_ITEMS = [
     group: "Cộng đồng",
     badge: null,
   },
+  {
+    id: "ai-settings",
+    label: "Cấu hình AI",
+    href: "/provider/ai-settings",
+    icon: KeyRound,
+    group: "Cài đặt",
+    badge: null,
+  },
 ];
 
 function ProviderLayoutInner({ children }) {
@@ -181,56 +191,63 @@ function ProviderLayoutInner({ children }) {
   const currentTitle = currentItem?.label || "Tổng quan";
   const currentGroup = currentItem?.group || "Vận hành";
 
+  const providerUserId = authData?.user?.id ?? authData?.user?.userId ?? authData?.user?.email ?? null;
+  const providerUserName = authData?.user?.fullName || authData?.user?.name || "";
+
   return (
-    <div className="fixed inset-0 h-screen h-[100dvh] w-screen max-w-full max-h-full overflow-hidden flex bg-[#f6f9f7] m-0 p-0 font-sans antialiased text-slate-800">
-      <Sidebar
-        role="provider"
-        navItems={navItemsWithBadges}
-        onLogout={performLogout}
-        isOpenMobile={isSidebarOpen}
-        onCloseMobile={() => setIsSidebarOpen(false)}
-        isWide={isSidebarWide}
-        onToggleWide={() => setIsSidebarWide((prev) => !prev)}
-      />
-
-      <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
-        <DashboardHeader
+    <ProviderAiProvider userId={providerUserId} userName={providerUserName}>
+      <div className="fixed inset-0 h-screen h-[100dvh] w-screen max-w-full max-h-full overflow-hidden flex bg-[#f6f9f7] m-0 p-0 font-sans antialiased text-slate-800">
+        <Sidebar
           role="provider"
-          user={authData?.user}
-          section={currentGroup}
-          title={currentTitle}
-          onOpenMenu={() => setIsSidebarOpen(true)}
-        >
-          <NotificationBell hint="Kết quả thẩm định điểm đến và tour của bạn sẽ hiện ở đây." />
-        </DashboardHeader>
+          navItems={navItemsWithBadges}
+          onLogout={performLogout}
+          isOpenMobile={isSidebarOpen}
+          onCloseMobile={() => setIsSidebarOpen(false)}
+          isWide={isSidebarWide}
+          onToggleWide={() => setIsSidebarWide((prev) => !prev)}
+        />
 
-        {/* ── NỘI DUNG TRANG CHÍNH: Nền xanh sage rất dịu đặc trưng của Không gian Đối tác ── */}
-        <main
-          className={
-            isScrollLockedPage
-              ? "flex-1 min-h-0 h-full w-full overflow-hidden flex flex-col p-3 sm:p-4 lg:p-5 bg-[#f6f9f7]"
-              : "flex-1 min-h-0 h-full w-full overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 bg-[#f6f9f7] [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
-          }
-        >
-          <div
-            key={pathname}
-            className={`jg-page-enter ${
-              isScrollLockedPage
-                ? "w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col overflow-hidden"
-                : "w-full max-w-[1600px] mx-auto space-y-6 pb-8"
-            }`}
+        <div className="flex-1 min-w-0 w-full h-full max-h-full flex flex-col overflow-hidden">
+          <DashboardHeader
+            role="provider"
+            user={authData?.user}
+            section={currentGroup}
+            title={currentTitle}
+            onOpenMenu={() => setIsSidebarOpen(true)}
           >
-            {children}
-          </div>
-        </main>
-      </div>
+            <NotificationBell hint="Kết quả thẩm định điểm đến và tour của bạn sẽ hiện ở đây." />
+          </DashboardHeader>
 
-      <LogoutModal
-        isOpen={logoutModal.isOpen}
-        status={logoutModal.status}
-        message={logoutModal.message}
-      />
-    </div>
+          {/* ── NỘI DUNG TRANG CHÍNH: Nền xanh sage rất dịu đặc trưng của Không gian Đối tác ── */}
+          <main
+            className={
+              isScrollLockedPage
+                ? "flex-1 min-h-0 h-full w-full overflow-hidden flex flex-col p-3 sm:p-4 lg:p-5 bg-[#f6f9f7]"
+                : "flex-1 min-h-0 h-full w-full overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 bg-[#f6f9f7] [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
+            }
+          >
+            <div
+              key={pathname}
+              className={`jg-page-enter ${
+                isScrollLockedPage
+                  ? "w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col overflow-hidden"
+                  : "w-full max-w-[1600px] mx-auto space-y-6 pb-8"
+              }`}
+            >
+              {children}
+            </div>
+          </main>
+        </div>
+
+        <ProviderAiFloatingWidget />
+
+        <LogoutModal
+          isOpen={logoutModal.isOpen}
+          status={logoutModal.status}
+          message={logoutModal.message}
+        />
+      </div>
+    </ProviderAiProvider>
   );
 }
 
