@@ -103,7 +103,7 @@ function Expandable({ Icon, title, children, defaultOpen = false, leading }) {
         <span className="flex-1 min-w-0 text-[11.5px] font-bold text-slate-800">{title}</span>
         <ChevronDown size={14} className={`text-slate-400 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && <div className="px-3 pb-2.5 text-[11px] leading-relaxed text-slate-700 whitespace-pre-line">{children}</div>}
+      {open && <div className="px-3 pb-2.5 text-[11px] leading-relaxed text-slate-700 whitespace-pre-line break-words [overflow-wrap:anywhere]">{children}</div>}
     </div>
   );
 }
@@ -455,9 +455,9 @@ export default function CustomerPreview({ tour }) {
                     .filter(([, , v]) => v).map(([Icon, k, v]) => (
                       <div key={k} className="flex gap-2">
                         <Icon size={13} className="mt-0.5 shrink-0 text-emerald-600" />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="font-bold text-slate-900">{k}</p>
-                          <p className="text-slate-600 whitespace-pre-line">{v}</p>
+                          <p className="text-slate-600 whitespace-pre-line break-words [overflow-wrap:anywhere]">{v}</p>
                         </div>
                       </div>
                     ))}
@@ -480,9 +480,12 @@ export default function CustomerPreview({ tour }) {
               <>
                 <SectionTitle>Liên hệ</SectionTitle>
                 <Card>
-                  <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-slate-800 whitespace-pre-line">
-                    <Headset size={15} className="text-sky-600 shrink-0" />{tour.contactInfo}
-                  </p>
+                  <div className="flex items-start gap-2 text-[11.5px] leading-relaxed text-slate-800">
+                    <Headset size={15} className="mt-0.5 text-sky-600 shrink-0" />
+                    <p className="min-w-0 flex-1 whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                      {tour.contactInfo}
+                    </p>
+                  </div>
                 </Card>
               </>
             )}
