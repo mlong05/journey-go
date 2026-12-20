@@ -134,20 +134,19 @@ export function quizError(q) {
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 
-/** Dòng tóm tắt đáp án của câu quiz (danh sách câu hỏi đã lưu). */
+/** Nhãn loại câu đố hiển thị dưới tiêu đề câu hỏi trong danh sách đã lưu. */
 export function quizSummary(q) {
-  switch (q.type) {
-    case "ORDERING":
-      return `Xếp thứ tự: ${q.answers.filter((a) => a.content?.trim()).map((a) => a.content.trim()).join(" → ") || "—"}`;
-    case "MATCHING": {
-      const pairs = q.answers.filter((a) => (a.content?.trim() || a.imageUrl) && a.matchText?.trim());
-      return `Nối cột (${pairs.length} cặp): ${pairs.map((a) => `${a.content?.trim() || "[Ảnh]"} ↔ ${a.matchText.trim()}`).join(" · ") || "—"}`;
-    }
-    default: {
-      const k = q.answers.slice(0, 4).findIndex((a) => a.correct);
-      return (k >= 0 ? `Đáp án đúng: ${LETTERS[k]}. ${q.answers[k].content}` : "Chưa chọn đáp án đúng");
-    }
-  }
+  const meta =
+    q?.type === "MATCHING"
+      ? { label: "Nối cột", cls: "bg-sky-50 text-sky-700 border-sky-200" }
+      : q?.type === "ORDERING"
+        ? { label: "Sắp xếp thứ tự", cls: "bg-amber-50 text-amber-700 border-amber-200" }
+        : { label: "Trắc nghiệm", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  return (
+    <span className={`mt-1 inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${meta.cls}`}>
+      {meta.label}
+    </span>
+  );
 }
 
 /**

@@ -349,10 +349,7 @@ export default function ModeratorDashboardPage() {
     // RIÊNG (overflow-y-auto) ⇒ mọi nội dung hiện đủ, không bị cắt.
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto xl:overflow-hidden">
       <div className="shrink-0">
-      <PageHeader
-        title="Tổng quan"
-        description="Áp lực hàng chờ thẩm định, SLA đang vi phạm và hiệu suất xử lý của bạn."
-      >
+      <PageHeader title="Tổng quan">
         {updatedAt && (
           <span className="text-xs text-slate-500 whitespace-nowrap">
             Cập nhật lúc{" "}

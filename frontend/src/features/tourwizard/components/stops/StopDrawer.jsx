@@ -396,7 +396,7 @@ export default function StopDrawer({ stop: savedStop, index, onSave, onClose, re
         {tab === "experience" && (
           <>
             <p className="text-[11px] text-slate-500">
-              Thứ tự trên app: <b>Câu đố văn hóa</b> → <b>Trải nghiệm thực tế</b>. Câu đố có 4 dạng: <b>chọn đáp án</b>, <b>chọn ảnh</b>, <b>xếp thứ tự</b>, <b>đoán số</b>. Trải nghiệm thực tế: đến <b>checkpoint</b> → <b>đếm ngược</b> → quét <b>mã QR</b> tại điểm → trả lời câu hỏi <b>tự luận</b> (khách nhập chữ). Bấm <b>Thêm</b> để soạn từng mục. Điểm thưởng do Admin cấu hình, hiển thị để tham khảo.
+              Thứ tự trên app: <b>Câu đố văn hóa</b> → <b>Trải nghiệm thực tế</b>. Câu đố có 3 dạng: <b>trắc nghiệm</b>, <b>nối cột</b>, <b>sắp xếp thứ tự</b>. Trải nghiệm thực tế: đến <b>checkpoint</b> → <b>đếm ngược</b> → quét <b>mã QR</b> tại điểm → trả lời câu hỏi <b>tự luận</b> (khách nhập chữ). Bấm <b>Thêm</b> để soạn từng mục. Điểm thưởng do Admin cấu hình, hiển thị để tham khảo.
             </p>
             <StopActivitiesEditor stop={stop} readOnly={readOnly} stopErr={stopErr}
               quizPoints={rewardPoints?.quizPerQuestion} experiencePoints={rewardPoints?.perExperience}

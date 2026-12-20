@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, CalendarDays, ChevronDown, MapPin, RefreshCw, Route, X } from "lucide-react";
-import { RANGE, PILL } from "../overview.tokens";
+import { RANGE } from "../overview.tokens";
 import Hint from "@/app/admin/overview/Hint";
 import DateInput from "@/app/admin/overview/DateInput";
 import { formatDateTimeVN } from "@/lib/money";
@@ -58,7 +58,6 @@ export default function ProviderHeader({
   updatedAt,
   onRefresh,
   isRefreshing,
-  urgentCount = 0,
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [draft, setDraft] = useState({ from: "", to: "" });
@@ -98,37 +97,12 @@ export default function ProviderHeader({
       {/* ── Hàng chính: tên + bộ lọc ── */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1
-              className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
-              title={providerName}
-            >
-              {providerName}
-            </h1>
-            <span
-              className={`${PILL.base} ${urgentCount > 0 ? PILL.rose : PILL.emerald}`}
-              title={
-                urgentCount > 0
-                  ? `${urgentCount} nhóm việc khẩn cấp đang chờ xử lý`
-                  : "Không có việc khẩn cấp đang chờ xử lý"
-              }
-            >
-              <span className="relative flex h-1.5 w-1.5">
-                {urgentCount === 0 && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
-                    urgentCount > 0 ? "bg-rose-500" : "bg-emerald-500"
-                  }`}
-                />
-              </span>
-              {urgentCount > 0 ? `${urgentCount} việc khẩn cấp` : "Ổn định"}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-[12px] text-slate-500">
-            Tổng quan doanh thu, khách hàng và vận hành tour của bạn
-          </p>
+          <h1
+            className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
+            title={providerName}
+          >
+            {providerName}
+          </h1>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">

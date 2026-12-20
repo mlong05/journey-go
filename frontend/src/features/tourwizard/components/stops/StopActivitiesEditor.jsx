@@ -78,7 +78,7 @@ function SummaryRow({ index, title, detail, points, pointsLabel, error, reviewNo
       <span className={`w-6 shrink-0 pt-0.5 text-xs font-bold tabular-nums ${hasRev ? "text-rose-700" : "text-slate-400"}`}>{index}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-slate-800 break-words">{title}</p>
-        <p className="text-[11px] text-slate-500 mt-0.5 break-words">{detail}</p>
+        <div className="text-[11px] text-slate-500 mt-0.5 break-words">{detail}</div>
         {reviewNotes.map((n, idx) => (
           <p key={n.id ?? idx} className="text-[11px] font-bold text-rose-700 mt-1">
             Cần chỉnh sửa: {n.note}
@@ -411,23 +411,7 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                   <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                     <span className="inline-flex items-center gap-1"><MapPin size={11} />{e.radiusMeters ?? "—"} m</span>
                     <span className="inline-flex items-center gap-1"><Timer size={11} />{durationText(e.durationSeconds)}</span>
-                    {getExperienceQuestions(e).length > 1 && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                        <Shuffle size={10} /> Ngân hàng {getExperienceQuestions(e).length} câu · rút 1
-                      </span>
-                    )}
-                    <span>Câu hỏi: {getExperienceQuestions(e)[0]?.content || "—"}</span>
-                    <span>Đáp án: {getExperienceQuestions(e)[0]?.referenceAnswer || "—"}</span>
-                    {getExperienceQuestions(e)[0]?.referenceAnswerEn && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        EN: {getExperienceQuestions(e)[0].referenceAnswerEn}
-                      </span>
-                    )}
-                    {getExperienceQuestions(e)[0]?.referenceAnswerJa && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        JA: {getExperienceQuestions(e)[0].referenceAnswerJa}
-                      </span>
-                    )}
+                    <span className="basis-full">Câu hỏi: {getExperienceQuestions(e)[0]?.content || "—"}</span>
                     {e.qrToken && !readOnly && <span className="inline-flex items-center gap-1 font-mono"><QrCode size={11} />{e.qrToken}</span>}
                     {e.qrToken && readOnly && (
                       <span className="basis-full pt-1.5"><ExperienceQr token={e.qrToken} label={e.activityName} compact /></span>

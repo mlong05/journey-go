@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ChevronDown, MapPin, RefreshCw, X, Calendar } from "lucide-react";
-import { RANGE, PILL } from "@/app/admin/overview.tokens";
+import { RANGE } from "@/app/admin/overview.tokens";
 import Hint from "./Hint";
 import DateInput from "./DateInput";
 import { COMPARE_MODES } from "./compareModes";
@@ -45,7 +45,6 @@ export default function OverviewHeader({
   lastUpdated,
   onRefresh,
   isRefreshing,
-  health,
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [draft, setDraft] = useState({ from: "", to: "" });
@@ -96,49 +95,19 @@ export default function OverviewHeader({
     setIsCustomOpen(false);
   };
 
-  const isStable = !health?.degraded;
-  const criticalCount = health?.criticalActions ?? 0;
-
   return (
     <header className="sticky top-[-12px] sm:top-[-16px] lg:top-[-20px] z-30 -mx-3 sm:-mx-4 lg:-mx-5 -mt-3 sm:-mt-4 lg:-mt-5 px-3 sm:px-4 lg:px-5 pt-3 sm:pt-4 lg:pt-5 pb-3 bg-slate-50/90 backdrop-blur-md border-b border-slate-200/70">
       {/* ── Hàng chính: tiêu đề + bộ lọc ── */}
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              <Hint
-                text="Trang giám sát toàn sàn của JourneyGo: doanh thu, tình trạng booking, việc cần xử lý và các chỉ số vận hành chính."
-                underline={false}
-              >
-                Tổng quan vận hành
-              </Hint>
-            </h1>
-            <span
-              className={`${PILL.base} ${
-                isStable ? PILL.emerald : PILL.rose
-              }`}
-              title={
-                isStable
-                  ? "Không có việc khẩn cấp đang chờ xử lý"
-                  : `${criticalCount} việc khẩn cấp đang chờ xử lý`
-              }
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            <Hint
+              text="Trang giám sát toàn sàn của JourneyGo: doanh thu, tình trạng booking, việc cần xử lý và các chỉ số vận hành chính."
+              underline={false}
             >
-              <span className="relative flex h-1.5 w-1.5">
-                {isStable && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
-                    isStable ? "bg-emerald-500" : "bg-rose-500"
-                  }`}
-                />
-              </span>
-              {isStable ? "Hệ thống ổn định" : "Có việc khẩn cấp"}
-            </span>
-          </div>
-          <p className="mt-1 text-[13px] text-slate-600 leading-relaxed">
-            Theo dõi tình hình hoạt động và hiệu suất của nền tảng JourneyGo.
-          </p>
+              Tổng quan vận hành
+            </Hint>
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
