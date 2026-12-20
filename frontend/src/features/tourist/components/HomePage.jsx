@@ -96,7 +96,6 @@ function DepartureCalendar({ counts, value, onChange, today }) {
           );
         })}
       </div>
-      <p className="mt-2 text-[11.5px] text-slate-500">{t("home.cal.hint")}</p>
     </div>
   );
 }
@@ -115,19 +114,18 @@ function FilterGroup({ title, children, defaultOpen = true }) {
   );
 }
 
-function CheckRow({ checked, onChange, label, count }) {
+function CheckRow({ checked, onChange, label }) {
   return (
     <label className="jg-press flex origin-left cursor-pointer items-center gap-2.5 rounded-md text-sm text-slate-600 hover:text-slate-900 active:scale-[0.98]">
       <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 shrink-0 cursor-pointer rounded accent-teal-700" />
       <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-      {count != null && <span className="shrink-0 text-xs text-slate-400">{count}</span>}
     </label>
   );
 }
 
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-function FilterPanel({ f, set, reset, activeCount, dateCounts, regionOpts, themeOpts, formatCounts, priceCounts, today }) {
+function FilterPanel({ f, set, reset, activeCount, dateCounts, regionOpts, themeOpts, today }) {
   const t = useT();
   return (
     <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4">
@@ -141,19 +139,19 @@ function FilterPanel({ f, set, reset, activeCount, dateCounts, regionOpts, theme
       </FilterGroup>
       {regionOpts.length > 0 && (
         <FilterGroup title={t("home.filter.region")}>
-          {regionOpts.map((o) => <CheckRow key={o.id} label={o.name} count={o.count} checked={f.regions.includes(o.id)} onChange={() => set({ regions: toggle(f.regions, o.id) })} />)}
+          {regionOpts.map((o) => <CheckRow key={o.id} label={o.name} checked={f.regions.includes(o.id)} onChange={() => set({ regions: toggle(f.regions, o.id) })} />)}
         </FilterGroup>
       )}
       {themeOpts.length > 0 && (
         <FilterGroup title={t("home.filter.theme")}>
-          {themeOpts.map((o) => <CheckRow key={o.id} label={o.name} count={o.count} checked={f.themes.includes(o.id)} onChange={() => set({ themes: toggle(f.themes, o.id) })} />)}
+          {themeOpts.map((o) => <CheckRow key={o.id} label={o.name} checked={f.themes.includes(o.id)} onChange={() => set({ themes: toggle(f.themes, o.id) })} />)}
         </FilterGroup>
       )}
       <FilterGroup title={t("home.filter.duration")}>
-        {FORMATS.map(([v, key]) => <CheckRow key={v} label={t(key)} count={formatCounts[v]} checked={f.formats.includes(v)} onChange={() => set({ formats: toggle(f.formats, v) })} />)}
+        {FORMATS.map(([v, key]) => <CheckRow key={v} label={t(key)} checked={f.formats.includes(v)} onChange={() => set({ formats: toggle(f.formats, v) })} />)}
       </FilterGroup>
       <FilterGroup title={t("home.filter.price")}>
-        {PRICES.map(([v, key]) => <CheckRow key={v} label={t(key)} count={priceCounts[v]} checked={f.prices.includes(v)} onChange={() => set({ prices: toggle(f.prices, v) })} />)}
+        {PRICES.map(([v, key]) => <CheckRow key={v} label={t(key)} checked={f.prices.includes(v)} onChange={() => set({ prices: toggle(f.prices, v) })} />)}
       </FilterGroup>
     </div>
   );
@@ -458,8 +456,6 @@ export default function HomePage() {
     const dates = countBy("date", (tour) => upcoming(tour, minBookableDate));
     const reg = countBy("regions", (tour) => (tour.regionId != null ? String(tour.regionId) : null));
     const th = countBy("themes", (tour) => (tour.themeId != null ? String(tour.themeId) : null));
-    const fm = countBy("formats", (tour) => (isMultiDay(tour) ? "MULTI_DAY" : "DAY_TRIP"));
-    const pr = countBy("prices", (tour) => PRICES.filter(([, , fn]) => fn(Number(tour.price || 0))).map(([v]) => v));
     const opts = (list, m, sel) => list
       .map((x) => ({ id: String(x.id), name: x.name, count: m.get(String(x.id)) || 0 }))
       .filter((x) => x.count > 0 || sel.includes(x.id))
@@ -468,8 +464,6 @@ export default function HomePage() {
       dates,
       regions: opts(data.regions, reg, f.regions),
       themes: opts(data.themes, th, f.themes),
-      formats: Object.fromEntries(FORMATS.map(([v]) => [v, fm.get(v) || 0])),
-      prices: Object.fromEntries(PRICES.map(([v]) => [v, pr.get(v) || 0])),
     };
   }, [pool, f, minBookableDate, data.regions, data.themes, locale]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -482,8 +476,7 @@ export default function HomePage() {
 
   const panel = (
     <FilterPanel f={f} set={set} reset={reset} activeCount={activeCount} today={minBookableDate}
-      dateCounts={facets.dates} regionOpts={facets.regions} themeOpts={facets.themes}
-      formatCounts={facets.formats} priceCounts={facets.prices} />
+      dateCounts={facets.dates} regionOpts={facets.regions} themeOpts={facets.themes} />
   );
 
   return (

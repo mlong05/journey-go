@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Loader2, Camera, CheckCircle2, AlertTriangle, Eye, EyeOff, Lock, Award, ChevronDown, ChevronRight,
-  Globe, UserRound, ImagePlus, X,
+  Globe, UserRound, ImagePlus, MapPin, X,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -94,23 +94,107 @@ function SuccessPopup({ text, onClose }) {
   );
 }
 
+/** Popup danh sách các vùng miền đã đến kèm số chuyến đi và tên tour. */
+function VisitedRegionsModal({ open, regions, onClose }) {
+  const t = useT();
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[3px] jg-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="visited-regions-title"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 shadow-2xl jg-popup-spring">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100">
+              <MapPin size={18} />
+            </span>
+            <h2 id="visited-regions-title" className="text-base font-extrabold text-slate-900">
+              {t("account.profile.fieldRegions")} ({regions.length})
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("account.profile.successClose")}
+            className="grid h-8 w-8 place-items-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <ul className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+          {regions.map((r) => (
+            <li key={r.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-slate-900">{r.name || `#${r.id}`}</span>
+                <span className="shrink-0 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200/70">
+                  {t("account.profile.regionsTripCount", { count: r.count })}
+                </span>
+              </div>
+              {r.tours.length > 0 && (
+                <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+                  {r.tours.map((title) => (
+                    <li key={title} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600/70" aria-hidden="true" />
+                      <span>{title}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full inline-flex items-center justify-center rounded-xl bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] cursor-pointer"
+          >
+            {t("account.profile.successClose")}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ─────────────────────────── Trang dữ liệu hộ chiếu ─────────────────────────── */
 
 /**
  * Đầu trang: dải ảnh bìa (đổi được) + lời chào, ảnh hộ chiếu có nút camera rõ ràng,
  * họ tên và 5 chỉ số hộ chiếu (bấm nhanh sang Thành tựu / Điểm thưởng).
  */
-function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCoverReset, coverBusy }) {
+function PassportHero({ user, stats, visitedRegions = [], cover, onAvatar, avatarBusy, onCover, onCoverReset, coverBusy }) {
   const { t, locale } = useI18n();
   const numLocale = INTL_LOCALE[locale];
   const fileRef = useRef(null);
   const coverRef = useRef(null);
+  const [regionsOpen, setRegionsOpen] = useState(false);
   const firstName = String(user?.fullName || "").trim().split(/\s+/).pop();
   const num = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString(numLocale));
   const fields = [
     { key: "member", label: t("account.profile.fieldMemberSince"), value: monthYear(user?.createdAt) || "–" },
     { key: "trips", label: t("account.profile.fieldTrips"), value: num(stats.done), href: ROUTES.TRIPS },
-    { key: "regions", label: t("account.profile.fieldRegions"), value: num(stats.regions) },
+    {
+      key: "regions",
+      label: t("account.profile.fieldRegions"),
+      value: num(stats.regions),
+      onClick: visitedRegions.length > 0 ? () => setRegionsOpen(true) : undefined,
+    },
     { key: "stamps", label: t("account.profile.fieldStamps"), value: num(stats.badges), href: ROUTES.ACCOUNT_ACHIEVEMENTS },
     { key: "points", label: t("account.profile.fieldPoints"), value: num(stats.points), href: ROUTES.ACCOUNT_REWARDS },
   ];
@@ -191,12 +275,13 @@ function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCov
 
         {/* 5 chỉ số kiểu hộ chiếu */}
         <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-0 sm:divide-x sm:divide-slate-200/80">
-          {fields.map(({ key, label, value, href }) => {
+          {fields.map(({ key, label, value, href, onClick }) => {
+            const interactive = Boolean(href || onClick);
             const inner = (
               <>
                 <dt className="flex items-center gap-1 truncate text-xs font-medium text-slate-500">
                   <span className="truncate">{label}</span>
-                  {href && <ChevronRight size={12} className="shrink-0 text-slate-400 group-hover:text-teal-700" />}
+                  {interactive && <ChevronRight size={12} className="shrink-0 text-slate-400 group-hover:text-teal-700" />}
                 </dt>
                 <dd className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900 transition-colors group-hover:text-teal-800">{value}</dd>
               </>
@@ -210,6 +295,14 @@ function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCov
                   >
                     {inner}
                   </Link>
+                ) : onClick ? (
+                  <button
+                    type="button"
+                    onClick={onClick}
+                    className="group -mx-2 -my-1.5 block w-full cursor-pointer rounded-xl px-2 py-1.5 text-left transition hover:bg-teal-50/70"
+                  >
+                    {inner}
+                  </button>
                 ) : (
                   <div className="py-0.5">{inner}</div>
                 )}
@@ -217,6 +310,7 @@ function PassportHero({ user, stats, cover, onAvatar, avatarBusy, onCover, onCov
             );
           })}
         </dl>
+        <VisitedRegionsModal open={regionsOpen} regions={visitedRegions} onClose={() => setRegionsOpen(false)} />
       </div>
     </section>
   );
@@ -502,8 +596,7 @@ function LanguagePicker() {
   };
   return (
     <div>
-      <p className="text-xs text-slate-500">{t("account.profile.prefsLanguageHint")}</p>
-      <div className="mt-3 grid max-w-md grid-cols-3 gap-2.5" role="radiogroup" aria-label={t("account.profile.prefsLanguage")}>
+      <div className="grid max-w-md grid-cols-3 gap-2.5" role="radiogroup" aria-label={t("account.profile.prefsLanguage")}>
         {LOCALES.map((l) => {
           const on = l.code === locale;
           return (
@@ -736,19 +829,38 @@ function ProfileContent() {
     return () => { alive = false; };
   }, [locale]);
 
-  const { stats, cover: tripCover } = useMemo(() => {
+  const { stats, visitedRegions, cover: tripCover } = useMemo(() => {
     const bookings = data.bookings;
-    if (!bookings) return { stats: { upcoming: null, done: null, regions: null, badges: null, points: data.points }, cover: null };
+    if (!bookings) return { stats: { upcoming: null, done: null, regions: null, badges: null, points: data.points }, visitedRegions: [], cover: null };
     const isDone = (b) => b.status === "COMPLETED" || (b.status === "CONFIRMED" && b.experienceDate < today);
     const done = bookings.filter(isDone).sort((a, b) => String(b.experienceDate).localeCompare(String(a.experienceDate)));
     const upcoming = bookings.filter((b) => b.status === "CONFIRMED" && b.experienceDate >= today);
-    const regions = new Set(done.map((b) => getTourPreview(b.tourId)?.regionId).filter(Boolean));
+    const regionMap = new Map();
+    for (const b of done) {
+      const preview = getTourPreview(b.tourId, locale);
+      if (!preview?.regionId) continue;
+      const key = String(preview.regionId);
+      const entry = regionMap.get(key) || {
+        id: key,
+        name: preview.regionName || "",
+        count: 0,
+        tours: [],
+      };
+      entry.count += 1;
+      const title = (preview.title || b.tourTitle || "").trim();
+      if (title && !entry.tours.includes(title)) entry.tours.push(title);
+      regionMap.set(key, entry);
+    }
+    const regions = [...regionMap.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name, INTL_LOCALE[locale] || locale),
+    );
     const lastCover = done.map((b) => getTourPreview(b.tourId)?.coverImageUrl).find(Boolean) || null;
     return {
-      stats: { upcoming: upcoming.length, done: done.length, regions: regions.size, badges: data.badges.length, points: data.points },
+      stats: { upcoming: upcoming.length, done: done.length, regions: regions.length, badges: data.badges.length, points: data.points },
+      visitedRegions: regions,
       cover: lastCover,
     };
-  }, [data, today]);
+  }, [data, today, locale]);
 
   const saved = (u) => {
     setUser(u);
@@ -842,6 +954,7 @@ function ProfileContent() {
       <PassportHero
         user={user}
         stats={stats}
+        visitedRegions={visitedRegions}
         cover={user.coverImageUrl || tripCover}
         onAvatar={onAvatar}
         avatarBusy={avatarBusy}

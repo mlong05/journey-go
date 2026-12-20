@@ -46,7 +46,7 @@ describe("providerai — UI components", () => {
     expect(screen.getByText(/Đã cấu hình API Key/i)).toBeInTheDocument();
   });
 
-  it("mở thẻ gợi ý nhanh và điều hướng sang tab Tài chính & Doanh thu khi bấm", async () => {
+  it("bấm nút Trợ lý Đối tác thì mở thẳng khung chat mà không qua menu gợi ý", async () => {
     render(
       <ProviderAiProvider userId={77} userName="Đối tác A">
         <ProviderAiFloatingWidget />
@@ -54,56 +54,8 @@ describe("providerai — UI components", () => {
     );
 
     const fab = await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i });
+    expect(fab).toHaveTextContent("Trợ lý AI");
     fireEvent.click(fab);
-    expect(screen.getByText("Tạo tour bằng AI")).toBeInTheDocument();
-    expect(screen.getByText("Hỗ trợ khách hàng")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Tài chính & Doanh thu"));
-    expect(pushMock).toHaveBeenCalledWith("/provider/finance");
-  });
-
-  it("bấm Tạo tour bằng AI thì vừa mở khung chat vừa chuyển sang tab Quản lý Tour", async () => {
-    render(
-      <ProviderAiProvider userId={77} userName="Đối tác A">
-        <ProviderAiFloatingWidget />
-      </ProviderAiProvider>,
-    );
-
-    const fab = await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i });
-    fireEvent.click(fab);
-    fireEvent.click(screen.getByText("Tạo tour bằng AI"));
-
-    expect(pushMock).toHaveBeenCalledWith("/provider/tours");
-    expect(screen.getByRole("region", { name: /Trợ lý AI Đối tác/i })).toBeInTheDocument();
-  });
-
-  it("đang ở trong chi tiết tour: bấm Tạo tour bằng AI không chuyển trang", async () => {
-    pathnameMock = "/provider/tours/42/edit";
-    render(
-      <ProviderAiProvider userId={77} userName="Đối tác A">
-        <ProviderAiFloatingWidget />
-      </ProviderAiProvider>,
-    );
-
-    const fab = await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i });
-    fireEvent.click(fab);
-    fireEvent.click(screen.getByText("Tạo tour bằng AI"));
-
-    expect(pushMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("region", { name: /Trợ lý AI Đối tác/i })).toBeInTheDocument();
-  });
-
-  it("đang ở danh sách tour: bấm Tạo tour bằng AI không chuyển trang", async () => {
-    pathnameMock = "/provider/tours";
-    render(
-      <ProviderAiProvider userId={77} userName="Đối tác A">
-        <ProviderAiFloatingWidget />
-      </ProviderAiProvider>,
-    );
-
-    const fab = await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i });
-    fireEvent.click(fab);
-    fireEvent.click(screen.getByText("Tạo tour bằng AI"));
 
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.getByRole("region", { name: /Trợ lý AI Đối tác/i })).toBeInTheDocument();
@@ -135,9 +87,8 @@ describe("providerai — UI components", () => {
 
     const fab = await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i });
     fireEvent.click(fab);
-    fireEvent.click(fab);
 
-    const textarea = await screen.findByPlaceholderText(/Hỏi AI góp ý nội dung tour đang xem/i);
+    const textarea = await screen.findByPlaceholderText(/Nhập câu hỏi hoặc yêu cầu góp ý nội dung tour/i);
     fireEvent.change(textarea, { target: { value: "tạo thêm tour đi Nghệ An 2 ngày 1 đêm" } });
     fireEvent.click(screen.getByRole("button", { name: /Gửi cho AI/i }));
 

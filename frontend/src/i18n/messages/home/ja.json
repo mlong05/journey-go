@@ -13,7 +13,6 @@
   "home.cal.monthYear": "{year}年{month}月",
   "home.cal.dayAria": "{date}：ツアー{count}件",
   "home.cal.dayCount": "{count}件",
-  "home.cal.hint": "日付を選ぶと、その日に出発するツアーに絞り込めます。",
   "home.filter.title": "絞り込み",
   "home.filter.reset": "リセット",
   "home.filter.departureDate": "出発日",

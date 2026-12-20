@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus, Layers, Pencil, Clock, Store, Loader2, Eye, Trash2, MapPin, ImageOff,
-  FileSpreadsheet, Search, X, Sparkles,
+  FileSpreadsheet, Search, X, FilePlus2,
 } from "lucide-react";
 import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -126,8 +126,8 @@ export default function ProviderToursList() {
     <PageHeader compact title="Tour Du Lịch Của Tôi">
       {providerAi && (
         <button type="button" onClick={() => providerAi.openDrawer("chat")}
-          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold h-9 px-3.5 rounded-lg flex items-center gap-1.5 shadow-xs text-[13px] cursor-pointer transition-all duration-200 active:scale-[0.97]">
-          <Sparkles size={15} className="text-emerald-600" /> Tạo tour bằng AI
+          className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold h-9 px-3.5 rounded-lg flex items-center gap-1.5 shadow-xs text-[13px] cursor-pointer transition-all duration-200 active:scale-[0.97]">
+          <FilePlus2 size={15} className="text-emerald-600" /> Tạo tour bằng AI
         </button>
       )}
       <button type="button" onClick={() => setImportOpen(true)}

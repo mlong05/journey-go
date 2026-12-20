@@ -13,7 +13,6 @@
   "home.cal.monthYear": "Tháng {month}/{year}",
   "home.cal.dayAria": "{date}: {count} tour",
   "home.cal.dayCount": "{count} tour",
-  "home.cal.hint": "Chọn ngày để lọc tour khởi hành đúng ngày đó.",
   "home.filter.title": "Bộ lọc",
   "home.filter.reset": "Đặt lại",
   "home.filter.departureDate": "Ngày khởi hành",

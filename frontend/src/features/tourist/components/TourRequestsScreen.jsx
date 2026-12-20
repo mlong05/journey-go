@@ -12,7 +12,8 @@ import {
   ExternalLink,
   ChevronRight,
   AlertCircle,
-  Compass,
+  Route,
+  Map as MapIcon,
   RefreshCw,
   XCircle,
   Building2,
@@ -132,7 +133,7 @@ export default function TourRequestsScreen() {
 
   const howSteps = [
     { Icon: Send, title: t("account.req.howStep1Title"), desc: t("account.req.howStep1Desc"), tone: "bg-teal-50 text-teal-700" },
-    { Icon: Compass, title: t("account.req.howStep2Title"), desc: t("account.req.howStep2Desc"), tone: "bg-sky-50 text-sky-700" },
+    { Icon: MapIcon, title: t("account.req.howStep2Title"), desc: t("account.req.howStep2Desc"), tone: "bg-sky-50 text-sky-700" },
     { Icon: ShieldCheck, title: t("account.req.howStep3Title"), desc: t("account.req.howStep3Desc"), tone: "bg-emerald-50 text-emerald-700" },
   ];
 
@@ -177,7 +178,7 @@ export default function TourRequestsScreen() {
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_10px_30px_-20px_rgba(15,23,42,0.2)]">
             <div className="px-6 pt-10 pb-8 text-center sm:px-10">
               <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-100/70 text-teal-700 ring-1 ring-teal-200/60">
-                <Compass size={30} strokeWidth={1.8} />
+                <Route size={30} strokeWidth={1.8} />
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">{t("account.req.emptyTitle")}</h2>
               <p className="mx-auto mt-1.5 max-w-lg text-sm leading-relaxed text-slate-500">

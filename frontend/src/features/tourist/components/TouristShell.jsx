@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Bot, Compass, Mail, MapPin, Smartphone, PenSquare } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, ChevronDown, UserRound, MessageCircle, Gift, Bot, Route, Mail, MapPin, Smartphone, PenSquare } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { LogoutModal, useLogout } from "@/features/auth";
 import { AiGuideFloatingWidget } from "@/features/aiguide";
@@ -35,7 +35,7 @@ const initials = (name) =>
  */
 const TOURIST_MENU = [
   [ROUTES.ACCOUNT, "nav.myAccount", UserRound],
-  [ROUTES.ACCOUNT_TOUR_REQUESTS, "nav.tourRequests", Compass],
+  [ROUTES.ACCOUNT_TOUR_REQUESTS, "nav.tourRequests", Route],
   [ROUTES.ACCOUNT_AI_GUIDE, "merge.nav.aiGuide", Bot],
   [ROUTES.ACCOUNT_MESSAGES, "nav.messages", MessageCircle, "unread"],
   [ROUTES.ACCOUNT_REWARDS, "nav.rewards", Gift],

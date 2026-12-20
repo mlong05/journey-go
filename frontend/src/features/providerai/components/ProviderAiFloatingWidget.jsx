@@ -4,21 +4,16 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bot,
-  Sparkles,
+  FilePlus2,
   X,
-  Send,
+  ArrowUp,
   ChevronRight,
   ChevronLeft,
-  Route,
-  Headphones,
-  Wallet,
-  ClipboardList,
   KeyRound,
   Loader2,
   Square,
   Check,
-  Wand2,
+  PenLine,
   Plus,
   ExternalLink,
   AlertCircle,
@@ -30,32 +25,12 @@ import {
   Trash2,
   Copy,
 } from "lucide-react";
-import {
-  PROVIDER_AI_QUICK_ACTIONS,
-  REVIEW_FIELD_OPTIONS,
-} from "../constants";
+import { REVIEW_FIELD_OPTIONS } from "../constants";
 import { useProviderAi } from "../context/ProviderAiContext";
 import { isFieldEditableForTour } from "../services/tourDraftPersister";
+import { AnimatedGuideRobot } from "@/features/aiguide/components/AiGuideFloatingWidget";
 import ProviderAiBatchPanel from "./ProviderAiBatchPanel";
 import TourQuickPreviewModal from "./TourQuickPreviewModal";
-
-const QUICK_ICONS = {
-  "create-tour": Sparkles,
-  tours: Route,
-  support: Headphones,
-  finance: Wallet,
-  requests: ClipboardList,
-  "ai-settings": KeyRound,
-};
-
-const QUICK_ACCENTS = {
-  emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200/70",
-  teal: "bg-teal-50 text-teal-700 ring-teal-200/70",
-  sky: "bg-sky-50 text-sky-700 ring-sky-200/70",
-  amber: "bg-amber-50 text-amber-700 ring-amber-200/70",
-  indigo: "bg-indigo-50 text-indigo-700 ring-indigo-200/70",
-  slate: "bg-slate-100 text-slate-700 ring-slate-200",
-};
 
 const STARTER_PROMPTS = [
   "Tạo cho tôi 3 tour trải nghiệm di sản: 1) Theo chân nghệ nhân gốm Bát Tràng, 2) Chiều phố cổ Hội An & nghề đèn lồng, 3) Ký ức kinh thành Huế & trà cung đình",
@@ -181,18 +156,16 @@ function SafeFormattedText({ text }) {
 }
 
 /**
- * Widget & Drawer Trợ lý AI dành cho Đối tác (đặt ở ProviderLayout).
- * - Bấm lần 1: hiện thẻ gợi ý nhanh (Tạo tour bằng AI, Quản lý Tour, Hỗ trợ KH, Tài chính, Cấu hình Key...)
- * - Mở Drawer: hỗ trợ 2 chế độ: (1) Tạo N bản nháp tour, (2) Chat & Sửa từng trường giữ nguyên context
+ * Widget & Drawer Trợ lý Đối tác (đặt ở ProviderLayout).
+ * - Bấm nút nổi góc phải để mở thẳng khung Trợ lý Đối tác.
+ * - Hỗ trợ 2 chế độ: (1) Tạo N bản nháp tour, (2) Chat & Sửa từng trường giữ nguyên context.
  */
 export default function ProviderAiFloatingWidget() {
   const router = useRouter();
   const pathname = usePathname();
   const ai = useProviderAi();
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [minimized, setMinimized] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState(null);
   const [composerMode, setComposerMode] = useState("create"); // "create" | "chat"
@@ -204,7 +177,6 @@ export default function ProviderAiFloatingWidget() {
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [fieldMenuOpen, setFieldMenuOpen] = useState(false);
   const fieldMenuRef = useRef(null);
-  const menuContainerRef = useRef(null);
 
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -295,25 +267,6 @@ export default function ProviderAiFloatingWidget() {
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [fieldMenuOpen]);
 
-  // Đóng menu gợi ý nhanh khi bấm ra ngoài hoặc nhấn phím Escape
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    const handlePointerDown = (e) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
-        setMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen]);
-
   // Xác định vị trí tour đang mở trong đợt tạo AI để hiện thanh "Tour X/N ← →"
   const batchNav = useMemo(() => {
     if (!contextBatch || !activeTourId) return null;
@@ -374,51 +327,15 @@ export default function ProviderAiFloatingWidget() {
   const runningBatch = runningBatchId ? batches.find((b) => b.id === runningBatchId) || null : null;
 
   const handleToggleFab = () => {
-    if (drawerOpen) {
-      setDrawerOpen(false);
-      setMinimized(false);
-      return;
-    }
-    // Đã thu nhỏ trước đó: mở lại thẳng vào phiên chat, bỏ qua menu gợi ý
-    if (minimized) {
-      setMinimized(false);
-      setMenuOpen(false);
-      setDrawerOpen(true);
-      return;
-    }
-    if (!menuOpen) {
-      setMenuOpen(true);
-      return;
-    }
-    setMenuOpen(false);
-    setDrawerOpen(true);
+    setDrawerOpen((prev) => !prev);
   };
 
   const handleMinimize = () => {
     setDrawerOpen(false);
-    setMinimized(true);
   };
 
   const handleCloseDrawer = () => {
     setDrawerOpen(false);
-    setMinimized(false);
-  };
-
-  const handleQuickAction = (item) => {
-    setMenuOpen(false);
-    if (item.action === "open_create_tour") {
-      setComposerMode("create");
-      setDrawerOpen(true);
-      // Chỉ chuyển sang tab Quản lý tour khi chưa ở trong khu vực tour
-      // (đang ở danh sách tour hoặc chi tiết tour thì giữ nguyên trang hiện tại).
-      if (!/^\/provider\/tours(\/|$)/.test(pathname || "")) {
-        router.push("/provider/tours");
-      }
-      return;
-    }
-    if (item.href) {
-      router.push(item.href);
-    }
   };
 
   const handleOpenEditTour = (tourId) => {
@@ -561,9 +478,9 @@ export default function ProviderAiFloatingWidget() {
         >
           {/* Header */}
           <div className="shrink-0 bg-emerald-800 px-3.5 py-2.5 text-white flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/15">
-                <Bot size={16} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-xs">
+                <AnimatedGuideRobot size={26} />
               </span>
               <div className="min-w-0">
                 <p className="text-[13px] font-bold leading-tight truncate">Trợ lý AI Đối tác</p>
@@ -913,7 +830,7 @@ export default function ProviderAiFloatingWidget() {
                                   onClick={() => handleConfirmCreateTour(msg.id, msg.createIntentPrompt)}
                                   className="h-7 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                 >
-                                  <Sparkles size={12} /> Tạo bản nháp tour ngay
+                                  <FilePlus2 size={12} /> Tạo bản nháp tour ngay
                                 </button>
                                 <button
                                   type="button"
@@ -1002,7 +919,7 @@ export default function ProviderAiFloatingWidget() {
                                   >
                                     {applyingId === sug.id
                                       ? <Loader2 size={12} className="animate-spin" />
-                                      : <Wand2 size={12} />}
+                                      : <Check size={12} />}
                                     Áp dụng vào trường này
                                   </button>
                                 ) : (
@@ -1124,31 +1041,8 @@ export default function ProviderAiFloatingWidget() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Khu vực nhập lệnh phía dưới */}
+              {/* Khu vực nhập lệnh phía dưới — khung nhập hợp nhất gọn gàng */}
               <form onSubmit={handleSubmit} className="shrink-0 border-t border-slate-200 bg-white p-3 space-y-2">
-                {/* Chọn chế độ: Tạo bản nháp tour | Hỏi & Sửa nội dung */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
-                    {!inTourDetail ? (
-                      <button
-                        type="button"
-                        onClick={() => setComposerMode("create")}
-                        className="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1 bg-white text-emerald-800 shadow-2xs"
-                      >
-                        <Sparkles size={12} /> Tạo bản nháp tour
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setComposerMode("chat")}
-                        className="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1 bg-white text-emerald-800 shadow-2xs"
-                      >
-                        <Wand2 size={12} /> Hỏi &amp; Sửa nội dung
-                      </button>
-                    )}
-                  </div>
-                </div>
-
                 {/* Bộ chọn trường đang review (chỉ hiện khi đang ở chế độ chat & đang mở 1 tour có thể sửa) */}
                 {effectiveComposerMode === "chat" && activeTourEditable && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1231,10 +1125,10 @@ export default function ProviderAiFloatingWidget() {
                   </div>
                 )}
 
-                <div className="flex items-end gap-2">
+                <div className="rounded-xl border border-slate-200 bg-white transition focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/15">
                   <textarea
                     ref={textareaRef}
-                    rows={1}
+                    rows={2}
                     value={draftPrompt}
                     onChange={(e) => setDraftPrompt(e.target.value)}
                     onKeyDown={(e) => {
@@ -1246,21 +1140,40 @@ export default function ProviderAiFloatingWidget() {
                     disabled={generating || chatSending}
                     placeholder={
                       effectiveComposerMode === "create"
-                        ? "VD: Tạo cho tôi 5 tour (ghi rõ tên hoặc điểm đến)…"
+                        ? "Nhập tên tour, điểm đến hoặc yêu cầu lịch trình…"
                         : targetField
-                          ? "VD: Viết lại đoạn này giàu cảm xúc bản địa và súc tích hơn…"
-                          : "Hỏi AI góp ý nội dung tour đang xem…"
+                          ? "Nhập yêu cầu chỉnh sửa cho trường đang chọn…"
+                          : "Nhập câu hỏi hoặc yêu cầu góp ý nội dung tour…"
                     }
-                    className="flex-1 min-h-[40px] max-h-[120px] resize-none overflow-y-auto [scrollbar-width:thin] rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 outline-none transition focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 disabled:opacity-60"
+                    className="w-full min-h-[44px] max-h-[120px] resize-none overflow-y-auto [scrollbar-width:thin] bg-transparent px-3 pt-2.5 pb-1.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 outline-none disabled:opacity-60"
                   />
-                  <button
-                    type="submit"
-                    disabled={!draftPrompt.trim() || generating || chatSending}
-                    aria-label="Gửi cho AI"
-                    className="h-9 w-9 shrink-0 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {generating || chatSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
-                  </button>
+                  <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1 border-t border-slate-100">
+                    {!inTourDetail ? (
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("create")}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      >
+                        <FilePlus2 size={12} className="text-emerald-700" /> Tạo bản nháp tour
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("chat")}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      >
+                        <PenLine size={12} className="text-emerald-700" /> Hỏi &amp; Sửa nội dung
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={!draftPrompt.trim() || generating || chatSending}
+                      aria-label="Gửi cho AI"
+                      className="h-7 w-7 shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+                    >
+                      {generating || chatSending ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+                    </button>
+                  </div>
                 </div>
               </form>
             </>
@@ -1268,94 +1181,30 @@ export default function ProviderAiFloatingWidget() {
         </section>
       )}
 
-      {/* Nút Robot nổi gọn phía trên thanh thao tác đáy (không che nút Lưu nháp / Tiếp tục) */}
+      {/* Linh vật Robot AI chuyển động nổi gọn phía trên thanh thao tác đáy */}
       {!drawerOpen && (
-        <div ref={menuContainerRef} className="fixed bottom-24 right-4 z-[240] flex flex-col items-end">
-          {menuOpen && (
-            <div
-              role="dialog"
-              aria-label="Gợi ý nhanh Trợ lý AI Đối tác"
-              className="mb-2 w-[320px] max-w-[calc(100vw-2rem)] rounded-2xl rounded-br-md border border-emerald-100 bg-white p-3 shadow-2xl shadow-emerald-950/15"
-            >
-              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
-                <div>
-                  <p className="text-[13px] font-bold text-slate-900 flex items-center gap-1.5">
-                    <Sparkles size={14} className="text-emerald-600" />
-                    Trợ lý AI Đối tác
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Chọn nhanh nghiệp vụ hoặc mở khung chat tạo tour
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen(false)}
-                  aria-label="Đóng thẻ gợi ý"
-                  className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              <div className="mt-2 space-y-1">
-                {PROVIDER_AI_QUICK_ACTIONS.map((item) => {
-                  const Icon = QUICK_ICONS[item.id] || Sparkles;
-                  const accentCls = QUICK_ACCENTS[item.accent] || QUICK_ACCENTS.emerald;
-                  const showKeyWarn = item.id === "ai-settings" && !hasApiKey;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleQuickAction(item)}
-                      className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-emerald-50/80 cursor-pointer"
-                    >
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ${accentCls}`}>
-                        <Icon size={15} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-slate-800 group-hover:text-emerald-900 truncate">
-                            {item.label}
-                          </p>
-                          {showKeyWarn && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[9.5px] font-bold">
-                              Chưa có key
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[10.5px] text-slate-500 truncate mt-0.5">{item.description}</p>
-                      </div>
-                      <ChevronRight
-                        size={14}
-                        className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-700"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
+        <div className="fixed bottom-20 right-4 z-[240] flex flex-col items-end">
           <button
             type="button"
             onClick={handleToggleFab}
-            aria-expanded={menuOpen || drawerOpen}
+            aria-expanded={drawerOpen}
             aria-label="Mở Trợ lý AI Đối tác"
-            title={generating ? "AI đang tạo bản nháp tour…" : "Trợ lý AI Đối tác"}
-            className={`group relative inline-flex items-center justify-center rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-lg shadow-emerald-950/25 ring-2 ring-white transition active:scale-95 cursor-pointer ${
-              generating ? "h-10 gap-2 pl-3 pr-3.5 text-xs font-bold" : "h-11 w-11"
-            }`}
+            title={generating ? "AI đang tạo bản nháp tour…" : "Mở Trợ lý AI Đối tác"}
+            className="group relative flex flex-col items-center cursor-pointer focus:outline-none"
           >
-            <span className="relative flex h-6 w-6 items-center justify-center">
-              {generating ? <Loader2 size={16} className="animate-spin" /> : <Bot size={19} />}
-              <span
-                className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-emerald-700 ${
-                  hasApiKey ? "bg-lime-300" : "bg-amber-300"
-                }`}
-              />
+            <AnimatedGuideRobot size={76} />
+            <span className="-mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-800 group-hover:bg-emerald-900 px-2.5 py-1 text-[11px] font-bold text-white shadow-md shadow-emerald-950/25 ring-2 ring-white transition">
+              {generating ? (
+                <Loader2 size={11} className="animate-spin text-lime-300" />
+              ) : (
+                <span
+                  className={`h-2 w-2 rounded-full ${hasApiKey ? "bg-lime-300" : "bg-amber-300"}`}
+                />
+              )}
+              <span className="whitespace-nowrap">
+                {generating ? "Đang tạo…" : "Trợ lý AI"}
+              </span>
             </span>
-            {generating && <span>AI đang tạo…</span>}
           </button>
         </div>
       )}

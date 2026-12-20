@@ -19,7 +19,6 @@
     "one": "{count} tour",
     "other": "{count} tours"
   },
-  "home.cal.hint": "Pick a date to filter tours departing on that day.",
   "home.filter.title": "Filters",
   "home.filter.reset": "Reset",
   "home.filter.departureDate": "Departure date",
