@@ -53,7 +53,7 @@ class HomeSectionTitle extends StatelessWidget {
             TextButton(
               onPressed: onAction,
               style: TextButton.styleFrom(
-                foregroundColor: AppInk.accent,
+                foregroundColor: AppInk.muted,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 // Không ép hàng tiêu đề cao 48dp — vùng chạm vẫn đủ nhờ padding
                 minimumSize: const Size(0, 36),
@@ -104,7 +104,15 @@ class HomeCategoryRow extends StatelessWidget {
     );
   }
 
+  static ({Color bg, Color fg}) _paletteOf(HomeCategoryIcon glyph) => switch (glyph) {
+        HomeCategoryIcon.dayTrip => (bg: AppCultureColors.amberLight, fg: AppCultureColors.amberDark),
+        HomeCategoryIcon.multiDay => (bg: AppCultureColors.jadeLight, fg: AppCultureColors.heritageJade),
+        HomeCategoryIcon.byDate => (bg: AppCultureColors.skyLight, fg: AppCultureColors.sky),
+        HomeCategoryIcon.deals => (bg: AppCultureColors.coralLight, fg: AppCultureColors.coral),
+      };
+
   Widget _item(HomeCategory c) {
+    final palette = _paletteOf(c.glyph);
     return Semantics(
       button: true,
       label: c.label,
@@ -116,14 +124,18 @@ class HomeCategoryRow extends StatelessWidget {
             Container(
               width: 56,
               height: 56,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFFE6F4F2),
+                color: palette.bg,
               ),
               child: Center(
                 child: CustomPaint(
                   size: const Size(28, 28),
-                  painter: _HomeCategoryGlyphPainter(c.glyph),
+                  painter: _HomeCategoryGlyphPainter(
+                    c.glyph,
+                    strokeColor: palette.fg,
+                    clearColor: palette.bg,
+                  ),
                 ),
               ),
             ),
@@ -147,23 +159,27 @@ class HomeCategoryRow extends StatelessWidget {
 /// Vẽ 4 biểu tượng nét mảnh cho Trang chủ (mặt trời + đồng hồ, ba lô, lịch + ghim, vé %).
 class _HomeCategoryGlyphPainter extends CustomPainter {
   final HomeCategoryIcon glyph;
-  const _HomeCategoryGlyphPainter(this.glyph);
-
-  static const _strokeColor = Color(0xFF0E6B63);
+  final Color strokeColor;
+  final Color clearColor;
+  const _HomeCategoryGlyphPainter(
+    this.glyph, {
+    required this.strokeColor,
+    required this.clearColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = _strokeColor
+      ..color = strokeColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.65
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final fill = Paint()
-      ..color = _strokeColor
+      ..color = strokeColor
       ..style = PaintingStyle.fill;
     final clear = Paint()
-      ..color = const Color(0xFFE6F4F2)
+      ..color = clearColor
       ..style = PaintingStyle.fill;
 
     final sx = size.width / 28.0;
@@ -302,7 +318,10 @@ class _HomeCategoryGlyphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _HomeCategoryGlyphPainter oldDelegate) => oldDelegate.glyph != glyph;
+  bool shouldRepaint(covariant _HomeCategoryGlyphPainter oldDelegate) =>
+      oldDelegate.glyph != glyph ||
+      oldDelegate.strokeColor != strokeColor ||
+      oldDelegate.clearColor != clearColor;
 }
 
 /// Một ảnh banner đầu trang chủ: ảnh đóng gói sẵn trong app + tên địa danh.

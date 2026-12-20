@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/ai_guide_model.dart';
@@ -98,19 +97,12 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
 
   String? _sessionId;
-  AiChatSessionModel? _session;
   List<AiChatMessageModel> _messages = [];
   bool _loading = true;
   bool _sending = false;
-  bool _handoffLoading = false;
   String? _error;
-  Timer? _pollTimer;
 
   bool get _isTaskHintMode => widget.taskId != null;
-  String get _handoffStatus => _session?.handoffStatus ?? 'AI_ACTIVE';
-  bool get _isWaitingHuman => _handoffStatus.toUpperCase() == 'WAITING_HUMAN';
-  bool get _isHumanActive => _handoffStatus.toUpperCase() == 'HUMAN_ACTIVE';
-  bool get _isLiveQueue => _isWaitingHuman || _isHumanActive;
 
   List<String> _suggestions(BuildContext context) {
     final l10n = context.l10n;
@@ -141,59 +133,18 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
-  void _syncPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    final sid = _sessionId;
-    if (!mounted || !_isLiveQueue || sid == null || sid.isEmpty) return;
-
-    _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      _pollLiveSession();
-    });
-  }
-
-  Future<void> _pollLiveSession() async {
-    final sid = _sessionId;
-    if (!mounted || sid == null || sid.isEmpty || _handoffLoading) return;
-    try {
-      final results = await Future.wait<dynamic>([
-        _service.getSession(sid),
-        _service.getMessages(sid),
-      ]);
-      if (!mounted) return;
-      final updatedSession = results[0] as AiChatSessionModel;
-      final updatedMessages = results[1] as List<AiChatMessageModel>;
-      final grew = updatedMessages.length > _messages.length;
-
-      setState(() {
-        _session = updatedSession;
-        _messages = updatedMessages;
-      });
-      if (grew) _scrollToBottom();
-      if (!updatedSession.isLiveQueue) {
-        _pollTimer?.cancel();
-        _pollTimer = null;
-      }
-    } catch (_) {
-      // Giữ trạng thái hiện tại nếu lỗi mạng tạm thời khi polling
-    }
-  }
-
   Future<void> _initSession({bool forceNew = false, String? targetSessionId}) async {
-    _pollTimer?.cancel();
-    _pollTimer = null;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final AiChatSessionModel session;
+      AiChatSessionModel session;
       if (targetSessionId != null && targetSessionId.isNotEmpty) {
         session = await _service.getSession(targetSessionId);
       } else {
@@ -202,17 +153,27 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
           forceNew: forceNew,
         );
       }
-      final history = forceNew
+      // Nếu phiên cũ trên server từng chuyển sang hàng đợi hỗ trợ thủ công ⇒ tự đưa về chế độ AI.
+      if (session.isLiveQueue) {
+        try {
+          session = await _service.returnToAi(session.id);
+        } catch (_) {
+          session = await _service.getOrCreateSession(
+            destinationId: widget.destinationId,
+            forceNew: true,
+          );
+        }
+      }
+      final rawHistory = forceNew
           ? const <AiChatMessageModel>[]
           : await _service.getMessages(session.id);
+      final history = rawHistory.where((m) => !m.isSystem).toList();
       if (!mounted) return;
       setState(() {
-        _session = session;
         _sessionId = session.id;
         _messages = history;
         _loading = false;
       });
-      _syncPolling();
       // Mở lại cuộc trò chuyện cũ ⇒ vào thẳng tin nhắn mới nhất (không cuộn từ đầu xuống)
       _scrollToBottom(animate: false);
     } on ApiException catch (e) {
@@ -230,180 +191,6 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
         });
       }
     }
-  }
-
-  Future<void> _requestHumanSupport() async {
-    if (_handoffLoading || _loading) return;
-    setState(() {
-      _handoffLoading = true;
-      _error = null;
-    });
-    try {
-      var sid = _sessionId;
-      if (sid == null || sid.isEmpty) {
-        final created = await _service.getOrCreateSession(
-          destinationId: widget.destinationId,
-          forceNew: false,
-        );
-        sid = created.id;
-        _session = created;
-        _sessionId = sid;
-      }
-
-      final updated = await _service.requestHumanSupport(sid);
-      final list = await _service.getMessages(sid);
-      if (!mounted) return;
-      setState(() {
-        _session = updated;
-        _messages = list;
-        _handoffLoading = false;
-      });
-      _syncPolling();
-      _scrollToBottom();
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _handoffLoading = false;
-          _error = e.message;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _handoffLoading = false;
-          _error = context.l10n.aiErrRequestHuman;
-        });
-      }
-    }
-  }
-
-  Future<void> _returnToAi() async {
-    final sid = _sessionId;
-    if (sid == null || sid.isEmpty || _handoffLoading) return;
-    setState(() {
-      _handoffLoading = true;
-      _error = null;
-    });
-    try {
-      final updated = await _service.returnToAi(sid);
-      final list = await _service.getMessages(sid);
-      if (!mounted) return;
-      setState(() {
-        _session = updated;
-        _messages = list;
-        _handoffLoading = false;
-      });
-      _syncPolling();
-      _scrollToBottom();
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _handoffLoading = false;
-          _error = e.message;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _handoffLoading = false;
-          _error = context.l10n.aiErrReturnAi;
-        });
-      }
-    }
-  }
-
-  void _handleReturnToAiPressed() {
-    if (_handoffLoading || !_isLiveQueue) return;
-    _showReturnToAiDialog();
-  }
-
-  Future<void> _showReturnToAiDialog() async {
-    final l10n = context.l10n;
-    final isHumanActive = _isHumanActive;
-    final title = isHumanActive ? l10n.aiEndHumanTitle : l10n.aiCancelWaitTitle;
-    final message = isHumanActive ? l10n.aiEndHumanBody : l10n.aiCancelWaitBody;
-    final primaryLabel = isHumanActive ? l10n.aiKeepChatting : l10n.aiKeepWaiting;
-    final confirmLabel = isHumanActive ? l10n.aiEndAndReturnAi : l10n.aiCancelAndReturnAi;
-    final iconData = isHumanActive ? Icons.support_agent_rounded : Icons.hourglass_top_rounded;
-    final iconColor = isHumanActive ? AppCultureColors.oceanBlue : AppCultureColors.warning;
-
-    var submitting = false;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => PopScope(
-          canPop: !submitting,
-          child: AlertDialog(
-            backgroundColor: AppCultureColors.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: Row(
-              children: [
-                Icon(iconData, color: iconColor, size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-            content: Text(
-              message,
-              style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppCultureColors.textMuted),
-            ),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            actions: [
-              TextButton(
-                onPressed: submitting
-                    ? null
-                    : () async {
-                        setDialogState(() => submitting = true);
-                        await _returnToAi();
-                        if (ctx.mounted) {
-                          Navigator.of(ctx).pop();
-                        }
-                      },
-                style: TextButton.styleFrom(foregroundColor: AppCultureColors.lacquer),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (submitting) ...[
-                      const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppCultureColors.lacquer,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      confirmLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton(
-                onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AiPalette.indigo,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: Text(
-                  primaryLabel,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   /// Luôn đưa tin nhắn mới nhất xuống đáy màn hình.
@@ -462,14 +249,6 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
       );
       if (!mounted) return;
 
-      final nextSession = (_session ??
-              AiChatSessionModel(
-                id: reply.sessionId,
-                userId: 0,
-                currentDestinationId: widget.destinationId,
-              ))
-          .copyWith(id: reply.sessionId, handoffStatus: reply.handoffStatus);
-
       final hasAiAnswer = reply.answer.trim().isNotEmpty;
       final aiMsg = hasAiAnswer
           ? AiChatMessageModel(
@@ -486,14 +265,12 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
           : null;
 
       setState(() {
-        _session = nextSession;
         _sessionId = reply.sessionId;
         if (aiMsg != null) {
           _messages = [..._messages, aiMsg];
         }
         _sending = false;
       });
-      _syncPolling();
       _scrollToBottom();
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -540,7 +317,7 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
     if (bottomInset > _lastInset && _messages.isNotEmpty) _scrollToBottom(animate: false);
     _lastInset = bottomInset;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7FB),
+      backgroundColor: AppCultureColors.background,
       // Ô nhập đã tự đệm đúng chiều cao bàn phím (_buildComposer). Nếu Scaffold cũng thu nhỏ thân thì
       // bàn phím bị trừ hai lần ⇒ khung chat chỉ còn vài chục px và báo "BOTTOM OVERFLOWED".
       resizeToAvoidBottomInset: false,
@@ -652,40 +429,14 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
 
   Widget _buildContextBanner() {
     final l10n = context.l10n;
-    final Color bg;
-    final Color fg;
-    final Color border;
-    final IconData leadingIcon;
-    final String title;
-    final String subtitle;
-
-    if (_isHumanActive) {
-      final isAdmin = (_session?.assignedStaffRole ?? '').toUpperCase() == 'ADMIN';
-      final roleLabel = isAdmin ? 'Admin' : 'Moderator';
-      final staffName = (_session?.assignedStaffName ?? '').trim();
-      bg = AppCultureColors.oceanLight;
-      fg = AppCultureColors.oceanBlue;
-      border = AppCultureColors.oceanBlue.withValues(alpha: 0.25);
-      leadingIcon = Icons.support_agent_rounded;
-      title = staffName.isNotEmpty ? l10n.aiChattingWithStaff(roleLabel, staffName) : l10n.aiChattingWithRole(roleLabel);
-      subtitle = l10n.aiHumanSubtitle;
-    } else if (_isWaitingHuman) {
-      bg = AppCultureColors.warningLight;
-      fg = AppCultureColors.warning;
-      border = AppCultureColors.rewardBorder;
-      leadingIcon = Icons.hourglass_top_rounded;
-      title = l10n.aiWaitingTitle;
-      subtitle = l10n.aiWaitingSubtitle;
-    } else {
-      bg = _isTaskHintMode ? AppCultureColors.rewardBg : AiPalette.softer;
-      fg = _isTaskHintMode ? AppCultureColors.rewardText : AiPalette.indigo;
-      border = _isTaskHintMode ? AppCultureColors.rewardBorder : AiPalette.line;
-      leadingIcon = _isTaskHintMode ? Icons.lightbulb_rounded : Icons.location_on_rounded;
-      title = _isTaskHintMode
-          ? (widget.taskName ?? l10n.aiDefaultTaskName)
-          : (widget.destinationName ?? l10n.aiDefaultDestName);
-      subtitle = _isTaskHintMode ? l10n.aiHintBannerSubtitle : l10n.aiGuideBannerSubtitle;
-    }
+    final bg = _isTaskHintMode ? AppCultureColors.rewardBg : AiPalette.softer;
+    final fg = _isTaskHintMode ? AppCultureColors.rewardText : AiPalette.indigo;
+    final border = _isTaskHintMode ? AppCultureColors.rewardBorder : AiPalette.line;
+    final leadingIcon = _isTaskHintMode ? Icons.lightbulb_rounded : Icons.location_on_rounded;
+    final title = _isTaskHintMode
+        ? (widget.taskName ?? l10n.aiDefaultTaskName)
+        : (widget.destinationName ?? l10n.aiDefaultDestName);
+    final subtitle = _isTaskHintMode ? l10n.aiHintBannerSubtitle : l10n.aiGuideBannerSubtitle;
 
     return Container(
       width: double.infinity,
@@ -720,49 +471,6 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (_isLiveQueue)
-            OutlinedButton.icon(
-              onPressed: _handoffLoading ? null : _handleReturnToAiPressed,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppCultureColors.textDark,
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: AppCultureColors.border),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              icon: _handoffLoading
-                  ? const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.restart_alt_rounded, size: 15),
-              label: Text(l10n.aiReturnToAiBtn, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-            )
-          else
-            OutlinedButton.icon(
-              onPressed: (_handoffLoading || _loading) ? null : _requestHumanSupport,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppCultureColors.oceanBlue,
-                backgroundColor: AppCultureColors.oceanLight,
-                side: BorderSide(color: AppCultureColors.oceanBlue.withValues(alpha: 0.3)),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              icon: _handoffLoading
-                  ? const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.support_agent_rounded, size: 15),
-              label: Text(l10n.aiChatHumanBtn, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-            ),
         ],
       ),
     );
@@ -775,7 +483,7 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
       children: [
         const SizedBox(height: 8),
         const Center(child: AiMascot(size: 76, pulseRing: true)),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         Text(
           _isTaskHintMode ? l10n.aiEmptyHintTitle : l10n.aiEmptyGuideTitle,
           textAlign: TextAlign.center,
@@ -788,9 +496,8 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
           style: const TextStyle(fontSize: 13, height: 1.5, color: AppCultureColors.textMuted),
         ),
         const SizedBox(height: 20),
-        if (!_isLiveQueue)
-          // Gợi ý câu hỏi: thẻ trắng viền chàm, nhấn thu nhỏ nhẹ + gợn sóng
-          for (final q in _suggestions(context))
+        // Gợi ý câu hỏi: thẻ trắng viền trung tính, nhấn thu nhỏ nhẹ
+        for (final q in _suggestions(context))
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Pressable(
@@ -800,9 +507,9 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AiPalette.line),
-                        boxShadow: [
-                          BoxShadow(color: AiPalette.indigo.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 4)),
+                        border: Border.all(color: AppCultureColors.border),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x0A0F172A), blurRadius: 10, offset: Offset(0, 3)),
                         ],
                       ),
                       child: Row(
@@ -810,17 +517,17 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
                           Container(
                             width: 30,
                             height: 30,
-                            decoration: BoxDecoration(color: AiPalette.soft, borderRadius: BorderRadius.circular(9)),
-                            child: const Icon(Icons.chat_bubble_outline_rounded, size: 16, color: AiPalette.indigo),
+                            decoration: BoxDecoration(color: AppCultureColors.surfaceSubtle, borderRadius: BorderRadius.circular(9)),
+                            child: const Icon(Icons.chat_bubble_outline_rounded, size: 16, color: AppCultureColors.textMuted),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               q,
-                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AiPalette.ink),
+                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppCultureColors.textDark),
                             ),
                           ),
-                          const Icon(Icons.arrow_forward_rounded, size: 18, color: AiPalette.violet),
+                          const Icon(Icons.arrow_forward_rounded, size: 18, color: AppCultureColors.textLight),
                         ],
                       ),
                     ),
@@ -921,18 +628,10 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: isUser ? null : incomingBubbleBg,
-                // Tin của du khách: nền chàm → tím (đồng bộ màu thương hiệu AI)
-                gradient: isUser
-                    ? const LinearGradient(
-                        colors: [AiPalette.indigo, AiPalette.violet],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      )
-                    : null,
+                color: isUser ? AppCultureColors.heritageJade : incomingBubbleBg,
                 boxShadow: [
                   BoxShadow(
-                    color: (isUser ? AiPalette.indigo : AiPalette.ink).withValues(alpha: isUser ? 0.18 : 0.04),
+                    color: const Color(0xFF0F172A).withValues(alpha: isUser ? 0.12 : 0.04),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -1132,7 +831,7 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
                 const AiTypingDots(),
                 const SizedBox(width: 10),
                 Text(
-                  _isLiveQueue ? context.l10n.aiSendingMessage : context.l10n.aiThinking,
+                  context.l10n.aiThinking,
                   style: const TextStyle(fontSize: 12.5, color: AppCultureColors.textMuted, fontWeight: FontWeight.w600),
                 ),
               ],
@@ -1165,14 +864,12 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
                 onSubmitted: (_) => _send(),
                 decoration: InputDecoration(
                   counterText: '',
-                  hintText: _isLiveQueue
-                      ? context.l10n.aiInputHintHuman
-                      : _isTaskHintMode
-                          ? context.l10n.aiInputHintTask
-                          : context.l10n.aiInputHintGuide,
+                  hintText: _isTaskHintMode
+                      ? context.l10n.aiInputHintTask
+                      : context.l10n.aiInputHintGuide,
                   hintStyle: const TextStyle(fontSize: 13.5, color: AppCultureColors.textLight),
                   filled: true,
-                  fillColor: const Color(0xFFF7F7FB),
+                  fillColor: AppCultureColors.surfaceSubtle,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(22),
@@ -1190,7 +887,7 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            // Nút gửi: tròn chàm → tím, nhấn thu nhỏ; đang gửi thì mờ đi
+            // Nút gửi: xanh ngọc phẳng gọn, nhấn thu nhỏ; đang gửi thì mờ đi
             Pressable(
               onTap: _sending ? null : () => _send(),
               child: AnimatedOpacity(
@@ -1199,15 +896,11 @@ class _AiGuideChatScreenState extends State<AiGuideChatScreen> {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [AiPalette.indigo, AiPalette.violet],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: AppCultureColors.heritageJade,
                     boxShadow: [
-                      BoxShadow(color: AiPalette.indigo.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4)),
+                      BoxShadow(color: Color(0x2E0B7F7E), blurRadius: 10, offset: Offset(0, 3)),
                     ],
                   ),
                   child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
@@ -1310,11 +1003,7 @@ class _SessionHistorySheetState extends State<_SessionHistorySheet> {
                   itemBuilder: (_, i) {
                     final s = _sessions[i];
                     final active = s.id == widget.currentSessionId;
-                    final statusLabel = s.isWaitingHuman
-                        ? l10n.aiStatusWaiting
-                        : s.isHumanActive
-                            ? l10n.aiStatusLive
-                            : 'AI Guide';
+                    const statusLabel = 'AI Guide';
                     return ListTile(
                       selected: active,
                       selectedTileColor: AiPalette.soft.withValues(alpha: 0.45),

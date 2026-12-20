@@ -25,6 +25,7 @@ import '../chat/ai_guide_chat_screen.dart';
 import '../journey/journey_launcher.dart';
 import '../journey/task_screen.dart';
 import '../modals/notification_dialog.dart';
+import '../common/ai_mascot.dart';
 import '../common/heritage_motion.dart';
 import '../common/ink.dart';
 import '../common/tab_refresh.dart';
@@ -852,7 +853,7 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_rounded, color: AppInk.accent, size: 22),
+              const Icon(Icons.search_rounded, color: AppInk.muted, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -865,8 +866,8 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
               Container(
                 width: 36,
                 height: 36,
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: AppInk.accentSoft),
-                child: const Icon(Icons.tune_rounded, size: 18, color: AppInk.accent),
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: AppCultureColors.surfaceSubtle),
+                child: const Icon(Icons.tune_rounded, size: 18, color: AppInk.ink),
               ),
             ],
           ),
@@ -900,7 +901,7 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
     );
   }
 
-  /// Nút hướng dẫn viên AI trên thanh đầu trang — đồng bộ màu Xanh ngọc di sản, thực tế & gọn gàng.
+  /// Nút hướng dẫn viên AI trên thanh đầu trang — robot xanh ngọc có hoạt ảnh dễ nhận diện.
   Widget _buildAiButton() {
     return Semantics(
       button: true,
@@ -913,25 +914,11 @@ class _HomeTabState extends State<HomeTab> with RefreshOnTabReturn, RouteAware, 
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppInk.surface,
-                  border: Border.all(
-                    color: _heroCollapsed ? AppInk.border : AppCultureColors.jade200,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x1F0F172A), blurRadius: 16, offset: Offset(0, 6)),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.support_agent_rounded,
-                  size: 22,
-                  color: AppCultureColors.heritageJade,
-                ),
+              AiMascot(
+                size: 46,
+                animated: true,
+                pulseRing: true,
+                showBorder: !_heroCollapsed,
               ),
               Positioned(
                 right: 1,
