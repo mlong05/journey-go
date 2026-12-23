@@ -180,14 +180,14 @@ function refundBadgeFor(bookingId, refundByBooking, t) {
   }
   if (latest.refundSource === "DUPLICATE_PAYMENT") {
     return {
-      label: `Hoàn thanh toán trùng · ${t(`refundStatus.${latest.status}`)}`,
+      label: t("trips.refundDuplicate", { status: t(`refundStatus.${latest.status}`) }),
       cls: "bg-amber-50 text-amber-800 border-amber-200",
       status: latest.status,
     };
   }
   if (latest.refundSource === "LATE_PAYMENT_NO_CAPACITY") {
     return {
-      label: `Hoàn tiền hết chỗ · ${t(`refundStatus.${latest.status}`)}`,
+      label: t("trips.refundLateNoCapacity", { status: t(`refundStatus.${latest.status}`) }),
       cls: "bg-amber-50 text-amber-800 border-amber-200",
       status: latest.status,
     };

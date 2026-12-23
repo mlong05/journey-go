@@ -150,5 +150,19 @@
   "trips.invDefaultPassenger": "a passenger",
   "trips.invConfirmTourBtn": "Confirm tour attendance",
   "trips.invUnusable": "This invitation has expired or is no longer valid.",
-  "trips.invPreviewNotice": "Waiting for confirmation. Tap \"Confirm participation\" to join the trip"
+  "trips.invPreviewNotice": "Waiting for confirmation. Tap \"Confirm participation\" to join the trip",
+  "trips.refundDuplicate": "Duplicate payment refund · {status}",
+  "trips.refundLateNoCapacity": "Sold-out refund · {status}",
+  "trips.voucherDiscount": "Voucher discount",
+  "trips.noteForPartner": "Note for partner",
+  "trips.invConfirmSuccessPopup": "Confirmed participation in \"{title}\" successfully!",
+  "trips.invCancelConfirmPopup": "Cancelled confirmation for tour invitation \"{title}\".",
+  "trips.invModalTitle": "Confirm tour participation",
+  "trips.invModalSubtitle": "Please review before confirming",
+  "trips.invModalCloseAria": "Close",
+  "trips.invModalQuestion": "Do you agree to confirm joining this tour to link it with the booking and track your trip?",
+  "trips.invModalConfirmBtn": "Confirm participation",
+  "trips.invPopupAcceptedTitle": "Confirmed",
+  "trips.invPopupCancelledTitle": "Cancelled",
+  "trips.invPopupCloseAria": "Close notice"
 }

@@ -342,7 +342,7 @@ function TripDetail({ bookingId }) {
             </div>
             {discount > 0 && (
               <div className="flex justify-between">
-                <dt className="text-slate-500">Giảm giá voucher</dt>
+                <dt className="text-slate-500">{t("trips.voucherDiscount")}</dt>
                 <dd className="tabular-nums font-medium text-emerald-600">
                   -{vnd(discount)}
                 </dd>
@@ -385,7 +385,7 @@ function TripDetail({ bookingId }) {
             )}
             {booking.note && (
               <div className="border-t border-dashed border-slate-200 pt-2 text-xs">
-                <dt className="text-slate-500">Ghi chú cho đối tác</dt>
+                <dt className="text-slate-500">{t("trips.noteForPartner")}</dt>
                 <dd className="mt-0.5 whitespace-pre-line text-slate-700">{booking.note}</dd>
               </div>
             )}
