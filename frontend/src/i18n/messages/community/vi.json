@@ -125,5 +125,8 @@
   "community.myPostsEmptyDesc": "Chia sẻ trải nghiệm tour của bạn với cộng đồng.",
   "community.writePostNow": "Viết bài ngay",
   "community.editPostSuccess": "Đã lưu thay đổi. Bài viết sẽ được kiểm duyệt lại nếu đã đăng.",
-  "community.loginRequiredMessage": "Bạn phải đăng nhập để thực hiện tính năng này."
+  "community.loginRequiredMessage": "Bạn phải đăng nhập để thực hiện tính năng này.",
+  "community.replyingTo": "Đang trả lời",
+  "community.cancelReplyAria": "Hủy trả lời",
+  "community.replyPlaceholder": "Trả lời {name}..."
 }
