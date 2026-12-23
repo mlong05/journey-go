@@ -396,13 +396,14 @@ export default function ProviderPartnerInfoPage() {
             title="Hồ sơ thông tin đối tác"
             description="Toàn bộ thông tin bạn khai khi đăng ký trở thành đối tác"
             icon={User}
-            tone="slate"
+            tone="emerald"
             bodyClassName="p-4"
           >
             <PartnerProfileGroups
               profile={profile}
               labels={PARTNER_PROFILE_FIELD_LABELS}
               groups={PARTNER_PROFILE_GROUPS}
+              iconTone="emerald"
             />
           </Panel>
         </div>
@@ -412,7 +413,7 @@ export default function ProviderPartnerInfoPage() {
           title="Lịch sử thay đổi thông tin"
           description="Toàn bộ các lần bạn gửi yêu cầu chỉnh sửa và kết quả xử lý"
           icon={History}
-          tone="slate"
+          tone="emerald"
           className="xl:min-h-0"
           bodyClassName="xl:min-h-0 xl:overflow-y-auto p-4 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"
         >
@@ -594,7 +595,7 @@ function ProfileEditModal({
           <div className="space-y-4">
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
               <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white">
                   <User size={14} />
                 </span>
                 Thông tin người đại diện
@@ -665,7 +666,7 @@ function ProfileEditModal({
 
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
               <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white">
                   <Building2 size={14} />
                 </span>
                 Thông tin doanh nghiệp
@@ -734,7 +735,7 @@ function ProfileEditModal({
 
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
               <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white">
                   <Landmark size={14} />
                 </span>
                 Thiết lập thanh toán

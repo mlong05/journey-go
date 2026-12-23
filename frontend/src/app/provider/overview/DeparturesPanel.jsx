@@ -54,7 +54,7 @@ export default function DeparturesPanel({ departures, isLoading }) {
         </div>
         <Link
           href="/provider/bookings"
-          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-indigo-600 transition-colors hover:text-indigo-700"
+          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-emerald-700 transition-colors hover:text-emerald-800"
         >
           Xem lịch đầy đủ
           <ChevronRight size={12} />

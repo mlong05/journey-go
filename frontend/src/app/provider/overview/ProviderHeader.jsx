@@ -293,7 +293,7 @@ export default function ProviderHeader({
                           ? "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
                           : undefined
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Áp dụng
                   <ChevronDown size={13} className="-rotate-90" />

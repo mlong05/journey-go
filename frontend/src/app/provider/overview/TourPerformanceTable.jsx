@@ -21,7 +21,7 @@ export default function TourPerformanceTable({ tours, isLoading, onSelect }) {
     <section className={CARD.shell + " flex h-full min-w-0 flex-col overflow-hidden"}>
       <header className={CARD.header}>
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
             <Route size={16} strokeWidth={1.9} />
           </span>
           <div className="min-w-0">
@@ -31,7 +31,7 @@ export default function TourPerformanceTable({ tours, isLoading, onSelect }) {
         </div>
         <Link
           href="/provider/tours"
-          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-indigo-600 transition-colors hover:text-indigo-700"
+          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-emerald-700 transition-colors hover:text-emerald-800"
         >
           Quản lý tour
           <ChevronRight size={12} />
@@ -83,7 +83,7 @@ export default function TourPerformanceTable({ tours, isLoading, onSelect }) {
                         className="block max-w-[260px] text-left"
                         title="Xem chi tiết tour"
                       >
-                        <p className="truncate font-bold text-slate-900 hover:text-indigo-600">{title}</p>
+                        <p className="truncate font-bold text-slate-900 hover:text-emerald-700">{title}</p>
                         <p className="mt-0.5 flex items-center gap-1 truncate text-[10.5px] text-slate-400">
                           <MapPin size={10} className="shrink-0" />
                           {tour.regionName || "Chưa phân khu vực"}
