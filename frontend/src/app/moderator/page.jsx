@@ -514,14 +514,18 @@ export default function ModeratorDashboardPage() {
                     onClick={() => setTab(t.id)}
                     className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                       tab === t.id
-                        ? "bg-white text-slate-900 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-900"
                     }`}
                   >
                     {t.label}
                     <span
                       className={`rounded-full px-1.5 text-[10px] tabular-nums ${
-                        t.count > 0 ? "bg-amber-100 text-amber-700" : "bg-slate-200 text-slate-500"
+                        tab === t.id
+                          ? "bg-white/20 text-white"
+                          : t.count > 0
+                            ? "bg-indigo-100 text-indigo-700"
+                            : "bg-slate-200 text-slate-500"
                       }`}
                     >
                       {loading ? "…" : t.count}
@@ -611,7 +615,7 @@ export default function ModeratorDashboardPage() {
             </span>
             <Link
               href={tabMeta.href}
-              className="inline-flex shrink-0 items-center gap-1 font-bold text-slate-600 transition-colors hover:text-slate-900"
+              className="inline-flex shrink-0 items-center gap-1 font-bold text-indigo-600 transition-colors hover:text-indigo-800"
             >
               {tabMeta.link}
               <ChevronRight size={14} />
@@ -754,7 +758,7 @@ function QueueRow({ badge, title, meta = [], time, href, action }) {
         </span>
         <Link
           href={href}
-          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-rose-700"
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700"
         >
           {action}
           <ArrowUpRight size={12} />
