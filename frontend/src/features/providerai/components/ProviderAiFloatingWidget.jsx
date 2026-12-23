@@ -178,6 +178,73 @@ export default function ProviderAiFloatingWidget() {
   const [fieldMenuOpen, setFieldMenuOpen] = useState(false);
   const fieldMenuRef = useRef(null);
 
+  // Vị trí nút robot nổi (tính từ góc dưới-phải), cho phép kéo thả để không che nút thao tác bảng
+  const FAB_POS_KEY = "jg_provider_ai_fab_pos_v1";
+  const [fabPos, setFabPos] = useState(() => {
+    if (typeof window === "undefined") return { right: 16, bottom: 80 };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(FAB_POS_KEY) || "null");
+      if (saved && Number.isFinite(saved.right) && Number.isFinite(saved.bottom)) {
+        return { right: saved.right, bottom: saved.bottom };
+      }
+    } catch { /* ignore */ }
+    return { right: 16, bottom: 80 };
+  });
+  const [draggingFab, setDraggingFab] = useState(false);
+  const justDraggedRef = useRef(false);
+
+  const clampFabPos = (right, bottom) => {
+    if (typeof window === "undefined") return { right, bottom };
+    const maxRight = Math.max(12, window.innerWidth - 104);
+    const maxBottom = Math.max(12, window.innerHeight - 116);
+    return {
+      right: Math.min(Math.max(12, right), maxRight),
+      bottom: Math.min(Math.max(12, bottom), maxBottom),
+    };
+  };
+
+  useEffect(() => {
+    const onResize = () => setFabPos((prev) => clampFabPos(prev.right, prev.bottom));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const handleFabPointerDown = (e) => {
+    if (e.button != null && e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origin = { ...fabPos };
+    let moved = false;
+    let latest = origin;
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      setDraggingFab(true);
+      latest = clampFabPos(origin.right - dx, origin.bottom - dy);
+      setFabPos(latest);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (moved) {
+        justDraggedRef.current = true;
+        setDraggingFab(false);
+        try {
+          window.localStorage.setItem(FAB_POS_KEY, JSON.stringify(latest));
+        } catch { /* ignore */ }
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
@@ -327,6 +394,10 @@ export default function ProviderAiFloatingWidget() {
   const runningBatch = runningBatchId ? batches.find((b) => b.id === runningBatchId) || null : null;
 
   const handleToggleFab = () => {
+    if (justDraggedRef.current) {
+      justDraggedRef.current = false;
+      return;
+    }
     setDrawerOpen((prev) => !prev);
   };
 
@@ -1181,16 +1252,22 @@ export default function ProviderAiFloatingWidget() {
         </section>
       )}
 
-      {/* Linh vật Robot AI chuyển động nổi gọn phía trên thanh thao tác đáy */}
+      {/* Linh vật Robot AI chuyển động — kéo thả tự do để không che nút thao tác */}
       {!drawerOpen && (
-        <div className="fixed bottom-20 right-4 z-[240] flex flex-col items-end">
+        <div
+          style={{ right: `${fabPos.right}px`, bottom: `${fabPos.bottom}px` }}
+          className="fixed z-[240] flex flex-col items-end touch-none select-none"
+        >
           <button
             type="button"
+            onPointerDown={handleFabPointerDown}
             onClick={handleToggleFab}
             aria-expanded={drawerOpen}
             aria-label="Mở Trợ lý AI Đối tác"
-            title={generating ? "AI đang tạo bản nháp tour…" : "Mở Trợ lý AI Đối tác"}
-            className="group relative flex flex-col items-center cursor-pointer focus:outline-none"
+            title={generating ? "AI đang tạo bản nháp tour… (Kéo để di chuyển)" : "Bấm để mở Trợ lý AI · Kéo để di chuyển"}
+            className={`group relative flex flex-col items-center focus:outline-none ${
+              draggingFab ? "cursor-grabbing scale-105" : "cursor-grab"
+            } transition-transform`}
           >
             <AnimatedGuideRobot size={76} />
             <span className="-mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-800 group-hover:bg-emerald-900 px-2.5 py-1 text-[11px] font-bold text-white shadow-md shadow-emerald-950/25 ring-2 ring-white transition">
