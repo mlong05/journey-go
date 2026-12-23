@@ -28,6 +28,26 @@ const metaCache = new Map();
 const localizedCache = new Map();
 const inFlightTourDetail = new Map();
 
+/** Cache hồ sơ `/auth/me` theo access token hiện tại (TTL 5 phút) để tránh gọi lặp khi chuyển trang. */
+const ME_CACHE_TTL_MS = 5 * 60_000;
+let meCache = { token: null, data: null, fetchedAt: 0, promise: null };
+
+function currentSessionToken() {
+  if (typeof window === "undefined") return null;
+  try {
+    const direct = localStorage.getItem("jg_access_token");
+    if (direct) return direct;
+    const auth = JSON.parse(localStorage.getItem("journey_go_auth") || "null");
+    return auth?.accessToken || auth?.token || null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearMeCache() {
+  meCache = { token: null, data: null, fetchedAt: 0, promise: null };
+}
+
 function recordTourSummary(tour, locale = getLocale()) {
   if (!tour) return;
   const id = String(tour.tourId ?? tour.id ?? "");
@@ -254,17 +274,45 @@ export const touristService = {
   },
 
   // ── Tài khoản ───────────────────────────────────────────────────────────────
-  async me() {
-    return data(await apiClient.get("/auth/me"));
+  async me({ force = false } = {}) {
+    const token = currentSessionToken();
+    const now = Date.now();
+    if (!force && token && meCache.token === token) {
+      if (meCache.data && now - meCache.fetchedAt < ME_CACHE_TTL_MS) {
+        return meCache.data;
+      }
+      if (meCache.promise) return meCache.promise;
+    }
+    const req = apiClient
+      .get("/auth/me")
+      .then((res) => {
+        const profile = data(res);
+        if (token) {
+          meCache = { token, data: profile, fetchedAt: Date.now(), promise: null };
+        }
+        return profile;
+      })
+      .catch((err) => {
+        if (meCache.promise === req) meCache.promise = null;
+        throw err;
+      });
+    if (token) {
+      meCache = { token, data: meCache.token === token ? meCache.data : null, fetchedAt: meCache.fetchedAt, promise: req };
+    }
+    return req;
   },
   /** body: { fullName, phone } */
   async updateProfile(body) {
-    return data(await apiClient.put("/auth/profile", body));
+    const res = data(await apiClient.put("/auth/profile", body));
+    clearMeCache();
+    return res;
   },
   async uploadAvatar(file) {
     const form = new FormData();
     form.append("file", file);
-    return data(await apiClient.upload("/auth/profile/avatar", form));
+    const res = data(await apiClient.upload("/auth/profile/avatar", form));
+    clearMeCache();
+    return res;
   },
   /** body: { currentPassword, newPassword, confirmPassword } */
   async changePassword(body) {
