@@ -2,6 +2,10 @@ server:
   port: ${PORT:8088}
   servlet:
     context-path: /
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,text/css,application/javascript
 
 spring:
   application:
@@ -37,7 +41,10 @@ spring:
       ddl-auto: update
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
+        default_batch_fetch_size: 32
+        jdbc:
+          batch_size: 32
     show-sql: false
     open-in-view: false
 
