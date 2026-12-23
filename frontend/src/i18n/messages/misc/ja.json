@@ -1,7 +1,6 @@
 {
   "misc.login.loading": "ログイン画面を読み込み中…",
   "misc.register.loading": "新規登録画面を読み込み中…",
-
   "misc.activate.errPasswordLength": "パスワードは8文字以上で入力してください。",
   "misc.activate.errPasswordMismatch": "確認用パスワードが一致しません。",
   "misc.activate.errGeneric": "パスワードを設定できませんでした。リンクの有効期限が切れているか、すでに使用されている可能性があります。",
@@ -22,35 +21,29 @@
   "misc.activate.passwordMatch": "パスワードが一致しています",
   "misc.activate.showPassword": "パスワードを表示",
   "misc.activate.hidePassword": "パスワードを隠す",
-
   "misc.carousel.viewHome": "ホームを見る",
   "misc.carousel.viewSlide": "{name}を表示",
   "misc.carousel.photoCredit": "写真: {author} · {license}",
-
   "misc.slide.thanhha.shortName": "体験",
   "misc.slide.thanhha.name": "クアンフーカウ線香村・ハノイ",
   "misc.slide.thanhha.tag": "伝統工芸の村",
   "misc.slide.thanhha.slogan": "職人の技が息づく村",
   "misc.slide.thanhha.subSlogan": "鮮やかな紅色の線香が咲く庭を歩き、百年続く職人の物語に耳を傾けよう。",
-
   "misc.slide.trangan.shortName": "チャンアン",
   "misc.slide.trangan.name": "チャンアン・ニンビン",
   "misc.slide.trangan.tag": "ユネスコ世界複合遺産",
   "misc.slide.trangan.slogan": "山紫水明の絶景",
   "misc.slide.trangan.subSlogan": "古都ホアルーの石灰岩の峰々と洞窟を、手漕ぎ舟でゆったり巡ります。",
-
   "misc.slide.hoian.shortName": "ホイアン",
   "misc.slide.hoian.name": "ホイアン旧市街・クアンナム",
   "misc.slide.hoian.tag": "ユネスコ世界文化遺産",
   "misc.slide.hoian.slogan": "灯りともる古都",
   "misc.slide.hoian.subSlogan": "夕暮れの旧市街を歩けば、幾百もの絹のランタンが一斉に輝き始めます。",
-
   "misc.slide.vanmieu.shortName": "文廟",
   "misc.slide.vanmieu.name": "文廟・国子監（ハノイ）",
   "misc.slide.vanmieu.tag": "国家特別遺跡",
   "misc.slide.vanmieu.slogan": "千年の文教の都",
   "misc.slide.vanmieu.subSlogan": "ベトナム初の大学を象徴する奎文閣（クエヴァンカック）。",
-
   "misc.role.admin.title": "管理者",
   "misc.role.admin.scope": "システム管理・運用",
   "misc.role.admin.desc": "システム全体・ユーザー・監査の管理権限",
@@ -67,15 +60,12 @@
   "misc.role.tourist.scopeFull": "名勝・文化遺産の探索",
   "misc.role.tourist.desc": "目的地を巡り、ミッションを達成してポイントを獲得",
   "misc.role.user": "ユーザー",
-
   "misc.feedback.registerSuccess": "登録が完了しました",
   "misc.feedback.loginSuccess": "ログインしました",
-
   "misc.logout.loading": "ログアウト中…",
   "misc.logout.success": "ログアウトしました",
   "misc.logout.connecting": "サーバーに接続してセッションを終了しています...",
   "misc.logout.safeMsg": "セッション情報は安全に保護されました。次の旅でまたお会いしましょう！",
-
   "misc.auth.loginFailed": "ログインに失敗しました",
   "misc.auth.googleLoginFailed": "Googleログインに失敗しました",
   "misc.auth.registerFailed": "登録に失敗しました",
@@ -116,7 +106,6 @@
   "misc.auth.registerNow": "今すぐ登録",
   "misc.auth.loginNow": "今すぐログイン",
   "misc.auth.footerCopyright": "JourneyGo Identity Service により保護 • バージョン 2.5",
-
   "misc.login.emailLabel": "メールアドレス",
   "misc.login.passwordLabel": "パスワード",
   "misc.login.hidePassword": "パスワードを隠す",
@@ -125,7 +114,6 @@
   "misc.login.forgotPassword": "パスワードをお忘れですか？",
   "misc.login.rememberMe": "この端末でログイン状態を保持する",
   "misc.login.submitting": "ログイン中...",
-
   "misc.reg.errNameRequired": "氏名を入力してください",
   "misc.reg.errNameShort": "氏名が短すぎます",
   "misc.reg.errNameInvalid": "氏名は文字とスペースのみ使用できます",
@@ -149,13 +137,11 @@
   "misc.reg.termsLink": "利用規約および遺産保護規定",
   "misc.reg.submitting": "アカウントを作成中...",
   "misc.reg.submit": "登録を完了する",
-
   "misc.social.or": "または",
   "misc.social.googleTitle": "Googleでログイン",
   "misc.social.enterprise": "法人アカウント",
   "misc.social.enterpriseTitle": "パートナー・法人アカウントでログイン",
   "misc.social.appleTitle": "Apple IDでログイン",
-
   "misc.forgot.errEmailEmpty": "アカウントのメールアドレスを入力してください。",
   "misc.forgot.errEmailInvalid": "メールアドレスの形式が正しくありません。ご確認ください。",
   "misc.forgot.errEmailNotRegistered": "このメールアドレスはJourneyGoに登録されていません。",
@@ -206,28 +192,24 @@
   "misc.forgot.passMismatch": "✕ パスワードが一致しません",
   "misc.forgot.resetting": "パスワードを再設定中...",
   "misc.forgot.resetSubmit": "パスワード再設定を完了",
-
   "misc.legacySlide.trangan.tag": "ユネスコ世界複合遺産",
   "misc.legacySlide.trangan.slogan": "旅に触れ、遺産をめぐる",
   "misc.legacySlide.trangan.subSlogan": "古都ホアルーに広がる雄大な自然と文化の景観群。",
   "misc.legacySlide.trangan.quote": "千年の歴史が息づき、人と手つかずの自然が調和する、山水画のような絶景の地。",
   "misc.legacySlide.trangan.statNumber": "3,500+ ha",
   "misc.legacySlide.trangan.statLabel": "厳格保護コアゾーン",
-
   "misc.legacySlide.hoian.name": "ホイアン旧市街・クアンナム",
   "misc.legacySlide.hoian.slogan": "ランタン輝く古の交易港",
   "misc.legacySlide.hoian.subSlogan": "17世紀の東洋と西洋の文化が交差する歴史的な街並み。",
   "misc.legacySlide.hoian.quote": "苔むした瓦屋根と古い街角のひとつひとつが、詩情豊かなホアイ川とともに生きた歴史を語ります。",
   "misc.legacySlide.hoian.statNumber": "400年以上",
   "misc.legacySlide.hoian.statLabel": "国際交易港の歴史",
-
   "misc.legacySlide.vanmieu.name": "文廟・国子監（ハノイ）",
   "misc.legacySlide.vanmieu.slogan": "千年の文教・学問の粋",
   "misc.legacySlide.vanmieu.subSlogan": "82基の進士題名碑を擁するベトナム最古の大学。",
   "misc.legacySlide.vanmieu.quote": "賢才は国家の元気であり、時代を超えてベトナムの繁栄を支え続ける力の源です。",
   "misc.legacySlide.vanmieu.statNumber": "82基の石碑",
   "misc.legacySlide.vanmieu.statLabel": "ユネスコ世界の記憶",
-
   "misc.authPage.brandSubtitle": "観光・遺産管理システム",
   "misc.authPage.loginFailedCheck": "ログインに失敗しました。入力内容をご確認ください。",
   "misc.authPage.loginFailedShort": "ログインに失敗しました。もう一度ご確認ください。",
@@ -263,5 +245,13 @@
   "misc.authPage.createMemberBtn": "会員アカウントを作成",
   "misc.authPage.orContinueWith": "または次で続ける",
   "misc.authPage.googleSyncToast": "Google OAuthはGoogle Consoleと同期中です。",
-  "misc.authPage.vneidToast": "VNeID本人確認機能は公共サービスポータルと連携中です。"
+  "misc.authPage.vneidToast": "VNeID本人確認機能は公共サービスポータルと連携中です。",
+  "misc.oauth2.missingCode": "URLにログインコードが見つかりません。もう一度ログインしてください。",
+  "misc.oauth2.exchangeError": "ログインを完了できませんでした。もう一度お試しください。",
+  "misc.oauth2.failedTitle": "ログインに失敗しました",
+  "misc.oauth2.backToLogin": "ログイン画面へ戻る",
+  "misc.oauth2.successTitle": "ログインに成功しました！",
+  "misc.oauth2.processingTitle": "ログインを完了しています…",
+  "misc.oauth2.redirectingDesc": "ページへ移動しています…",
+  "misc.oauth2.pleaseWaitDesc": "しばらくお待ちください。"
 }

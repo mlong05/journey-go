@@ -8,6 +8,7 @@ import { authService } from "@/features/auth/services/authService";
 import { persistAuthSession } from "@/features/auth/services/authSession";
 import { resolvePostLoginPath } from "@/services/authRedirect";
 import { ROUTES } from "@/constants/routes";
+import { useT } from "@/i18n";
 
 const AuthScreen = dynamic(
   () => import("@/features/auth").then((m) => m.AuthScreen),
@@ -27,6 +28,7 @@ const AuthScreen = dynamic(
  * ngay trên trang đăng nhập cho đến khi tải xong và chuyển vào trang đích.
  */
 function OAuth2RedirectOverlay() {
+  const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("processing"); // processing | success | error
@@ -49,9 +51,7 @@ function OAuth2RedirectOverlay() {
 
       if (!code) {
         setStatus("error");
-        setMessage(
-          "Không tìm thấy mã đăng nhập trong đường dẫn. Vui lòng đăng nhập lại.",
-        );
+        setMessage(t("misc.oauth2.missingCode"));
         return;
       }
 
@@ -74,28 +74,26 @@ function OAuth2RedirectOverlay() {
         setStatus("success");
         // Xoá mã khỏi thanh địa chỉ để không lưu lại trong history.
         if (typeof window !== "undefined") {
+          window.__jgLoggingOut = false;
           window.history.replaceState({}, "", window.location.pathname);
         }
 
-        // Giữ popup trên trang đăng nhập trong lúc thanh tiến trình chạy và trang đích tải xong.
+        // Chuyển trang ngay sau 1 nhịp vẽ ngắn để trang đích nạp song song thay vì khựng 1.25s.
         setTimeout(() => {
           router.replace(targetPath);
-        }, 1250);
+        }, 120);
       } catch (err) {
         setStatus("error");
-        setMessage(
-          err?.message ||
-            "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
-        );
+        setMessage(err?.message || t("misc.oauth2.exchangeError"));
       }
     };
 
     run();
-  }, [searchParams, router]);
+  }, [searchParams, router, t]);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm jg-backdrop-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 jg-backdrop-in"
       role="dialog"
       aria-modal="true"
     >
@@ -104,14 +102,14 @@ function OAuth2RedirectOverlay() {
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-8 ring-rose-100">
             <AlertTriangle size={28} />
           </div>
-          <h1 className="text-lg font-bold text-slate-900">Đăng nhập thất bại</h1>
+          <h1 className="text-lg font-bold text-slate-900">{t("misc.oauth2.failedTitle")}</h1>
           <p className="mt-2 text-sm text-slate-500">{message}</p>
           <button
             type="button"
             onClick={() => router.replace(ROUTES.LOGIN)}
             className="mt-6 inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
           >
-            Về trang đăng nhập
+            {t("misc.oauth2.backToLogin")}
           </button>
         </div>
       ) : (
@@ -133,18 +131,18 @@ function OAuth2RedirectOverlay() {
             </div>
           </div>
           <h1 className="text-lg font-extrabold text-slate-900">
-            {status === "success" ? "Đăng nhập thành công!" : "Đang hoàn tất đăng nhập…"}
+            {status === "success" ? t("misc.oauth2.successTitle") : t("misc.oauth2.processingTitle")}
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
             {status === "success"
-              ? "Đang chuyển tới trang của bạn..."
-              : "Vui lòng chờ trong giây lát."}
+              ? t("misc.oauth2.redirectingDesc")
+              : t("misc.oauth2.pleaseWaitDesc")}
           </p>
           {status === "success" && (
             <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full origin-left rounded-full bg-gradient-to-r from-emerald-600 to-teal-400"
-                style={{ animation: "jg-progress 1.25s ease-in-out forwards" }}
+                style={{ animation: "jg-progress 0.65s ease-out forwards" }}
               />
             </div>
           )}
