@@ -68,84 +68,92 @@ export default function ProviderFinanceWalletPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ví nội bộ</h1>
-        <p className="mt-1 text-sm text-slate-500">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
+      <div className="shrink-0">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">Ví nội bộ</h1>
+        <p className="mt-0.5 text-xs text-slate-500">
           Số dư phản ánh quyền lợi tài chính đã được ghi nhận, không đồng nghĩa tiền đã
           chuyển vào tài khoản ngân hàng.
         </p>
       </div>
 
       {(profileError || error) && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
           {profileError || error}
         </div>
       )}
 
       {/* ── Số dư ── */}
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-6 text-white shadow-lg">
-        <div className="flex items-center gap-2 text-white/80">
-          <Wallet size={16} />
-          <span className="text-xs font-medium tracking-wide">
-            Số dư hiện tại
-          </span>
+      <div className="shrink-0 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 px-5 py-4 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-white/80">
+              <Wallet size={15} />
+              <span className="text-xs font-medium tracking-wide">
+                Số dư hiện tại
+              </span>
+            </div>
+            <p className="mt-1 font-mono text-2xl sm:text-3xl font-bold tabular-nums">
+              {formatVND(wallet?.balance)}
+            </p>
+          </div>
+          <p className="text-xs text-white/80">
+            {wallet?.providerName || providerProfile?.providerName} · Ví #{wallet?.id ?? "—"}
+          </p>
         </div>
-        <p className="mt-2 font-mono text-3xl font-bold">
-          {formatVND(wallet?.balance)}
-        </p>
-        <p className="mt-2 text-xs text-white/75">
-          {wallet?.providerName || providerProfile?.providerName} · Ví #{wallet?.id ?? "—"}
-        </p>
       </div>
 
-      {/* ── Lịch sử giao dịch ── */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900">Lịch sử giao dịch</h2>
+      {/* ── Lịch sử giao dịch (khóa khung: tiêu đề + phân trang cố định, chỉ bảng tự cuộn) ── */}
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="shrink-0 border-b border-slate-100 px-5 py-3.5">
+          <h2 className="text-sm font-bold text-slate-900">Lịch sử giao dịch</h2>
+        </div>
 
         {transactions.length === 0 ? (
-          <p className="mt-6 text-center text-sm text-slate-400">
-            Chưa có giao dịch nào trong ví.
-          </p>
+          <div className="flex flex-1 items-center justify-center p-6">
+            <p className="text-sm text-slate-400">
+              Chưa có giao dịch nào trong ví.
+            </p>
+          </div>
         ) : (
-          <div className="mt-4 max-h-[420px] overflow-auto [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]">
-            <table className="w-full min-w-[640px] text-sm">
+          <div className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]">
+            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               {/* Sticky header — tiêu đề cột luôn nhìn thấy khi cuộn danh sách */}
               <thead className="sticky top-0 z-10">
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-[11px] tracking-wide text-slate-500">
-                  <th className="pb-2.5 pr-4 font-semibold">Loại</th>
-                  <th className="pb-2.5 pr-4 font-semibold">Thời điểm</th>
-                  <th className="pb-2.5 pr-4 font-semibold text-right">Số tiền</th>
-                  <th className="pb-2.5 pr-4 font-semibold text-right">Số dư trước</th>
-                  <th className="pb-2.5 font-semibold text-right">Số dư sau</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-2.5">Loại</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">Thời điểm</th>
+                  <th className="px-4 py-2.5 text-right whitespace-nowrap">Số tiền</th>
+                  <th className="px-4 py-2.5 text-right whitespace-nowrap">Số dư trước</th>
+                  <th className="px-5 py-2.5 text-right whitespace-nowrap">Số dư sau</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {transactions.map((t) => (
-                  <tr key={t.id} className="border-b border-slate-100 last:border-0">
-                    <td className="py-3 pr-4">
+                  <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3">
                       <span className="font-semibold text-slate-800">
                         {transactionLabel(t?.transactionType)}
                       </span>
                       {t?.note && (
-                        <p className="mt-0.5 text-[11px] text-slate-500">{t.note}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{t.note}</p>
                       )}
                     </td>
-                    <td className="py-3 pr-4 text-slate-600">
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-600 tabular-nums">
                       {formatDateTimeVN(t?.createdAt)}
                     </td>
                     <td
-                      className={`py-3 pr-4 text-right font-mono font-bold ${
+                      className={`px-4 py-3 text-right whitespace-nowrap font-mono font-bold tabular-nums ${
                         t?.direction === "CREDIT" ? "text-emerald-600" : "text-rose-600"
                       }`}
                     >
                       {t?.direction === "CREDIT" ? "+" : "-"}
                       {formatVND(t?.amount)}
                     </td>
-                    <td className="py-3 pr-4 text-right font-mono text-slate-600">
+                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono text-slate-600 tabular-nums">
                       {formatVND(t?.balanceBefore)}
                     </td>
-                    <td className="py-3 text-right font-mono font-bold text-slate-900">
+                    <td className="px-5 py-3 text-right whitespace-nowrap font-mono font-bold text-slate-900 tabular-nums">
                       {formatVND(t?.balanceAfter)}
                     </td>
                   </tr>
@@ -156,7 +164,7 @@ export default function ProviderFinanceWalletPage() {
         )}
 
         {totalElements > 0 && (
-          <div className="mt-5">
+          <div className="shrink-0">
             <PaginationBar
               page={page}
               totalPages={totalPages}
