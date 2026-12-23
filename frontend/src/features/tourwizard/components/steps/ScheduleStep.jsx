@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, CalendarCheck2, Lock, MapPin } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, CalendarCheck2, Lock, MapPin } from "lucide-react";
 import { issueFor } from "../../hooks/useTourDraft";
+import { parseItineraryEntries } from "../../itineraryFormat";
 import { Field, TextInput, TextArea } from "../FormKit";
 import { LIMITS } from "../../constants";
 import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
@@ -27,6 +28,28 @@ const weekdayMon0 = (y, m, d) => (new Date(y, m, d).getDay() + 6) % 7;
 
 const TIME_PRESETS = ["07:00", "07:30", "08:00", "08:30", "13:30"];
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Đọc giờ đầu tiên trong chuỗi (vd. "08:00", "8h30", "02:30 chiều", "08:00 – 09:30") thành số phút trong ngày. */
+function parseClockMinutes(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const m = s.match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  const lower = s.toLowerCase();
+  if (h < 12 && (lower.includes("chiều") || lower.includes("tối") || lower.includes("pm"))) {
+    h += 12;
+  } else if (h === 12 && (lower.includes("sáng") || lower.includes("am"))) {
+    h = 0;
+  }
+  return h * 60 + min;
+}
+
+function formatHHMM(minutes) {
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
 
 export default function ScheduleStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], onSave }) {
   const today = todayVN();
@@ -105,6 +128,22 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
   const infoErr = (f) => (shouldShow(f) ? issueFor(issues, "SCHEDULE", f) : null);
   const isStandardTime = !info.departureTime || HHMM_RE.test(info.departureTime.trim());
 
+  /** Cảnh báo nếu giờ khởi hành muộn hơn mốc giờ đầu tiên trong Lịch trình ngày 1. */
+  const firstItineraryTime = useMemo(() => {
+    const entries = parseItineraryEntries(tour.itinerary?.[0]?.content);
+    for (const entry of entries) {
+      const mins = parseClockMinutes(entry.time);
+      if (mins != null) return { mins, label: formatHHMM(mins) };
+    }
+    return null;
+  }, [tour.itinerary]);
+
+  const departureAfterFirstStop = useMemo(() => {
+    if (!firstItineraryTime) return false;
+    const depMins = parseClockMinutes(info.departureTime);
+    return depMins != null && depMins > firstItineraryTime.mins;
+  }, [info.departureTime, firstItineraryTime]);
+
   return (
     <div className="space-y-5">
       <section
@@ -155,6 +194,28 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
                     {t}
                   </button>
                 ))}
+              </div>
+            )}
+            {departureAfterFirstStop && firstItineraryTime && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                <span className="flex items-start gap-2 leading-relaxed">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+                  <span>
+                    Giờ khởi hành (<b>{info.departureTime.trim()}</b>) đang muộn hơn mốc giờ đầu tiên trong Lịch trình ngày 1 (<b>{firstItineraryTime.label}</b>). Vui lòng kiểm tra lại để tránh lệch giờ với du khách.
+                  </span>
+                </span>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => updateInfo({ departureTime: firstItineraryTime.label }, "departureTime")}
+                    className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer transition"
+                  >
+                    Đặt thành {firstItineraryTime.label}
+                  </button>
+                )}
               </div>
             )}
           </div>
