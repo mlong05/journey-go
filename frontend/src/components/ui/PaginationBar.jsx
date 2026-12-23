@@ -33,7 +33,16 @@ export default function PaginationBar({
 }) {
   const { t, locale } = useI18n();
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith("/admin");
+  // Đồng bộ màu nút trang đang chọn theo màu tab active trên Sidebar của từng vai trò.
+  const activePageCls = pathname?.startsWith("/admin")
+    ? "bg-rose-600 text-white border-rose-600"
+    : pathname?.startsWith("/moderator")
+      ? "bg-indigo-600 text-white border-indigo-600"
+      : pathname?.startsWith("/provider")
+        ? "bg-emerald-700 text-white border-emerald-700"
+        : pathname?.startsWith("/lawyer")
+          ? "bg-amber-700 text-white border-amber-700"
+          : "bg-slate-900 text-white border-slate-900";
   const resolvedUnit = unit ?? t("pagination.defaultUnit");
   const total = Math.max(Number(totalPages) || 0, 1);
   const current = Math.min(Math.max((Number(page) || 0) + 1, 1), total);
@@ -123,9 +132,7 @@ export default function PaginationBar({
               onClick={() => goTo(p)}
               className={`${pageBtn} ${
                 p === current
-                  ? isAdmin
-                    ? "bg-rose-600 text-white border-rose-600"
-                    : "bg-slate-900 text-white border-slate-900"
+                  ? activePageCls
                   : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
               }`}
               aria-current={p === current ? "page" : undefined}
