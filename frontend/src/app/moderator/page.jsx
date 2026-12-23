@@ -144,6 +144,7 @@ function formatAvgReview(hours) {
 
 export default function ModeratorDashboardPage() {
   const [loading, setLoading] = useState(true);
+  const [tabLoading, setTabLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState(false);
@@ -166,43 +167,79 @@ export default function ModeratorDashboardPage() {
     setReloadKey((k) => k + 1),
   );
 
+  // Theo dõi tab nào đã nạp cho phiên `reloadKey` hiện tại để chỉ tải tab đang mở.
+  const loadedTabsRef = React.useRef({ reloadKey: -1, tours: false, posts: false, reports: false });
+
+  // 1) Số liệu tổng quan theo khoảng thời gian (đổi range KHÔNG gọi lại các API hàng chờ).
   useEffect(() => {
     let alive = true;
-    async function load() {
+    async function loadStats() {
       if (reloadKey > 0) setRefreshing(true);
-      const empty = { items: [], total: 0 };
-      const [tourRes, statsRes, postRes, reportRes, commentRes] = await Promise.allSettled([
-        moderationService.getTourQueue({ size: 100 }),
-        dashboardService.getModerator(range, {
+      try {
+        const res = await dashboardService.getModerator(range, {
           from: customRange.from,
           to: customRange.to,
-        }),
-        communityModerationService.getPendingPosts({ size: ROWS_PER_TAB }),
-        communityModerationService.getReports({ status: "PENDING", size: ROWS_PER_TAB }),
-        communityModerationService.getCommentReports({ status: "PENDING", size: ROWS_PER_TAB }),
-      ]);
-      if (!alive) return;
-
-      setTours(tourRes.status === "fulfilled" ? extractArray(tourRes.value) : []);
-      if (statsRes.status === "fulfilled") {
-        setStats(statsRes.value);
+        });
+        if (!alive) return;
+        setStats(res);
         setStatsError(false);
-      } else {
-        console.error("[Moderator Dashboard] Stats error:", statsRes.reason);
+      } catch (err) {
+        if (!alive) return;
+        console.error("[Moderator Dashboard] Stats error:", err);
         setStatsError(true);
+      } finally {
+        if (alive) {
+          setUpdatedAt(new Date());
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
-      setPosts(postRes.status === "fulfilled" ? postRes.value : empty);
-      setPostReports(reportRes.status === "fulfilled" ? reportRes.value : empty);
-      setCommentReports(commentRes.status === "fulfilled" ? commentRes.value : empty);
-      setUpdatedAt(new Date());
-      setLoading(false);
-      setRefreshing(false);
     }
-    load();
+    loadStats();
     return () => {
       alive = false;
     };
   }, [reloadKey, range, customRange]);
+
+  // 2) Lazy-load hàng chờ theo tab đang mở — không tải trước các tab ẩn khi vừa login.
+  useEffect(() => {
+    if (loadedTabsRef.current.reloadKey !== reloadKey) {
+      loadedTabsRef.current = { reloadKey, tours: false, posts: false, reports: false };
+    }
+    if (loadedTabsRef.current[tab]) return undefined;
+
+    let alive = true;
+    async function loadActiveTab() {
+      setTabLoading(true);
+      const empty = { items: [], total: 0 };
+      try {
+        if (tab === "tours") {
+          const tourRes = await moderationService.getTourQueue({ size: 100 }).catch(() => []);
+          if (!alive) return;
+          setTours(extractArray(tourRes));
+        } else if (tab === "posts") {
+          const postRes = await communityModerationService.getPendingPosts({ size: ROWS_PER_TAB }).catch(() => empty);
+          if (!alive) return;
+          setPosts(postRes || empty);
+        } else {
+          const [reportRes, commentRes] = await Promise.allSettled([
+            communityModerationService.getReports({ status: "PENDING", size: ROWS_PER_TAB }),
+            communityModerationService.getCommentReports({ status: "PENDING", size: ROWS_PER_TAB }),
+          ]);
+          if (!alive) return;
+          setPostReports(reportRes.status === "fulfilled" ? reportRes.value : empty);
+          setCommentReports(commentRes.status === "fulfilled" ? commentRes.value : empty);
+        }
+        loadedTabsRef.current[tab] = true;
+      } finally {
+        if (alive) setTabLoading(false);
+      }
+    }
+    loadActiveTab();
+    return () => {
+      alive = false;
+    };
+  }, [tab, reloadKey]);
 
   /* ── Số liệu tổng hợp ─────────────────────────────────────────────── */
   const sortedTours = useMemo(
@@ -214,11 +251,23 @@ export default function ModeratorDashboardPage() {
     [posts.items, sortOrder],
   );
 
+  const compByLabel = useMemo(() => {
+    const map = new Map();
+    for (const item of stats?.queueComposition || []) {
+      if (item?.label) map.set(item.label, Number(item.value ?? 0));
+    }
+    return map;
+  }, [stats?.queueComposition]);
+
   const tourCount = stats?.pending?.tours ?? tours.length;
   const postCount = stats?.pendingPosts ?? posts.total;
-  const postReportCount = stats?.pendingReports ?? postReports.total;
-  const commentReportCount = commentReports.total;
-  const reportCount = postReportCount + commentReportCount;
+  const postReportCount = compByLabel.has("Báo cáo bài viết")
+    ? compByLabel.get("Báo cáo bài viết")
+    : postReports.total;
+  const commentReportCount = compByLabel.has("Báo cáo bình luận")
+    ? compByLabel.get("Báo cáo bình luận")
+    : commentReports.total;
+  const reportCount = stats?.pendingReports ?? (postReportCount + commentReportCount);
   const decidedToday = stats?.decidedToday ?? 0;
   const approvedToday = stats?.approvedToday ?? 0;
   const rejectedToday = Math.max(0, decidedToday - approvedToday);
@@ -485,7 +534,7 @@ export default function ModeratorDashboardPage() {
 
           {/* Vùng DUY NHẤT có thanh cuộn của trang */}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]">
-            {loading ? (
+            {loading || tabLoading ? (
               <div className="flex h-60 items-center justify-center text-xs text-slate-400">
                 <RefreshCw size={14} className="mr-2 animate-spin" />
                 Đang tải hàng chờ...
