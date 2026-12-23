@@ -12,6 +12,7 @@ import { TOUR_STATUS, REVIEW_CRITERIA, CRITERIA_MIN_TO_APPROVE, REJECTION_REASON
 import { tourReviewService } from "../services/tourReviewService";
 import FlaggableBlock, { ReviewNotesContext, anchorId } from "./FlaggableBlock";
 import CustomerPreview from "./CustomerPreview";
+import { ModeratorAiReviewDrawer } from "@/features/moderatorai";
 import { formatDateTimeVN } from "@/lib/money";
 
 /** Chuẩn thời gian CHUNG: "14:19 15/11/2026" (giờ Việt Nam). */
@@ -182,6 +183,7 @@ export default function TourReviewScreen({ tourId }) {
   const [actionError, setActionError] = useState("");
   const [done, setDone] = useState(null);
   const [activeSection, setActiveSection] = useState("BASIC_INFO");
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const scrollRef = useRef(null);
   const { confirm, confirmDialog } = useConfirm();
 
@@ -205,6 +207,7 @@ export default function TourReviewScreen({ tourId }) {
       setOtherReason("");
       setActionError("");
       setTab("content");
+      setAiDrawerOpen(false);
     };
   }, [done]);
 
@@ -361,6 +364,21 @@ export default function TourReviewScreen({ tourId }) {
     <ReviewNotesContext.Provider value={notesCtx}>
       {confirmDialog}
       {done && <DecisionNotice kind={done} onDone={() => router.push(AFTER_DECISION_HREF)} />}
+      <ModeratorAiReviewDrawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        tour={tour}
+        canEdit={pending}
+        existingNotes={notes}
+        onApplyCriteria={(nextCriteria) => setCriteria(nextCriteria)}
+        onAddFlagNote={(n) => notesCtx.addNote(n)}
+        onJumpToIssue={(issue) => scrollTo(issue)}
+        onApplyGeneralNote={(text) => setGeneralNote(text)}
+        onApplyRejectionReasons={(codes) => {
+          setRejectMode(true);
+          setReasons(codes);
+        }}
+      />
       {/* 2 cột cuộn độc lập. Trái: thanh tab + mục lục đứng yên, tiêu đề/banner cuộn cùng nội dung để tối đa vùng đọc. Phải: cột tổng hợp / xem trước đứng yên. */}
       <div className={`flex-1 min-h-0 h-full grid grid-cols-1 xl:grid-cols-[1fr_360px] xl:grid-rows-[minmax(0,1fr)] gap-4 overflow-y-auto xl:overflow-hidden ${SCROLL}`}>
         <div className="min-w-0 xl:min-h-0 xl:h-full flex flex-col gap-2.5">
@@ -379,6 +397,22 @@ export default function TourReviewScreen({ tourId }) {
                   <Icon size={13} />{l}
                 </button>
               ))}
+            </div>
+            <div className="ml-auto flex flex-col items-end">
+              <button
+                type="button"
+                onClick={() => setAiDrawerOpen((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs ${
+                  aiDrawerOpen
+                    ? "border-indigo-600 bg-indigo-600 text-white"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                }`}
+              >
+                <Sparkles size={13} /> Trợ lý AI kiểm duyệt
+              </button>
+              <span className="mt-0.5 text-[10px] font-medium text-slate-500">
+                Hỗ trợ rà soát &amp; đánh giá sơ bộ
+              </span>
             </div>
           </div>
 
