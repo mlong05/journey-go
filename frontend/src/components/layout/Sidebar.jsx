@@ -191,23 +191,6 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* Thẻ định danh không gian làm việc theo vai trò (thuần chữ, không lạm dụng icon) */}
-        {isWide && (
-          <div className="px-3 pt-3.5 pb-1 shrink-0">
-            <div className={`rounded-xl border px-3 py-2.5 ${theme.bannerBox}`}>
-              <div className="flex items-center gap-2">
-                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${theme.dot}`} />
-                <span className={`text-[11px] font-bold uppercase tracking-wider truncate ${theme.bannerTitleCls}`}>
-                  {theme.bannerTitle}
-                </span>
-              </div>
-              <p className={`mt-0.5 text-[11px] leading-snug truncate ${theme.bannerSubCls}`}>
-                {theme.bannerSub}
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* Menu */}
         <nav
           className={`flex-1 min-h-0 py-3 overflow-y-auto overflow-x-hidden [scrollbar-width:thin] ${
