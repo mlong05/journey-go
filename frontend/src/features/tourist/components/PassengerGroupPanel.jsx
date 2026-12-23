@@ -195,7 +195,7 @@ export default function PassengerGroupPanel({ booking, isOwner, hasOpenRefund = 
           return;
         }
         if (normId && seenIds.has(normId)) {
-          setError(`Số CCCD / Hộ chiếu "${normId}" bị trùng trong danh sách hành khách của đơn.`);
+          setError(t("checkout.group.errDuplicateIdentity", { id: normId }));
           return;
         }
         if (normId) seenIds.add(normId);
