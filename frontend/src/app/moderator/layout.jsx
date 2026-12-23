@@ -9,6 +9,7 @@ import {
   Route,
   GitMerge,
   Star,
+  KeyRound,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -68,6 +69,14 @@ const MODERATOR_NAV_ITEMS = [
     href: "/moderator/history",
     icon: History,
     group: "Giám sát",
+    badge: null,
+  },
+  {
+    id: "ai-settings",
+    label: "Cấu hình AI",
+    href: "/moderator/ai-settings",
+    icon: KeyRound,
+    group: "Cài đặt",
     badge: null,
   },
 ];
