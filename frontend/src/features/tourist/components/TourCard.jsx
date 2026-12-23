@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { isPlainClick, transitionNavigate } from "../navigation";
 import { Clock, MapPin, CalendarDays, ImageOff, Star } from "lucide-react";
 import { durationLabel, shortDate, vnd } from "../utils";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { useI18n } from "@/i18n";
 
 /** Tên chuyển trang của ảnh bìa: trùng với ảnh lớn ở trang chi tiết ⇒ ảnh "phóng" sang trang mới. */
@@ -56,7 +57,7 @@ export default function TourCard({ tour, badge }) {
     <article className="group grid h-full min-w-0 grid-cols-[112px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 ease-out hover:-translate-y-1 hover:border-slate-300 hover:shadow-[0_14px_34px_rgba(16,32,29,0.12)] active:translate-y-0 active:scale-[0.99] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex sm:flex-col">
       <Link href={href} onClick={open} className="relative block h-full min-h-[128px] overflow-hidden bg-slate-100 sm:aspect-[16/10] sm:h-auto sm:min-h-0 sm:shrink-0" tabIndex={-1} aria-hidden="true">
         {cover ? (
-          <img ref={imgRef} src={cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transition-none" />
+          <img ref={imgRef} src={optimizeImageUrl(cover, 640)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transition-none" />
         ) : (
           <span className="absolute inset-0 grid place-items-center text-slate-300"><ImageOff size={28} /></span>
         )}

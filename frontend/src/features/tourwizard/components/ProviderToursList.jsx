@@ -14,6 +14,7 @@ import { providerTourService } from "../services/providerTourService";
 import TourImportDialog from "./TourImportDialog";
 import { TOUR_STATUS, TOUR_STATUS_ORDER, CONTENT_EDITABLE } from "../constants";
 import { formatDateTimeVN } from "@/lib/money";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { useProviderAi, AiTourBadge } from "@/features/providerai";
 
 /** Chuẩn thời gian CHUNG: "14:19 15/11/2026" (giờ Việt Nam). */
@@ -231,7 +232,7 @@ export default function ProviderToursList() {
                     <div className="w-14 h-10 rounded-lg overflow-hidden bg-slate-100 shrink-0 flex items-center justify-center">
                       {t.coverImageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={t.coverImageUrl} alt="" className="w-full h-full object-cover" />
+                        <img src={optimizeImageUrl(t.coverImageUrl, 160)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                       ) : <ImageOff size={16} className="text-slate-300" />}
                     </div>
                     <div className="min-w-0">

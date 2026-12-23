@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { PaymentCountdown, usePendingBooking } from "./PendingBooking";
 import { ROUTES } from "@/constants/routes";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import TouristShell from "./TouristShell";
 import { touristService, getTourPreview } from "../services/touristService";
 import { tourCoverTransition } from "./TourCard";
@@ -151,7 +152,7 @@ function Gallery({ cover, album = [], title, tourId }) {
       {/* Cùng tên chuyển trang với ảnh bìa trên thẻ ⇒ ảnh thẻ "phóng" thành ảnh này */}
       {/* Máy tính: cao tối đa (màn hình − header − tên tour) để ảnh nằm trọn khi vừa mở trang */}
       <div className="relative aspect-[16/9] overflow-hidden rounded-3xl bg-slate-100 lg:aspect-auto lg:h-[clamp(260px,calc(100dvh-23rem),560px)]" style={{ viewTransitionName: tourCoverTransition(tourId), viewTransitionClass: "morph" }}>
-        <img key={main} src={main} alt={title} className={`h-full w-full object-cover ${active >= 0 ? "jg-fade-in" : ""}`} />
+        <img key={main} src={optimizeImageUrl(main, 1280)} alt={title} decoding="async" className={`h-full w-full object-cover ${active >= 0 ? "jg-fade-in" : ""}`} />
         {active >= 0 && cover && (
           <button type="button" onClick={() => setActive(-1)}
             className="jg-press absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">{t("tour.viewCover")}</button>
@@ -162,7 +163,7 @@ function Gallery({ cover, album = [], title, tourId }) {
           {thumbs.map((src, i) => (
             <button key={src} type="button" onClick={() => setActive(i === active ? -1 : i)} aria-label={t("tour.photoAlt", { index: i + 1 })} aria-pressed={i === active}
               className={`aspect-[4/3] overflow-hidden rounded-xl border-2 transition duration-200 active:scale-95 cursor-pointer ${i === active ? "border-teal-600" : "border-transparent opacity-80 hover:-translate-y-0.5 hover:opacity-100"}`}>
-              <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <img src={optimizeImageUrl(src, 240)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
             </button>
           ))}
         </div>
@@ -603,11 +604,11 @@ function CommunityPosts({ tourId }) {
           const media = p.mediaList?.find((m) => String(m.mediaType || "").toUpperCase().startsWith("IMAGE")) || p.mediaList?.[0];
           return (
             <li key={p.id} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200">
-              {media?.mediaUrl && <img src={media.mediaUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />}
+              {media?.mediaUrl && <img src={optimizeImageUrl(media.mediaUrl, 640)} alt="" loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />}
               <div className="p-3.5">
                 <div className="flex items-center gap-2">
                   {p.authorAvatarUrl
-                    ? <img src={p.authorAvatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+                    ? <img src={optimizeImageUrl(p.authorAvatarUrl, 96)} alt="" loading="lazy" decoding="async" className="h-7 w-7 rounded-full object-cover" />
                     : <span className="grid h-7 w-7 place-items-center rounded-full bg-teal-700 text-[11px] font-bold text-white">{String(p.authorName || "?").trim().split(/\s+/).pop()?.[0]}</span>}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-bold text-slate-900">{p.authorName}</span>
@@ -753,7 +754,7 @@ export default function TourDetailScreen({ tourId }) {
                   {tour.stops.map((s) => (
                     <li key={s.id} className="grid grid-cols-1 gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
                       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-100">
-                        {s.imageUrl && <img src={s.imageUrl} alt={s.name} loading="lazy" className="h-full w-full object-cover" />}
+                        {s.imageUrl && <img src={optimizeImageUrl(s.imageUrl, 480)} alt={s.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                         <span className="absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-teal-700 text-xs font-extrabold text-white">{s.sequenceOrder}</span>
                       </div>
                       <div className="min-w-0">
