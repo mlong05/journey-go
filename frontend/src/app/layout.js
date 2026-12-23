@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { Geist, Geist_Mono, Inter, Plus_Jakarta_Sans, Dancing_Script } from "next/font/google";
 import LocaleSync from "@/components/common/LocaleSync";
 import SessionHeartbeat from "@/components/common/SessionHeartbeat";
 import "./globals.css";
@@ -37,6 +37,20 @@ const inter = Inter({
   display: "swap",
 });
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin", "latin-ext", "vietnamese"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
+
+const dancingScript = Dancing_Script({
+  variable: "--font-script",
+  subsets: ["latin", "latin-ext", "vietnamese"],
+  weight: ["600", "700"],
+  display: "swap",
+});
+
 export const metadata = {
   title: "Journey Go - Nền tảng Du lịch & Di sản Việt Nam",
   description: "Cổng thông tin, số hóa điểm đến và quản trị du lịch di sản Việt Nam.",
@@ -51,7 +65,7 @@ export default function RootLayout({ children }) {
       // BIS chèn thuộc tính bis_skin_checked="1" vào DOM và phá vỡ hydration của React.
       // Đặt attribute này trên <html> giúp BIS bỏ qua toàn bộ trang.
       data-bisskin="disabled"
-      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} font-sans h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${plusJakartaSans.variable} ${dancingScript.variable} font-sans h-full antialiased`}
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <Suspense fallback={null}>
