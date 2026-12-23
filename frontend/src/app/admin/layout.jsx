@@ -333,12 +333,11 @@ function AdminLayoutInner({ children }) {
             }
           >
             <div
-              key={pathname}
-              className={`jg-page-enter ${
+              className={
                 isScrollLockedPage
                   ? "w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col overflow-hidden"
                   : "w-full max-w-[1600px] mx-auto space-y-6 pb-8"
-              }`}
+              }
             >
               {children}
             </div>

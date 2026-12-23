@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { hasLocalSession, pingSession, SESSION_PING_INTERVAL_MS } from "@/services/sessionService";
 
 /** Các trang đăng nhập — không cần heartbeat (chưa có phiên). */
 const AUTH_PATHS = ["/login", "/register", "/auth", "/activate", "/oauth2"];
+/** Giãn cách tối thiểu giữa 2 lần ping liên tiếp do focus/visibility (tránh spam khi chuyển tab/click). */
+const MIN_PING_GAP_MS = 10_000;
 
 const isAuthPath = (path) =>
   AUTH_PATHS.some((p) => path === p || path?.startsWith(`${p}/`) || path?.startsWith(`${p}?`));
@@ -13,58 +15,62 @@ const isAuthPath = (path) =>
 /**
  * ⚠️ SECURITY (SESSION-01): heartbeat giám sát phiên đăng nhập.
  *
- * <p>Gọi {@code GET /session/ping} định kỳ (mặc định 30 giây) và mỗi khi tab được
- * focus lại. Nếu phiên đã bị thu hồi (tài khoản đăng nhập ở nơi khác) ⇒ backend trả
- * 401 kèm header {@code X-Session-Revoked: true} ⇒ {@code apiClient} xoá phiên cục bộ
- * và chuyển người dùng về {@code /login?reason=revoked} — KHÔNG cần reload trang.
+ * <p>Gọi {@code GET /session/ping} định kỳ (mặc định 30 giây) và khi tab được
+ * focus lại (có tiết lưu tránh gọi dày đặc mỗi lần đổi route). Nếu phiên đã bị thu hồi
+ * (tài khoản đăng nhập ở nơi khác) ⇒ backend trả 401 kèm header {@code X-Session-Revoked: true}
+ * ⇒ {@code apiClient} xoá phiên cục bộ và chuyển về {@code /login?reason=revoked}.
  */
 export default function SessionHeartbeat() {
   const pathname = usePathname();
+  const authPathRef = useRef(isAuthPath(pathname));
+  const lastPingAtRef = useRef(0);
 
   useEffect(() => {
-    if (isAuthPath(pathname)) return undefined;
-    if (!hasLocalSession()) return undefined;
+    authPathRef.current = isAuthPath(pathname);
+  }, [pathname]);
 
+  useEffect(() => {
     let stopped = false;
-    let timer = null;
 
-    const check = () => {
-      if (stopped) return;
+    const check = ({ force = false } = {}) => {
+      if (stopped || authPathRef.current) return;
       // Phiên đã bị xoá cục bộ (đăng xuất / bị đá) ⇒ không cần hỏi nữa.
       if (!hasLocalSession()) return;
-      if (document.visibilityState === "visible") {
-        // Lỗi (mạng, 500…) bị `apiClient` xử lý: nếu 401 + X-Session-Revoked ⇒ tự
-        // chuyển về trang đăng nhập. Lỗi khác chỉ bỏ qua, không spam console.
-        pingSession().catch(() => {});
-      }
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!force && now - lastPingAtRef.current < MIN_PING_GAP_MS) return;
+      lastPingAtRef.current = now;
+      pingSession().catch(() => {});
     };
 
-    // Kiểm tra ngay khi vào trang + định kỳ.
+    // Kiểm tra 1 lần khi mở app + định kỳ 30 giây (không khởi động lại theo mỗi lần đổi pathname).
     check();
-    timer = setInterval(check, SESSION_PING_INTERVAL_MS);
+    const timer = setInterval(() => check(), SESSION_PING_INTERVAL_MS);
 
-    // Người dùng quay lại tab (sau khi đăng nhập ở nơi khác) ⇒ kiểm tra ngay.
     const onVisible = () => {
       if (document.visibilityState === "visible") check();
     };
     document.addEventListener("visibilitychange", onVisible);
 
-    // Click lại vào cửa sổ trình duyệt (tab vẫn visible) ⇒ kiểm tra ngay.
     const onFocus = () => check();
     window.addEventListener("focus", onFocus);
 
-    // Đồng bộ giữa các tab: tab khác vừa đăng nhập ⇒ kiểm tra ngay.
-    const onStorage = () => check();
+    // Đồng bộ giữa các tab: chỉ ping ngay khi key liên quan phiên đăng nhập thay đổi.
+    const onStorage = (e) => {
+      if (!e?.key || e.key === "jg_access_token" || e.key === "journey_go_auth") {
+        check({ force: true });
+      }
+    };
     window.addEventListener("storage", onStorage);
 
     return () => {
       stopped = true;
-      if (timer) clearInterval(timer);
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("storage", onStorage);
     };
-  }, [pathname]);
+  }, []);
 
   return null;
 }
