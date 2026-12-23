@@ -158,7 +158,7 @@ export function TouristHeader() {
   return (
     <header className={`sticky top-0 z-40 border-b transition-[background-color,box-shadow,border-color] duration-300 ${scrolled
       ? "border-slate-200 bg-white shadow-[0_6px_20px_rgba(16,32,29,0.10)]"
-      : "border-slate-200/80 bg-white/95 backdrop-blur"}`} style={{ viewTransitionName: "site-header" }}>
+      : "border-slate-200/80 bg-white"}`} style={{ viewTransitionName: "site-header" }}>
       <LogoutModal {...logoutModal} />
       {/* Bố cục: logo bám góc trái ngoài cùng · điều hướng căn giữa theo trục viewport ·
           đăng nhập / đăng ký bám góc phải ngoài cùng.

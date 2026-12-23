@@ -96,7 +96,7 @@ export default function OverviewHeader({
   };
 
   return (
-    <header className="sticky top-[-12px] sm:top-[-16px] lg:top-[-20px] z-30 -mx-3 sm:-mx-4 lg:-mx-5 -mt-3 sm:-mt-4 lg:-mt-5 px-3 sm:px-4 lg:px-5 pt-3 sm:pt-4 lg:pt-5 pb-3 bg-slate-50/90 backdrop-blur-md border-b border-slate-200/70">
+    <header className="sticky top-[-12px] sm:top-[-16px] lg:top-[-20px] z-30 -mx-3 sm:-mx-4 lg:-mx-5 -mt-3 sm:-mt-4 lg:-mt-5 px-3 sm:px-4 lg:px-5 pt-3 sm:pt-4 lg:pt-5 pb-3 bg-slate-50/98 border-b border-slate-200/80">
       {/* ── Hàng chính: tiêu đề + bộ lọc ── */}
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="min-w-0">

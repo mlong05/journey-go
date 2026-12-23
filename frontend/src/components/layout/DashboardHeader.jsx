@@ -46,7 +46,7 @@ export default function DashboardHeader({
   const theme = HEADER_THEMES[role] || HEADER_THEMES.admin;
 
   return (
-    <header className={`relative h-16 shrink-0 w-full backdrop-blur ${theme.surface} px-4 sm:px-6 flex items-center justify-between gap-4 z-30`}>
+    <header className={`relative h-16 shrink-0 w-full ${theme.surface} px-4 sm:px-6 flex items-center justify-between gap-4 z-30`}>
       {/* Đường viền nhấn mảnh trên đỉnh giúp phân biệt ngay 3 không gian làm việc */}
       <div className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${theme.topAccent}`} aria-hidden="true" />
 
