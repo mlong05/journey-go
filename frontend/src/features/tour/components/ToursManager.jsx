@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Layers,
   ShieldCheck,
+  ImageOff,
 } from "lucide-react";
 import { PageHeader, KpiTile } from "@/components/dashboard/DashboardUI";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -929,6 +930,23 @@ export default function ToursManager({
 
                     {/* Cột 1: Tour */}
                     <div className="col-span-12 md:col-span-1 flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openTourPrimary(tour)}
+                        aria-label={`Xem ${tour.title || "tour"}`}
+                        className="w-14 h-10 rounded-lg overflow-hidden bg-slate-100 shrink-0 flex items-center justify-center cursor-pointer ring-1 ring-slate-200/70 hover:ring-teal-400 transition"
+                      >
+                        {tour.coverImageUrl || tour.tourCoverImageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={tour.coverImageUrl || tour.tourCoverImageUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImageOff size={16} className="text-slate-300" />
+                        )}
+                      </button>
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-bold text-slate-900 truncate">
                           <button
