@@ -66,7 +66,7 @@ export default function TourCard({ tour, badge }) {
         </span>
         {tour.visibility === "SPECIFIC_USER" ? (
           <span className="absolute right-2 top-2 max-w-[55%] truncate rounded-full bg-teal-700 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[11.5px]">
-            Tour riêng của bạn
+            {t("tour.privateTourBadge")}
           </span>
         ) : (
           badge && <span className="absolute right-2 top-2 max-w-[45%] truncate rounded-full bg-orange-600 px-2 py-0.5 text-[11px] font-bold text-white sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[11.5px]">{badge}</span>

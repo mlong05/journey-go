@@ -61,5 +61,13 @@
   "tour.policyCancellation": "キャンセル",
   "tour.policyRefund": "返金",
   "tour.policyForceMajeure": "不可抗力",
-  "tour.policyContact": "お問い合わせ"
+  "tour.policyContact": "お問い合わせ",
+  "tour.privateTourBadge": "あなた専用のプライベートツアー",
+  "tour.slotSoldOut": "申し訳ありません。この出発日は現在満席です。",
+  "tour.slotOnlyRemaining": "申し訳ありません。このツアーの残り枠は {remaining} 名様のみです。",
+  "tour.slotOr": "または",
+  "tour.slotNonSlotFallback": "座席不要のゲスト",
+  "tour.slotCompanionLimit": "大人1名につき同伴できる{label}は最大1名までです（現在、大人{adults}名を選択中）。",
+  "tour.closeNoticeAria": "通知を閉じる",
+  "tour.errLoadAvailability": "出発スケジュールを読み込めませんでした。"
 }
