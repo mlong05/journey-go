@@ -222,12 +222,12 @@ export default function CommunityPostScreen({ postId }) {
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-teal-800">
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <CornerDownRight size={13} className="shrink-0" />
-                    Đang trả lời <b className="font-bold">{replyingTo.authorName}</b>
+                    {t("community.replyingTo")} <b className="font-bold">{replyingTo.authorName}</b>
                   </span>
                   <button
                     type="button"
                     onClick={() => setReplyingTo(null)}
-                    aria-label="Hủy trả lời"
+                    aria-label={t("community.cancelReplyAria")}
                     className="grid h-5 w-5 shrink-0 cursor-pointer place-items-center rounded-full text-teal-700 hover:bg-teal-100"
                   >
                     <X size={12} />
@@ -247,7 +247,7 @@ export default function CommunityPostScreen({ postId }) {
                   rows={2}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder={replyingTo ? `Trả lời ${replyingTo.authorName}...` : t("community.commentPlaceholder")}
+                  placeholder={replyingTo ? t("community.replyPlaceholder", { name: replyingTo.authorName }) : t("community.commentPlaceholder")}
                   className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
                 />
                 <button

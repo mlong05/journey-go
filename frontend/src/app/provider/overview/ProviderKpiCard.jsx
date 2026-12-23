@@ -113,7 +113,7 @@ export default function ProviderKpiCard({
       {href && (
         <Link
           href={href}
-          className="inline-flex items-center gap-1 text-[10.5px] font-bold text-indigo-600 transition-colors hover:text-indigo-700"
+          className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700 transition-colors hover:text-emerald-800"
         >
           {hrefLabel}
           <ArrowUpRight size={11} />

@@ -141,5 +141,19 @@
   "trips.invDefaultPassenger": "hành khách",
   "trips.invConfirmTourBtn": "Xác nhận tham gia tour",
   "trips.invUnusable": "Lời mời này đã hết hạn hoặc không còn hiệu lực.",
-  "trips.invPreviewNotice": "Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi"
+  "trips.invPreviewNotice": "Đang chờ xác nhận. Hãy bấm \"Xác nhận tham gia\" để được tham gia chuyến đi",
+  "trips.refundDuplicate": "Hoàn thanh toán trùng · {status}",
+  "trips.refundLateNoCapacity": "Hoàn tiền hết chỗ · {status}",
+  "trips.voucherDiscount": "Giảm giá voucher",
+  "trips.noteForPartner": "Ghi chú cho đối tác",
+  "trips.invConfirmSuccessPopup": "Đã chọn xác nhận tham gia tour \"{title}\" thành công!",
+  "trips.invCancelConfirmPopup": "Đã hủy thao tác xác nhận lời mời tour \"{title}\".",
+  "trips.invModalTitle": "Xác nhận tham gia tour",
+  "trips.invModalSubtitle": "Vui lòng kiểm tra trước khi đồng ý",
+  "trips.invModalCloseAria": "Đóng",
+  "trips.invModalQuestion": "Bạn có đồng ý xác nhận tham gia tour này để liên kết với đơn và theo dõi chuyến đi không?",
+  "trips.invModalConfirmBtn": "Đồng ý xác nhận",
+  "trips.invPopupAcceptedTitle": "Đã chọn xác nhận",
+  "trips.invPopupCancelledTitle": "Đã hủy",
+  "trips.invPopupCloseAria": "Đóng thông báo"
 }

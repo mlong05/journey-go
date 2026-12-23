@@ -455,5 +455,14 @@
   "home.errorPage.retry": "Thử lại",
   "home.notFound.title": "Không tìm thấy trang",
   "home.notFound.desc": "Trang bạn đang tìm kiếm có thể đã bị xóa, thay đổi tên hoặc tạm thời không khả dụng.",
-  "home.notFound.backHome": "Trở về trang chủ"
+  "home.notFound.backHome": "Trở về trang chủ",
+  "home.payment.NEEDS_REFUND.title": "Đã nhận thanh toán — cần đối soát hoàn tiền",
+  "home.payment.NEEDS_REFUND.text": "Giao dịch đã được trừ tiền nhưng không thể áp dụng cho đơn (đơn đã hết chỗ hoặc bị thanh toán trùng). Hệ thống đã tạo yêu cầu hoàn tiền tự động.",
+  "home.payment.pollTimeoutNotice": "Hệ thống chưa nhận được phản hồi cuối từ cổng thanh toán sau 2 phút. Bạn có thể bấm kiểm tra lại hoặc xem chi tiết đơn.",
+  "home.payment.checkAgain": "Kiểm tra lại",
+  "home.payment.retryPaymentNow": "Thanh toán lại ngay",
+  "home.payment.trackRefund": "Theo dõi hoàn tiền",
+  "home.payment.errCheckStatus": "Không thể kiểm tra lại trạng thái thanh toán lúc này.",
+  "home.payment.errNoVnpayUrl": "Không nhận được đường dẫn thanh toán VNPay.",
+  "home.payment.errInitRetry": "Không thể khởi tạo thanh toán lại."
 }

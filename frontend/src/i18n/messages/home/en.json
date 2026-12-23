@@ -482,5 +482,14 @@
   "home.errorPage.retry": "Try again",
   "home.notFound.title": "Page not found",
   "home.notFound.desc": "The page you are looking for may have been removed, renamed, or is temporarily unavailable.",
-  "home.notFound.backHome": "Back to home"
+  "home.notFound.backHome": "Back to home",
+  "home.payment.NEEDS_REFUND.title": "Payment received — refund reconciliation needed",
+  "home.payment.NEEDS_REFUND.text": "Your card was charged, but the payment could not be applied to this booking (sold out or duplicate payment). An automatic refund request has been created.",
+  "home.payment.pollTimeoutNotice": "We haven't received the final confirmation from the payment gateway after 2 minutes. You can check again or view your booking details.",
+  "home.payment.checkAgain": "Check again",
+  "home.payment.retryPaymentNow": "Pay again now",
+  "home.payment.trackRefund": "Track refund",
+  "home.payment.errCheckStatus": "Unable to recheck payment status right now.",
+  "home.payment.errNoVnpayUrl": "Could not retrieve the VNPay payment link.",
+  "home.payment.errInitRetry": "Could not restart payment."
 }

@@ -210,8 +210,10 @@ export default function ModeratorHistoryPage() {
             <button
               key={key}
               onClick={() => switchKind(key)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
-                kind === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
+                kind === key
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-900"
               }`}
             >
               {value.label}
@@ -221,7 +223,7 @@ export default function ModeratorHistoryPage() {
         <select
           value={decision}
           onChange={(e) => setDecision(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
         >
           {decisionOptions.map(({ key, label }) => (
             <option key={key} value={key}>
@@ -235,7 +237,7 @@ export default function ModeratorHistoryPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Tìm theo tên ${cfg.label.toLowerCase()} hoặc người duyệt`}
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
           />
         </label>
       </div>
@@ -268,7 +270,7 @@ export default function ModeratorHistoryPage() {
                     key={`${kind}-${r.id ?? cfg.id(r)}-${r.reviewedAt ?? r.createdAt ?? ""}`}
                     onClick={() => open(r)}
                     className={`cursor-pointer transition-colors ${
-                      isSelected ? "bg-teal-50/60" : "hover:bg-slate-50/70"
+                      isSelected ? "bg-indigo-50/60" : "hover:bg-slate-50/70"
                     }`}
                   >
                     <td className="px-4 py-3 font-semibold text-slate-900">{cfg.name(r) || `#${cfg.id(r)}`}</td>
@@ -288,14 +290,14 @@ export default function ModeratorHistoryPage() {
                         }}
                         className={`group/btn inline-flex h-8 min-w-[118px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-all cursor-pointer ${
                           isSelected
-                            ? "border-teal-600 bg-teal-600 text-white shadow-xs"
-                            : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-teal-300 hover:bg-teal-50/70 hover:text-teal-800"
+                            ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                            : "border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-800"
                         }`}
                       >
                         <Eye
                           size={14}
                           className={`shrink-0 transition-colors ${
-                            isSelected ? "text-white" : "text-slate-400 group-hover/btn:text-teal-700"
+                            isSelected ? "text-white" : "text-slate-400 group-hover/btn:text-indigo-700"
                           }`}
                         />
                         <span>{isSelected ? "Đang xem" : "Xem lịch sử"}</span>
@@ -337,12 +339,12 @@ export default function ModeratorHistoryPage() {
               ) : timeline.length === 0 ? (
                 <p className="mt-2 text-slate-500">Không có bản ghi lịch sử.</p>
               ) : (
-                <ol className="mt-3 space-y-3 border-l-2 border-slate-200 pl-4">
+                <ol className="mt-3 space-y-3 border-l-2 border-indigo-200 pl-4">
                   {[...timeline]
                     .sort((a, b) => new Date(a.createdAt ?? 0) - new Date(b.createdAt ?? 0))
                     .map((h, i) => (
                       <li key={i} className="relative">
-                        <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-slate-400" />
+                        <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-indigo-500" />
                         <p className="font-semibold text-slate-800">
                           {ACTION_LABEL[h.action] ?? h.action}
                           {h.actorName ? ` · ${h.actorName}` : ""}
@@ -360,7 +362,7 @@ export default function ModeratorHistoryPage() {
             </>
           ) : (
             <div className="py-6 text-center space-y-2">
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                 <History size={18} />
               </div>
               <p className="font-semibold text-slate-700">Chưa chọn hồ sơ</p>

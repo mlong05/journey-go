@@ -143,7 +143,7 @@ export default function TourDetailDrawer({ tour, onClose }) {
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/provider/tours/${tour.tourId}/edit`}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11.5px] font-bold text-white transition-colors hover:bg-indigo-700"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-[11.5px] font-bold text-white transition-colors hover:bg-emerald-800"
             >
               <Route size={13} />
               Sửa tour

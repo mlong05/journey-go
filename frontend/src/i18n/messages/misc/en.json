@@ -1,7 +1,6 @@
 {
   "misc.login.loading": "Loading sign-in portal…",
   "misc.register.loading": "Loading sign-up portal…",
-
   "misc.activate.errPasswordLength": "Password must be at least 8 characters.",
   "misc.activate.errPasswordMismatch": "Confirmation password does not match.",
   "misc.activate.errGeneric": "Unable to set password. The link may have expired or already been used.",
@@ -22,35 +21,29 @@
   "misc.activate.passwordMatch": "Passwords match",
   "misc.activate.showPassword": "Show password",
   "misc.activate.hidePassword": "Hide password",
-
   "misc.carousel.viewHome": "Back to home",
   "misc.carousel.viewSlide": "View {name}",
   "misc.carousel.photoCredit": "Photo: {author} · {license}",
-
   "misc.slide.thanhha.shortName": "Explore",
   "misc.slide.thanhha.name": "Quang Phu Cau Incense Village - Hanoi",
   "misc.slide.thanhha.tag": "Traditional Craft Village",
   "misc.slide.thanhha.slogan": "Soul of Vietnamese Craft",
   "misc.slide.thanhha.subSlogan": "Walk among vibrant crimson incense courtyards and hear local artisans share a century-old craft.",
-
   "misc.slide.trangan.shortName": "Trang An",
   "misc.slide.trangan.name": "Trang An - Ninh Binh",
   "misc.slide.trangan.tag": "UNESCO World Cultural & Natural Heritage",
   "misc.slide.trangan.slogan": "Majestic Rivers & Karsts",
   "misc.slide.trangan.subSlogan": "Glide by sampan through limestone peaks and caves in the ancient capital of Hoa Lu.",
-
   "misc.slide.hoian.shortName": "Hoi An",
   "misc.slide.hoian.name": "Hoi An Ancient Town - Quang Nam",
   "misc.slide.hoian.tag": "UNESCO World Cultural Heritage",
   "misc.slide.hoian.slogan": "Lantern-Lit Old Town",
   "misc.slide.hoian.subSlogan": "Stroll the ancient streets at dusk as hundreds of silk lanterns light up the evening.",
-
   "misc.slide.vanmieu.shortName": "Van Mieu",
   "misc.slide.vanmieu.name": "Temple of Literature, Hanoi",
   "misc.slide.vanmieu.tag": "Special National Monument",
   "misc.slide.vanmieu.slogan": "A Thousand Years of Learning",
   "misc.slide.vanmieu.subSlogan": "Khue Van Cac Pavilion, the emblem of Vietnam's first national university.",
-
   "misc.role.admin.title": "Administrator",
   "misc.role.admin.scope": "System administration & operations",
   "misc.role.admin.desc": "Full control over system settings, users, and audits",
@@ -67,15 +60,12 @@
   "misc.role.tourist.scopeFull": "Discover landmarks & cultural heritage",
   "misc.role.tourist.desc": "Explore destinations, complete quests, and earn reward points",
   "misc.role.user": "User",
-
   "misc.feedback.registerSuccess": "Registration successful",
   "misc.feedback.loginSuccess": "Signed in successfully",
-
   "misc.logout.loading": "Signing out…",
   "misc.logout.success": "Signed out successfully",
   "misc.logout.connecting": "Connecting to server and ending your session...",
   "misc.logout.safeMsg": "Your session data has been safely cleared. See you on your next heritage journey!",
-
   "misc.auth.loginFailed": "Sign in failed",
   "misc.auth.googleLoginFailed": "Google sign-in failed",
   "misc.auth.registerFailed": "Registration failed",
@@ -116,7 +106,6 @@
   "misc.auth.registerNow": "Sign up now",
   "misc.auth.loginNow": "Sign in now",
   "misc.auth.footerCopyright": "Protected by JourneyGo Identity Service • Version 2.5",
-
   "misc.login.emailLabel": "Email address",
   "misc.login.passwordLabel": "Password",
   "misc.login.hidePassword": "Hide password",
@@ -125,7 +114,6 @@
   "misc.login.forgotPassword": "Forgot password?",
   "misc.login.rememberMe": "Keep me signed in on this device",
   "misc.login.submitting": "Signing in...",
-
   "misc.reg.errNameRequired": "Please enter your full name",
   "misc.reg.errNameShort": "Full name is too short",
   "misc.reg.errNameInvalid": "Full name can only contain letters and spaces",
@@ -149,13 +137,11 @@
   "misc.reg.termsLink": "Terms of Service & Heritage Policy",
   "misc.reg.submitting": "Creating account...",
   "misc.reg.submit": "Complete registration",
-
   "misc.social.or": "OR",
   "misc.social.googleTitle": "Sign in with Google",
   "misc.social.enterprise": "Enterprise",
   "misc.social.enterpriseTitle": "Sign in with Partner & Enterprise account",
   "misc.social.appleTitle": "Sign in with Apple ID",
-
   "misc.forgot.errEmailEmpty": "Please enter your account email address.",
   "misc.forgot.errEmailInvalid": "Invalid email format. Please check and try again.",
   "misc.forgot.errEmailNotRegistered": "This email is not registered on JourneyGo.",
@@ -206,28 +192,24 @@
   "misc.forgot.passMismatch": "✕ Passwords do not match",
   "misc.forgot.resetting": "Resetting password...",
   "misc.forgot.resetSubmit": "Complete password reset",
-
   "misc.legacySlide.trangan.tag": "UNESCO Mixed World Heritage",
   "misc.legacySlide.trangan.slogan": "Touch the Journey - Discover Heritage",
   "misc.legacySlide.trangan.subSlogan": "A majestic natural and cultural landscape complex in the ancient capital of Hoa Lu.",
   "misc.legacySlide.trangan.quote": "Where millennia of history meet pristine nature, creating a timeless masterpiece of mountains and rivers.",
   "misc.legacySlide.trangan.statNumber": "3,500+ ha",
   "misc.legacySlide.trangan.statLabel": "Strictly protected core zone",
-
   "misc.legacySlide.hoian.name": "Hoi An Ancient Town - Quang Nam",
   "misc.legacySlide.hoian.slogan": "Glowing Lanterns - Historic Trading Port",
   "misc.legacySlide.hoian.subSlogan": "Historic architecture blending 17th-century Asian and European cultural heritage.",
   "misc.legacySlide.hoian.quote": "Every moss-covered roof and ancient street corner tells a living story along the poetic Hoai River.",
   "misc.legacySlide.hoian.statNumber": "400+ years",
   "misc.legacySlide.hoian.statLabel": "International trading port history",
-
   "misc.legacySlide.vanmieu.name": "Temple of Literature - Hanoi",
   "misc.legacySlide.vanmieu.slogan": "Millennia of Culture - Essence of Learning",
   "misc.legacySlide.vanmieu.subSlogan": "Vietnam's first university, home to 82 renowned doctoral stelae.",
   "misc.legacySlide.vanmieu.quote": "Virtuous and talented people are the vital energy of the nation, sustaining Vietnam's strength across generations.",
   "misc.legacySlide.vanmieu.statNumber": "82 Stelae",
   "misc.legacySlide.vanmieu.statLabel": "UNESCO Memory of the World",
-
   "misc.authPage.brandSubtitle": "Tourism & Heritage Management",
   "misc.authPage.loginFailedCheck": "Sign in failed. Please check your credentials.",
   "misc.authPage.loginFailedShort": "Sign in failed. Please check and try again.",
@@ -263,5 +245,13 @@
   "misc.authPage.createMemberBtn": "Create member account",
   "misc.authPage.orContinueWith": "Or continue with",
   "misc.authPage.googleSyncToast": "Google OAuth is syncing with Google Console.",
-  "misc.authPage.vneidToast": "VNeID identity verification is connecting to the National Public Service Portal."
+  "misc.authPage.vneidToast": "VNeID identity verification is connecting to the National Public Service Portal.",
+  "misc.oauth2.missingCode": "Login code not found in the URL. Please sign in again.",
+  "misc.oauth2.exchangeError": "Could not complete sign-in. Please try again.",
+  "misc.oauth2.failedTitle": "Sign-in failed",
+  "misc.oauth2.backToLogin": "Back to sign in",
+  "misc.oauth2.successTitle": "Signed in successfully!",
+  "misc.oauth2.processingTitle": "Completing sign-in…",
+  "misc.oauth2.redirectingDesc": "Redirecting to your page...",
+  "misc.oauth2.pleaseWaitDesc": "Please wait a moment."
 }

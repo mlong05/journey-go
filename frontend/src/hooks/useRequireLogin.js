@@ -75,6 +75,8 @@ export function useRequireLogin(options = {}) {
 
   useEffect(() => {
     if (!ready) return;
+    // Đang đăng xuất chủ động ⇒ để LogoutModal hoàn tất rồi chuyển thẳng sang /login, không đá kèm ?reason=required.
+    if (typeof window !== "undefined" && window.__jgLoggingOut) return;
     if (!hasToken) {
       redirectToLogin("required");
       return;

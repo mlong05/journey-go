@@ -1,7 +1,6 @@
 {
   "misc.login.loading": "Đang tải cổng đăng nhập…",
   "misc.register.loading": "Đang tải cổng đăng ký…",
-
   "misc.activate.errPasswordLength": "Mật khẩu phải có ít nhất 8 ký tự.",
   "misc.activate.errPasswordMismatch": "Mật khẩu xác nhận không khớp.",
   "misc.activate.errGeneric": "Không thể thiết lập mật khẩu. Link có thể đã hết hạn hoặc đã được sử dụng.",
@@ -22,35 +21,29 @@
   "misc.activate.passwordMatch": "Mật khẩu xác nhận khớp",
   "misc.activate.showPassword": "Hiện mật khẩu",
   "misc.activate.hidePassword": "Ẩn mật khẩu",
-
   "misc.carousel.viewHome": "Xem trang chủ",
   "misc.carousel.viewSlide": "Xem {name}",
   "misc.carousel.photoCredit": "Ảnh: {author} · {license}",
-
   "misc.slide.thanhha.shortName": "Khám Phá",
   "misc.slide.thanhha.name": "Làng hương Quảng Phú Cầu - Hà Nội",
   "misc.slide.thanhha.tag": "Làng nghề truyền thống",
   "misc.slide.thanhha.slogan": "Hồn Việt Làng Nghề",
   "misc.slide.thanhha.subSlogan": "Dạo bước giữa sân phơi hương rực sắc đỏ, lắng nghe người thợ kể chuyện nghề trăm năm.",
-
   "misc.slide.trangan.shortName": "Tràng An",
   "misc.slide.trangan.name": "Tràng An - Ninh Bình",
   "misc.slide.trangan.tag": "Di sản Văn hoá & Thiên nhiên Thế giới",
   "misc.slide.trangan.slogan": "Sơn Thuỷ Hữu Tình",
   "misc.slide.trangan.subSlogan": "Ngồi thuyền nan len giữa núi đá vôi và hang động nơi cố đô Hoa Lư.",
-
   "misc.slide.hoian.shortName": "Hội An",
   "misc.slide.hoian.name": "Phố cổ Hội An - Quảng Nam",
   "misc.slide.hoian.tag": "Di sản Văn hoá Thế giới",
   "misc.slide.hoian.slogan": "Phố Cổ Lên Đèn",
   "misc.slide.hoian.subSlogan": "Dạo phố cổ khi hoàng hôn buông, hàng trăm đèn lồng lụa cùng thắp sáng.",
-
   "misc.slide.vanmieu.shortName": "Văn Miếu",
   "misc.slide.vanmieu.name": "Văn Miếu - Quốc Tử Giám, Hà Nội",
   "misc.slide.vanmieu.tag": "Di tích Quốc gia Đặc biệt",
   "misc.slide.vanmieu.slogan": "Ngàn Năm Văn Hiến",
   "misc.slide.vanmieu.subSlogan": "Khuê Văn Các, biểu tượng của trường đại học đầu tiên của Việt Nam.",
-
   "misc.role.admin.title": "Quản trị viên",
   "misc.role.admin.scope": "Quản trị hệ thống & vận hành",
   "misc.role.admin.desc": "Toàn quyền quản trị hệ thống, người dùng và kiểm toán",
@@ -67,15 +60,12 @@
   "misc.role.tourist.scopeFull": "Khám phá danh lam thắng cảnh & di sản",
   "misc.role.tourist.desc": "Khám phá điểm đến, hoàn thành nhiệm vụ và tích lũy điểm thưởng",
   "misc.role.user": "Người dùng",
-
   "misc.feedback.registerSuccess": "Đăng ký thành công",
   "misc.feedback.loginSuccess": "Đăng nhập thành công",
-
   "misc.logout.loading": "Đang đăng xuất…",
   "misc.logout.success": "Đăng xuất thành công",
   "misc.logout.connecting": "Đang kết nối API và kết thúc phiên làm việc...",
   "misc.logout.safeMsg": "Dữ liệu phiên làm việc của bạn đã được bảo vệ an toàn. Hẹn gặp lại bạn trên các hành trình di sản tiếp theo!",
-
   "misc.auth.loginFailed": "Đăng nhập thất bại",
   "misc.auth.googleLoginFailed": "Đăng nhập Google thất bại",
   "misc.auth.registerFailed": "Đăng ký thất bại",
@@ -116,7 +106,6 @@
   "misc.auth.registerNow": "Đăng ký ngay",
   "misc.auth.loginNow": "Đăng nhập ngay",
   "misc.auth.footerCopyright": "Bảo hộ bởi JourneyGo Identity Service • Phiên bản 2.5",
-
   "misc.login.emailLabel": "Email đăng nhập",
   "misc.login.passwordLabel": "Mật khẩu",
   "misc.login.hidePassword": "Ẩn mật khẩu",
@@ -125,7 +114,6 @@
   "misc.login.forgotPassword": "Quên mật khẩu?",
   "misc.login.rememberMe": "Ghi nhớ phiên đăng nhập trên thiết bị",
   "misc.login.submitting": "Đang đăng nhập...",
-
   "misc.reg.errNameRequired": "Vui lòng nhập họ và tên",
   "misc.reg.errNameShort": "Họ và tên quá ngắn",
   "misc.reg.errNameInvalid": "Họ và tên chỉ gồm chữ cái và khoảng trắng",
@@ -149,13 +137,11 @@
   "misc.reg.termsLink": "Điều khoản dịch vụ & Quy chế di sản",
   "misc.reg.submitting": "Đang khởi tạo tài khoản...",
   "misc.reg.submit": "Hoàn tất đăng ký",
-
   "misc.social.or": "HOẶC",
   "misc.social.googleTitle": "Đăng nhập với Google",
   "misc.social.enterprise": "Doanh nghiệp",
   "misc.social.enterpriseTitle": "Đăng nhập tài khoản Đối tác & Doanh nghiệp",
   "misc.social.appleTitle": "Đăng nhập với Apple ID",
-
   "misc.forgot.errEmailEmpty": "Vui lòng nhập địa chỉ email tài khoản của bạn.",
   "misc.forgot.errEmailInvalid": "Định dạng email không hợp lệ. Vui lòng kiểm tra lại.",
   "misc.forgot.errEmailNotRegistered": "Email này chưa được đăng ký trong hệ thống JourneyGo.",
@@ -206,28 +192,24 @@
   "misc.forgot.passMismatch": "✕ Chưa trùng khớp",
   "misc.forgot.resetting": "Đang đặt lại mật khẩu...",
   "misc.forgot.resetSubmit": "Hoàn tất đặt lại mật khẩu",
-
   "misc.legacySlide.trangan.tag": "Di sản Kép Thế giới UNESCO",
   "misc.legacySlide.trangan.slogan": "Chạm vào Hành trình - Khám phá Di sản",
   "misc.legacySlide.trangan.subSlogan": "Quần thể danh thắng thiên nhiên & văn hoá kỳ vĩ giữa lòng cố đô Hoa Lư.",
   "misc.legacySlide.trangan.quote": "Nơi hội tụ trầm tích lịch sử ngàn năm, kết nối con người với thiên nhiên nguyên sơ, tạo tác nên tuyệt phẩm sơn thủy hữu tình.",
   "misc.legacySlide.trangan.statNumber": "3,500+ ha",
   "misc.legacySlide.trangan.statLabel": "Vùng lõi bảo tồn nghiêm ngặt",
-
   "misc.legacySlide.hoian.name": "Phố Cổ Hội An - Quảng Nam",
   "misc.legacySlide.hoian.slogan": "Lung linh Đèn lồng - Dấu ấn Thương cảng",
   "misc.legacySlide.hoian.subSlogan": "Không gian kiến trúc cổ kính giao thoa tinh hoa văn hóa Á - Âu thế kỷ XVII.",
   "misc.legacySlide.hoian.quote": "Mỗi mái ngói rêu phong, mỗi góc phố cổ là một câu chuyện lịch sử sống động trường tồn cùng dòng sông Hoài thơ mộng.",
   "misc.legacySlide.hoian.statNumber": "400+ năm",
   "misc.legacySlide.hoian.statLabel": "Lịch sử thương cảng quốc tế",
-
   "misc.legacySlide.vanmieu.name": "Văn Miếu Quốc Tử Giám - Hà Nội",
   "misc.legacySlide.vanmieu.slogan": "Ngàn năm Văn hiến - Tinh hoa Đạo học",
   "misc.legacySlide.vanmieu.subSlogan": "Trường đại học đầu tiên của Việt Nam, nơi lưu giữ 82 bia tiến sĩ trứ danh.",
   "misc.legacySlide.vanmieu.quote": "Hiền tài là nguyên khí quốc gia, cội nguồn sức mạnh và hưng thịnh của dân tộc Việt Nam qua bao thăng trầm thời đại.",
   "misc.legacySlide.vanmieu.statNumber": "82 Bia",
   "misc.legacySlide.vanmieu.statLabel": "Di sản Tư liệu Thế giới UNESCO",
-
   "misc.authPage.brandSubtitle": "Quản Trị Du Lịch & Di Sản",
   "misc.authPage.loginFailedCheck": "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.",
   "misc.authPage.loginFailedShort": "Đăng nhập thất bại. Vui lòng kiểm tra lại.",
@@ -263,5 +245,13 @@
   "misc.authPage.createMemberBtn": "Tạo tài khoản thành viên",
   "misc.authPage.orContinueWith": "Hoặc tiếp tục với",
   "misc.authPage.googleSyncToast": "Tính năng Google OAuth đang đồng bộ với Google Console.",
-  "misc.authPage.vneidToast": "Tính năng xác thực Định danh VNeID đang kết nối Cổng Dịch vụ công."
+  "misc.authPage.vneidToast": "Tính năng xác thực Định danh VNeID đang kết nối Cổng Dịch vụ công.",
+  "misc.oauth2.missingCode": "Không tìm thấy mã đăng nhập trong đường dẫn. Vui lòng đăng nhập lại.",
+  "misc.oauth2.exchangeError": "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
+  "misc.oauth2.failedTitle": "Đăng nhập thất bại",
+  "misc.oauth2.backToLogin": "Về trang đăng nhập",
+  "misc.oauth2.successTitle": "Đăng nhập thành công!",
+  "misc.oauth2.processingTitle": "Đang hoàn tất đăng nhập…",
+  "misc.oauth2.redirectingDesc": "Đang chuyển tới trang của bạn...",
+  "misc.oauth2.pleaseWaitDesc": "Vui lòng chờ trong giây lát."
 }

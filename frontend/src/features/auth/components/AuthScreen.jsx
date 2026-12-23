@@ -213,6 +213,7 @@ export default function AuthScreen({ initialTab = "login" }) {
       };
 
       if (typeof window !== "undefined") {
+        window.__jgLoggingOut = false;
         localStorage.setItem("journey_go_auth", JSON.stringify(authSession));
         if (accessToken) {
           localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN || "jg_access_token", accessToken);
@@ -238,10 +239,11 @@ export default function AuthScreen({ initialTab = "login" }) {
         redirectPath: targetPath,
       });
 
-      // Giữ popup mở ngay trên trang đăng nhập cho đến khi trang đích tải xong và thay thế màn hình.
+      // Chuyển trang ngay sau 1 nhịp vẽ ngắn (~120ms) để trang đích nạp song song trong lúc hộp thông báo đang hiện,
+      // thay vì chờ cứng 1.25s rồi mới bắt đầu gọi router.push gây cảm giác khựng lâu.
       setTimeout(() => {
-        router.push(targetPath);
-      }, 1250);
+        router.replace(targetPath);
+      }, 120);
     } catch (err) {
       console.error("[Login Error]", err);
       const errMsg = translateAuthError(

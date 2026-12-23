@@ -79,5 +79,13 @@
   "tour.policyCancellation": "Cancellation",
   "tour.policyRefund": "Refunds",
   "tour.policyForceMajeure": "Force majeure",
-  "tour.policyContact": "Contact"
+  "tour.policyContact": "Contact",
+  "tour.privateTourBadge": "Your private tour",
+  "tour.slotSoldOut": "Sorry, this departure date is currently sold out.",
+  "tour.slotOnlyRemaining": "Sorry, only {remaining} seat(s) remain for this tour.",
+  "tour.slotOr": " or ",
+  "tour.slotNonSlotFallback": "non-seat guest",
+  "tour.slotCompanionLimit": "Each adult may accompany at most 1 {label} (currently {adults} adult(s) selected).",
+  "tour.closeNoticeAria": "Dismiss notice",
+  "tour.errLoadAvailability": "Could not load departure schedule."
 }

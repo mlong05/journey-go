@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2, RefreshCw, Search, ShieldCheck, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/DashboardUI";
 import PaginationBar from "@/components/ui/PaginationBar";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { PAGE_SIZE } from "@/lib/pagination";
 import tourReviewService from "../services/tourReviewService";
 import { StarDisplay } from "./StarRating";
@@ -119,7 +120,7 @@ export default function ModeratorTourReviewsScreen() {
             <select
               value={ratingFilter}
               onChange={(e) => { setPage(0); setRatingFilter(e.target.value); }}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500"
             >
               <option value="">Tất cả số sao</option>
               {[5, 4, 3, 2, 1].map((s) => (
@@ -141,7 +142,7 @@ export default function ModeratorTourReviewsScreen() {
                   className="w-56 rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-indigo-500"
                 />
               </div>
-              <button type="submit" className="cursor-pointer rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">
+              <button type="submit" className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors">
                 Tìm
               </button>
             </form>
@@ -217,7 +218,7 @@ export default function ModeratorTourReviewsScreen() {
               {r.imageUrls?.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {r.imageUrls.map((src, i) => (
-                    <img key={src + i} src={src} alt="" className="h-16 w-16 rounded-lg border border-slate-200 object-cover" />
+                    <img key={src + i} src={optimizeImageUrl(src, 160)} alt="" loading="lazy" decoding="async" className="h-16 w-16 rounded-lg border border-slate-200 object-cover" />
                   ))}
                 </div>
               )}

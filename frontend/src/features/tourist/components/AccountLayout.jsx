@@ -47,7 +47,7 @@ export const ACCOUNT_GROUPS = [
   {
     titleKey: "account.groupContact",
     items: [
-      { href: ROUTES.ACCOUNT_TOUR_REQUESTS, label: "Tour theo nhu cầu", labelKey: "nav.tourRequests", Icon: Route, match: (p) => p.startsWith("/account/requests") },
+      { href: ROUTES.ACCOUNT_TOUR_REQUESTS, labelKey: "nav.tourRequests", Icon: Route, match: (p) => p.startsWith("/account/requests") },
       { href: ROUTES.ACCOUNT_AI_GUIDE, labelKey: "merge.nav.aiGuide", Icon: Bot, match: (p) => p.startsWith("/account/ai-guide") },
       { href: ROUTES.ACCOUNT_MESSAGES, labelKey: "account.providerMessages", Icon: MessageCircle, match: (p) => p.startsWith("/account/messages"), badge: "unread" },
       { href: ROUTES.ACCOUNT_NOTIFICATIONS, labelKey: "notif.title", Icon: Bell, match: (p) => p.startsWith("/account/notifications"), badge: "notifications" },

@@ -291,14 +291,12 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
 
     if (delta > 0) {
       if (!chosen || remaining <= 0) {
-        showSlotNotice("Rất tiếc, ngày khởi hành này hiện đã hết chỗ nhận đặt.");
+        showSlotNotice(t("tour.slotSoldOut"));
         return;
       }
       if (countsSlot) {
         if (seats >= remaining) {
-          showSlotNotice(
-            `Rất tiếc, tour hiện tại số chỗ còn nhận chỉ còn: ${remaining} chỗ`,
-          );
+          showSlotNotice(t("tour.slotOnlyRemaining", { remaining }));
           return;
         }
       } else {
@@ -306,9 +304,12 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
         // Nếu đối tác đã tick "Tính slot" thì loại khách đó trừ thẳng vào số chỗ còn nhận, không áp quy tắc kèm theo Người lớn.
         const adults = effectiveCounts.ADULT || 0;
         if (nonSlotTotal >= adults) {
-          const nonSlotLabels = nonSlotItems.map((x) => x.label).filter(Boolean).join(" hoặc ");
+          const nonSlotLabels = nonSlotItems.map((x) => x.label).filter(Boolean).join(t("tour.slotOr"));
           showSlotNotice(
-            `Mỗi Người lớn chỉ được kèm tối đa 1 ${nonSlotLabels || priceItem?.label || "khách không tính suất"} (hiện đang chọn ${adults} Người lớn).`,
+            t("tour.slotCompanionLimit", {
+              label: nonSlotLabels || priceItem?.label || t("tour.slotNonSlotFallback"),
+              adults,
+            }),
           );
           return;
         }
@@ -543,7 +544,7 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
           <button
             type="button"
             onClick={() => setSlotNotice(null)}
-            aria-label="Đóng thông báo"
+            aria-label={t("tour.closeNoticeAria")}
             className="ml-1 shrink-0 cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X size={14} />
@@ -650,7 +651,7 @@ export default function TourDetailScreen({ tourId }) {
       touristService.tourDetail(tourId),
       touristService.availability(tourId).then(
         (d) => ({ ok: true, data: d }),
-        (err) => ({ ok: false, error: err?.message || "Không tải được lịch khởi hành." })
+        (err) => ({ ok: false, error: err?.message || translate(getLocale(), "tour.errLoadAvailability") })
       ),
     ])
       // Chỉ mở đặt từ ngày mai: bỏ ngày hôm nay (và ngày đã qua) khỏi danh sách chọn.

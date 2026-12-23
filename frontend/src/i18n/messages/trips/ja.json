@@ -141,5 +141,19 @@
   "trips.invDefaultPassenger": "参加者",
   "trips.invConfirmTourBtn": "ツアーへの参加を承認",
   "trips.invUnusable": "この招待は期限切れ、または無効になっています。",
-  "trips.invPreviewNotice": "承認待ちです。「参加を承認」をタップして旅程に参加してください"
+  "trips.invPreviewNotice": "承認待ちです。「参加を承認」をタップして旅程に参加してください",
+  "trips.refundDuplicate": "重複決済の返金・{status}",
+  "trips.refundLateNoCapacity": "満席による返金・{status}",
+  "trips.voucherDiscount": "クーポン割引",
+  "trips.noteForPartner": "パートナーへのメモ",
+  "trips.invConfirmSuccessPopup": "ツアー「{title}」への参加確認が完了しました！",
+  "trips.invCancelConfirmPopup": "ツアー「{title}」の招待確認をキャンセルしました。",
+  "trips.invModalTitle": "ツアー参加の確認",
+  "trips.invModalSubtitle": "同意する前に内容をご確認ください",
+  "trips.invModalCloseAria": "閉じる",
+  "trips.invModalQuestion": "このツアーへの参加を確定し、予約と紐づけて旅程を確認しますか？",
+  "trips.invModalConfirmBtn": "参加を確定する",
+  "trips.invPopupAcceptedTitle": "確認完了",
+  "trips.invPopupCancelledTitle": "キャンセルしました",
+  "trips.invPopupCloseAria": "通知を閉じる"
 }

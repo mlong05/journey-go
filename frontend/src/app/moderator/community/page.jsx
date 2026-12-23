@@ -1284,7 +1284,6 @@ export default function ModeratorCommunityPage() {
             label: "Bài viết cộng đồng",
             value: pendingPostTotal,
             unit: "bài chờ duyệt",
-            iconBg: "bg-amber-50 text-amber-600",
           },
           {
             id: "reports",
@@ -1292,7 +1291,6 @@ export default function ModeratorCommunityPage() {
             label: "Báo cáo vi phạm",
             value: pendingReportTotal,
             unit: "báo cáo chờ xử lý",
-            iconBg: "bg-rose-50 text-rose-600",
           },
           {
             id: "comments",
@@ -1300,9 +1298,8 @@ export default function ModeratorCommunityPage() {
             label: "Bình luận bị báo cáo",
             value: pendingCommentTotal,
             unit: "báo cáo chờ xử lý",
-            iconBg: "bg-rose-50 text-rose-600",
           },
-        ].map(({ id, icon: Icon, label, value, unit, iconBg }) => {
+        ].map(({ id, icon: Icon, label, value, unit }) => {
           const active = activeTab === id;
           return (
             <button
@@ -1321,7 +1318,9 @@ export default function ModeratorCommunityPage() {
             >
               <span
                 className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
-                  active ? "bg-indigo-600 text-white shadow-xs" : iconBg
+                  active
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100/80"
                 }`}
               >
                 <Icon size={19} />

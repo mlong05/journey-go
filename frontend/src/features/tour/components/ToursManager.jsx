@@ -503,10 +503,10 @@ export default function ToursManager({
       <button
         type="button"
         onClick={() => handleStatusChange("all")}
-        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
           statusTab === "all"
-            ? "bg-slate-900 text-white shadow-xs"
-            : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            ? palette.chipActive
+            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
         }`}
       >
         Tất cả ({counts.all})
@@ -632,7 +632,7 @@ export default function ToursManager({
           <button
             type="button"
             onClick={() => router.push(wizardUrl)}
-            className="inline-flex h-8 min-w-[122px] items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] px-3 text-xs font-bold text-white border border-emerald-600 shadow-xs shadow-emerald-600/20 transition-all cursor-pointer"
+            className={`inline-flex h-8 min-w-[122px] items-center justify-center gap-1.5 rounded-lg ${palette.primary} active:scale-[0.98] px-3 text-xs font-bold text-white shadow-xs ${palette.primaryShadow} transition-all cursor-pointer`}
             title="Mở trang thẩm định tour"
           >
             <ShieldCheck size={14} className="shrink-0" />

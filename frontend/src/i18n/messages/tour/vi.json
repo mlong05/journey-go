@@ -61,5 +61,13 @@
   "tour.policyCancellation": "Hủy tour",
   "tour.policyRefund": "Hoàn tiền",
   "tour.policyForceMajeure": "Bất khả kháng",
-  "tour.policyContact": "Liên hệ"
+  "tour.policyContact": "Liên hệ",
+  "tour.privateTourBadge": "Tour riêng của bạn",
+  "tour.slotSoldOut": "Rất tiếc, ngày khởi hành này hiện đã hết chỗ nhận đặt.",
+  "tour.slotOnlyRemaining": "Rất tiếc, tour hiện tại số chỗ còn nhận chỉ còn: {remaining} chỗ",
+  "tour.slotOr": " hoặc ",
+  "tour.slotNonSlotFallback": "khách không tính suất",
+  "tour.slotCompanionLimit": "Mỗi Người lớn chỉ được kèm tối đa 1 {label} (hiện đang chọn {adults} Người lớn).",
+  "tour.closeNoticeAria": "Đóng thông báo",
+  "tour.errLoadAvailability": "Không tải được lịch khởi hành."
 }

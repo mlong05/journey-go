@@ -94,5 +94,14 @@
   "refunds.guide.upcomingTab": "Upcoming",
   "refunds.guide.howToAfter": " tab and select \"Request a refund\" before the experience date.",
   "refunds.guide.ratesTitle": "Refund rates",
-  "refunds.guide.ratesDesc": "Cancel {days}+ days in advance: 50% refund. Platform or tour operator fault: 100% refund after admin verification. Within {hours} hours of departure: non-refundable."
+  "refunds.guide.ratesDesc": "Cancel {days}+ days in advance: 50% refund. Platform or tour operator fault: 100% refund after admin verification. Within {hours} hours of departure: non-refundable.",
+  "refunds.error.imageTooLarge": "Each evidence image must not exceed 10 MB.",
+  "refunds.error.someImagesSkipped": "Some images exceeding 10 MB were skipped.",
+  "refunds.error.phoneInvalid": "Please enter a valid contact phone number (9–11 digits).",
+  "refunds.error.emailInvalid": "Please enter a valid contact email address.",
+  "refunds.error.bankRequired": "Please select a bank to receive the refund.",
+  "refunds.error.bankAccountInvalid": "Bank account number must be 6–34 digits.",
+  "refunds.error.bankHolderRequired": "Please enter the bank account holder's name.",
+  "refunds.error.acknowledgeRequired": "Please confirm your bank details and the refund policy before submitting.",
+  "refunds.duplicatePaymentTag": "Duplicate payment"
 }

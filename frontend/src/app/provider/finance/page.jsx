@@ -335,61 +335,58 @@ export default function ProviderFinanceOverviewPage() {
           subtitle="Chỉ hiển thị kỳ đã được duyệt — tiền đã về ví"
           href={ROUTES.PROVIDER_FINANCE_SETTLEMENTS}
           linkText="Xem chi tiết"
+          footer={
+            periodTotalElements > 0 ? (
+              <PaginationBar
+                page={periodPage}
+                totalPages={periodTotalPages}
+                totalElements={periodTotalElements}
+                unit="kỳ tất toán"
+                onChange={setPeriodPage}
+              />
+            ) : null
+          }
         >
           {periods.length === 0 ? (
             <Empty text="Chưa có kỳ tất toán nào được duyệt." />
           ) : (
-            <>
-              <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                    <th className="px-4 py-2.5">Kỳ</th>
-                    <th className="px-3 py-2.5 text-right">Khách thanh toán</th>
-                    <th className="px-3 py-2.5 text-right">Hoa hồng</th>
-                    <th className="px-3 py-2.5 text-right">Bạn nhận</th>
-                    <th className="px-4 py-2.5">Số giao dịch</th>
+            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+              <thead className="sticky top-0 z-10">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                  <th className="px-4 py-2.5">Kỳ</th>
+                  <th className="px-3 py-2.5 text-right">Khách thanh toán</th>
+                  <th className="px-3 py-2.5 text-right">Hoa hồng</th>
+                  <th className="px-3 py-2.5 text-right">Bạn nhận</th>
+                  <th className="px-4 py-2.5">Số giao dịch</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {periods.map((p) => (
+                  <tr key={p.settlementId} className="align-top hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5">
+                      <p className="whitespace-nowrap font-semibold text-slate-800">
+                        {formatPeriod(p?.revenuePeriod)}
+                      </p>
+                      <p className="whitespace-nowrap text-[10.5px] text-slate-400">
+                        {p?.approvedAt ? `Duyệt ${formatDateVN(p.approvedAt)}` : "—"}
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-slate-600">
+                      {formatVND(p?.grossAmount)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-slate-600">
+                      {formatVND(p?.commissionAmount)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-emerald-700">
+                      {formatVND(p?.settlementAmount)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                      {p?.transactionCount ?? 0} tour
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {periods.map((p) => (
-                    <tr key={p.settlementId} className="align-top hover:bg-slate-50/70">
-                      <td className="px-4 py-2.5">
-                        <p className="whitespace-nowrap font-semibold text-slate-800">
-                          {formatPeriod(p?.revenuePeriod)}
-                        </p>
-                        <p className="whitespace-nowrap text-[10.5px] text-slate-400">
-                          {p?.approvedAt ? `Duyệt ${formatDateVN(p.approvedAt)}` : "—"}
-                        </p>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-slate-600">
-                        {formatVND(p?.grossAmount)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-slate-600">
-                        {formatVND(p?.commissionAmount)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-emerald-700">
-                        {formatVND(p?.settlementAmount)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
-                        {p?.transactionCount ?? 0} tour
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {periodTotalElements > 0 && (
-                <div className="border-t border-slate-100">
-                  <PaginationBar
-                    page={periodPage}
-                    totalPages={periodTotalPages}
-                    totalElements={periodTotalElements}
-                    unit="kỳ tất toán"
-                    onChange={setPeriodPage}
-                  />
-                </div>
-              )}
-            </>
+                ))}
+              </tbody>
+            </table>
           )}
         </Card>
 
@@ -440,8 +437,8 @@ export default function ProviderFinanceOverviewPage() {
   );
 }
 
-/** Thẻ có tiêu đề cố định + thân tự cuộn. */
-function Card({ className = "", icon: Icon, title, subtitle, href, linkText, children }) {
+/** Thẻ có tiêu đề cố định + thân tự cuộn + chân trang cố định (nếu có). */
+function Card({ className = "", icon: Icon, title, subtitle, href, linkText, footer, children }) {
   return (
     <div
       className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs ${className}`}
@@ -469,6 +466,7 @@ function Card({ className = "", icon: Icon, title, subtitle, href, linkText, chi
       <div className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]">
         {children}
       </div>
+      {footer && <div className="shrink-0">{footer}</div>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { authService } from "@/features/auth/services/authService";
 import { ROUTES } from "@/constants/routes";
 import { STORAGE_KEYS } from "@/constants";
 import { disconnectRealtime } from "@/services/realtimeService";
+import { clearMeCache } from "@/features/tourist/services/touristService";
 import { getLocale, translate } from "@/i18n";
 
 export function useLogout({ redirectTo } = {}) {
@@ -16,7 +17,12 @@ export function useLogout({ redirectTo } = {}) {
   });
 
   const performLogout = async () => {
+    if (isLoggingOut) return;
     const tr = (key) => translate(getLocale(), key);
+    if (typeof window !== "undefined") {
+      // Đánh dấu ngay từ đầu để useRequireLogin / RequireTourist / SSE 401 không cướp điều hướng làm chớp modal.
+      window.__jgLoggingOut = true;
+    }
     setIsLoggingOut(true);
     setLogoutModal({
       isOpen: true,
@@ -53,12 +59,12 @@ export function useLogout({ redirectTo } = {}) {
         message: tr("misc.logout.safeMsg"),
       });
     } finally {
-      // 4. Ngắt kết nối chat tức thời (WebSocket) của tài khoản cũ
+      // 4. Ngắt kết nối chat tức thời (WebSocket) & xoá cache hồ sơ của tài khoản cũ
       disconnectRealtime();
+      clearMeCache();
 
       // 5. Xóa sạch mọi session và token trong localStorage
       if (typeof window !== "undefined") {
-        // Đánh dấu đang đăng xuất để guard (RequireTourist) không đẩy sang /login trước khi chuyển trang đích.
         window.__jgLoggingOut = true;
         localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN || "jg_access_token");
         localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN || "jg_refresh_token");
@@ -73,13 +79,13 @@ export function useLogout({ redirectTo } = {}) {
         window.dispatchEvent(new Event("storage"));
       }
 
-      // 6. Tự động điều hướng sau 1s (reload sạch để không vướng state cũ)
+      // 6. Chuyển thẳng về trang đăng nhập sau nhịp hiển thị ngắn gọn (dùng replace để nút Back không quay lại dashboard cũ)
       const target = redirectTo || ROUTES.LOGIN || "/auth";
       setTimeout(() => {
         if (typeof window !== "undefined") {
-          window.location.href = target;
+          window.location.replace(target);
         }
-      }, 1000);
+      }, 650);
     }
   };
 

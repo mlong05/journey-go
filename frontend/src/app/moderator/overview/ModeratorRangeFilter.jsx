@@ -74,8 +74,8 @@ export default function ModeratorRangeFilter({ range, onRangeChange, customRange
               }
               className={`whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                 active
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-900"
               }`}
             >
               {option.label}

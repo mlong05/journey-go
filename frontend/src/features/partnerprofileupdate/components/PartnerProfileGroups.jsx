@@ -29,20 +29,29 @@ const GROUP_ACCENTS = {
   payment: "bg-amber-50 text-amber-600",
 };
 
+/** Màu nhấn đồng bộ theo vai trò (tùy chọn). */
+const UNIFORM_ICON_TONES = {
+  emerald: "bg-emerald-50 text-emerald-600",
+  rose: "bg-rose-50 text-rose-600",
+  indigo: "bg-indigo-50 text-indigo-600",
+};
+
 export default function PartnerProfileGroups({
   profile = {},
   labels = {},
   groups = [],
   changed = null,
   tone = "plain",
+  iconTone = null,
 }) {
   const changedSet = changed instanceof Set ? changed : null;
+  const uniformAccent = iconTone ? UNIFORM_ICON_TONES[iconTone] : null;
 
   return (
     <div className="space-y-3">
       {groups.map((group) => {
         const Icon = GROUP_ICONS[group.id] ?? UserCog;
-        const accent = GROUP_ACCENTS[group.id] ?? GROUP_ACCENTS.representative;
+        const accent = uniformAccent ?? GROUP_ACCENTS[group.id] ?? GROUP_ACCENTS.representative;
 
         // Ưu tiên các trường bị thay đổi đưa lên đầu nhóm để Admin thấy ngay.
         const fields = [...group.fields].sort((a, b) => {

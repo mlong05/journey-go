@@ -54,7 +54,7 @@ export default function InvitationsScreen() {
       emitBookingsChanged({ bookingId: inv.bookingId });
       setConfirmTarget(null);
       await load();
-      showPopup("accepted", `Đã chọn xác nhận tham gia tour "${inv.tourTitle || t("trips.invDefaultTour")}" thành công!`);
+      showPopup("accepted", t("trips.invConfirmSuccessPopup", { title: inv.tourTitle || t("trips.invDefaultTour") }));
     } catch (err) {
       setConfirmTarget(null);
       setActionError(err?.message || t("trips.invErrConfirm"));
@@ -66,7 +66,7 @@ export default function InvitationsScreen() {
   const handleCancelConfirm = () => {
     const title = confirmTarget?.tourTitle || t("trips.invDefaultTour");
     setConfirmTarget(null);
-    showPopup("cancelled", `Đã hủy thao tác xác nhận lời mời tour "${title}".`);
+    showPopup("cancelled", t("trips.invCancelConfirmPopup", { title }));
   };
 
   const pending = state.items.filter((i) => i.status === "PENDING" && i.usable);
@@ -198,16 +198,16 @@ export default function InvitationsScreen() {
                 </span>
                 <div>
                   <h3 id="inv-confirm-title" className="text-base font-extrabold text-slate-900">
-                    Xác nhận tham gia tour
+                    {t("trips.invModalTitle")}
                   </h3>
-                  <p className="text-xs text-slate-500">Vui lòng kiểm tra trước khi đồng ý</p>
+                  <p className="text-xs text-slate-500">{t("trips.invModalSubtitle")}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleCancelConfirm}
                 disabled={busyId === confirmTarget.id}
-                aria-label="Đóng"
+                aria-label={t("trips.invModalCloseAria")}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
               >
                 <X size={18} />
@@ -225,7 +225,7 @@ export default function InvitationsScreen() {
             </div>
 
             <p className="mt-3 text-sm text-slate-600">
-              Bạn có đồng ý xác nhận tham gia tour này để liên kết với đơn và theo dõi chuyến đi không?
+              {t("trips.invModalQuestion")}
             </p>
 
             <div className="mt-5 flex justify-end gap-2.5">
@@ -235,7 +235,7 @@ export default function InvitationsScreen() {
                 disabled={busyId === confirmTarget.id}
                 className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
               >
-                Hủy
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -244,7 +244,7 @@ export default function InvitationsScreen() {
                 className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98] disabled:opacity-60"
               >
                 {busyId === confirmTarget.id ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                Đồng ý xác nhận
+                {t("trips.invModalConfirmBtn")}
               </button>
             </div>
           </div>
@@ -269,14 +269,14 @@ export default function InvitationsScreen() {
           )}
           <div className="min-w-0 flex-1 text-sm">
             <p className="font-bold">
-              {popup.type === "accepted" ? "Đã chọn xác nhận" : "Đã hủy"}
+              {popup.type === "accepted" ? t("trips.invPopupAcceptedTitle") : t("trips.invPopupCancelledTitle")}
             </p>
             <p className="mt-0.5 text-xs opacity-90">{popup.message}</p>
           </div>
           <button
             type="button"
             onClick={() => setPopup(null)}
-            aria-label="Đóng thông báo"
+            aria-label={t("trips.invPopupCloseAria")}
             className="rounded-md p-0.5 opacity-60 hover:opacity-100 cursor-pointer"
           >
             <X size={15} />

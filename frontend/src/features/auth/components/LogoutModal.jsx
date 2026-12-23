@@ -24,33 +24,19 @@ export function LogoutModal({ isOpen, status = "success" }) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/50 select-none font-sans antialiased"
+        transition={{ duration: 0.18 }}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 select-none font-sans antialiased"
       >
         <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 18 }}
+          initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -12 }}
-          transition={{ type: "spring", damping: 28, stiffness: 360 }}
-          className="max-w-[380px] w-full bg-white rounded-[28px] p-6 sm:p-7 shadow-[0_25px_70px_-15px_rgba(0,159,227,0.25),0_15px_30px_-10px_rgba(15,23,42,0.1)] border border-sky-100/90 text-center relative overflow-hidden"
+          exit={{ opacity: 0, scale: 0.96, y: -8 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="max-w-[380px] w-full bg-white rounded-[28px] p-6 sm:p-7 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.28)] border border-sky-100/90 text-center relative overflow-hidden"
         >
-          {/* Vầng sáng ambient nhẹ nhàng */}
-          <div className="absolute -top-16 -right-16 w-36 h-36 bg-sky-200/40 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-16 -left-16 w-36 h-36 bg-blue-100/40 rounded-full blur-3xl pointer-events-none" />
-
           {/* Huy hiệu trung tâm */}
           <div className="relative mx-auto mb-4 w-20 h-20 flex items-center justify-center">
-            {/* Vòng viền xoay nhẹ khi loading hoặc cố định khi thành công */}
-            <motion.div
-              initial={{ rotate: 0 }}
-              animate={{ rotate: isLoading ? 360 : 0 }}
-              transition={
-                isLoading
-                  ? { duration: 2.5, repeat: Infinity, ease: "linear" }
-                  : { duration: 0.4 }
-              }
-              className="absolute inset-0 rounded-full border border-dashed border-[#009fe3]/40"
-            />
+            <div className="absolute inset-0 rounded-full border border-dashed border-[#009fe3]/35" />
 
             <motion.div
               initial={{ scale: 0.7, opacity: 0 }}
@@ -85,13 +71,15 @@ export function LogoutModal({ isOpen, status = "success" }) {
             {isLoading ? t("misc.logout.loading") : t("misc.logout.success")}
           </h3>
 
-          {/* Thanh tiến trình trong lúc chuyển trang */}
+          {/* Thanh tiến trình GPU-composited (scaleX, không gây layout reflow) */}
           <div className="mt-5 relative z-10 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
             <motion.div
-              initial={{ width: "0%" }}
-              animate={{ width: "100%" }}
-              transition={{ duration: 1.0, ease: "easeInOut" }}
-              className="h-full bg-gradient-to-r from-[#009fe3] to-teal-400 rounded-full"
+              key={isLoading ? "loading" : "success"}
+              initial={{ scaleX: isLoading ? 0 : 0.35 }}
+              animate={{ scaleX: isLoading ? 0.45 : 1 }}
+              transition={{ duration: isLoading ? 0.45 : 0.65, ease: "easeOut" }}
+              style={{ transformOrigin: "left" }}
+              className="h-full w-full bg-gradient-to-r from-[#009fe3] to-teal-400 rounded-full"
             />
           </div>
         </motion.div>
