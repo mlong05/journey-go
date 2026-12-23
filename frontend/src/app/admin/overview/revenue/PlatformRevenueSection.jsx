@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, PieChart as PieIcon, Users, Wallet } from "lucide-react";
 import { dashboardService } from "@/features/dashboard";
 import { GRID } from "@/app/admin/overview.tokens";
@@ -29,9 +29,32 @@ const OTHER_COLOR = "#cbd5e1";
  * @param {number} refreshKey tăng giá trị để nạp lại (nút làm mới / hàng đợi cập nhật)
  */
 export default function PlatformRevenueSection({ refreshKey = 0 }) {
+  const sectionRef = useRef(null);
+  // Chỉ gọi API doanh thu 12 tháng khi Admin cuộn gần tới khối này (mặc định false để đồng nhất SSR & client).
+  const [activated, setActivated] = useState(false);
   const [report, setReport] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (activated) return undefined;
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      queueMicrotask(() => setActivated(true));
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setActivated(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "320px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [activated]);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -47,8 +70,9 @@ export default function PlatformRevenueSection({ refreshKey = 0 }) {
   }, []);
 
   useEffect(() => {
+    if (!activated) return;
     queueMicrotask(() => load());
-  }, [load, refreshKey]);
+  }, [activated, load, refreshKey]);
 
   const curName = monthName(report?.currentMonth);
   const split = report?.valueSplit;
@@ -74,7 +98,7 @@ export default function PlatformRevenueSection({ refreshKey = 0 }) {
     : null;
 
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={sectionRef} className="flex flex-col gap-4">
       {/* Tiêu đề khối */}
       <div className="flex flex-wrap items-end justify-between gap-2 px-1 pt-1">
         <div>

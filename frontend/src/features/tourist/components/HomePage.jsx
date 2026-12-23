@@ -20,6 +20,7 @@ import { useTouristSession } from "../hooks/useTouristSession";
 import { usePurchasedTourIds } from "../hooks/usePurchasedTourIds";
 import { isPlainClick, transitionNavigate } from "../navigation";
 import { ROUTES } from "@/constants/routes";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { durationLabel, longDate, normalize, todayIso, tomorrowIso, vnd } from "../utils";
 import { INTL_LOCALE, useI18n, useT } from "@/i18n";
 
@@ -178,7 +179,7 @@ function TourRow({ tour, today }) {
     <article className="group relative grid min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white transition duration-300 hover:border-slate-300 hover:shadow-[0_14px_34px_rgba(16,32,29,0.10)] sm:grid-cols-[minmax(0,36%)_minmax(0,1fr)]">
       <Link href={href} onClick={open} tabIndex={-1} aria-hidden="true" className="relative block aspect-[16/10] overflow-hidden bg-slate-100 sm:aspect-auto sm:min-h-[200px]">
         {cover
-          ? <img ref={imgRef} src={cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05] motion-reduce:transition-none" />
+          ? <img ref={imgRef} src={optimizeImageUrl(cover, 640)} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05] motion-reduce:transition-none" />
           : <span className="absolute inset-0 grid place-items-center text-slate-300"><ImageOff size={30} /></span>}
         {tour.themeName && <span className="absolute left-3 top-3 max-w-[70%] truncate rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-orange-700">{tour.themeName}</span>}
       </Link>
@@ -236,22 +237,17 @@ function TourRowSkeleton() {
 
 /* ───────────────────────────── Chuyến đi sắp tới ───────────────────────────── */
 
-/** Vé đã xác nhận gần nhất từ hôm nay của du khách (ẩn khi chưa đăng nhập hoặc không có chuyến). */
-function UpcomingTrip({ tours }) {
+/** Vé đã xác nhận gần nhất từ hôm nay của du khách (dùng chung dữ liệu booking với usePurchasedTourIds để tránh gọi thừa /bookings/my). */
+function UpcomingTrip({ tours, bookings }) {
   const { t, locale } = useI18n();
   const { isTourist } = useTouristSession();
-  const [trip, setTrip] = useState(null);
-  useEffect(() => {
-    if (!isTourist) return undefined;
-    let alive = true;
+  const trip = useMemo(() => {
+    if (!isTourist || !Array.isArray(bookings) || !bookings.length) return null;
     const today = todayIso();
-    touristService.myBookings().then((list) => {
-      const next = list.filter((b) => b.status === "CONFIRMED" && b.experienceDate >= today)
-        .sort((a, b) => a.experienceDate.localeCompare(b.experienceDate))[0];
-      if (alive) setTrip(next || null);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [isTourist, locale]);
+    return bookings
+      .filter((b) => b.status === "CONFIRMED" && b.experienceDate >= today)
+      .sort((a, b) => String(a.experienceDate || "").localeCompare(String(b.experienceDate || "")))[0] || null;
+  }, [isTourist, bookings]);
   if (!isTourist || !trip) return null;
   const matchedTour = tours.find((tour) => Number(tour.tourId) === Number(trip.tourId));
   const preview = getTourPreview(trip.tourId, locale);
@@ -271,7 +267,7 @@ function UpcomingTrip({ tours }) {
         </Link>
       </div>
       <article className="grid items-center gap-4 rounded-3xl border border-slate-200 bg-white p-3 shadow-[0_8px_22px_rgba(16,32,29,0.08)] sm:grid-cols-[180px_minmax(0,1fr)_auto]">
-        <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-slate-100">{cover && <img src={cover} alt="" className="h-full w-full object-cover" />}</div>
+        <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-slate-100">{cover && <img src={optimizeImageUrl(cover, 480)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}</div>
         <div className="min-w-0">
           <h3 className="text-lg font-extrabold text-slate-900">{tourTitle}</h3>
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-slate-500">
@@ -349,7 +345,7 @@ export default function HomePage() {
   const [view, setView] = useState("list");
   const [limit, setLimit] = useState(PAGE);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const { ids: purchasedIds, loading: purchasedLoading } = usePurchasedTourIds();
+  const { ids: purchasedIds, bookings: purchasedBookings, loading: purchasedLoading } = usePurchasedTourIds();
 
   useEffect(() => {
     let alive = true;
@@ -498,7 +494,7 @@ export default function HomePage() {
 
       <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-start gap-6 px-4 py-7 sm:px-6 lg:grid-cols-[272px_minmax(0,1fr)] 2xl:grid-cols-[296px_minmax(0,1fr)] lg:px-8">
         {/* Chuyến đi sắp tới (du khách có vé) — trải ngang trên bộ lọc + danh sách tour */}
-        <div className="empty:hidden lg:col-span-2"><UpcomingTrip tours={data.tours} /></div>
+        <div className="empty:hidden lg:col-span-2"><UpcomingTrip tours={data.tours} bookings={purchasedBookings} /></div>
 
         {/* Cột trái: bộ lọc (máy tính), dính tự nhiên không tạo thanh cuộn lồng nhau */}
         <aside className="hidden lg:sticky lg:top-20 lg:block lg:self-start">{panel}</aside>

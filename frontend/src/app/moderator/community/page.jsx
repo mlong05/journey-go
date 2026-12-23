@@ -30,6 +30,7 @@ import { PageHeader } from "@/components/dashboard/DashboardUI";
 import { communityModerationService as api } from "@/features/community/services/communityModerationService";
 import { useQueueRefresh } from "@/context/NotificationContext";
 import { formatDateTimeVN } from "@/lib/money";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { LimitedField } from "@/components/ui/LimitedField";
 
 /**
@@ -208,7 +209,7 @@ function NoteDialog({ config, busy, onClose, onConfirm }) {
 function Avatar({ name, url }) {
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={name || "Tác giả"} className="w-10 h-10 rounded-full object-cover shrink-0" />;
+    return <img src={optimizeImageUrl(url, 96)} alt={name || "Tác giả"} loading="lazy" decoding="async" className="w-10 h-10 rounded-full object-cover shrink-0" />;
   }
   return (
     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-500 to-sky-600 text-white text-sm font-semibold flex items-center justify-center shrink-0">
@@ -344,7 +345,7 @@ function PostMedia({ mediaList }) {
               title="Mở ảnh gốc"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={m.mediaUrl} alt="Ảnh đính kèm bài viết" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
+              <img src={optimizeImageUrl(m.mediaUrl, 480)} alt="Ảnh đính kèm bài viết" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
             </a>
           ))}
         </div>

@@ -17,6 +17,8 @@ import { redirectToLogin } from "@/services/authRedirect";
  * và phát tín hiệu "queue-changed" để các trang có hàng chờ tự tải lại ({@link useQueueRefresh}).
  */
 const NotificationContext = createContext(null);
+/** Context riêng cho subscribeQueue (bất biến) để useQueueRefresh không kéo re-render toàn bộ layout mỗi khi items/unread/toasts thay đổi. */
+const QueueSubscriptionContext = createContext(null);
 
 const PAGE_SIZE = 10;
 const MAX_TOASTS = 3;
@@ -196,7 +198,11 @@ export function NotificationProvider({ children }) {
     [items, unread, hasMore, loading, connected, toasts, loadMore, markRead, markAllRead, dismissToast, subscribeQueue],
   );
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+  return (
+    <QueueSubscriptionContext.Provider value={subscribeQueue}>
+      <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>
+    </QueueSubscriptionContext.Provider>
+  );
 }
 
 export function useNotifications() {
@@ -210,7 +216,7 @@ export function useNotifications() {
  * Ngoài dashboard (không có Provider) thì không làm gì.
  */
 export function useQueueRefresh(queues, onChange) {
-  const subscribeQueue = useContext(NotificationContext)?.subscribeQueue;
+  const subscribeQueue = useContext(QueueSubscriptionContext);
   const callback = useRef(onChange);
   useEffect(() => {
     callback.current = onChange;

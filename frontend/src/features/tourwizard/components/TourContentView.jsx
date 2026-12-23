@@ -14,6 +14,7 @@ import ExperienceQr from "./stops/ExperienceQr";
 import VideoPreview from "./VideoPreview";
 import { LIMITS } from "../constants";
 import { formatLocalDate } from "@/lib/money";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { useGuestTypes } from "@/lib/guestTypes";
 
 const money = (v) => (v == null ? "—" : `${Number(v).toLocaleString("vi-VN")} đ`);
@@ -340,7 +341,7 @@ function QuestionView({ q, label, points }) {
               <b className="text-emerald-700 shrink-0">{i + 1}.</b>
               {a.imageUrl && (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={a.imageUrl} alt={a.content || `Cột A ${i + 1}`} className="w-9 h-9 rounded object-cover shrink-0 border border-slate-200" />
+                <img src={optimizeImageUrl(a.imageUrl, 120)} alt={a.content || `Cột A ${i + 1}`} loading="lazy" decoding="async" className="w-9 h-9 rounded object-cover shrink-0 border border-slate-200" />
               )}
               <span className="flex-1 min-w-0">{a.content || (a.imageUrl ? "[Ảnh]" : "—")}</span>
               <span className="text-slate-400 shrink-0">↔</span>
@@ -354,7 +355,7 @@ function QuestionView({ q, label, points }) {
             <li key={i} className={`rounded-md overflow-hidden border-2 ${a.correct ? "border-emerald-500" : "border-transparent"}`}>
               {a.imageUrl
                 // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={a.imageUrl} alt={a.content || `Ảnh ${i + 1}`} className="w-full aspect-[4/3] object-cover" />
+                ? <img src={optimizeImageUrl(a.imageUrl, 320)} alt={a.content || `Ảnh ${i + 1}`} loading="lazy" decoding="async" className="w-full aspect-[4/3] object-cover" />
                 : <div className="w-full aspect-[4/3] bg-slate-100" />}
               <p className="px-1 py-0.5 text-[10px] text-slate-600 truncate">{String.fromCharCode(65 + i)}. {a.content || ""}</p>
             </li>
@@ -456,7 +457,7 @@ function StoryCard({ stop: s, panel = true }) {
           <div className="mt-3 flex flex-wrap gap-1.5">
             {s.culturalImages.map((u) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={u} src={u} alt="" className="h-14 w-20 rounded-lg object-cover border border-slate-200" />
+              <img key={u} src={optimizeImageUrl(u, 240)} alt="" loading="lazy" decoding="async" className="h-14 w-20 rounded-lg object-cover border border-slate-200" />
             ))}
           </div>
         )}
@@ -467,7 +468,7 @@ function StoryCard({ stop: s, panel = true }) {
               <div key={a.id} className="flex items-center gap-2 text-xs text-slate-700">
                 {a.imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={a.imageUrl} alt="" className="h-10 w-10 rounded object-cover border border-slate-200" />
+                  <img src={optimizeImageUrl(a.imageUrl, 120)} alt="" loading="lazy" decoding="async" className="h-10 w-10 rounded object-cover border border-slate-200" />
                 )}
                 <span><b>{a.name}</b> — {a.shortDescription}</span>
                 {a.videoUrl && (
@@ -602,14 +603,14 @@ export default function TourContentView({
             <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 border-2 border-amber-400">
               {tour.coverImageUrl
                 // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={tour.coverImageUrl} alt="" className="w-full h-full object-cover" />
+                ? <img src={optimizeImageUrl(tour.coverImageUrl, 480)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 : <span className="absolute inset-0 grid place-items-center text-[10px] font-bold text-slate-400">Chưa có ảnh bìa</span>}
               <span className="absolute top-1 left-1 px-1 rounded bg-amber-400 text-[10px] font-bold">Bìa</span>
             </div>
             {(tour.images || []).filter((url) => url !== tour.coverImageUrl).map((url, i) => (
               <div key={url} className="relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 border-2 border-transparent">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt="" className="w-full h-full object-cover" />
+                <img src={optimizeImageUrl(url, 480)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 <span className="absolute top-1 left-1 px-1 rounded bg-slate-900/70 text-[10px] font-bold text-white">{i + 1}</span>
               </div>
             ))}
@@ -768,7 +769,7 @@ export default function TourContentView({
                       <div className="flex flex-col sm:flex-row gap-3.5">
                         {s.imageUrl && (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={s.imageUrl} alt="" className="w-full sm:w-32 h-24 rounded-xl object-cover shrink-0 border border-slate-200" />
+                          <img src={optimizeImageUrl(s.imageUrl, 320)} alt="" loading="lazy" decoding="async" className="w-full sm:w-32 h-24 rounded-xl object-cover shrink-0 border border-slate-200" />
                         )}
                         <div className="space-y-2 min-w-0 flex-1">
                           <p className="text-sm text-slate-800 leading-relaxed">{s.shortDescription || <i className="text-slate-400">Chưa có mô tả ngắn</i>}</p>

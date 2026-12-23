@@ -3,7 +3,6 @@ package com.journeygo.modules.tour.service;
 import com.journeygo.modules.tour.dto.TourResponse;
 import com.journeygo.modules.tour.entity.GuestType;
 import com.journeygo.modules.tour.entity.Tour;
-import com.journeygo.modules.tour.repository.TourPriceProjection;
 import com.journeygo.modules.tour.repository.TourPriceRepository;
 import com.journeygo.modules.tour.repository.TourRepository;
 import com.journeygo.modules.tour.repository.TourRewardProjection;
@@ -19,7 +18,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Giá tour không lưu trong DB: bằng tổng giá các Experience PUBLISHED
@@ -45,22 +43,31 @@ public class TourPricingService {
     public Function<Tour, TourResponse> mapperFor(Collection<Tour> tours) {
         List<Long> ids = tours.stream().map(Tour::getTourId).toList();
         if (ids.isEmpty()) return TourResponse::fromEntity;
-        Map<Long, BigDecimal> totals = new java.util.HashMap<>(tourRepository.sumExperiencePricesByTourIds(ids).stream()
-                .collect(Collectors.toMap(TourPriceProjection::tourId, TourPriceProjection::totalPrice)));
-        // Tour tạo theo luồng 5 bước: giá hiển thị = giá vé người lớn.
         List<Long> wizardIds = tours.stream().filter(Tour::isWizardTour).map(Tour::getTourId).toList();
+        List<Long> legacyIds = tours.stream().filter(t -> !t.isWizardTour()).map(Tour::getTourId).toList();
+
+        // Chỉ chạy 3 query tổng hợp của luồng cũ khi danh sách thực sự có tour luồng cũ.
+        Map<Long, BigDecimal> totals = new HashMap<>();
+        Map<Long, TourRewardProjection> rewards = new HashMap<>();
+        Map<Long, Long> disabledBadges = new HashMap<>();
+        if (!legacyIds.isEmpty()) {
+            tourRepository.sumExperiencePricesByTourIds(legacyIds)
+                    .forEach(p -> totals.put(p.tourId(), p.totalPrice()));
+            tourRepository.sumTaskRewardsByTourIds(legacyIds)
+                    .forEach(r -> rewards.put(r.tourId(), r));
+            tourRepository.countDisabledBadgesByTourIds(legacyIds)
+                    .forEach(row -> disabledBadges.put((Long) row[0], (Long) row[1]));
+        }
+
+        // Tour tạo theo luồng 5 bước: giá hiển thị = giá vé người lớn; đếm số điểm dừng bằng COUNT GROUP BY.
+        Map<Long, long[]> stopRewards = new HashMap<>();
+        Map<Long, Integer> stopCounts = new HashMap<>();
         if (!wizardIds.isEmpty()) {
             tourPriceRepository.findByTourIdsAndGuestType(wizardIds, GuestType.ADULT)
                     .forEach(p -> totals.put(p.getTour().getTourId(), p.getPrice()));
-        }
-        // Phần thưởng hiển thị trên thẻ tour: nhiệm vụ, điểm tối đa, huy hiệu (mỗi điểm đến một huy hiệu check-in)
-        Map<Long, TourRewardProjection> rewards = tourRepository.sumTaskRewardsByTourIds(ids).stream()
-                .collect(Collectors.toMap(TourRewardProjection::tourId, Function.identity()));
-        Map<Long, Long> disabledBadges = tourRepository.countDisabledBadgesByTourIds(ids).stream()
-                .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
-        // Tour 5 bước: nhiệm vụ = câu quiz + hoạt động thực địa của các điểm dừng (điểm đã chốt lúc duyệt).
-        Map<Long, long[]> stopRewards = new java.util.HashMap<>();
-        if (!wizardIds.isEmpty()) {
+            for (Object[] row : tourRepository.countStopsByTourIds(wizardIds)) {
+                stopCounts.put((Long) row[0], ((Number) row[1]).intValue());
+            }
             for (Object[] row : tourRepository.sumStopQuizByTourIds(wizardIds)) addReward(stopRewards, row);
             for (Object[] row : tourRepository.sumStopExperiencesByTourIds(wizardIds)) addReward(stopRewards, row);
         }
@@ -78,7 +85,10 @@ public class TourPricingService {
             double[] rating = ratings.get(tour.getTourId());
             Double avgRating = (rating != null && rating[1] > 0) ? rating[0] : null;
             long revCount = rating != null ? (long) rating[1] : 0L;
-            TourResponse.TourResponseBuilder builder = TourResponse.fromEntity(tour)
+            Integer precomputedStops = tour.isWizardTour()
+                    ? stopCounts.getOrDefault(tour.getTourId(), 0)
+                    : null;
+            TourResponse.TourResponseBuilder builder = TourResponse.fromEntity(tour, precomputedStops)
                     .toBuilder()
                     .price(totals.getOrDefault(tour.getTourId(), BigDecimal.ZERO))
                     .nextDepartureDate(nextDepartures.get(tour.getTourId()))

@@ -63,6 +63,14 @@ public record TourResponse(
         @Schema(description = "Thời gian cập nhật") Instant updatedAt
 ) {
     public static TourResponse fromEntity(Tour t) {
+        return fromEntity(t, null);
+    }
+
+    /**
+     * Phiên bản nhận sẵn {@code precomputedStopCount} (từ query COUNT GROUP BY) để tránh nạp toàn bộ
+     * bảng {@code tour_stops} (chứa nhiều cột TEXT dài) vào RAM chỉ để gọi {@code t.getStops().size()}.
+     */
+    public static TourResponse fromEntity(Tour t, Integer precomputedStopCount) {
         if (t == null) return null;
 
         List<TourDestinationResponse> destResponses = (t.getTourDestinations() == null)
@@ -70,6 +78,10 @@ public record TourResponse(
                 : t.getTourDestinations().stream()
                         .map(TourDestinationResponse::fromEntity)
                         .toList();
+
+        int wizardStopCount = t.isWizardTour()
+                ? (precomputedStopCount != null ? precomputedStopCount : t.getStops().size())
+                : 0;
 
         return TourResponse.builder()
                 .tourId(t.getTourId())
@@ -84,7 +96,7 @@ public record TourResponse(
                 .deleted(t.isDeleted())
                 .deletedAt(t.getDeletedAt())
                 // Tour 5 bước: điểm đến riêng (bước 3); tour luồng cũ: điểm đến chọn từ danh mục chung.
-                .destinationCount(t.isWizardTour() ? t.getStops().size() : t.getDestinationCount())
+                .destinationCount(t.isWizardTour() ? wizardStopCount : t.getDestinationCount())
                 .destinations(destResponses)
                 .tourCoverImageUrl(t.getCoverImageUrl())
                 .coverImageUrl(t.getCoverImageUrl() != null && !t.getCoverImageUrl().isBlank() ? t.getCoverImageUrl() : destResponses.stream()
@@ -102,7 +114,7 @@ public record TourResponse(
                 .regionName(t.getRegion() != null ? t.getRegion().getName() : null)
                 .themeId(t.getTheme() != null ? t.getTheme().getId() : null)
                 .themeName(t.getTheme() != null ? t.getTheme().getName() : null)
-                .stopCount(t.isWizardTour() ? t.getStops().size() : 0)
+                .stopCount(wizardStopCount)
                 .prices(t.getPrices() == null ? Collections.emptyList()
                         : t.getPrices().stream().map(TourPriceResponse::fromEntity).toList())
                 .departureDates(t.getDepartureDates() == null ? Collections.emptyList()

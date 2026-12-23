@@ -72,6 +72,15 @@ public interface TourRepository extends JpaRepository<Tour, Long>,
 
     // ── Tour 5 bước: phần thưởng và ngày khởi hành hiển thị trên thẻ tour ─────
 
+    /** Số điểm dừng của từng tour 5 bước: [tourId, count] — tránh tải toàn bộ cột TEXT của TourStop chỉ để đếm .size(). */
+    @Query("""
+            SELECT s.tour.tourId, COUNT(s)
+            FROM TourStop s
+            WHERE s.tour.tourId IN :tourIds
+            GROUP BY s.tour.tourId
+            """)
+    List<Object[]> countStopsByTourIds(@Param("tourIds") List<Long> tourIds);
+
     /** Câu quiz của các điểm dừng: [tourId, số câu, tổng điểm đã chốt]. */
     @Query("""
             SELECT q.stop.tour.tourId, COUNT(q), COALESCE(SUM(q.pointsReward), 0)

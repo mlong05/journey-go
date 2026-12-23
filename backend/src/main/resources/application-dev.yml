@@ -21,13 +21,14 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:}
 
   jpa:
+    show-sql: false
     hibernate:
       # Dev: Hibernate tự cập nhật schema cho các bảng không có migration.
       ddl-auto: update
     properties:
       hibernate:
-        format_sql: true
-        show-sql: false
+        format_sql: false
+        default_batch_fetch_size: 32
 
   # ── Flyway ──────────────────────────────────────────────────────────────────
   flyway:
@@ -95,10 +96,10 @@ app:
 logging:
   level:
     root: ${LOGGING_LEVEL:INFO}
-    com.journeygo: ${LOGGING_LEVEL:DEBUG}
-    org.springframework.web: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
+    com.journeygo: ${APP_LOGGING_LEVEL:INFO}
+    org.springframework.web: ${WEB_LOGGING_LEVEL:WARN}
+    org.hibernate.SQL: ${SQL_LOGGING_LEVEL:WARN}
+    org.hibernate.orm.jdbc.bind: ${SQL_BIND_LOGGING_LEVEL:WARN}
 
 springdoc:
   swagger-ui:

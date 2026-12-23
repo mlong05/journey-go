@@ -93,7 +93,7 @@ export default function ProviderHeader({
   return (
     // ⚠️ Không dùng margin âm (−mx-3): khung Provider bọc nội dung trong một wrapper
     // `overflow-hidden` ⇒ header rộng hơn wrapper sẽ bị CẮT ở mép phải.
-    <header className="sticky top-0 z-30 shrink-0 border-b border-slate-200/70 bg-slate-50/90 px-1 pb-3 pt-3 backdrop-blur-md">
+    <header className="sticky top-0 z-30 shrink-0 border-b border-slate-200/80 bg-slate-50/98 px-1 pb-3 pt-3">
       {/* ── Hàng chính: tên + bộ lọc ── */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">

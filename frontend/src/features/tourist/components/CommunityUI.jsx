@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, X, BadgeCheck, MapPin } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import { optimizeImageUrl } from "@/lib/imageUrl";
 import { useT, translate, INTL_LOCALE } from "@/i18n";
 import { getTourPreview } from "../services/touristService";
 
@@ -45,7 +46,7 @@ const initials = (name) => {
 export function Avatar({ name, url, size = 40 }) {
   const [broken, setBroken] = useState(false);
   const style = { width: size, height: size, fontSize: Math.round(size * 0.36) };
-  if (url && !broken) return <img src={url} alt="" style={style} onError={() => setBroken(true)} className="shrink-0 rounded-full object-cover" />;
+  if (url && !broken) return <img src={optimizeImageUrl(url, Math.max(96, size * 2))} alt="" style={style} loading="lazy" decoding="async" onError={() => setBroken(true)} className="shrink-0 rounded-full object-cover" />;
   return <span style={style} className={`grid shrink-0 place-items-center rounded-full font-bold ${toneOf(name)}`}>{initials(name)}</span>;
 }
 
@@ -110,7 +111,7 @@ function MediaCell({ imgs, i, onOpen, className = "" }) {
   return (
     <button type="button" onClick={() => onOpen?.(i)} aria-label={t("community.viewPhotoOf", { current: i + 1, total: imgs.length })}
       className={`group relative block overflow-hidden bg-slate-100 cursor-zoom-in ${className}`}>
-      <img src={imgs[i].mediaUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
+      <img src={optimizeImageUrl(imgs[i].mediaUrl, 640)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
       {i === 3 && imgs.length > 4 && (
         <span className="absolute inset-0 grid place-items-center bg-slate-900/55 text-2xl font-extrabold text-white">+{imgs.length - 4}</span>
       )}
@@ -129,8 +130,8 @@ export function MediaGrid({ media, onOpen }) {
     return (
       <button type="button" onClick={() => onOpen?.(0)} aria-label={t("community.viewPhoto")}
         className="group relative flex max-h-[400px] w-full cursor-zoom-in justify-center overflow-hidden rounded-2xl bg-slate-100">
-        <img src={imgs[0].mediaUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl" />
-        <img src={imgs[0].mediaUrl} alt="" loading="lazy" className="relative max-h-[400px] w-auto max-w-full object-contain transition duration-300 group-hover:scale-[1.01] motion-reduce:transition-none" />
+        <img src={optimizeImageUrl(imgs[0].mediaUrl, 64)} alt="" aria-hidden loading="lazy" decoding="async" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl" />
+        <img src={optimizeImageUrl(imgs[0].mediaUrl, 900)} alt="" loading="lazy" decoding="async" className="relative max-h-[400px] w-auto max-w-full object-contain transition duration-300 group-hover:scale-[1.01] motion-reduce:transition-none" />
       </button>
     );
   }
@@ -191,7 +192,7 @@ export function TourChip({ tourId, title, destinationName }) {
   const cover = tourId ? getTourPreview(tourId)?.coverImageUrl : null;
   const body = (
     <>
-      {cover ? <img src={cover} alt="" className="h-11 w-14 shrink-0 rounded-lg object-cover" /> : <span className="grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700"><MapPin size={16} /></span>}
+      {cover ? <img src={optimizeImageUrl(cover, 160)} alt="" loading="lazy" decoding="async" className="h-11 w-14 shrink-0 rounded-lg object-cover" /> : <span className="grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700"><MapPin size={16} /></span>}
       <span className="min-w-0">
         <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t("community.experienceAt")}</span>
         <span className="line-clamp-1 text-sm font-bold text-slate-800">{label}</span>
