@@ -26,12 +26,17 @@ public record TourSummaryResponse(
         Instant publishedAt
 ) {
     public static TourSummaryResponse fromEntity(Tour t) {
+        return fromEntity(t, t.getStops().size());
+    }
+
+    /** Dùng với COUNT GROUP BY theo tourId để không nạp toàn bộ danh sách TourStop vào RAM. */
+    public static TourSummaryResponse fromEntity(Tour t, int stopCount) {
         return new TourSummaryResponse(t.getTourId(), t.getTitle(), t.getStatus(),
                 t.getVisibility(), t.getSpecificUserEmail(),
                 t.getTourFormat(),
                 t.getCoverImageUrl(),
                 t.getRegion() != null ? t.getRegion().getName() : null,
                 t.getTheme() != null ? t.getTheme().getName() : null,
-                t.getStops().size(), t.getVersionNumber(), t.getUpdatedAt(), t.getSubmittedAt(), t.getPublishedAt());
+                stopCount, t.getVersionNumber(), t.getUpdatedAt(), t.getSubmittedAt(), t.getPublishedAt());
     }
 }

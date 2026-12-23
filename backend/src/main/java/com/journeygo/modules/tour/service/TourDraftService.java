@@ -121,7 +121,14 @@ public class TourDraftService {
         Page<Tour> page = status == null
                 ? tourRepository.findByCreatedBy_IdAndTourFormatIsNotNull(userId, pageable)
                 : tourRepository.findByCreatedBy_IdAndTourFormatIsNotNullAndStatus(userId, status, pageable);
-        return PageResponse.from(page, TourSummaryResponse::fromEntity);
+        List<Long> ids = page.getContent().stream().map(Tour::getTourId).toList();
+        Map<Long, Integer> stopCounts = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : tourRepository.countStopsByTourIds(ids)) {
+                stopCounts.put((Long) row[0], ((Number) row[1]).intValue());
+            }
+        }
+        return PageResponse.from(page, t -> TourSummaryResponse.fromEntity(t, stopCounts.getOrDefault(t.getTourId(), 0)));
     }
 
     @Transactional(readOnly = true)
