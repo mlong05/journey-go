@@ -91,5 +91,14 @@
   "refunds.guide.upcomingTab": "今後の予定",
   "refunds.guide.howToAfter": "」タブから開き、体験日より前に「返金を申請」を選択してください。",
   "refunds.guide.ratesTitle": "返金率",
-  "refunds.guide.ratesDesc": "{days}日前までのキャンセル：50%返金。プラットフォームまたはツアー会社側の過失：管理者の確認後に100%返金。出発の{hours}時間以内：返金不可。"
+  "refunds.guide.ratesDesc": "{days}日前までのキャンセル：50%返金。プラットフォームまたはツアー会社側の過失：管理者の確認後に100%返金。出発の{hours}時間以内：返金不可。",
+  "refunds.error.imageTooLarge": "証拠画像は1枚あたり10MB以内にしてください。",
+  "refunds.error.someImagesSkipped": "10MBを超える一部の画像はスキップされました。",
+  "refunds.error.phoneInvalid": "有効な連絡先電話番号（9〜11桁）を入力してください。",
+  "refunds.error.emailInvalid": "有効な連絡先メールアドレスを入力してください。",
+  "refunds.error.bankRequired": "返金先銀行を選択してください。",
+  "refunds.error.bankAccountInvalid": "銀行口座番号は6〜34桁の数字で入力してください。",
+  "refunds.error.bankHolderRequired": "受取口座名義を入力してください。",
+  "refunds.error.acknowledgeRequired": "送信前に返金先口座情報と返金ポリシーをご確認ください。",
+  "refunds.duplicatePaymentTag": "重複決済"
 }

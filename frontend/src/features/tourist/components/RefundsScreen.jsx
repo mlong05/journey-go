@@ -653,11 +653,11 @@ export function RefundPanel({ booking }) {
     const oversized = validImages.filter((f) => f.size > MAX_EVIDENCE_BYTES);
     const accepted = validImages.filter((f) => f.size <= MAX_EVIDENCE_BYTES).slice(0, room);
     if (oversized.length && !accepted.length) {
-      setMsg({ ok: "", err: "Mỗi ảnh bằng chứng không được vượt quá 10 MB." });
+      setMsg({ ok: "", err: t("refunds.error.imageTooLarge") });
       return;
     }
     if (oversized.length) {
-      setMsg({ ok: "", err: "Một số ảnh vượt quá 10 MB đã bị bỏ qua." });
+      setMsg({ ok: "", err: t("refunds.error.someImagesSkipped") });
     } else {
       setMsg((m) => ({ ...m, err: "" }));
     }
@@ -698,31 +698,31 @@ export function RefundPanel({ booking }) {
     }
     const phoneDigits = form.contactPhone.replace(/[\s.-]/g, "");
     if (!/^(0|\+84)\d{8,10}$/.test(phoneDigits)) {
-      setMsg({ ok: "", err: "Vui lòng nhập số điện thoại liên hệ hợp lệ (9–11 chữ số)." });
+      setMsg({ ok: "", err: t("refunds.error.phoneInvalid") });
       return;
     }
     const emailTrim = form.contactEmail.trim();
     if (!EMAIL_RE.test(emailTrim)) {
-      setMsg({ ok: "", err: "Vui lòng nhập địa chỉ email liên hệ hợp lệ." });
+      setMsg({ ok: "", err: t("refunds.error.emailInvalid") });
       return;
     }
     const bankNameVal = findBankName(form.bankName).trim();
     if (!bankNameVal) {
-      setMsg({ ok: "", err: "Vui lòng chọn ngân hàng nhận tiền hoàn." });
+      setMsg({ ok: "", err: t("refunds.error.bankRequired") });
       return;
     }
     const accountNumDigits = form.bankAccountNumber.replace(/\s+/g, "");
     if (!/^\d{6,34}$/.test(accountNumDigits)) {
-      setMsg({ ok: "", err: "Số tài khoản ngân hàng phải gồm 6–34 chữ số." });
+      setMsg({ ok: "", err: t("refunds.error.bankAccountInvalid") });
       return;
     }
     const accountNameVal = form.bankAccountName.trim();
     if (accountNameVal.length < 2) {
-      setMsg({ ok: "", err: "Vui lòng nhập tên chủ tài khoản nhận tiền." });
+      setMsg({ ok: "", err: t("refunds.error.bankHolderRequired") });
       return;
     }
     if (!acknowledged) {
-      setMsg({ ok: "", err: "Vui lòng xác nhận thông tin tài khoản nhận tiền và chính sách hoàn tiền trước khi gửi." });
+      setMsg({ ok: "", err: t("refunds.error.acknowledgeRequired") });
       return;
     }
     const beforeExp = Boolean(booking.experienceDate) && String(booking.experienceDate).slice(0, 10) > todayIso();
@@ -861,7 +861,7 @@ export function RefundPanel({ booking }) {
               >
                 {eligiblePayments.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.txnRef || p.transactionRef || `#${p.id}`} · {vnd(p.amount)}{p.duplicatePayment ? " (Thanh toán trùng lặp)" : ""}
+                    {p.txnRef || p.transactionRef || `#${p.id}`} · {vnd(p.amount)}{p.duplicatePayment ? ` (${t("refunds.duplicatePaymentTag")})` : ""}
                   </option>
                 ))}
               </select>

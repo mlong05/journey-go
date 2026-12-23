@@ -91,5 +91,14 @@
   "refunds.guide.upcomingTab": "Sắp tới",
   "refunds.guide.howToAfter": ", chọn \"Yêu cầu hoàn tiền\" trước ngày trải nghiệm.",
   "refunds.guide.ratesTitle": "Mức hoàn",
-  "refunds.guide.ratesDesc": "Huỷ trước {days} ngày: hoàn 50%. Lỗi từ nền tảng hoặc nhà tour: hoàn 100% sau khi quản trị viên xác minh. Trong vòng {hours} giờ trước giờ khởi hành: không hoàn."
+  "refunds.guide.ratesDesc": "Huỷ trước {days} ngày: hoàn 50%. Lỗi từ nền tảng hoặc nhà tour: hoàn 100% sau khi quản trị viên xác minh. Trong vòng {hours} giờ trước giờ khởi hành: không hoàn.",
+  "refunds.error.imageTooLarge": "Mỗi ảnh bằng chứng không được vượt quá 10 MB.",
+  "refunds.error.someImagesSkipped": "Một số ảnh vượt quá 10 MB đã bị bỏ qua.",
+  "refunds.error.phoneInvalid": "Vui lòng nhập số điện thoại liên hệ hợp lệ (9–11 chữ số).",
+  "refunds.error.emailInvalid": "Vui lòng nhập địa chỉ email liên hệ hợp lệ.",
+  "refunds.error.bankRequired": "Vui lòng chọn ngân hàng nhận tiền hoàn.",
+  "refunds.error.bankAccountInvalid": "Số tài khoản ngân hàng phải gồm 6–34 chữ số.",
+  "refunds.error.bankHolderRequired": "Vui lòng nhập tên chủ tài khoản nhận tiền.",
+  "refunds.error.acknowledgeRequired": "Vui lòng xác nhận thông tin tài khoản nhận tiền và chính sách hoàn tiền trước khi gửi.",
+  "refunds.duplicatePaymentTag": "Thanh toán trùng lặp"
 }
