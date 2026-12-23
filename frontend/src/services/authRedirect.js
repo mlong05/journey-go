@@ -73,7 +73,7 @@ let redirecting = false;
  *   (`revoked` = phiên bị đá vì tài khoản đăng nhập ở nơi khác).
  */
 export function redirectToLogin(reason = "expired") {
-  if (typeof window === "undefined" || redirecting) return;
+  if (typeof window === "undefined" || redirecting || window.__jgLoggingOut) return;
   if (AUTH_PAGES.some((p) => inArea(window.location.pathname, p))) return;
   redirecting = true;
   window.location.replace(buildLoginUrl(currentPath(), reason));
