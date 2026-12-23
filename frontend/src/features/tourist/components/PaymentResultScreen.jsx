@@ -14,7 +14,7 @@ const MAX_POLL_ATTEMPTS = 24; // Tối đa 24 lần × 5 giây = 2 phút
 
 const VIEW = {
   SUCCESS: { Icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-600 ring-emerald-50", titleKey: "home.payment.SUCCESS.title", textKey: "home.payment.SUCCESS.text" },
-  NEEDS_REFUND: { Icon: AlertTriangle, tone: "bg-amber-50 text-amber-600 ring-amber-50", title: "Đã nhận thanh toán — cần đối soát hoàn tiền", text: "Giao dịch đã được trừ tiền nhưng không thể áp dụng cho đơn (đơn đã hết chỗ hoặc bị thanh toán trùng). Hệ thống đã tạo yêu cầu hoàn tiền tự động." },
+  NEEDS_REFUND: { Icon: AlertTriangle, tone: "bg-amber-50 text-amber-600 ring-amber-50", titleKey: "home.payment.NEEDS_REFUND.title", textKey: "home.payment.NEEDS_REFUND.text" },
   FAILED: { Icon: XCircle, tone: "bg-rose-50 text-rose-600 ring-rose-50", titleKey: "home.payment.FAILED.title", textKey: "home.payment.FAILED.text" },
   CANCELLED: { Icon: XCircle, tone: "bg-slate-100 text-slate-500 ring-slate-50", titleKey: "home.payment.CANCELLED.title", textKey: "home.payment.CANCELLED.text" },
   PENDING: { Icon: Clock3, tone: "bg-amber-50 text-amber-600 ring-amber-50", titleKey: "home.payment.PENDING.title", textKey: "home.payment.PENDING.text" },
@@ -140,7 +140,7 @@ export default function PaymentResultScreen() {
         setPollExhausted(false);
       }
     } catch (err) {
-      setRetryError(err?.message || "Không thể kiểm tra lại trạng thái thanh toán lúc này.");
+      setRetryError(err?.message || t("home.payment.errCheckStatus"));
     } finally {
       setCheckingNow(false);
     }
@@ -152,10 +152,10 @@ export default function PaymentResultScreen() {
     setRetryError("");
     try {
       const payment = await touristService.initPayment(state.result.bookingId);
-      if (!payment?.paymentUrl) throw new Error("Không nhận được đường dẫn thanh toán VNPay.");
+      if (!payment?.paymentUrl) throw new Error(t("home.payment.errNoVnpayUrl"));
       window.location.href = payment.paymentUrl;
     } catch (err) {
-      setRetryError(err?.message || "Không thể khởi tạo thanh toán lại.");
+      setRetryError(err?.message || t("home.payment.errInitRetry"));
       setRetryingPay(false);
       // Đồng bộ lại trạng thái đơn để tự ẩn nút "Thanh toán lại ngay" nếu đơn vừa hết hạn.
       if (state.result) {
@@ -198,7 +198,7 @@ export default function PaymentResultScreen() {
               <p className="mt-2 text-sm text-slate-600">{viewText}</p>
               {key === "PENDING" && pollExhausted && (
                 <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  <p>Hệ thống chưa nhận được phản hồi cuối từ cổng thanh toán sau 2 phút. Bạn có thể bấm kiểm tra lại hoặc xem chi tiết đơn.</p>
+                  <p>{t("home.payment.pollTimeoutNotice")}</p>
                   <button
                     type="button"
                     onClick={checkAgain}
@@ -206,7 +206,7 @@ export default function PaymentResultScreen() {
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
                   >
                     {checkingNow ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                    Kiểm tra lại
+                    {t("home.payment.checkAgain")}
                   </button>
                 </div>
               )}
@@ -229,12 +229,12 @@ export default function PaymentResultScreen() {
                 className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
               >
                 {retryingPay ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
-                Thanh toán lại ngay
+                {t("home.payment.retryPaymentNow")}
               </button>
             )}
             {key === "NEEDS_REFUND" && (
               <Link href={`${ROUTES.TRIPS}?tab=refunds`} className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-700">
-                Theo dõi hoàn tiền
+                {t("home.payment.trackRefund")}
               </Link>
             )}
             {result?.bookingId && <Link href={ROUTES.TRIP_DETAIL(result.bookingId)} className="rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-800">{t("home.payment.viewBooking")}</Link>}
