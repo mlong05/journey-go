@@ -1,6 +1,6 @@
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { ProviderAiProvider, useProviderAi } from "../context/ProviderAiContext";
 import ProviderAiFloatingWidget from "./ProviderAiFloatingWidget";
 import ProviderAiSettingsScreen from "./ProviderAiSettingsScreen";
@@ -98,6 +98,84 @@ describe("providerai — UI components", () => {
     // Sau khi xác nhận: mở phiên chat mới (không còn tin nhắn cũ của phiên trước)
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: /Tạo bản nháp tour ngay/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("nhập liệu bằng giọng nói trong Provider AI", () => {
+    const originalSR = window.SpeechRecognition;
+
+    afterEach(() => {
+      vi.useRealTimers();
+      if (originalSR) window.SpeechRecognition = originalSR;
+      else delete window.SpeechRecognition;
+    });
+
+    it("nói vào micro sẽ điền chữ vào ô chat và tự động triển khai sau 3 giây dừng nói", async () => {
+      const instances = [];
+      class MockSpeechRecognition {
+        constructor() {
+          this.onresult = null;
+          this.onerror = null;
+          this.onend = null;
+          instances.push(this);
+        }
+        start() {}
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      window.SpeechRecognition = MockSpeechRecognition;
+
+      pathnameMock = "/provider/tours/865/edit";
+      const activeTour = {
+        tourId: 865,
+        title: "Hành trình di sản Cố đô Tràng An",
+        status: "DRAFT",
+        stops: [],
+        itinerary: [],
+      };
+      function OpenTour() {
+        const ai = useProviderAi();
+        React.useEffect(() => {
+          ai.registerActiveTour(activeTour, "BASIC_INFO", null);
+        }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        return null;
+      }
+
+      render(
+        <ProviderAiProvider userId={77} userName="Đối tác A">
+          <OpenTour />
+          <ProviderAiFloatingWidget />
+        </ProviderAiProvider>,
+      );
+
+      fireEvent.click(await screen.findByRole("button", { name: /Mở Trợ lý AI Đối tác/i }));
+
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole("button", { name: /Nhập bằng giọng nói/i }));
+      expect(instances).toHaveLength(1);
+      expect(screen.getByText(/Đang nghe… hãy nói yêu cầu của bạn/i)).toBeInTheDocument();
+
+      act(() => {
+        const entry = [{ transcript: "tạo thêm tour đi Nghệ An 2 ngày 1 đêm" }];
+        entry.isFinal = true;
+        instances[0].onresult?.({ results: [entry] });
+      });
+
+      const textarea = screen.getByRole("textbox");
+      expect(textarea).toHaveValue("tạo thêm tour đi Nghệ An 2 ngày 1 đêm");
+      expect(screen.getByText(/tự triển khai sau 3s/i)).toBeInTheDocument();
+
+      // Sau 3 giây im lặng -> tự động gửi và hiện thẻ xác nhận tạo tour
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      expect(screen.getByRole("button", { name: /Tạo bản nháp tour ngay/i })).toBeInTheDocument();
+      expect(textarea).toHaveValue("");
     });
   });
 });

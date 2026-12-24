@@ -24,9 +24,12 @@ import {
   History,
   Trash2,
   Copy,
+  Mic,
+  MicOff,
 } from "lucide-react";
 import { REVIEW_FIELD_OPTIONS } from "../constants";
 import { useProviderAi } from "../context/ProviderAiContext";
+import { useVoiceInput } from "../hooks/useVoiceInput";
 import { isFieldEditableForTour } from "../services/tourDraftPersister";
 import { AnimatedGuideRobot } from "@/features/aiguide/components/AiGuideFloatingWidget";
 import ProviderAiBatchPanel from "./ProviderAiBatchPanel";
@@ -354,6 +357,90 @@ export default function ProviderAiFloatingWidget() {
     [targetField],
   );
 
+  const submitPromptRef = useRef(null);
+  const voice = useVoiceInput({
+    lang: "vi-VN",
+    silenceMs: 3000,
+    onTranscript: (text) => {
+      ai?.setDraftPrompt?.(text);
+    },
+    onAutoSubmit: (finalText) => {
+      submitPromptRef.current?.(finalText);
+    },
+  });
+  const voiceStopRef = useRef(voice.stop);
+
+  useEffect(() => {
+    voiceStopRef.current = voice.stop;
+  }, [voice.stop]);
+
+  // Tự dừng nghe khi đóng/thu gọn khung chat, mở lịch sử hoặc AI đang xử lý
+  useEffect(() => {
+    if (voice.listening && (!ai?.drawerOpen || historyOpen || ai?.generating || ai?.chatSending)) {
+      voiceStopRef.current?.();
+    }
+  }, [voice.listening, ai?.drawerOpen, historyOpen, ai?.generating, ai?.chatSending]);
+
+  // Tự dừng nghe nếu người dùng đổi phiên chat hoặc chuyển sang tour khác
+  useEffect(() => {
+    voiceStopRef.current?.();
+  }, [ai?.activeSessionId, activeTourId]);
+
+  const submitPrompt = async (rawText) => {
+    if (!ai) return;
+    const text = String(rawText ?? ai.draftPrompt ?? "").trim();
+    if (!text || ai.generating || ai.chatSending) return;
+    if (voice.listening) {
+      voice.stop();
+    }
+    if (voice.error) {
+      voice.clearError();
+    }
+    ai.setDraftPrompt("");
+    setApplyError("");
+
+    const inDetail = Boolean(activeTour?.tourId);
+    const mode = inDetail ? "chat" : "create";
+
+    // Đang trong chi tiết tour nhưng đối tác muốn tạo tour mới → lưu câu chat + thẻ xác nhận vào lịch sử (không mất khi F5)
+    if (inDetail && looksLikeCreateTourRequest(text)) {
+      ai.proposeCreateTourFromReview(text);
+      return;
+    }
+
+    if (mode === "create") {
+      if (shouldGenerateTourDraft(text)) {
+        await ai.generateTourBatch(text);
+      } else {
+        // Nếu lượt trước đối tác vừa nhắn câu tạo tour thiếu thông tin (VD: "tạo tour") và AI vừa hỏi bổ sung,
+        // nay đối tác trả lời địa điểm/chủ đề (VD: "đà nẵng 2 ngày, ẩm thực") → ghép ngữ cảnh tạo tour luôn!
+        const lastUserMsg = [...(ai.messages || [])].reverse().find((m) => m.role === "USER" && m.content);
+        const lastMsg = ai.messages?.[ai.messages.length - 1];
+        if (
+          lastMsg?.role === "ASSISTANT"
+          && lastUserMsg
+          && isBareTourRequest(lastUserMsg.content)
+          && !isGreetingOrQuestionOnly(text.toLowerCase())
+          && extractSpecificTokens(text).length >= 1
+        ) {
+          await ai.generateTourBatch(`${lastUserMsg.content} — ${text}`);
+        } else {
+          await ai.sendChatMessage(text);
+        }
+      }
+    } else {
+      await ai.sendChatMessage(text, {
+        targetField: activeTourEditable ? targetField : "",
+        stopIndex: targetStopIndex,
+        dayIndex: targetDayIndex,
+      });
+    }
+  };
+
+  useEffect(() => {
+    submitPromptRef.current = submitPrompt;
+  });
+
   if (!ai) return null;
 
   const {
@@ -463,44 +550,7 @@ export default function ProviderAiFloatingWidget() {
 
   const handleSubmit = async (e) => {
     e?.preventDefault();
-    const text = String(draftPrompt || "").trim();
-    if (!text || generating || chatSending) return;
-    setDraftPrompt("");
-    setApplyError("");
-
-    // Đang trong chi tiết tour nhưng đối tác muốn tạo tour mới → lưu câu chat + thẻ xác nhận vào lịch sử (không mất khi F5)
-    if (inTourDetail && looksLikeCreateTourRequest(text)) {
-      proposeCreateTourFromReview(text);
-      return;
-    }
-
-    if (effectiveComposerMode === "create") {
-      if (shouldGenerateTourDraft(text)) {
-        await generateTourBatch(text);
-      } else {
-        // Nếu lượt trước đối tác vừa nhắn câu tạo tour thiếu thông tin (VD: "tạo tour") và AI vừa hỏi bổ sung,
-        // nay đối tác trả lời địa điểm/chủ đề (VD: "đà nẵng 2 ngày, ẩm thực") → ghép ngữ cảnh tạo tour luôn!
-        const lastUserMsg = [...messages].reverse().find((m) => m.role === "USER" && m.content);
-        const lastMsg = messages[messages.length - 1];
-        if (
-          lastMsg?.role === "ASSISTANT"
-          && lastUserMsg
-          && isBareTourRequest(lastUserMsg.content)
-          && !isGreetingOrQuestionOnly(text.toLowerCase())
-          && extractSpecificTokens(text).length >= 1
-        ) {
-          await generateTourBatch(`${lastUserMsg.content} — ${text}`);
-        } else {
-          await sendChatMessage(text);
-        }
-      }
-    } else {
-      await sendChatMessage(text, {
-        targetField: activeTourEditable ? targetField : "",
-        stopIndex: targetStopIndex,
-        dayIndex: targetDayIndex,
-      });
-    }
+    await submitPrompt(draftPrompt);
   };
 
   const handleApplySuggestion = async (msgId, suggestion) => {
@@ -1196,12 +1246,80 @@ export default function ProviderAiFloatingWidget() {
                   </div>
                 )}
 
-                <div className="rounded-xl border border-slate-200 bg-white transition focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/15">
+                {voice.listening && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 py-1.5 text-[11px] text-emerald-900"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="relative flex h-2.5 w-2.5 shrink-0">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+                      </span>
+                      <span className="font-semibold truncate">
+                        {voice.hasSpeech && voice.silenceSecondsLeft != null
+                          ? `Đang nghe… tự triển khai sau ${voice.silenceSecondsLeft}s`
+                          : "Đang nghe… hãy nói yêu cầu của bạn"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {voice.hasSpeech && (
+                        <button
+                          type="button"
+                          onClick={voice.submitNow}
+                          className="rounded-md bg-emerald-700 hover:bg-emerald-800 px-2 py-0.5 text-[10.5px] font-semibold text-white transition cursor-pointer"
+                        >
+                          Gửi ngay
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={voice.cancel}
+                        className="rounded-md border border-emerald-200 bg-white hover:bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 transition cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!voice.listening && voice.error && (
+                  <div
+                    role="alert"
+                    className="flex items-start justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700"
+                  >
+                    <span className="flex items-start gap-1.5">
+                      <AlertCircle size={13} className="shrink-0 mt-0.5" />
+                      <span>{voice.error}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={voice.clearError}
+                      aria-label="Đóng thông báo lỗi giọng nói"
+                      className="shrink-0 rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-700 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className={`rounded-xl border bg-white transition ${
+                    voice.listening
+                      ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                      : "border-slate-200 focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/15"
+                  }`}
+                >
                   <textarea
                     ref={textareaRef}
                     rows={2}
                     value={draftPrompt}
-                    onChange={(e) => setDraftPrompt(e.target.value)}
+                    onChange={(e) => {
+                      if (voice.listening) voice.stop();
+                      if (voice.error) voice.clearError();
+                      setDraftPrompt(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) {
                         e.preventDefault();
@@ -1210,11 +1328,13 @@ export default function ProviderAiFloatingWidget() {
                     }}
                     disabled={generating || chatSending}
                     placeholder={
-                      effectiveComposerMode === "create"
-                        ? "Nhập tên tour, điểm đến hoặc yêu cầu lịch trình…"
-                        : targetField
-                          ? "Nhập yêu cầu chỉnh sửa cho trường đang chọn…"
-                          : "Nhập câu hỏi hoặc yêu cầu góp ý nội dung tour…"
+                      voice.listening
+                        ? "Đang lắng nghe giọng nói của bạn…"
+                        : effectiveComposerMode === "create"
+                          ? "Nhập tên tour, điểm đến hoặc bấm micro để nói…"
+                          : targetField
+                            ? "Nhập yêu cầu chỉnh sửa cho trường đang chọn…"
+                            : "Nhập câu hỏi hoặc yêu cầu góp ý nội dung tour…"
                     }
                     className="w-full min-h-[44px] max-h-[120px] resize-none overflow-y-auto [scrollbar-width:thin] bg-transparent px-3 pt-2.5 pb-1.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 outline-none disabled:opacity-60"
                   />
@@ -1236,14 +1356,44 @@ export default function ProviderAiFloatingWidget() {
                         <PenLine size={12} className="text-emerald-700" /> Hỏi &amp; Sửa nội dung
                       </button>
                     )}
-                    <button
-                      type="submit"
-                      disabled={!draftPrompt.trim() || generating || chatSending}
-                      aria-label="Gửi cho AI"
-                      className="h-7 w-7 shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-                    >
-                      {generating || chatSending ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (voice.listening) {
+                            voice.stop();
+                          } else {
+                            voice.start(draftPrompt);
+                            textareaRef.current?.focus?.();
+                          }
+                        }}
+                        disabled={generating || chatSending}
+                        aria-label={voice.listening ? "Dừng nhập giọng nói" : "Nhập bằng giọng nói"}
+                        aria-pressed={voice.listening}
+                        title={
+                          voice.listening
+                            ? "Bấm để dừng nghe (giữ nguyên nội dung vừa nói)"
+                            : voice.supported
+                              ? "Nhập bằng giọng nói (tự động triển khai sau 3 giây dừng nói)"
+                              : "Nhập bằng giọng nói (cần Chrome hoặc Edge)"
+                        }
+                        className={`h-7 w-7 shrink-0 rounded-lg flex items-center justify-center transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                          voice.listening
+                            ? "bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+                            : "bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700"
+                        }`}
+                      >
+                        {voice.listening ? <MicOff size={14} /> : <Mic size={14} />}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={!draftPrompt.trim() || generating || chatSending}
+                        aria-label="Gửi cho AI"
+                        className="h-7 w-7 shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+                      >
+                        {generating || chatSending ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </form>
