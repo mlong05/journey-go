@@ -435,7 +435,7 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
 
       await page.goto('/admin');
       await slowPageShowcase(page, {
-        title: 'Bước 1/2 — Mở Admin Dashboard thống kê vận hành',
+        title: 'Bước 1/3 — Mở Admin Dashboard thống kê vận hành',
         detail: 'Quan sát các KPI tổng quan và biểu đồ mặc định.',
         badge: BADGE,
       });
@@ -443,7 +443,7 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
 
       await showStepBanner(
         page,
-        'Bước 2/2 — Đổi khung thời gian sang Tháng',
+        'Bước 2/3 — Đổi khung thời gian sang Tháng',
         'Chọn tab Tháng để nạp lại dữ liệu biểu đồ diễn biến và phân rã trong kỳ.',
         BADGE,
       );
@@ -453,6 +453,22 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
       }
       await expect(page.getByText(/Diễn biến/).first()).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Phân rã trong kỳ' })).toBeVisible();
+
+      await showStepBanner(
+        page,
+        'Bước 3/3 — Kéo xuống từ từ để xem các biểu đồ & thống kê khu vực',
+        'Cuộn mượt qua từng phần biểu đồ doanh thu, phân rã và khu vực.',
+        BADGE,
+      );
+      const regionFilter = page.getByRole('combobox').first();
+      if (await regionFilter.isVisible().catch(() => false)) {
+        await smoothClick(page, regionFilter);
+        await pause(page, 600);
+      }
+      for (let i = 0; i < 4; i += 1) {
+        await page.evaluate(() => window.scrollBy({ top: 450, behavior: 'smooth' }));
+        await pause(page, 900);
+      }
       await pause(page, 800);
     });
   });
