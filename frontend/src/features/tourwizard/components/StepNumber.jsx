@@ -8,7 +8,7 @@ import { Check, Lock } from "lucide-react";
  * và huy hiệu nhỏ ở góc (✓ xong, ! lỗi, ổ khoá đang khoá).
  * status: "active" | "done" | "error" | "locked" | "idle"; size: "md" (24px) | "sm" (20px).
  */
-export default function StepNumber({ n, status = "idle", size = "md" }) {
+export default function StepNumber({ n, status = "idle", size = "md", showDoneBadge = true }) {
   const circle = {
     active: "bg-emerald-600 text-white",
     done: "bg-emerald-100 text-emerald-800",
@@ -17,7 +17,9 @@ export default function StepNumber({ n, status = "idle", size = "md" }) {
     idle: "bg-slate-100 text-slate-500",
   }[status];
   const badge = {
-    done: { cls: "bg-emerald-600 text-white", el: <Check size={8} strokeWidth={3.5} />, label: "đã xong" },
+    done: showDoneBadge
+      ? { cls: "bg-emerald-600 text-white", el: <Check size={8} strokeWidth={3.5} />, label: "đã xong" }
+      : null,
     error: { cls: "bg-rose-600 text-white", el: <span className="text-[8px] font-black leading-none">!</span>, label: "còn lỗi" },
     locked: { cls: "bg-slate-400 text-white", el: <Lock size={7} strokeWidth={3} />, label: "đang khoá" },
   }[status];

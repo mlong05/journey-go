@@ -10,7 +10,7 @@ import { STEP_LABEL } from "../../constants";
  * Bước 5 – Xem lại toàn bộ và gửi duyệt.
  * onSubmit(confirmed) trả danh sách lỗi (nếu có) hoặc null khi gửi thành công.
  */
-export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, onJump }) {
+export default function ReviewStep({ tour, issues, readOnly, unconfirmedSteps = [], onEdit, onSubmit, onJump }) {
   const [confirmed, setConfirmed] = useState(!!tour.contentRightsConfirmed);
   const [submitting, setSubmitting] = useState(false);
   const [submitIssues, setSubmitIssues] = useState(null);
@@ -72,6 +72,28 @@ export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, o
             </div>
           )}
 
+          {unconfirmedSteps.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
+              <p className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+                <AlertTriangle size={14} className="shrink-0" />
+                Vui lòng xác nhận đầy đủ các bước 1–5 (bấm &ldquo;Xác nhận và tiếp tục&rdquo; ở từng bước) trước khi gửi duyệt.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {unconfirmedSteps.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => onEdit(s.key)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100/70 transition cursor-pointer"
+                  >
+                    Bước {s.num}: {s.label}
+                    <ChevronRight size={12} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input type="checkbox" className="mt-0.5 w-4 h-4 accent-emerald-600" checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)} />
@@ -88,8 +110,8 @@ export default function ReviewStep({ tour, issues, readOnly, onEdit, onSubmit, o
               <ShieldCheck size={14} className="mt-0.5 sm:mt-0 shrink-0 text-emerald-600" />
               <span>Hệ thống sẽ kiểm tra lại toàn bộ thông tin khi gửi. Sau khi gửi, nội dung sẽ tạm khóa cho đến khi kiểm duyệt viên xử lý.</span>
             </p>
-            <button type="button" onClick={handleSubmit} disabled={!confirmed || submitting}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer shrink-0">
+            <button type="button" onClick={handleSubmit} disabled={!confirmed || submitting || unconfirmedSteps.length > 0}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0">
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
               Gửi duyệt
             </button>
