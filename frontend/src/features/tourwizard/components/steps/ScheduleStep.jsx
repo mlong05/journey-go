@@ -6,7 +6,7 @@ import { issueFor } from "../../hooks/useTourDraft";
 import { parseItineraryEntries } from "../../itineraryFormat";
 import { Field, TextInput, TextArea } from "../FormKit";
 import { LIMITS } from "../../constants";
-import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
+import { RevisionNoteBanner, isFieldNotesEdited, notesForField } from "../RevisionHighlight";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const pad = (n) => String(n).padStart(2, "0");
@@ -51,10 +51,12 @@ function formatHHMM(minutes) {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
-export default function ScheduleStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], onSave }) {
+export default function ScheduleStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], editedNotesMap = {}, onSave }) {
   const today = todayVN();
   const departureInfoNotes = notesForField(revisionNotes, "departureInfo");
   const departureDatesNotes = notesForField(revisionNotes, "departureDates");
+  const departureInfoEdited = isFieldNotesEdited(departureInfoNotes, editedNotesMap);
+  const departureDatesEdited = isFieldNotesEdited(departureDatesNotes, editedNotesMap);
   const [selected, setSelected] = useState(() => new Set(tour.departureDates || []));
   const [touched, setTouched] = useState({});
   const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
@@ -150,11 +152,13 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
         data-review-field="departureInfo"
         className={`rounded-2xl border p-4 space-y-4 transition-colors ${
           departureInfoNotes.length > 0
-            ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+            ? departureInfoEdited
+              ? "border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200"
+              : "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
             : "border-slate-200"
         }`}
       >
-        <RevisionNoteBanner notes={departureInfoNotes} />
+        <RevisionNoteBanner notes={departureInfoNotes} edited={departureInfoEdited} />
         <div>
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><MapPin size={15} className="text-emerald-600" />Thông tin khởi hành</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">Áp dụng cho mọi ngày khởi hành bên dưới. Khách thấy ngay trên trang tour và trong vé.</p>
@@ -253,11 +257,13 @@ export default function ScheduleStep({ tour, issues, showErrors = true, readOnly
         data-review-field="departureDates"
         className={`rounded-2xl border p-4 space-y-4 transition-colors ${
           departureDatesNotes.length > 0
-            ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+            ? departureDatesEdited
+              ? "border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200"
+              : "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
             : "border-slate-200"
         }`}
       >
-        <RevisionNoteBanner notes={departureDatesNotes} />
+        <RevisionNoteBanner notes={departureDatesNotes} edited={departureDatesEdited} />
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={() => shiftMonth(-1)} className="p-2 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Tháng trước">
             <ChevronLeft size={18} />

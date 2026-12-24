@@ -6,7 +6,7 @@ import { Field, TextArea, NumberInput, MoneyInput } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { GUEST_TYPES, LIMITS } from "../../constants";
 import { useGuestTypes } from "@/lib/guestTypes";
-import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
+import { RevisionNoteBanner, isFieldNotesEdited, notesForField } from "../RevisionHighlight";
 
 /** Tour chưa cấu hình giá: API vẫn trả đủ 4 loại khách với price = null. */
 const DEFAULT_COUNTS_SLOT = { ADULT: true, CHILD: true, TODDLER: false, INFANT: false };
@@ -33,12 +33,14 @@ const POLICY_SAMPLE =
   "Hủy trước 24 giờ hoàn 100%. Hủy trong vòng 24 giờ hoàn 50%. Không đến không hoàn. " +
   "Tour bị hủy do thời tiết hoặc di tích đóng cửa hoàn 100%.";
 
-export default function PricingStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], onSave }) {
+export default function PricingStep({ tour, issues, showErrors = true, readOnly, isLive, revisionNotes = [], editedNotesMap = {}, onSave }) {
   const guestTypes = useGuestTypes();
   const [form, setForm] = useState(() => fromTour(tour));
   const [touched, setTouched] = useState({});
   const priceNotes = notesForField(revisionNotes, "prices");
   const cancellationNotes = notesForField(revisionNotes, "cancellationPolicy");
+  const priceEdited = isFieldNotesEdited(priceNotes, editedNotesMap);
+  const cancellationEdited = isFieldNotesEdited(cancellationNotes, editedNotesMap);
 
   const markTouched = (field) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   const shouldShow = (field) => showErrors || Boolean(touched[field]);
@@ -77,10 +79,14 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
       <div
         data-review-field="prices"
         className={`space-y-6 rounded-2xl transition-colors ${
-          priceNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200" : ""
+          priceNotes.length > 0
+            ? priceEdited
+              ? "border border-emerald-400 bg-emerald-50/50 p-4 ring-1 ring-emerald-200"
+              : "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200"
+            : ""
         }`}
       >
-        <RevisionNoteBanner notes={priceNotes} />
+        <RevisionNoteBanner notes={priceNotes} edited={priceEdited} />
         <section className="space-y-3">
         <h3 className="text-sm font-bold text-slate-900">Bảng giá theo đối tượng (VNĐ)</h3>
         <p className="text-[11px] text-slate-500">
@@ -159,10 +165,14 @@ export default function PricingStep({ tour, issues, showErrors = true, readOnly,
       <div
         data-review-field="cancellationPolicy"
         className={`rounded-2xl transition-colors ${
-          cancellationNotes.length > 0 ? "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200 space-y-3" : ""
+          cancellationNotes.length > 0
+            ? cancellationEdited
+              ? "border border-emerald-400 bg-emerald-50/50 p-4 ring-1 ring-emerald-200 space-y-3"
+              : "border border-rose-400 bg-rose-50/50 p-4 ring-1 ring-rose-200 space-y-3"
+            : ""
         }`}
       >
-        <RevisionNoteBanner notes={cancellationNotes} />
+        <RevisionNoteBanner notes={cancellationNotes} edited={cancellationEdited} />
         <Field label="Chính sách hủy" required error={err("cancellationPolicy")}>
           <TextArea rows={4} value={form.cancellationPolicy} limit={LIMITS.TEXT.CANCELLATION} disabled={readOnly} placeholder={POLICY_SAMPLE}
             error={err("cancellationPolicy")} onBlur={() => markTouched("cancellationPolicy")} onChange={(e) => update({ cancellationPolicy: e.target.value }, "cancellationPolicy")} />

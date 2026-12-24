@@ -8,7 +8,7 @@ import {
 import { Field, TextInput, TextArea, Select, NumberInput, ImageGallery, SingleImage } from "../FormKit";
 import { issueFor } from "../../hooks/useTourDraft";
 import { LIMITS, BANNED_TITLE_WORDS, NOTICE_SECTIONS } from "../../constants";
-import { RevisionNoteBanner, notesForField } from "../RevisionHighlight";
+import { RevisionNoteBanner, isFieldNotesEdited, notesForField } from "../RevisionHighlight";
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -88,21 +88,27 @@ const toBody = (f) => ({
   ...Object.fromEntries(NOTICE_SECTIONS.map((s) => [s.key, f[s.key].trim() || null])),
 });
 
-function SectionCard({ Icon, title, subtitle, badge, reviewField, reviewNotes = [], children }) {
+function SectionCard({ Icon, title, subtitle, badge, reviewField, reviewNotes = [], reviewEdited = false, children }) {
   const flagged = reviewNotes.length > 0;
   return (
     <section
       data-review-field={reviewField}
       className={`rounded-2xl border p-4 space-y-3.5 transition-colors ${
         flagged
-          ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+          ? reviewEdited
+            ? "border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200"
+            : "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
           : "border-slate-200/80 bg-slate-50/35"
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl ring-1 ${
-            flagged ? "bg-rose-100 text-rose-700 ring-rose-200" : "bg-emerald-50 text-emerald-700 ring-emerald-100"
+            flagged
+              ? reviewEdited
+                ? "bg-emerald-100 text-emerald-700 ring-emerald-200"
+                : "bg-rose-100 text-rose-700 ring-rose-200"
+              : "bg-emerald-50 text-emerald-700 ring-emerald-100"
           }`}>
             <Icon size={16} />
           </span>
@@ -113,19 +119,23 @@ function SectionCard({ Icon, title, subtitle, badge, reviewField, reviewNotes = 
         </div>
         {badge}
       </div>
-      <RevisionNoteBanner notes={reviewNotes} />
+      <RevisionNoteBanner notes={reviewNotes} edited={reviewEdited} />
       {children}
     </section>
   );
 }
 
-export default function BasicInfoStep({ tour, regions, themes, issues, showErrors = true, readOnly, revisionNotes = [], revisionTarget = null, onSave }) {
+export default function BasicInfoStep({ tour, regions, themes, issues, showErrors = true, readOnly, revisionNotes = [], editedNotesMap = {}, revisionTarget = null, onSave }) {
   const [form, setForm] = useState(() => fromTour(tour));
   const [touched, setTouched] = useState({});
   const titleNotes = notesForField(revisionNotes, "title");
   const descNotes = notesForField(revisionNotes, "description");
   const imageNotes = notesForField(revisionNotes, "images");
   const noticesNotes = notesForField(revisionNotes, "notices");
+  const titleEdited = isFieldNotesEdited(titleNotes, editedNotesMap);
+  const descEdited = isFieldNotesEdited(descNotes, editedNotesMap);
+  const imageEdited = isFieldNotesEdited(imageNotes, editedNotesMap);
+  const noticesEdited = isFieldNotesEdited(noticesNotes, editedNotesMap);
   const [noticesOpenManual, setNoticesOpenManual] = useState(null);
   const noticesOpen = noticesOpenManual ?? (noticesNotes.length > 0 || revisionTarget?.field === "notices");
 
@@ -186,6 +196,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         subtitle="Tên gọi, hình thức tổ chức, thời lượng và phân loại của tour."
         reviewField="title"
         reviewNotes={titleNotes}
+        reviewEdited={titleEdited}
       >
         <Field
           label="Tên tour"
@@ -459,6 +470,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         subtitle="Giúp du khách hình dung nhanh trải nghiệm văn hóa đặc sắc của chuyến đi."
         reviewField="description"
         reviewNotes={descNotes}
+        reviewEdited={descEdited}
       >
         <Field
           label="Mô tả tour"
@@ -524,6 +536,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         subtitle="Ưu tiên ảnh thật do đối tác chụp, rõ con người và hoạt động trải nghiệm."
         reviewField="images"
         reviewNotes={imageNotes}
+        reviewEdited={imageEdited}
       >
         <div className="grid gap-5 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
           <Field
@@ -561,7 +574,9 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         data-review-field="notices"
         className={`rounded-2xl border overflow-hidden transition-colors ${
           noticesNotes.length > 0
-            ? "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
+            ? noticesEdited
+              ? "border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200"
+              : "border-rose-400 bg-rose-50/50 ring-1 ring-rose-200"
             : "border-slate-200/90 bg-white"
         }`}
       >
@@ -573,7 +588,11 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
         >
           <div className="flex items-start gap-2.5 min-w-0">
             <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-              noticesNotes.length > 0 ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"
+              noticesNotes.length > 0
+                ? noticesEdited
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-rose-100 text-rose-700"
+                : "bg-slate-100 text-slate-600"
             }`}>
               <Info size={16} />
             </span>
@@ -594,7 +613,7 @@ export default function BasicInfoStep({ tour, regions, themes, issues, showError
 
         {noticesNotes.length > 0 && (
           <div className="px-4 sm:px-5 pb-3">
-            <RevisionNoteBanner notes={noticesNotes} />
+            <RevisionNoteBanner notes={noticesNotes} edited={noticesEdited} />
           </div>
         )}
 

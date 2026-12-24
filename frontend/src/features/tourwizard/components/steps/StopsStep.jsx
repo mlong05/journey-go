@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Plus, GripVertical, ChevronUp, ChevronDown, Trash2, AlertCircle, MapPin } from "lucide-react";
+import { Plus, GripVertical, ChevronUp, ChevronDown, Trash2, AlertCircle, MapPin, CheckCircle2 } from "lucide-react";
+import { noteKey } from "../RevisionHighlight";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import StopDrawer, { newKey } from "../stops/StopDrawer";
 import { normalizeQuestion, questionBody } from "../stops/QuestionEditor";
@@ -98,7 +99,7 @@ const stopsBody = (stops) => ({
   })),
 });
 
-export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onValidate, focus, revisionNotes = [] }) {
+export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onValidate, focus, revisionNotes = [], editedNotesMap = {}, revisionBaseline = {} }) {
   const [stops, setStops] = useState(() => (tour.stops || []).map(stopFromServer));
   const [openKey, setOpenKey] = useState(null);
   const dragFrom = useRef(null);
@@ -202,6 +203,9 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
           {stops.map((s, i) => {
             const stopRevNotes = notesForStop(s);
             const hasRev = stopRevNotes.length > 0;
+            const stopEditedCount = stopRevNotes.filter((n) => Boolean(editedNotesMap[noteKey(n)])).length;
+            const stopAllEdited = hasRev && stopEditedCount === stopRevNotes.length;
+            const stopPartial = hasRev && stopEditedCount > 0 && !stopAllEdited;
             return (
             <li key={s._key}
               draggable={!readOnly}
@@ -209,16 +213,27 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
               onDragOver={(e) => { e.preventDefault(); setDragOver(i); }}
               onDragLeave={() => setDragOver(null)}
               onDrop={(e) => { e.preventDefault(); setDragOver(null); move(dragFrom.current, i); dragFrom.current = null; }}
-              className={`flex items-center gap-2 p-2.5 rounded-xl border transition-colors ${dragOver === i ? "border-emerald-400 bg-emerald-50/50" : hasRev ? "border-rose-400 bg-rose-50/60" : stopHasError(i) ? "border-rose-300 bg-white" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+              className={`flex items-center gap-2 p-2.5 rounded-xl border transition-colors ${dragOver === i ? "border-emerald-400 bg-emerald-50/50" : stopAllEdited ? "border-emerald-400 bg-emerald-50/60" : stopPartial ? "border-amber-400 bg-amber-50/60" : hasRev ? "border-rose-400 bg-rose-50/60" : stopHasError(i) ? "border-rose-300 bg-white" : "border-slate-200 bg-white hover:border-slate-300"}`}>
               {!readOnly && <GripVertical size={16} className="text-slate-300 cursor-grab shrink-0" />}
-              <span className={`w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${hasRev ? "bg-rose-100 text-rose-700" : "bg-emerald-50 text-emerald-800"}`}>{i + 1}</span>
+              <span className={`w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${stopAllEdited ? "bg-emerald-100 text-emerald-700" : stopPartial ? "bg-amber-100 text-amber-800" : hasRev ? "bg-rose-100 text-rose-700" : "bg-emerald-50 text-emerald-800"}`}>{i + 1}</span>
               <button type="button" onClick={() => setOpenKey(s._key)} className="flex-1 min-w-0 text-left cursor-pointer">
                 <span className="block text-sm font-bold text-slate-800 truncate">{s.name || "Điểm đến chưa đặt tên"}</span>
               </button>
               {hasRev && (
-                <span className="rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700 shrink-0">
-                  Cần sửa ({stopRevNotes.length})
-                </span>
+                stopAllEdited ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+                    <CheckCircle2 size={10} />
+                    {stopRevNotes.length > 1 ? `Đã sửa ${stopEditedCount}/${stopRevNotes.length}` : "Đã chỉnh sửa"}
+                  </span>
+                ) : stopPartial ? (
+                  <span className="rounded-full bg-amber-100 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800 tabular-nums shrink-0">
+                    Đã sửa {stopEditedCount}/{stopRevNotes.length}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-rose-100 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700 shrink-0">
+                    Cần sửa ({stopRevNotes.length})
+                  </span>
+                )
               )}
               {stopHasError(i) && <AlertCircle size={15} className="text-rose-500 shrink-0" title="Điểm đến còn lỗi" />}
               {!readOnly && (
@@ -246,6 +261,8 @@ export default function StopsStep({ tour, issues, readOnly, onSave, onFlush, onV
           rewardPoints={tour.rewardPoints}
           stopErr={stopErrAt(openIndex)}
           revisionNotes={notesForStop(stops[openIndex])}
+          editedNotesMap={editedNotesMap}
+          revisionBaseline={revisionBaseline}
           focusField={focus?.index === openIndex && focus?.field ? focus : null}
           onClose={() => setOpenKey(null)}
           onSave={saveStop}

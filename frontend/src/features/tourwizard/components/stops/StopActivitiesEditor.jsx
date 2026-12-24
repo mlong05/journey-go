@@ -9,7 +9,7 @@ import QuestionEditor, { emptyQuestion, quizError, quizSummary } from "./Questio
 import CheckpointMap from "./CheckpointMap";
 import ExperienceQr, { newExperienceQrToken } from "./ExperienceQr";
 import { LIMITS, checkpointDistanceLevel, formatDistance } from "../../constants";
-import { notesForField } from "../RevisionHighlight";
+import { isFieldNotesEdited, notesForField } from "../RevisionHighlight";
 
 let keySeq = 0;
 const newKey = () => `a${Date.now().toString(36)}${(keySeq++).toString(36)}`;
@@ -61,22 +61,32 @@ const durationText = (seconds) => {
 
 /* ── Dòng tóm tắt (đã lưu) ───────────────────────────────────────────────── */
 
-function SummaryRow({ index, title, detail, points, pointsLabel, error, reviewNotes = [], dataReviewField, onEdit, onRemove, disabled, readOnly }) {
+function SummaryRow({ index, title, detail, points, pointsLabel, error, reviewNotes = [], reviewEdited = false, dataReviewField, onEdit, onRemove, disabled, readOnly }) {
   const hasRev = reviewNotes.length > 0;
   return (
     <li
       data-review-field={dataReviewField}
       className={`px-3.5 py-3 flex items-start gap-3 transition-colors ${
-        hasRev ? "bg-rose-50/70 ring-1 ring-inset ring-rose-300" : error ? "bg-rose-50/40" : "bg-white"
+        hasRev
+          ? reviewEdited
+            ? "bg-emerald-50/70 ring-1 ring-inset ring-emerald-300"
+            : "bg-rose-50/70 ring-1 ring-inset ring-rose-300"
+          : error
+            ? "bg-rose-50/40"
+            : "bg-white"
       }`}
     >
-      <span className={`w-6 shrink-0 pt-0.5 text-xs font-bold tabular-nums ${hasRev ? "text-rose-700" : "text-slate-400"}`}>{index}</span>
+      <span className={`w-6 shrink-0 pt-0.5 text-xs font-bold tabular-nums ${hasRev ? (reviewEdited ? "text-emerald-700" : "text-rose-700") : "text-slate-400"}`}>{index}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-slate-800 break-words">{title}</p>
         <div className="text-[11px] text-slate-500 mt-0.5 break-words">{detail}</div>
         {reviewNotes.map((n, idx) => (
-          <p key={n.id ?? idx} className="text-[11px] font-bold text-rose-700 mt-1">
-            Cần chỉnh sửa: {n.note}
+          <p
+            key={n.id ?? idx}
+            className={`text-[11px] font-bold mt-1 flex items-start gap-1 ${reviewEdited ? "text-emerald-700" : "text-rose-700"}`}
+          >
+            {reviewEdited && <CheckCircle2 size={12} className="mt-0.5 shrink-0" />}
+            <span>{reviewEdited ? "Đã chỉnh sửa:" : "Cần chỉnh sửa:"} {n.note}</span>
           </p>
         ))}
         {error && <p className="text-[11px] font-bold text-rose-600 mt-1">{error}</p>}
@@ -150,7 +160,7 @@ export function CheckpointDistanceNotice({ stop, experience, compact = false }) 
  * Ban đầu trống; "Thêm" mở 1 form, "Lưu" thu form thành dòng tóm tắt. Chỉ mở 1 form một lúc.
  * onChange(patch, touchedPaths) cập nhật bản nháp điểm đến; onEditingChange(bool) báo còn form đang mở.
  */
-export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr, quizPoints, experiencePoints, revisionNotes = [], onEditingChange }) {
+export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr, quizPoints, experiencePoints, revisionNotes = [], editedNotesMap = {}, onEditingChange }) {
   const { confirm, confirmDialog } = useConfirm();
   // { kind: "quiz" | "experience", index: number | null (null = thêm mới), draft, error }
   const [editing, setEditing] = useState(null);
@@ -325,6 +335,7 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                 detail={quizSummary(q)}
                 points={quizPoints} pointsLabel="điểm" error={stopErr(`quiz[${i}]`)}
                 reviewNotes={notesForField(revisionNotes, `quiz[${i}]`)}
+                reviewEdited={isFieldNotesEdited(notesForField(revisionNotes, `quiz[${i}]`), editedNotesMap)}
                 dataReviewField={`quiz[${i}]`}
                 disabled={busy} readOnly={readOnly}
                 onEdit={() => startEdit("quiz", i)} onRemove={() => remove("quiz", i)} />
@@ -367,6 +378,7 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
                 }
                 points={experiencePoints} pointsLabel="điểm" error={stopErr(`experiences[${i}]`)}
                 reviewNotes={notesForField(revisionNotes, `experiences[${i}]`)}
+                reviewEdited={isFieldNotesEdited(notesForField(revisionNotes, `experiences[${i}]`), editedNotesMap)}
                 dataReviewField={`experiences[${i}]`}
                 disabled={busy} readOnly={readOnly}
                 onEdit={() => startEdit("experience", i)} onRemove={() => remove("experience", i)} />
