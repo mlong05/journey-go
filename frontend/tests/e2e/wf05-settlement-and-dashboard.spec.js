@@ -32,6 +32,7 @@ function createWf05Mock() {
   return createStatefulApiMock({
     initialState: {
       settlement: null,
+      settlements: [],
       settlementCreated: false,
       settlementRequest: null,
       approvalCalled: false,
@@ -115,9 +116,10 @@ function createWf05Mock() {
         if (path === '/settlements/batch' && method === 'POST') {
           state.settlementRequest = body;
           state.settlementCreated = true;
+          const nextId = 71 + state.settlements.length;
           state.settlement = {
-            id: 71,
-            settlementCode: 'ST-DEMO-71',
+            id: nextId,
+            settlementCode: `ST-DEMO-${nextId}`,
             scope: 'BATCH',
             partnerCount: 1,
             revenuePeriod: body.revenuePeriod,
@@ -129,28 +131,29 @@ function createWf05Mock() {
             status: 'DRAFT',
             detailCount: 1,
           };
+          state.settlements.unshift(state.settlement);
           return ok(state.settlement, 201);
         }
         if (path === '/settlements' && method === 'GET') {
           return ok({
-            content: state.settlement ? [state.settlement] : [],
+            content: state.settlements,
             number: 0,
             size: 20,
-            totalElements: state.settlement ? 1 : 0,
-            totalPages: state.settlement ? 1 : 0,
+            totalElements: state.settlements.length,
+            totalPages: state.settlements.length ? 1 : 0,
           });
         }
-        if (path === '/settlements/batch/71/approve' && method === 'POST') {
+        if (path.match(/^\/settlements\/batch\/\d+\/approve$/) && method === 'POST') {
           state.approvalCalled = true;
           if (state.settlement) state.settlement.status = 'APPROVED';
           return ok(state.settlement);
         }
-        if (path === '/settlements/71/reject' && method === 'POST') {
+        if (path.match(/^\/settlements\/\d+\/reject$/) && method === 'POST') {
           state.rejectionBody = body;
           if (state.settlement) state.settlement.status = 'REJECTED';
           return ok(state.settlement);
         }
-        if (path === '/settlements/71/details') {
+        if (path.match(/^\/settlements\/\d+\/details$/)) {
           return ok([]);
         }
       },
@@ -324,6 +327,16 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
         BADGE,
       );
       await smoothClick(page, page.getByRole('button', { name: 'Tạo đợt tất toán', exact: true }).first());
+      if (isLive) {
+        const periodBtn = page.locator('button:has-text("2026")').first();
+        if (await periodBtn.isVisible().catch(() => false)) {
+          await smoothClick(page, periodBtn);
+          const m10 = page.getByRole('button', { name: /^(Thg 10|T10|Tháng 10)$/i }).first();
+          if (await m10.isVisible().catch(() => false)) await smoothClick(page, m10);
+          const k2 = page.getByRole('button', { name: /K2|11-20/i }).first();
+          if (await k2.isVisible().catch(() => false)) await smoothClick(page, k2);
+        }
+      }
       if (mock) {
         await expect(page.getByText('Đủ điều kiện (1)')).toBeVisible();
         await expect(page.getByText('Bị giữ lại (1)')).toBeVisible();
@@ -376,6 +389,16 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
       });
 
       await smoothClick(page, page.getByRole('button', { name: 'Tạo đợt tất toán', exact: true }).first());
+      if (isLive) {
+        const periodBtn = page.locator('button:has-text("2026")').first();
+        if (await periodBtn.isVisible().catch(() => false)) {
+          await smoothClick(page, periodBtn);
+          const m10 = page.getByRole('button', { name: /^(Thg 10|T10|Tháng 10)$/i }).first();
+          if (await m10.isVisible().catch(() => false)) await smoothClick(page, m10);
+          const k2 = page.getByRole('button', { name: /K2|11-20/i }).first();
+          if (await k2.isVisible().catch(() => false)) await smoothClick(page, k2);
+        }
+      }
       if (mock) {
         await expect(page.getByText('Đủ điều kiện (1)')).toBeVisible();
         await smoothClick(page, page.getByRole('button', { name: 'Tạo đợt tất toán', exact: true }).last());
@@ -388,7 +411,7 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
           BADGE,
         );
         await smoothClick(page, page.getByRole('button', { name: 'Tổng quan & Duyệt đợt' }));
-        await expect(page.getByText('ST-DEMO-71')).toBeVisible();
+        await expect(page.getByText('ST-DEMO-72')).toBeVisible();
         await smoothClick(page, page.getByRole('button', { name: 'Từ chối', exact: true }));
         await expect(page.getByRole('heading', { name: 'Từ chối đợt tất toán' })).toBeVisible();
 
@@ -432,7 +455,7 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
       );
       await smoothFill(page, page.locator('#policy-name'), 'WF5 chính sách demo');
       await smoothFill(page, page.locator('#policy-rate'), '100');
-      await smoothFill(page, page.locator('#policy-from'), '2099-01-01');
+      await smoothFill(page, page.locator('#policy-from'), '2027-06-01');
       await smoothFill(page, page.locator('#policy-reason'), 'Kiểm tra luồng WF5');
       await smoothClick(page, page.getByRole('button', { name: 'Tạo chính sách' }).last());
       if (mock) expect(mock.state.policyPayload).toBeNull();
@@ -440,16 +463,16 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
       await showStepBanner(
         page,
         'Bước 3/3 — Sửa tỷ lệ hợp lệ (35.5%) & tạo chính sách',
-        'Cập nhật tỷ lệ hợp lệ và ngày kết thúc tương lai rồi lưu.',
+        'Cập nhật tỷ lệ hợp lệ và ngày kết thúc tháng 6/2027 rồi lưu.',
         BADGE,
       );
       await smoothFill(page, page.locator('#policy-rate'), '35.5');
-      await smoothFill(page, page.locator('#policy-to'), '2099-12-31');
+      await smoothFill(page, page.locator('#policy-to'), '2027-06-30');
       await smoothClick(page, page.getByRole('button', { name: 'Tạo chính sách' }).last());
       if (mock) {
         await expect.poll(() => mock.state.policyPayload).not.toBeNull();
         expect(mock.state.policyPayload).toMatchObject({ name: 'WF5 chính sách demo', commissionRate: 0.355 });
-        expect(mock.state.policyPayload.effectiveTo).toContain('2099-12-31');
+        expect(mock.state.policyPayload.effectiveTo).toContain('2027-06-30');
       }
       await pause(page, 600);
     });
@@ -539,7 +562,14 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
         await pause(page, 600);
       }
       for (let i = 0; i < 8; i += 1) {
-        await page.evaluate(() => window.scrollBy({ top: 500, behavior: 'smooth' }));
+        await page.evaluate(() => {
+          window.scrollBy({ top: 500, behavior: 'smooth' });
+          document.querySelectorAll('main, [class*="overflow-y-auto"], [class*="overflow-auto"]').forEach((el) => {
+            if (el.scrollHeight > el.clientHeight) {
+              el.scrollBy({ top: 500, behavior: 'smooth' });
+            }
+          });
+        });
         await pause(page, 1000);
       }
       await pause(page, 800);
