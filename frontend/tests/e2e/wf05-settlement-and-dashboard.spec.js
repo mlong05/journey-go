@@ -204,22 +204,88 @@ function createWf05Mock() {
               currentLabel: '01/12 – 15/12',
               baselineLabel: '01/11 – 15/11',
             },
-            revenueTrend: [],
-            previousRevenueTrend: [],
-            gmvTrend: [],
-            previousGmvTrend: [],
-            bookingTrend: [],
-            funnel: {},
-            pendingActions: [],
-            regions: [],
-            topTours: [],
-            experience: {},
-            topDestinations: [],
+            revenueTrend: [
+              { label: '01/12', value: 1800000, date: '2026-12-01' },
+              { label: '04/12', value: 2450000, date: '2026-12-04' },
+              { label: '07/12', value: 2100000, date: '2026-12-07' },
+              { label: '10/12', value: 3200000, date: '2026-12-10' },
+              { label: '13/12', value: 2850000, date: '2026-12-13' },
+              { label: '15/12', value: 3600000, date: '2026-12-15' },
+            ],
+            previousRevenueTrend: [
+              { label: '01/11', value: 1400000, date: '2026-11-01' },
+              { label: '04/11', value: 1900000, date: '2026-11-04' },
+              { label: '07/11', value: 1750000, date: '2026-11-07' },
+              { label: '10/11', value: 2300000, date: '2026-11-10' },
+              { label: '13/11', value: 2150000, date: '2026-11-13' },
+              { label: '15/11', value: 2600000, date: '2026-11-15' },
+            ],
+            gmvTrend: [
+              { label: '01/12', value: 9000000, date: '2026-12-01' },
+              { label: '04/12', value: 12250000, date: '2026-12-04' },
+              { label: '07/12', value: 10500000, date: '2026-12-07' },
+              { label: '10/12', value: 16000000, date: '2026-12-10' },
+              { label: '13/12', value: 14250000, date: '2026-12-13' },
+              { label: '15/12', value: 18000000, date: '2026-12-15' },
+            ],
+            previousGmvTrend: [
+              { label: '01/11', value: 7000000, date: '2026-11-01' },
+              { label: '04/11', value: 9500000, date: '2026-11-04' },
+              { label: '07/11', value: 8750000, date: '2026-11-07' },
+              { label: '10/11', value: 11500000, date: '2026-11-10' },
+              { label: '13/11', value: 10750000, date: '2026-11-13' },
+              { label: '15/11', value: 13000000, date: '2026-11-15' },
+            ],
+            bookingTrend: [
+              { label: '01/12', total: 12, success: 10, cancelled: 2 },
+              { label: '04/12', total: 18, success: 15, cancelled: 3 },
+              { label: '07/12', total: 15, success: 13, cancelled: 2 },
+              { label: '10/12', total: 24, success: 21, cancelled: 3 },
+              { label: '13/12', total: 20, success: 18, cancelled: 2 },
+              { label: '15/12', total: 26, success: 23, cancelled: 3 },
+            ],
+            funnel: {
+              viewed: 1200,
+              startedCheckout: 320,
+              paid: 145,
+              completed: 115,
+            },
+            pendingActions: [
+              { key: 'settlements', label: 'Đợt tất toán chờ duyệt', count: 2, href: '/admin/settlements' },
+              { key: 'refunds', label: 'Yêu cầu hoàn tiền', count: 3, href: '/admin/refunds' },
+            ],
+            regions: [
+              { regionId: 1, regionName: 'Miền Bắc', gmv: 42000000, revenue: 8400000, bookings: 45 },
+              { regionId: 2, regionName: 'Miền Trung', gmv: 28000000, revenue: 5600000, bookings: 32 },
+              { regionId: 3, regionName: 'Miền Nam', gmv: 35000000, revenue: 7000000, bookings: 38 },
+            ],
+            topTours: [
+              { id: 1, title: 'Hà Nội - Hạ Long 2N1Đ', bookings: 28, gmv: 24500000, rating: 4.9 },
+              { id: 2, title: 'Đà Nẵng - Hội An 3N2Đ', bookings: 22, gmv: 19800000, rating: 4.8 },
+              { id: 3, title: 'Phú Quốc Khám Phá Đảo', bookings: 18, gmv: 16200000, rating: 4.7 },
+            ],
+            experience: { avgRating: 4.82, totalReviews: 164, responseRate: 96 },
+            topDestinations: [
+              { name: 'Hạ Long', bookings: 34, share: 30 },
+              { name: 'Hội An', bookings: 26, share: 23 },
+              { name: 'Phú Quốc', bookings: 22, share: 19 },
+            ],
             systemHealth: { degraded: false },
           });
         }
         if (path === '/dashboard/admin/revenue') {
-          return ok({ months: [], monthly: [], periods: [] });
+          return ok({
+            months: ['07/2026', '08/2026', '09/2026', '10/2026', '11/2026', '12/2026'],
+            monthly: [
+              { month: '07/2026', gmv: 45000000, revenue: 9000000 },
+              { month: '08/2026', gmv: 52000000, revenue: 10400000 },
+              { month: '09/2026', gmv: 48000000, revenue: 9600000 },
+              { month: '10/2026', gmv: 61000000, revenue: 12200000 },
+              { month: '11/2026', gmv: 68000000, revenue: 13600000 },
+              { month: '12/2026', gmv: 80000000, revenue: 16000000 },
+            ],
+            periods: [],
+          });
         }
         if (path === '/dashboard/admin/operations/badges') {
           return ok({});
@@ -465,9 +531,9 @@ test.describe('WF-05 | Thực hiện tất toán và Admin Dashboard thống kê
         await smoothClick(page, regionFilter);
         await pause(page, 600);
       }
-      for (let i = 0; i < 4; i += 1) {
-        await page.evaluate(() => window.scrollBy({ top: 450, behavior: 'smooth' }));
-        await pause(page, 900);
+      for (let i = 0; i < 8; i += 1) {
+        await page.evaluate(() => window.scrollBy({ top: 500, behavior: 'smooth' }));
+        await pause(page, 1000);
       }
       await pause(page, 800);
     });
