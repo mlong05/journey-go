@@ -18,7 +18,6 @@ const subscribeNoop = () => () => {};
 export const STAFF_AREA_ROLES = {
   "/admin": ["ADMIN"],
   "/moderator": ["CONTENT_MODERATOR"],
-  "/lawyer": ["LAWYER"],
   "/provider": ["CONTENT_PROVIDER"],
 };
 

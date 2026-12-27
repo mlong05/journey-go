@@ -40,9 +40,7 @@ export default function PaginationBar({
       ? "bg-indigo-600 text-white border-indigo-600"
       : pathname?.startsWith("/provider")
         ? "bg-emerald-700 text-white border-emerald-700"
-        : pathname?.startsWith("/lawyer")
-          ? "bg-amber-700 text-white border-amber-700"
-          : "bg-slate-900 text-white border-slate-900";
+        : "bg-slate-900 text-white border-slate-900";
   const resolvedUnit = unit ?? t("pagination.defaultUnit");
   const total = Math.max(Number(totalPages) || 0, 1);
   const current = Math.min(Math.max((Number(page) || 0) + 1, 1), total);

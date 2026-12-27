@@ -11,7 +11,6 @@
 export const ROLE_HOME = {
   ADMIN: "/admin",
   CONTENT_MODERATOR: "/moderator",
-  LAWYER: "/lawyer",
   CONTENT_PROVIDER: "/provider",
 };
 

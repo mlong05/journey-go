@@ -27,7 +27,7 @@ export function useTouristSession() {
     isTourist,
     isProvider,
     canUseCommunity: isTourist || isProvider,
-    isStaff: Boolean(session) && ["admin", "content_moderator", "content_provider", "lawyer"].includes(role),
+    isStaff: Boolean(session) && ["admin", "content_moderator", "content_provider"].includes(role),
     staffHome: session?.rolePath || "/",
   };
 }
