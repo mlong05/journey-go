@@ -12,11 +12,11 @@
  *  • POST /partner-applications/submit      → gửi đơn (backend kiểm tra lại toàn bộ dữ liệu)
  *  • GET  /partner-applications/mine        → đơn của tôi (mới nhất)
  *
- * ── Contract (lawyer) ──
- *  • GET   /partner-applications/lawyer/queue
- *  • GET   /partner-applications/lawyer/stats
- *  • GET   /partner-applications/lawyer/{id}
- *  • PATCH /partner-applications/lawyer/{id}/legal-review
+ * ── Contract (moderator — legal review) ──
+ *  • GET   /partner-applications/moderator/queue
+ *  • GET   /partner-applications/moderator/stats
+ *  • GET   /partner-applications/moderator/{id}
+ *  • PATCH /partner-applications/moderator/{id}/legal-review
  *
  * ── Contract (admin) ──
  *  • GET  /partner-applications/queue       → hàng đợi duyệt
@@ -149,29 +149,29 @@ export async function uploadDocument(file, email, verificationToken) {
   return res?.data?.url || res?.url || res?.data?.fileUrl || "";
 }
 
-/** Danh sách hồ sơ chờ thẩm định pháp lý (Luật sư). */
-export async function getLawyerQueue({ legalStatus, page = 0, size = 20 } = {}) {
+/** Danh sách hồ sơ chờ thẩm định pháp lý (Kiểm duyệt viên). */
+export async function getPartnerLegalReviewQueue({ legalStatus, page = 0, size = 20 } = {}) {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (legalStatus) params.append("legalStatus", legalStatus);
-  const res = await apiClient.get(`${ENDPOINT}/lawyer/queue?${params.toString()}`);
+  const res = await apiClient.get(`${ENDPOINT}/moderator/queue?${params.toString()}`);
   return res?.data ?? res;
 }
 
-/** Thống kê số hồ sơ theo trạng thái thẩm định pháp lý (Luật sư). */
-export async function getLawyerStats() {
-  const res = await apiClient.get(`${ENDPOINT}/lawyer/stats`);
+/** Thống kê số hồ sơ theo trạng thái thẩm định pháp lý (Kiểm duyệt viên). */
+export async function getPartnerLegalReviewStats() {
+  const res = await apiClient.get(`${ENDPOINT}/moderator/stats`);
   return res?.data ?? res;
 }
 
-/** Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp (Luật sư). */
-export async function getLawyerById(id) {
-  const res = await apiClient.get(`${ENDPOINT}/lawyer/${id}`);
+/** Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp (Kiểm duyệt viên). */
+export async function getPartnerLegalReviewById(id) {
+  const res = await apiClient.get(`${ENDPOINT}/moderator/${id}`);
   return res?.data ?? res;
 }
 
-/** Luật sư gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin. */
+/** Kiểm duyệt viên gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin. */
 export async function submitLegalReview(id, { valid, note }) {
-  const res = await apiClient.patch(`${ENDPOINT}/lawyer/${id}/legal-review`, {
+  const res = await apiClient.patch(`${ENDPOINT}/moderator/${id}/legal-review`, {
     valid: Boolean(valid),
     note: note || null,
   });

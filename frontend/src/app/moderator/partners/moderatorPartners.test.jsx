@@ -3,17 +3,17 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/features/partnerapplication/services/partnerApplicationService", () => ({
-  getLawyerQueue: vi.fn(),
-  getLawyerStats: vi.fn(),
-  getLawyerById: vi.fn(),
+  getPartnerLegalReviewQueue: vi.fn(),
+  getPartnerLegalReviewStats: vi.fn(),
+  getPartnerLegalReviewById: vi.fn(),
   submitLegalReview: vi.fn(),
 }));
 
-const LawyerPartnersClient = (await import("@/app/lawyer/LawyerPartnersClient")).default;
+const ModeratorPartnersClient = (await import("@/app/moderator/partners/ModeratorPartnersClient")).default;
 const {
-  getLawyerQueue,
-  getLawyerStats,
-  getLawyerById,
+  getPartnerLegalReviewQueue,
+  getPartnerLegalReviewStats,
+  getPartnerLegalReviewById,
   submitLegalReview,
 } = await import("@/features/partnerapplication/services/partnerApplicationService");
 
@@ -43,20 +43,20 @@ const SAMPLE_APP = {
   submittedAt: "2026-12-16T08:00:00Z",
 };
 
-describe("LawyerPartnersClient", () => {
+describe("ModeratorPartnersClient", () => {
   beforeEach(() => {
-    getLawyerQueue.mockResolvedValue({
+    getPartnerLegalReviewQueue.mockResolvedValue({
       content: [SAMPLE_APP],
       totalElements: 1,
       totalPages: 1,
     });
-    getLawyerStats.mockResolvedValue({
+    getPartnerLegalReviewStats.mockResolvedValue({
       ALL: 1,
       PENDING: 1,
       VALID: 0,
       INVALID: 0,
     });
-    getLawyerById.mockResolvedValue(SAMPLE_APP);
+    getPartnerLegalReviewById.mockResolvedValue(SAMPLE_APP);
     submitLegalReview.mockResolvedValue({
       ...SAMPLE_APP,
       legalReviewStatus: "VALID",
@@ -69,7 +69,7 @@ describe("LawyerPartnersClient", () => {
 
   it("chỉ hiển thị 2 mục Thông tin người đại diện & Thông tin doanh nghiệp trong chi tiết hồ sơ", async () => {
     const user = userEvent.setup();
-    render(<LawyerPartnersClient />);
+    render(<ModeratorPartnersClient />);
 
     await waitFor(() => {
       expect(screen.getByText("Công ty Du lịch Di Sản")).toBeInTheDocument();
@@ -88,9 +88,9 @@ describe("LawyerPartnersClient", () => {
     expect(screen.queryByText("Ngân hàng thụ hưởng")).not.toBeInTheDocument();
   });
 
-  it("cho phép luật sư gửi kết quả hợp lệ hoặc báo không hợp lệ kèm lý do bên trong modal chi tiết", async () => {
+  it("cho phép kiểm duyệt viên gửi kết quả hợp lệ hoặc báo không hợp lệ kèm lý do bên trong modal chi tiết", async () => {
     const user = userEvent.setup();
-    render(<LawyerPartnersClient />);
+    render(<ModeratorPartnersClient />);
 
     await waitFor(() => {
       expect(screen.getByText("Công ty Du lịch Di Sản")).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe("LawyerPartnersClient", () => {
     });
   });
 
-  it("ẩn các nút duyệt/báo không hợp lệ khi hồ sơ đã được luật sư xử lý (VALID hoặc INVALID)", async () => {
+  it("ẩn các nút duyệt/báo không hợp lệ khi hồ sơ đã được kiểm duyệt viên xử lý (VALID hoặc INVALID)", async () => {
     const validApp = {
       ...SAMPLE_APP,
       id: 11,
@@ -148,15 +148,15 @@ describe("LawyerPartnersClient", () => {
       legalReviewNote: "Ảnh mờ",
     };
 
-    getLawyerQueue.mockResolvedValue({
+    getPartnerLegalReviewQueue.mockResolvedValue({
       content: [validApp, invalidApp],
       totalElements: 2,
       totalPages: 1,
     });
-    getLawyerById.mockResolvedValue(invalidApp);
+    getPartnerLegalReviewById.mockResolvedValue(invalidApp);
 
     const user = userEvent.setup();
-    render(<LawyerPartnersClient />);
+    render(<ModeratorPartnersClient />);
 
     await waitFor(() => {
       expect(screen.getByText("Công ty Đã Hợp Lệ")).toBeInTheDocument();

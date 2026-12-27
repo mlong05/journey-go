@@ -10,6 +10,7 @@ import {
   GitMerge,
   Star,
   KeyRound,
+  Scale,
 } from "lucide-react";
 import { useRequireLogin } from "@/hooks";
 import { useLogout, LogoutModal } from "@/features/auth";
@@ -17,6 +18,7 @@ import { Sidebar, DashboardHeader, NotificationBell } from "@/components/layout"
 import { NotificationProvider, useQueueRefresh } from "@/context/NotificationContext";
 import NotificationToaster from "@/components/notifications/NotificationToaster";
 import { dashboardService } from "@/features/dashboard";
+import { getPartnerLegalReviewStats } from "@/features/partnerapplication/services/partnerApplicationService";
 
 /**
  * Menu điều hướng của kiểm duyệt viên — nhóm theo luồng nghiệp vụ.
@@ -29,6 +31,14 @@ const MODERATOR_NAV_ITEMS = [
     href: "/moderator",
     icon: LayoutDashboard,
     group: "Vận hành",
+    badge: null,
+  },
+  {
+    id: "partner-legal-review",
+    label: "Thẩm định hồ sơ đối tác",
+    href: "/moderator/partners",
+    icon: Scale,
+    group: "Hàng chờ duyệt",
     badge: null,
   },
   {
@@ -88,14 +98,18 @@ function ModeratorLayoutInner({ children }) {
   const { performLogout, logoutModal } = useLogout();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarWide, setIsSidebarWide] = useState(true);
-  const [queueBadges, setQueueBadges] = useState({ tours: 0, community: 0 });
+  const [queueBadges, setQueueBadges] = useState({ tours: 0, community: 0, partners: 0 });
 
   const loadQueueBadges = useCallback(async () => {
     try {
-      const stats = await dashboardService.getModerator();
+      const [stats, partnerStats] = await Promise.all([
+        dashboardService.getModerator().catch(() => null),
+        getPartnerLegalReviewStats().catch(() => null),
+      ]);
       const tours = Number(stats?.pending?.tours ?? 0);
       const community = Number(stats?.pendingPosts ?? 0) + Number(stats?.pendingReports ?? 0);
-      setQueueBadges({ tours, community });
+      const partners = Number(partnerStats?.PENDING ?? 0);
+      setQueueBadges({ tours, community, partners });
     } catch {
       // Badge phụ — không chặn hiển thị trang
     }
@@ -105,13 +119,15 @@ function ModeratorLayoutInner({ children }) {
     queueMicrotask(() => loadQueueBadges());
   }, [loadQueueBadges]);
 
-  useQueueRefresh(["tour-review", "post-review", "post-report"], () => loadQueueBadges());
+  useQueueRefresh(["tour-review", "post-review", "post-report", "partner-legal-review"], () => loadQueueBadges());
 
   const navItemsWithBadges = useMemo(
     () =>
       MODERATOR_NAV_ITEMS.map((item) => {
         const count =
-          item.id === "tours"
+          item.id === "partner-legal-review"
+            ? queueBadges.partners
+            : item.id === "tours"
             ? queueBadges.tours
             : item.id === "community-media"
             ? queueBadges.community
@@ -131,7 +147,7 @@ function ModeratorLayoutInner({ children }) {
   // Trang khung cố định: tiêu đề, thẻ số liệu, bộ lọc đứng yên, chỉ vùng danh sách tự cuộn
   // (gồm cả trang thẩm định một tour: chỉ cột nội dung tự cuộn)
   // Trang tổng quan (/moderator) cũng khóa khung: chỉ "Hàng chờ cần xử lý" tự cuộn.
-  const isScrollLockedPage = /^\/moderator(\/(tours|tour-merges|community|reviews|tours\/[^/]+))?\/?$/.test(pathname || "");
+  const isScrollLockedPage = /^\/moderator(\/(tours|tour-merges|community|reviews|partners|tours\/[^/]+))?\/?$/.test(pathname || "");
 
   const currentItem = [...MODERATOR_NAV_ITEMS]
     .sort((a, b) => b.href.length - a.href.length)

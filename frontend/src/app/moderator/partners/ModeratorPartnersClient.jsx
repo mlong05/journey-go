@@ -25,9 +25,9 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Tooltip } from "@/components/ui";
 import DocumentPreviewModal from "@/features/partnerapplication/components/DocumentPreviewModal";
 import {
-  getLawyerById,
-  getLawyerQueue,
-  getLawyerStats,
+  getPartnerLegalReviewById,
+  getPartnerLegalReviewQueue,
+  getPartnerLegalReviewStats,
   submitLegalReview,
 } from "@/features/partnerapplication/services/partnerApplicationService";
 import { formatDateTimeVN } from "@/lib/money";
@@ -85,7 +85,7 @@ function getErrorMessage(err, fallback) {
   );
 }
 
-export default function LawyerPartnersClient() {
+export default function ModeratorPartnersClient() {
   const [legalStatus, setLegalStatus] = useState("ALL");
   const [page, setPage] = useState(0);
   const [pageData, setPageData] = useState({
@@ -118,7 +118,7 @@ export default function LawyerPartnersClient() {
     setLoading(true);
     setError("");
     try {
-      const res = await getLawyerQueue({
+      const res = await getPartnerLegalReviewQueue({
         legalStatus: legalStatus && legalStatus !== "ALL" ? legalStatus : undefined,
         page,
         size: PAGE_SIZE,
@@ -137,7 +137,7 @@ export default function LawyerPartnersClient() {
 
   const loadStats = useCallback(async () => {
     try {
-      setStats((await getLawyerStats()) ?? {});
+      setStats((await getPartnerLegalReviewStats()) ?? {});
     } catch {
       /* thống kê phụ */
     }
@@ -177,7 +177,7 @@ export default function LawyerPartnersClient() {
     setDetailLoading(true);
     setDetail({ id, loading: true });
     try {
-      const res = await getLawyerById(id);
+      const res = await getPartnerLegalReviewById(id);
       setDetail(res);
     } catch (e) {
       showError(getErrorMessage(e, "Không thể tải hồ sơ thẩm định."));
@@ -194,7 +194,7 @@ export default function LawyerPartnersClient() {
       title: "Xác nhận giấy tờ hợp lệ?",
       subject: app.businessName || app.email,
       description:
-        "Kết quả sẽ được gửi thông báo tới Quản trị viên để tiếp tục phê duyệt hồ sơ đối tác. Luật sư không trực tiếp phê duyệt tài khoản.",
+        "Kết quả sẽ được gửi thông báo tới Quản trị viên để tiếp tục phê duyệt hồ sơ đối tác. Kiểm duyệt viên không trực tiếp phê duyệt tài khoản.",
       confirmLabel: "Gửi xác nhận hợp lệ",
       cancelLabel: "Hủy bỏ",
       input: {
@@ -266,15 +266,15 @@ export default function LawyerPartnersClient() {
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
       {/* Header */}
-      <div className="shrink-0 bg-white rounded-2xl px-5 py-4 border border-amber-200/80 shadow-2xs">
+      <div className="shrink-0 bg-white rounded-2xl px-5 py-4 border border-indigo-200/70 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 text-lg sm:text-xl font-bold text-slate-900">
-              <Scale size={20} className="text-amber-700" />
-              Quản lý đối tác — Thẩm định pháp lý
+              <Scale size={20} className="text-indigo-600" />
+              Thẩm định hồ sơ đối tác
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Luật sư chỉ xem Thông tin người đại diện và Thông tin doanh nghiệp để xác minh giấy tờ hợp lệ hay chưa rồi gửi thông báo cho Quản trị viên quyết định duyệt.
+              Kiểm duyệt viên chỉ xem Thông tin người đại diện và Thông tin doanh nghiệp để xác minh giấy tờ hợp lệ hay chưa rồi gửi thông báo cho Quản trị viên quyết định duyệt.
             </p>
           </div>
         </div>
@@ -294,7 +294,7 @@ export default function LawyerPartnersClient() {
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     legalStatus === t.id
-                      ? "bg-amber-700 text-white"
+                      ? "bg-indigo-600 text-white"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                   }`}
                 >
@@ -326,7 +326,7 @@ export default function LawyerPartnersClient() {
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Tìm doanh nghiệp, người đại diện, MST..."
-                className="h-9 w-64 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-amber-600 focus:bg-white focus:outline-none"
+                className="h-9 w-64 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
             <button
@@ -349,7 +349,7 @@ export default function LawyerPartnersClient() {
         <div className="flex-1 min-h-0 overflow-auto">
           {loading ? (
             <div className="flex h-full min-h-[240px] items-center justify-center gap-2 text-sm text-slate-500">
-              <Loader2 size={18} className="animate-spin text-amber-700" />
+              <Loader2 size={18} className="animate-spin text-indigo-600" />
               Đang tải danh sách hồ sơ...
             </div>
           ) : error ? (
@@ -370,7 +370,7 @@ export default function LawyerPartnersClient() {
                   <th className="px-4 py-3 text-left font-semibold">Loại hình &amp; MST</th>
                   <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Ngày gửi</th>
                   <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Thẩm định pháp lý</th>
-                  <th className="w-[310px] px-4 py-3 text-right font-semibold">Thao tác</th>
+                  <th className="w-[150px] px-4 py-3 text-right font-semibold">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -498,7 +498,7 @@ export default function LawyerPartnersClient() {
       )}
 
       {detail && (
-        <LawyerApplicationDetailModal
+        <PartnerLegalReviewDetailModal
           application={detail}
           loading={detailLoading}
           busy={actionBusy}
@@ -514,14 +514,14 @@ export default function LawyerPartnersClient() {
 }
 
 /* =========================================================================
-   MODAL CHI TIẾT CHO LUẬT SƯ — CHỈ 2 NHÓM THÔNG TIN ĐẠI DIỆN & DOANH NGHIỆP
+   MODAL CHI TIẾT CHO KIỂM DUYỆT VIÊN — CHỈ 2 NHÓM THÔNG TIN ĐẠI DIỆN & DOANH NGHIỆP
    ========================================================================= */
 
 function SectionCard({ icon: Icon, title, children }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-700 text-white">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
           <Icon size={14} />
         </span>
         {title}
@@ -584,7 +584,7 @@ function DocPreview({ label, url }) {
   );
 }
 
-function LawyerApplicationDetailModal({
+function PartnerLegalReviewDetailModal({
   application,
   loading,
   busy,
@@ -638,7 +638,7 @@ function LawyerApplicationDetailModal({
         <div className="flex-1 min-h-0 overflow-y-auto p-5">
           {loading || !a || a.loading ? (
             <div className="flex h-[240px] items-center justify-center gap-2 text-sm text-slate-500">
-              <Loader2 size={18} className="animate-spin text-amber-700" />
+              <Loader2 size={18} className="animate-spin text-indigo-600" />
               Đang tải hồ sơ...
             </div>
           ) : (
@@ -736,7 +736,7 @@ function LawyerApplicationDetailModal({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-3">
             <span className="text-xs text-slate-500">
               {canReview
-                ? "Luật sư chỉ gửi thông báo tính hợp lệ của giấy tờ cho Admin; chỉ Admin có quyền phê duyệt hồ sơ."
+                ? "Kiểm duyệt viên chỉ gửi thông báo tính hợp lệ của giấy tờ cho Admin; chỉ Admin có quyền phê duyệt hồ sơ."
                 : "Hồ sơ này đã được thẩm định pháp lý và không thể chỉnh sửa kết quả."}
             </span>
             <div className="flex items-center gap-2">
@@ -753,7 +753,7 @@ function LawyerApplicationDetailModal({
                     type="button"
                     onClick={() => onFlagInvalid(a)}
                     disabled={busy}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <XCircle size={14} />
                     Báo không hợp lệ
