@@ -95,8 +95,8 @@ const POSITION_LABEL = {
 
 const ACTION_LABEL = {
   SUBMITTED: "Người đăng ký gửi đơn",
-  LEGAL_VERIFIED: "Luật sư xác nhận giấy tờ hợp lệ",
-  LEGAL_FLAGGED_INVALID: "Luật sư báo giấy tờ không hợp lệ",
+  LEGAL_VERIFIED: "Kiểm duyệt viên xác nhận giấy tờ hợp lệ",
+  LEGAL_FLAGGED_INVALID: "Kiểm duyệt viên báo giấy tờ không hợp lệ",
   APPROVED: "Quản trị viên phê duyệt",
   REJECTED: "Quản trị viên từ chối",
   RESUBMITTED: "Người đăng ký sửa & gửi lại",
@@ -109,18 +109,18 @@ const LEGAL_STATUS_BADGE = {
 };
 
 const LEGAL_STATUS_LABEL = {
-  PENDING: "Chờ luật sư",
-  VALID: "Luật sư: Hợp lệ",
-  INVALID: "Luật sư: Không hợp lệ",
+  PENDING: "Chờ kiểm duyệt",
+  VALID: "Kiểm duyệt: Hợp lệ",
+  INVALID: "Kiểm duyệt: Không hợp lệ",
 };
 
 function approveBlockedReason(app) {
   if (!app || app.status !== "PENDING") return "";
   if (app.legalReviewStatus === "INVALID") {
-    return "Luật sư báo giấy tờ không hợp lệ — vui lòng gửi thông báo yêu cầu đối tác sửa lại";
+    return "Kiểm duyệt viên báo giấy tờ không hợp lệ — vui lòng gửi thông báo yêu cầu đối tác sửa lại";
   }
   if (app.legalReviewStatus !== "VALID") {
-    return "Chờ luật sư xác minh giấy tờ hợp lệ";
+    return "Chờ kiểm duyệt viên xác minh giấy tờ hợp lệ";
   }
   return "";
 }
@@ -403,7 +403,7 @@ export default function AdminPartnersPage() {
         : "Từ chối hồ sơ đối tác",
       subject: app.businessName || app.email,
       description: isFlaggedInvalid
-        ? "Luật sư đã báo giấy tờ không hợp lệ. Lý do bên dưới sẽ được gửi về email để đối tác sửa lại và nộp lại hồ sơ."
+        ? "Kiểm duyệt viên đã báo giấy tờ không hợp lệ. Lý do bên dưới sẽ được gửi về email để đối tác sửa lại và nộp lại hồ sơ."
         : "Lý do từ chối là bắt buộc và sẽ được gửi kèm email thông báo cho người đại diện. Người đăng ký có thể sửa và gửi lại hồ sơ.",
       confirmLabel: isFlaggedInvalid ? "Gửi thông báo từ chối" : "Từ chối",
       cancelLabel: "Hủy bỏ",
@@ -719,7 +719,7 @@ export default function AdminPartnersPage() {
                               LEGAL_STATUS_BADGE[a.legalReviewStatus] || LEGAL_STATUS_BADGE.PENDING
                             }`}
                           >
-                            {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ luật sư"}
+                            {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ kiểm duyệt"}
                           </span>
                         </Tooltip>
                       )}
@@ -1078,19 +1078,19 @@ function PartnerApplicationDetailModal({
                 </ul>
               </SectionCard>
 
-              {/* Kết quả thẩm định pháp lý (Luật sư) */}
-              <SectionCard icon={Scale} title="Kết quả thẩm định pháp lý (Luật sư)">
+              {/* Kết quả thẩm định pháp lý (Kiểm duyệt viên) */}
+              <SectionCard icon={Scale} title="Kết quả thẩm định pháp lý (Kiểm duyệt viên)">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                   <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       LEGAL_STATUS_BADGE[a.legalReviewStatus] || LEGAL_STATUS_BADGE.PENDING
                     }`}
                   >
-                    {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ luật sư"}
+                    {LEGAL_STATUS_LABEL[a.legalReviewStatus] || "Chờ kiểm duyệt"}
                   </span>
                   {a.legalReviewerName && (
                     <span>
-                      Luật sư: <strong>{a.legalReviewerName}</strong>
+                      Kiểm duyệt viên: <strong>{a.legalReviewerName}</strong>
                     </span>
                   )}
                   {a.legalReviewedAt && (
@@ -1108,15 +1108,15 @@ function PartnerApplicationDetailModal({
                     <strong>
                       {a.legalReviewStatus === "INVALID"
                         ? "Lý do không hợp lệ:"
-                        : "Ghi chú từ luật sư:"}
+                        : "Ghi chú từ kiểm duyệt viên:"}
                     </strong>{" "}
                     {a.legalReviewNote}
                   </p>
                 ) : (
                   <p className="mt-2 text-xs text-slate-500">
                     {a.legalReviewStatus === "VALID"
-                      ? "Luật sư đã xác nhận giấy tờ hợp lệ. Bạn có thể phê duyệt hồ sơ."
-                      : "Đang chờ luật sư kiểm tra Thông tin người đại diện & Thông tin doanh nghiệp."}
+                      ? "Kiểm duyệt viên đã xác nhận giấy tờ hợp lệ. Bạn có thể phê duyệt hồ sơ."
+                      : "Đang chờ kiểm duyệt viên kiểm tra Thông tin người đại diện & Thông tin doanh nghiệp."}
                   </p>
                 )}
               </SectionCard>

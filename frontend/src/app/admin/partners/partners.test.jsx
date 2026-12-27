@@ -186,7 +186,7 @@ describe("AdminPartnersPage — smoke", () => {
     expect(screen.getByText("15%")).toBeInTheDocument();
   });
 
-  it("khóa nút Duyệt khi luật sư chưa xác minh hợp lệ và mở khóa khi legalReviewStatus = VALID", async () => {
+  it("khóa nút Duyệt khi kiểm duyệt viên chưa xác minh hợp lệ và mở khóa khi legalReviewStatus = VALID", async () => {
     const user = userEvent.setup();
     window.__searchParams = "tab=applications";
     getById.mockResolvedValue(APPLICATIONS.content[0]);
