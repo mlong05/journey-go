@@ -10,7 +10,7 @@ import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDr
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.SendPartnerOtpRequest;
 import com.journeygo.modules.partnerapplication.dto.request.VerifyPartnerOtpRequest;
-import com.journeygo.modules.partnerapplication.dto.response.LawyerPartnerApplicationResponse;
+import com.journeygo.modules.partnerapplication.dto.response.PartnerLegalReviewResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
@@ -264,45 +264,45 @@ public class PartnerApplicationController {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  NHÓM LUẬT SƯ — thẩm định pháp lý (chỉ xem thông tin đại diện & doanh nghiệp)
+    //  NHÓM KIỂM DUYỆT VIÊN — thẩm định pháp lý (chỉ xem thông tin đại diện & doanh nghiệp)
     // ═════════════════════════════════════════════════════════════════════════
 
-    @GetMapping("/lawyer/queue")
-    @PreAuthorize("hasRole('LAWYER')")
+    @GetMapping("/moderator/queue")
+    @PreAuthorize("hasRole('CONTENT_MODERATOR')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Danh sách hồ sơ đối tác chờ thẩm định pháp lý (Luật sư)")
-    public ResponseEntity<ApiResponse<org.springframework.data.domain.Page<LawyerPartnerApplicationResponse>>> lawyerQueue(
+    @Operation(summary = "Danh sách hồ sơ đối tác chờ thẩm định pháp lý (Kiểm duyệt viên)")
+    public ResponseEntity<ApiResponse<org.springframework.data.domain.Page<PartnerLegalReviewResponse>>> legalReviewQueue(
             @RequestParam(required = false) LegalReviewStatus legalStatus,
             @PageableDefault(size = 20, sort = "submittedAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách hồ sơ thẩm định pháp lý thành công",
-                partnerApplicationService.getLawyerQueue(legalStatus, pageable)));
+                partnerApplicationService.getLegalReviewQueue(legalStatus, pageable)));
     }
 
-    @GetMapping("/lawyer/stats")
-    @PreAuthorize("hasRole('LAWYER')")
+    @GetMapping("/moderator/stats")
+    @PreAuthorize("hasRole('CONTENT_MODERATOR')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Thống kê số lượng hồ sơ theo trạng thái thẩm định pháp lý (Luật sư)")
-    public ResponseEntity<ApiResponse<Map<String, Long>>> lawyerStats() {
+    @Operation(summary = "Thống kê số lượng hồ sơ theo trạng thái thẩm định pháp lý (Kiểm duyệt viên)")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> legalReviewStats() {
         return ResponseEntity.ok(ApiResponse.success("Lấy thống kê thẩm định pháp lý thành công",
-                partnerApplicationService.getLawyerStats()));
+                partnerApplicationService.getLegalReviewStats()));
     }
 
-    @GetMapping("/lawyer/{applicationId}")
-    @PreAuthorize("hasRole('LAWYER')")
+    @GetMapping("/moderator/{applicationId}")
+    @PreAuthorize("hasRole('CONTENT_MODERATOR')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp cho Luật sư")
-    public ResponseEntity<ApiResponse<LawyerPartnerApplicationResponse>> lawyerGetById(
+    @Operation(summary = "Chi tiết 2 nhóm thông tin người đại diện & doanh nghiệp cho Kiểm duyệt viên")
+    public ResponseEntity<ApiResponse<PartnerLegalReviewResponse>> legalReviewGetById(
             @PathVariable Long applicationId) {
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin thẩm định pháp lý thành công",
-                partnerApplicationService.getLawyerById(applicationId)));
+                partnerApplicationService.getLegalReviewById(applicationId)));
     }
 
-    @PatchMapping("/lawyer/{applicationId}/legal-review")
-    @PreAuthorize("hasRole('LAWYER')")
+    @PatchMapping("/moderator/{applicationId}/legal-review")
+    @PreAuthorize("hasRole('CONTENT_MODERATOR')")
     @SecurityRequirement(name = "Bearer Authentication")
-    @Operation(summary = "Luật sư gửi kết quả thẩm định giấy tờ cho Admin",
-            description = "Luật sư chỉ xác nhận hợp lệ hoặc báo không hợp lệ kèm lý do; không tự phê duyệt hồ sơ")
-    public ResponseEntity<ApiResponse<LawyerPartnerApplicationResponse>> submitLegalReview(
+    @Operation(summary = "Kiểm duyệt viên gửi kết quả thẩm định giấy tờ cho Admin",
+            description = "Kiểm duyệt viên chỉ xác nhận hợp lệ hoặc báo không hợp lệ kèm lý do; không tự phê duyệt hồ sơ")
+    public ResponseEntity<ApiResponse<PartnerLegalReviewResponse>> submitLegalReview(
             @PathVariable Long applicationId,
             @Valid @RequestBody LegalReviewPartnerApplicationRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {

@@ -11,7 +11,7 @@ import com.journeygo.modules.partnerapplication.dto.request.PartnerApplicationDr
 import com.journeygo.modules.partnerapplication.dto.request.RejectPartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.SendPartnerOtpRequest;
 import com.journeygo.modules.partnerapplication.dto.request.VerifyPartnerOtpRequest;
-import com.journeygo.modules.partnerapplication.dto.response.LawyerPartnerApplicationResponse;
+import com.journeygo.modules.partnerapplication.dto.response.PartnerLegalReviewResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerOtpVerifyResponse;
@@ -465,7 +465,7 @@ public class PartnerApplicationService {
         application.setStatus(PartnerApplicationStatus.PENDING);
         application.setSubmittedAt(Instant.now());
         application.setRejectionReason(null);
-        // Mỗi lần gửi / gửi lại hồ sơ đều cần luật sư thẩm định pháp lý lại từ đầu.
+        // Mỗi lần gửi / gửi lại hồ sơ đều cần kiểm duyệt viên thẩm định pháp lý lại từ đầu.
         application.setLegalReviewStatus(LegalReviewStatus.PENDING);
         application.setLegalReviewNote(null);
         application.setLegalReviewer(null);
@@ -485,11 +485,11 @@ public class PartnerApplicationService {
 
         if (notificationPublisher != null) {
             notificationPublisher.send(NotificationType.PARTNER_APPLICATION_PENDING)
-                    .toRole(Role.LAWYER)
+                    .toRole(Role.CONTENT_MODERATOR)
                     .title("Hồ sơ đối tác mới cần thẩm định pháp lý")
                     .body("Đơn đăng ký của " + NotificationPublisher.quote(saved.getBusinessName())
-                            + " đang chờ luật sư kiểm tra giấy tờ.")
-                    .link("/lawyer")
+                            + " đang chờ kiểm duyệt viên kiểm tra giấy tờ.")
+                    .link("/moderator/partners")
                     .ref("PARTNER_APPLICATION", saved.getId())
                     .queue(NotificationPublisher.Queue.PARTNER_LEGAL_REVIEW)
                     .publish();
@@ -609,19 +609,19 @@ public class PartnerApplicationService {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    //  LUẬT SƯ — THẨM ĐỊNH PHÁP LÝ (CHỈ XÁC MINH GIẤY TỜ, KHÔNG TỰ DUYỆT ĐƠN)
+    //  KIỂM DUYỆT VIÊN — THẨM ĐỊNH PHÁP LÝ (CHỈ XÁC MINH GIẤY TỜ, KHÔNG TỰ DUYỆT ĐƠN)
     // ═══════════════════════════════════════════════════════════════════════════
 
     /**
-     * Luật sư gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin.
+     * Kiểm duyệt viên gửi kết quả thẩm định giấy tờ (hợp lệ / không hợp lệ) về cho Admin.
      *
      * <p>Trạng thái đơn {@code status} vẫn giữ nguyên {@link PartnerApplicationStatus#PENDING}:
      * chỉ Admin mới có quyền phê duyệt hoặc từ chối hồ sơ.
      */
     @Transactional
-    public LawyerPartnerApplicationResponse submitLegalReview(Long applicationId,
-                                                              LegalReviewPartnerApplicationRequest request,
-                                                              Long lawyerId) {
+    public PartnerLegalReviewResponse submitLegalReview(Long applicationId,
+                                                        LegalReviewPartnerApplicationRequest request,
+                                                        Long moderatorId) {
         PartnerApplication application = findOrThrow(applicationId);
         if (application.getStatus() != PartnerApplicationStatus.PENDING) {
             throw new AppException(ErrorCode.PARTNER_APPLICATION_INVALID_STATUS,
@@ -638,16 +638,16 @@ public class PartnerApplicationService {
             throw new AppException(ErrorCode.PARTNER_LEGAL_REVIEW_REASON_REQUIRED);
         }
 
-        User lawyer = userRepository.getReferenceById(lawyerId);
+        User moderator = userRepository.getReferenceById(moderatorId);
         application.setLegalReviewStatus(valid ? LegalReviewStatus.VALID : LegalReviewStatus.INVALID);
         application.setLegalReviewNote(note);
-        application.setLegalReviewer(lawyer);
+        application.setLegalReviewer(moderator);
         application.setLegalReviewedAt(Instant.now());
         PartnerApplication saved = applicationRepository.save(application);
 
         historyRepository.save(PartnerApplicationHistory.builder()
                 .application(saved)
-                .actor(lawyer)
+                .actor(moderator)
                 .action(valid ? PartnerApplicationAction.LEGAL_VERIFIED : PartnerApplicationAction.LEGAL_FLAGGED_INVALID)
                 .statusBefore(PartnerApplicationStatus.PENDING)
                 .statusAfter(PartnerApplicationStatus.PENDING)
@@ -659,9 +659,9 @@ public class PartnerApplicationService {
             if (valid) {
                 notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_VALID)
                         .toRole(Role.ADMIN)
-                        .title("Luật sư xác nhận giấy tờ đối tác hợp lệ")
+                        .title("Kiểm duyệt viên xác nhận giấy tờ đối tác hợp lệ")
                         .body(NotificationPublisher.withNote(
-                                "Hồ sơ " + businessLabel + " đã được luật sư xác minh giấy tờ hợp lệ và sẵn sàng phê duyệt.",
+                                "Hồ sơ " + businessLabel + " đã được kiểm duyệt viên xác minh giấy tờ hợp lệ và sẵn sàng phê duyệt.",
                                 note))
                         .link("/admin/partners?tab=applications")
                         .ref("PARTNER_APPLICATION", saved.getId())
@@ -670,7 +670,7 @@ public class PartnerApplicationService {
             } else {
                 notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_INVALID)
                         .toRole(Role.ADMIN)
-                        .title("Luật sư báo giấy tờ đối tác không hợp lệ")
+                        .title("Kiểm duyệt viên báo giấy tờ đối tác không hợp lệ")
                         .body("Hồ sơ " + businessLabel + " có giấy tờ chưa hợp lệ: " + note
                                 + ". Vui lòng gửi thông báo yêu cầu đối tác sửa lại.")
                         .link("/admin/partners?tab=applications")
@@ -680,27 +680,27 @@ public class PartnerApplicationService {
             }
         }
 
-        log.info("[PartnerApplication] Luật sư {} đã thẩm định đơn id={} ({}) => {}",
-                lawyerId, saved.getId(), saved.getEmail(), saved.getLegalReviewStatus());
-        return LawyerPartnerApplicationResponse.fromEntity(saved);
+        log.info("[PartnerApplication] Kiểm duyệt viên {} đã thẩm định đơn id={} ({}) => {}",
+                moderatorId, saved.getId(), saved.getEmail(), saved.getLegalReviewStatus());
+        return PartnerLegalReviewResponse.fromEntity(saved);
     }
 
     @Transactional(readOnly = true)
-    public Page<LawyerPartnerApplicationResponse> getLawyerQueue(LegalReviewStatus legalStatus, Pageable pageable) {
+    public Page<PartnerLegalReviewResponse> getLegalReviewQueue(LegalReviewStatus legalStatus, Pageable pageable) {
         Page<PartnerApplication> page = (legalStatus != null)
                 ? applicationRepository.findByStatusAndLegalReviewStatus(
                         PartnerApplicationStatus.PENDING, legalStatus, pageable)
                 : applicationRepository.findByStatus(PartnerApplicationStatus.PENDING, pageable);
-        return page.map(LawyerPartnerApplicationResponse::fromEntity);
+        return page.map(PartnerLegalReviewResponse::fromEntity);
     }
 
     @Transactional(readOnly = true)
-    public LawyerPartnerApplicationResponse getLawyerById(Long applicationId) {
-        return LawyerPartnerApplicationResponse.fromEntity(findOrThrow(applicationId));
+    public PartnerLegalReviewResponse getLegalReviewById(Long applicationId) {
+        return PartnerLegalReviewResponse.fromEntity(findOrThrow(applicationId));
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Long> getLawyerStats() {
+    public Map<String, Long> getLegalReviewStats() {
         Map<String, Long> stats = new LinkedHashMap<>();
         long total = 0;
         for (LegalReviewStatus s : LegalReviewStatus.values()) {

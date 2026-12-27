@@ -7,7 +7,7 @@ import com.journeygo.modules.notification.entity.enums.NotificationType;
 import com.journeygo.modules.notification.service.NotificationPublisher;
 import com.journeygo.modules.partnerapplication.dto.request.ApprovePartnerApplicationRequest;
 import com.journeygo.modules.partnerapplication.dto.request.LegalReviewPartnerApplicationRequest;
-import com.journeygo.modules.partnerapplication.dto.response.LawyerPartnerApplicationResponse;
+import com.journeygo.modules.partnerapplication.dto.response.PartnerLegalReviewResponse;
 import com.journeygo.modules.partnerapplication.dto.response.PartnerApplicationDecisionResponse;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplication;
 import com.journeygo.modules.partnerapplication.entity.PartnerApplicationHistory;
@@ -95,7 +95,7 @@ class PartnerApplicationLegalReviewTest {
     }
 
     @Test
-    @DisplayName("Admin không thể phê duyệt khi luật sư chưa xác minh giấy tờ hợp lệ")
+    @DisplayName("Admin không thể phê duyệt khi kiểm duyệt viên chưa xác minh giấy tờ hợp lệ")
     void approveBlockedWhenLegalReviewPendingOrInvalid() {
         when(applicationRepository.findById(101L)).thenReturn(Optional.of(pendingApp));
 
@@ -110,7 +110,7 @@ class PartnerApplicationLegalReviewTest {
     }
 
     @Test
-    @DisplayName("Luật sư báo không hợp lệ bắt buộc phải nhập lý do")
+    @DisplayName("Kiểm duyệt viên báo không hợp lệ bắt buộc phải nhập lý do")
     void flagInvalidRequiresReasonNote() {
         when(applicationRepository.findById(101L)).thenReturn(Optional.of(pendingApp));
 
@@ -120,16 +120,16 @@ class PartnerApplicationLegalReviewTest {
     }
 
     @Test
-    @DisplayName("Luật sư báo không hợp lệ giữ nguyên trạng thái PENDING, lưu lý do và gửi thông báo cho Admin")
+    @DisplayName("Kiểm duyệt viên báo không hợp lệ giữ nguyên trạng thái PENDING, lưu lý do và gửi thông báo cho Admin")
     void flagInvalidKeepsPendingAndNotifiesAdmin() {
-        User lawyer = User.builder().id(50L).fullName("Luật sư Trần B").build();
+        User moderator = User.builder().id(50L).fullName("Kiểm duyệt viên Trần B").build();
         NotificationPublisher.Builder builder = mock(NotificationPublisher.Builder.class, RETURNS_SELF);
         when(notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_INVALID)).thenReturn(builder);
         when(applicationRepository.findById(101L)).thenReturn(Optional.of(pendingApp));
-        when(userRepository.getReferenceById(50L)).thenReturn(lawyer);
+        when(userRepository.getReferenceById(50L)).thenReturn(moderator);
         when(applicationRepository.save(any(PartnerApplication.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        LawyerPartnerApplicationResponse res = service.submitLegalReview(
+        PartnerLegalReviewResponse res = service.submitLegalReview(
                 101L,
                 new LegalReviewPartnerApplicationRequest(false, "Thiếu con dấu trên GPKD"),
                 50L
@@ -149,14 +149,14 @@ class PartnerApplicationLegalReviewTest {
     }
 
     @Test
-    @DisplayName("Luật sư xác nhận hợp lệ mở khóa cho Admin phê duyệt thành công")
+    @DisplayName("Kiểm duyệt viên xác nhận hợp lệ mở khóa cho Admin phê duyệt thành công")
     void verifyValidAllowsAdminApprove() {
-        User lawyer = User.builder().id(50L).fullName("Luật sư Trần B").build();
+        User moderator = User.builder().id(50L).fullName("Kiểm duyệt viên Trần B").build();
         User admin = User.builder().id(1L).fullName("Admin").build();
         NotificationPublisher.Builder builder = mock(NotificationPublisher.Builder.class, RETURNS_SELF);
         when(notificationPublisher.send(NotificationType.PARTNER_LEGAL_REVIEW_VALID)).thenReturn(builder);
         when(applicationRepository.findById(101L)).thenReturn(Optional.of(pendingApp));
-        when(userRepository.getReferenceById(50L)).thenReturn(lawyer);
+        when(userRepository.getReferenceById(50L)).thenReturn(moderator);
         when(userRepository.getReferenceById(1L)).thenReturn(admin);
         when(applicationRepository.save(any(PartnerApplication.class))).thenAnswer(inv -> inv.getArgument(0));
         when(historyRepository.findByApplication_IdOrderByCreatedAtDesc(101L)).thenReturn(List.of());
@@ -171,7 +171,7 @@ class PartnerApplicationLegalReviewTest {
         });
         when(emailService.getActivationUrl()).thenReturn("http://localhost:3000/activate");
 
-        LawyerPartnerApplicationResponse legalRes = service.submitLegalReview(
+        PartnerLegalReviewResponse legalRes = service.submitLegalReview(
                 101L,
                 new LegalReviewPartnerApplicationRequest(true, "Giấy tờ đầy đủ"),
                 50L
@@ -187,7 +187,7 @@ class PartnerApplicationLegalReviewTest {
     }
 
     @Test
-    @DisplayName("Không cho luật sư sửa lại kết quả sau khi đã thẩm định (VALID hoặc INVALID)")
+    @DisplayName("Không cho kiểm duyệt viên sửa lại kết quả sau khi đã thẩm định (VALID hoặc INVALID)")
     void submitLegalReviewBlockedWhenAlreadyProcessed() {
         when(applicationRepository.findById(101L)).thenReturn(Optional.of(pendingApp));
 

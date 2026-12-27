@@ -172,7 +172,7 @@ public class PartnerApplication {
     @JoinColumn(name = "reviewer_id")
     private User reviewer;
 
-    /** Kết quả thẩm định pháp lý của Luật sư (chỉ kiểm tra giấy tờ, không tự duyệt đơn). */
+    /** Kết quả thẩm định pháp lý của Kiểm duyệt viên (chỉ kiểm tra giấy tờ, không tự duyệt đơn). */
     @Enumerated(EnumType.STRING)
     @Column(name = "legal_review_status", nullable = false, length = 20)
     @Builder.Default

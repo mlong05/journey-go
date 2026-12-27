@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 /**
- * Thông tin đơn đăng ký đối tác dành riêng cho Luật sư.
+ * Thông tin đơn đăng ký đối tác dành riêng cho Kiểm duyệt viên thẩm định pháp lý.
  *
  * <p>Chỉ trả về đúng 2 nhóm thông tin phục vụ xác minh pháp lý &amp; giấy tờ:
  * <ol>
@@ -17,16 +17,16 @@ import java.time.Instant;
  * </ol>
  * Không bao gồm thông tin ngân hàng/thanh toán, cam kết hay ghi chú nội bộ của Admin.
  */
-@Schema(description = "Chi tiết đơn đăng ký đối tác dành riêng cho Luật sư (chỉ gồm Thông tin người đại diện & Thông tin doanh nghiệp)")
-public record LawyerPartnerApplicationResponse(
+@Schema(description = "Chi tiết đơn đăng ký đối tác dành riêng cho Kiểm duyệt viên (chỉ gồm Thông tin người đại diện & Thông tin doanh nghiệp)")
+public record PartnerLegalReviewResponse(
         @Schema(description = "ID đơn") Long id,
         @Schema(description = "Trạng thái đơn") PartnerApplicationStatus status,
 
         // ── Trạng thái thẩm định pháp lý ─────────────────────────────────────────
-        @Schema(description = "Kết quả thẩm định pháp lý của luật sư") LegalReviewStatus legalReviewStatus,
+        @Schema(description = "Kết quả thẩm định pháp lý của kiểm duyệt viên") LegalReviewStatus legalReviewStatus,
         @Schema(description = "Lý do / ghi chú thẩm định pháp lý") String legalReviewNote,
-        @Schema(description = "Tên luật sư thẩm định") String legalReviewerName,
-        @Schema(description = "Thời điểm luật sư thẩm định") Instant legalReviewedAt,
+        @Schema(description = "Tên kiểm duyệt viên thẩm định") String legalReviewerName,
+        @Schema(description = "Thời điểm kiểm duyệt viên thẩm định") Instant legalReviewedAt,
 
         // ── 1. Thông tin người đại diện ──────────────────────────────────────────
         @Schema(description = "Email người đại diện") String email,
@@ -55,8 +55,8 @@ public record LawyerPartnerApplicationResponse(
         @Schema(description = "Thời điểm cập nhật") Instant updatedAt
 ) {
 
-    public static LawyerPartnerApplicationResponse fromEntity(PartnerApplication app) {
-        return new LawyerPartnerApplicationResponse(
+    public static PartnerLegalReviewResponse fromEntity(PartnerApplication app) {
+        return new PartnerLegalReviewResponse(
                 app.getId(),
                 app.getStatus(),
                 app.getLegalReviewStatus(),
