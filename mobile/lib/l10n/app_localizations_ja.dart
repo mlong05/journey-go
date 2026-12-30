@@ -4539,10 +4539,39 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tkStartActivity => 'アクティビティ開始';
 
   @override
-  String get tkActivityDone => 'アクティビティ完了！現地のQRコードをスキャンして質問に答えましょう。';
+  String get tkActivityDone => '目安の時間が経過しました！完了を押して体験後の質問に答えましょう。';
 
   @override
-  String get tkActivityInProgress => '現地でアクティビティを行いましょう。時間になったらQRコードをスキャンします。';
+  String get tkActivityInProgress => '現地での体験を楽しみましょう。終わったらすぐ完了を押して質問に進めます。';
+
+  @override
+  String get tkCompleteActivityBtn => '体験を完了しました';
+
+  @override
+  String get tkActivityStep1 => '現地体験';
+
+  @override
+  String get tkActivityStep2 => '質問に回答';
+
+  @override
+  String get tkActivityStep3 => '完了';
+
+  @override
+  String tkActivityEstDuration(String duration) {
+    return '目安 約$duration';
+  }
+
+  @override
+  String get tkActivityEarlyConfirmTitle => '体験を完了しますか？';
+
+  @override
+  String get tkActivityEarlyConfirmBody => '現地での体験を終えて、確認の質問に進む準備はできましたか？';
+
+  @override
+  String get tkActivityEarlyKeepGoing => 'まだ続ける';
+
+  @override
+  String get tkActivityEarlyProceed => '完了して回答へ';
 
   @override
   String tkCorrectReward(int points) {

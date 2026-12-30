@@ -3197,8 +3197,24 @@
   "tkNextPlace": "Địa điểm kế tiếp",
   "tkFindQr": "Tìm mã QR đặt tại trạm và quét để mở câu hỏi.",
   "tkStartActivity": "Bắt đầu hoạt động",
-  "tkActivityDone": "Hoàn thành hoạt động! Quét mã QR tại điểm để trả lời câu hỏi.",
-  "tkActivityInProgress": "Thực hiện hoạt động tại chỗ. Hết giờ bạn sẽ được quét mã QR.",
+  "tkActivityDone": "Đã hết thời gian dự kiến! Bấm hoàn thành để trả lời câu hỏi sau trải nghiệm.",
+  "tkActivityInProgress": "Tận hưởng hoạt động tại chỗ. Khi làm xong, bạn có thể bấm hoàn thành ngay để trả lời câu hỏi.",
+  "tkCompleteActivityBtn": "Tôi đã hoàn thành trải nghiệm",
+  "tkActivityStep1": "Trải nghiệm",
+  "tkActivityStep2": "Trả lời câu hỏi",
+  "tkActivityStep3": "Hoàn thành",
+  "tkActivityEstDuration": "Dự kiến {duration}",
+  "@tkActivityEstDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "tkActivityEarlyConfirmTitle": "Hoàn thành trải nghiệm?",
+  "tkActivityEarlyConfirmBody": "Bạn đã hoàn thành hoạt động thực tế và sẵn sàng trả lời câu hỏi xác nhận chưa?",
+  "tkActivityEarlyKeepGoing": "Chưa xong",
+  "tkActivityEarlyProceed": "Đã xong, trả lời câu hỏi",
   "tkCorrectReward": "Trả lời đúng nhận +{points} điểm",
   "@tkCorrectReward": {
     "placeholders": {

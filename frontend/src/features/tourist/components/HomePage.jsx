@@ -464,7 +464,6 @@ export default function HomePage() {
   }, [pool, f, minBookableDate, data.regions, data.themes, locale]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
-  const departures = useMemo(() => results.reduce((n, tour) => n + upcoming(tour, minBookableDate).length, 0), [results, minBookableDate]);
   const activeCount = (f.q ? 1 : 0) + (f.date ? 1 : 0) + f.regions.length + f.themes.length + f.formats.length + f.prices.length;
   const firstName = String(user?.fullName || "").trim().split(/\s+/).pop();
   const loading = data.loading || purchasedLoading;
@@ -509,7 +508,6 @@ export default function HomePage() {
           <div ref={resultsRef} className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
             <div className="min-w-0" aria-live="polite">
               <p className="text-[15px] text-slate-700">{t("home.results.label")} <b className="text-teal-800">{loading ? t("home.results.loading") : t("home.results.count", { count: results.length })}</b></p>
-              {!loading && <p className="text-xs italic text-slate-500">{t("home.results.departures", { count: departures })}</p>}
             </div>
             <button type="button" onClick={() => setFiltersOpen((v) => !v)} aria-expanded={filtersOpen}
               className="jg-press inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 lg:hidden">

@@ -207,7 +207,9 @@ export default function QuestionEditor({
   return (
     <div className={`p-3 rounded-xl border ${error ? "border-rose-300 bg-rose-50/30" : "border-slate-200 bg-white"} space-y-2.5`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold text-slate-700">{label || `Câu ${index + 1}`}</span>
+        <span className="text-xs font-bold text-slate-700">
+          {label || (typeof index === "number" ? `Câu ${index + 1}` : "Câu hỏi")}
+        </span>
         <div className="flex items-center gap-2">
           {points != null && <PointsBadge points={points} label={isText ? "điểm / câu" : "điểm / câu đúng"} />}
           {onRemove && !readOnly && (

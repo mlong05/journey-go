@@ -301,19 +301,19 @@ class JourneyServiceWizardTest {
         verify(gamificationService, never()).awardPoints(anyLong(), anyInt(), any(), anyString(), anyString());
     }
 
-    // ── Hoạt động thực địa: bắt buộc QR, chấm tự luận không dấu ────────────────
+    // ── Hoạt động thực địa: mở khóa bằng GPS tại điểm (QR chỉ là dự phòng), chấm tự luận không dấu ──
 
     @Test
-    void activity_AtCheckpointWithoutQr_ShouldStayLocked() {
+    void activity_AtCheckpointWithGps_ShouldUnlock() {
         stop.setCheckedIn(true);
         stubTasks(tourInfo(LAT, LNG));
 
         TaskQuestionsResponse content = journeyService.getTaskQuestions(50L, 5L, 10L, LAT, LNG, null);
 
-        assertFalse(content.unlocked());
-        assertTrue(content.qrRequired());
+        assertTrue(content.unlocked());
         assertEquals(300, content.durationSeconds());
-        assertNull(content.questions());
+        assertNotNull(content.questions());
+        assertEquals(1, content.questions().size());
         assertEquals(0, content.distanceMeters());
     }
 
@@ -332,15 +332,17 @@ class JourneyServiceWizardTest {
     }
 
     @Test
-    void activity_SubmitWithoutQr_ShouldBeRejectedEvenAtCheckpoint() {
+    void activity_SubmitAtCheckpointWithGps_ShouldCompleteAndAwardPoints() {
         stop.setCheckedIn(true);
         stubTasks(tourInfo(LAT, LNG));
         var submit = new SubmitTaskRequest(List.of(new SubmitTaskRequest.QuestionAnswer(3L, null, "Lý Thái Tổ")),
                 LAT, LNG, null);
 
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> journeyService.submitTask(50L, 5L, submit, 10L));
-        assertEquals("QR-REQUIRED", ex.getCode());
+        JourneyTaskProgressResponse r = journeyService.submitTask(50L, 5L, submit, 10L);
+
+        assertEquals(TaskProgressStatus.COMPLETED, r.status());
+        assertEquals(20, r.pointsEarned());
+        verify(gamificationService).awardPoints(eq(10L), eq(20), any(), anyString(), anyString());
     }
 
     @Test

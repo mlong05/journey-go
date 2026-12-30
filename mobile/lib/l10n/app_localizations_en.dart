@@ -4989,11 +4989,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tkActivityDone =>
-      'Activity done! Scan the QR code on site to answer the question.';
+      'Suggested time is up! Tap complete to answer the post-experience question.';
 
   @override
   String get tkActivityInProgress =>
-      'Do the activity on site. When time\'s up, you\'ll scan the QR code.';
+      'Enjoy the on-site experience. Whenever you finish, tap complete to answer the question.';
+
+  @override
+  String get tkCompleteActivityBtn => 'I\'ve completed the experience';
+
+  @override
+  String get tkActivityStep1 => 'Experience';
+
+  @override
+  String get tkActivityStep2 => 'Answer question';
+
+  @override
+  String get tkActivityStep3 => 'Done';
+
+  @override
+  String tkActivityEstDuration(String duration) {
+    return 'Suggested ~$duration';
+  }
+
+  @override
+  String get tkActivityEarlyConfirmTitle => 'Complete experience?';
+
+  @override
+  String get tkActivityEarlyConfirmBody =>
+      'Have you finished the on-site experience and are ready to answer the confirmation question?';
+
+  @override
+  String get tkActivityEarlyKeepGoing => 'Not yet';
+
+  @override
+  String get tkActivityEarlyProceed => 'Done, answer now';
 
   @override
   String tkCorrectReward(int points) {

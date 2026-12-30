@@ -133,10 +133,11 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   bool get _perQuestionMode =>
       _content != null && _task.perQuestionPoints && !_task.sequential && !_task.requiresLocation;
 
-  // Hoạt động thực địa: đếm ngược trước khi được quét QR.
+  // Hoạt động thực địa: đồng hồ tham khảo theo thời lượng dự kiến; du khách xong lúc nào bấm Hoàn thành lúc đó.
   // Tính theo mốc kết thúc (không trừ dần từng giây) để ẩn app / thoát ra vào lại vẫn đúng giờ.
   Timer? _activityTimer;
   DateTime? _activityEndsAt;
+  DateTime? _activityStartedAt;
 
   int get _secondsLeft {
     final end = _activityEndsAt;
@@ -422,7 +423,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         qrValue: qr,
       );
       if (!mounted) return;
-      if (content.isFinished) _clearActivity();
+      if (content.isFinished || (content.unlocked && _phase == _Phase.activity)) {
+        _clearActivity();
+      }
       _qr = (qr != null && content.unlocked) ? qr : null;
       if (_qr != null && !content.isFinished) {
         await ActivityTimerStore.saveQr(
@@ -525,14 +528,16 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Bắt đầu hoạt động tại checkpoint: đếm ngược theo thời gian quy định, hết giờ mới được quét QR.
-  /// Chỉ gọi được sau khi đã [_checkIn] (trạm có tọa độ).
+  /// Bắt đầu hoạt động tại checkpoint: chạy đồng hồ tham khảo theo thời lượng dự kiến.
+  /// Ai xong trước có thể bấm "Tôi đã hoàn thành trải nghiệm" ngay để trả lời câu hỏi.
   void _startActivity() {
     final seconds = _task.durationSeconds ?? 0;
     _activityTimer?.cancel();
-    final endsAt = seconds > 0 ? DateTime.now().add(Duration(seconds: seconds)) : null;
+    final now = DateTime.now();
+    final endsAt = seconds > 0 ? now.add(Duration(seconds: seconds)) : null;
     setState(() {
       _phase = _Phase.activity;
+      _activityStartedAt = now;
       _activityEndsAt = endsAt;
       _activityDone = endsAt == null;
     });
@@ -549,6 +554,53 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     _runActivityTimer();
     // Lần đầu: xin quyền hiện ô đồng hồ nổi trên màn hình chính khi rời app
     ActiveActivityTimer.instance.askOverlayPermissionOnce(context);
+  }
+
+  /// Du khách tự bấm "Tôi đã hoàn thành trải nghiệm" (ai xong trước làm trước).
+  /// Nếu vừa mới bắt đầu dưới 10 giây thì hỏi xác nhận nhẹ để tránh chạm nhầm.
+  Future<void> _completeActivityAndOpenQuestion() async {
+    if (_busy) return;
+    final startedAt = _activityStartedAt;
+    final tooQuick = !_activityDone &&
+        startedAt != null &&
+        DateTime.now().difference(startedAt) < const Duration(seconds: 10);
+    if (tooQuick) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppCultureColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            appL10n.tkActivityEarlyConfirmTitle,
+            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            appL10n.tkActivityEarlyConfirmBody,
+            style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppCultureColors.textMuted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(appL10n.tkActivityEarlyKeepGoing),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppCultureColors.heritageJade,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                appL10n.tkActivityEarlyProceed,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await _locateAndOpen();
   }
 
   /// Báo cho bong bóng đồng hồ nổi: rời màn này vẫn thấy thời gian còn lại, chạm để quay lại.
@@ -2050,7 +2102,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                         ? (_checkedIn
                             ? PrimaryButton(
                                 label: _task.durationSeconds != null && _task.durationSeconds! > 0
-                                    ? appL10n.tkStartMissionTimed(formatDuration(_task.durationSeconds!))
+                                    ? appL10n.tkStartMissionTimed(_formatActivityDuration(_task.durationSeconds!))
                                     : appL10n.tkStartMission,
                                 icon: Icons.timer_outlined,
                                 onPressed: _startActivity,
@@ -2277,21 +2329,63 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Bước hoạt động: đồng hồ đếm ngược lớn; hết giờ thì quét mã QR tại điểm để mở câu hỏi.
+  /// Định dạng chính xác thời lượng hoạt động: dưới 60s hiện theo giây (vd "20 giây"),
+  /// từ 1 phút trở lên hiện "X phút" hoặc "X phút Y giây" thay vì làm tròn lên 1 phút.
+  String _formatActivityDuration(int seconds) {
+    final m = seconds ~/ 60;
+    final r = seconds % 60;
+    if (m == 0) return appL10n.durationSeconds(r);
+    return r == 0 ? appL10n.durationMinutes(m) : appL10n.durationMinutesSeconds(m, r);
+  }
+
+  /// Bước hoạt động thực địa: đồng hồ tham khảo theo thời lượng dự kiến; ai xong trước bấm Hoàn thành trước để mở câu hỏi.
   Widget _buildActivity() {
     final task = _task;
     final total = task.durationSeconds ?? 0;
     final progress = total <= 0 ? 1.0 : 1 - _secondsLeft / total;
     final mm = (_secondsLeft ~/ 60).toString().padLeft(2, '0');
     final ss = (_secondsLeft % 60).toString().padLeft(2, '0');
+    final placeName = widget.destinationName.trim();
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        _buildActivityStepper(activeStep: 0),
+        const SizedBox(height: 14),
         SoftCard(
           elevated: true,
           padding: const EdgeInsets.all(22),
           child: Column(
             children: [
+              if (placeName.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppCultureColors.jadeLight,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.location_on_rounded, size: 13, color: AppCultureColors.heritageJade),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          placeName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppCultureColors.heritageJade,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               Text(
                 task.station?.name ?? task.name,
                 textAlign: TextAlign.center,
@@ -2336,17 +2430,33 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                         strokeWidth: 12,
                         strokeCap: StrokeCap.round,
                         backgroundColor: AppCultureColors.surfaceSubtle,
-                        color: AppCultureColors.oceanBlue,
+                        color: AppCultureColors.heritageJade,
                       ),
                       Center(
-                        child: Text(
-                          '$mm:$ss',
-                          style: const TextStyle(
-                            fontSize: 44,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: AppCultureColors.textDark,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$mm:$ss',
+                              style: const TextStyle(
+                                fontSize: 40,
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: AppCultureColors.textDark,
+                              ),
+                            ),
+                            if (total > 0) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                appL10n.tkActivityEstDuration(_formatActivityDuration(total)),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppCultureColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
@@ -2366,10 +2476,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 18),
         PrimaryButton(
-          label: appL10n.tkScanQrOnSite,
-          icon: Icons.qr_code_scanner_rounded,
+          label: appL10n.tkCompleteActivityBtn,
+          icon: Icons.check_circle_outline_rounded,
           loading: _busy,
-          onPressed: _activityDone ? _scanQr : null,
+          onPressed: _completeActivityAndOpenQuestion,
         ),
         if (ActiveActivityTimer.isOverlaySupported && !_activityDone)
           ValueListenableBuilder<bool>(
@@ -2385,7 +2495,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                       const Icon(
                         Icons.picture_in_picture_alt_rounded,
                         size: 20,
-                        color: AppCultureColors.oceanBlue,
+                        color: AppCultureColors.heritageJade,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -2402,7 +2512,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                       TextButton(
                         onPressed: ActiveActivityTimer.instance.requestOverlayPermission,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppCultureColors.oceanBlue,
+                          foregroundColor: AppCultureColors.heritageJade,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2418,6 +2528,69 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               );
             },
           ),
+      ],
+    );
+  }
+
+  /// Dải 3 bước nhỏ gọn giúp du khách biết mình đang ở chặng nào của trải nghiệm thực địa.
+  Widget _buildActivityStepper({required int activeStep}) {
+    final steps = [
+      appL10n.tkActivityStep1,
+      appL10n.tkActivityStep2,
+      appL10n.tkActivityStep3,
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < steps.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                color: i <= activeStep
+                    ? AppCultureColors.heritageJade
+                    : AppCultureColors.border,
+              ),
+            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i <= activeStep
+                      ? AppCultureColors.heritageJade
+                      : AppCultureColors.surfaceSubtle,
+                  border: i <= activeStep
+                      ? null
+                      : Border.all(color: AppCultureColors.border),
+                ),
+                child: Text(
+                  '${i + 1}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: i <= activeStep ? Colors.white : AppCultureColors.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                steps[i],
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: i == activeStep ? FontWeight.w700 : FontWeight.w500,
+                  color: i <= activeStep
+                      ? AppCultureColors.textDark
+                      : AppCultureColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

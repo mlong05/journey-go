@@ -4686,11 +4686,41 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get tkActivityDone =>
-      'Hoàn thành hoạt động! Quét mã QR tại điểm để trả lời câu hỏi.';
+      'Đã hết thời gian dự kiến! Bấm hoàn thành để trả lời câu hỏi sau trải nghiệm.';
 
   @override
   String get tkActivityInProgress =>
-      'Thực hiện hoạt động tại chỗ. Hết giờ bạn sẽ được quét mã QR.';
+      'Tận hưởng hoạt động tại chỗ. Khi làm xong, bạn có thể bấm hoàn thành ngay để trả lời câu hỏi.';
+
+  @override
+  String get tkCompleteActivityBtn => 'Tôi đã hoàn thành trải nghiệm';
+
+  @override
+  String get tkActivityStep1 => 'Trải nghiệm';
+
+  @override
+  String get tkActivityStep2 => 'Trả lời câu hỏi';
+
+  @override
+  String get tkActivityStep3 => 'Hoàn thành';
+
+  @override
+  String tkActivityEstDuration(String duration) {
+    return 'Dự kiến $duration';
+  }
+
+  @override
+  String get tkActivityEarlyConfirmTitle => 'Hoàn thành trải nghiệm?';
+
+  @override
+  String get tkActivityEarlyConfirmBody =>
+      'Bạn đã hoàn thành hoạt động thực tế và sẵn sàng trả lời câu hỏi xác nhận chưa?';
+
+  @override
+  String get tkActivityEarlyKeepGoing => 'Chưa xong';
+
+  @override
+  String get tkActivityEarlyProceed => 'Đã xong, trả lời câu hỏi';
 
   @override
   String tkCorrectReward(int points) {

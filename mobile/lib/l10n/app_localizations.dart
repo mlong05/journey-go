@@ -8148,14 +8148,68 @@ abstract class AppLocalizations {
   /// No description provided for @tkActivityDone.
   ///
   /// In vi, this message translates to:
-  /// **'Hoàn thành hoạt động! Quét mã QR tại điểm để trả lời câu hỏi.'**
+  /// **'Đã hết thời gian dự kiến! Bấm hoàn thành để trả lời câu hỏi sau trải nghiệm.'**
   String get tkActivityDone;
 
   /// No description provided for @tkActivityInProgress.
   ///
   /// In vi, this message translates to:
-  /// **'Thực hiện hoạt động tại chỗ. Hết giờ bạn sẽ được quét mã QR.'**
+  /// **'Tận hưởng hoạt động tại chỗ. Khi làm xong, bạn có thể bấm hoàn thành ngay để trả lời câu hỏi.'**
   String get tkActivityInProgress;
+
+  /// No description provided for @tkCompleteActivityBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tôi đã hoàn thành trải nghiệm'**
+  String get tkCompleteActivityBtn;
+
+  /// No description provided for @tkActivityStep1.
+  ///
+  /// In vi, this message translates to:
+  /// **'Trải nghiệm'**
+  String get tkActivityStep1;
+
+  /// No description provided for @tkActivityStep2.
+  ///
+  /// In vi, this message translates to:
+  /// **'Trả lời câu hỏi'**
+  String get tkActivityStep2;
+
+  /// No description provided for @tkActivityStep3.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoàn thành'**
+  String get tkActivityStep3;
+
+  /// No description provided for @tkActivityEstDuration.
+  ///
+  /// In vi, this message translates to:
+  /// **'Dự kiến {duration}'**
+  String tkActivityEstDuration(String duration);
+
+  /// No description provided for @tkActivityEarlyConfirmTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hoàn thành trải nghiệm?'**
+  String get tkActivityEarlyConfirmTitle;
+
+  /// No description provided for @tkActivityEarlyConfirmBody.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn đã hoàn thành hoạt động thực tế và sẵn sàng trả lời câu hỏi xác nhận chưa?'**
+  String get tkActivityEarlyConfirmBody;
+
+  /// No description provided for @tkActivityEarlyKeepGoing.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa xong'**
+  String get tkActivityEarlyKeepGoing;
+
+  /// No description provided for @tkActivityEarlyProceed.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã xong, trả lời câu hỏi'**
+  String get tkActivityEarlyProceed;
 
   /// No description provided for @tkCorrectReward.
   ///

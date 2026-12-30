@@ -1061,27 +1061,13 @@ public class JourneyService {
     }
 
     /**
-     * Mở khóa bằng một trong hai cách: quét đúng mã QR của địa điểm, hoặc đứng trong bán kính của địa điểm.
-     * Nhiệm vụ {@code qrRequired} (hoạt động thực địa của tour 5 bước) chỉ mở bằng QR; GPS chỉ để báo khoảng cách.
+     * Mở khóa bằng tọa độ GPS trong bán kính của địa điểm (hoặc quét đúng mã QR nếu client gửi kèm).
      */
     private LocationCheck checkLocation(TourInfo.TourTaskInfo task, TourInfo.QuestionInfo q,
                                         BigDecimal latitude, BigDecimal longitude, String qrValue) {
         boolean hasCoords = q.stationLatitude() != null && q.stationLongitude() != null;
         boolean hasQr = q.stationQrToken() != null && !q.stationQrToken().isBlank();
         if (!hasCoords && !hasQr) return LocationCheck.ok(null); // câu hỏi chưa gắn địa điểm: không có gì để kiểm tra
-
-        if (task.qrRequired() && hasQr) {
-            Integer distance = hasCoords && latitude != null && longitude != null
-                    ? GeoUtils.haversineMeters(latitude, longitude, q.stationLatitude(), q.stationLongitude()).intValue()
-                    : null;
-            if (qrValue == null || qrValue.isBlank()) {
-                return LocationCheck.fail(distance, "QR-REQUIRED",
-                        "Hoàn thành hoạt động rồi quét mã QR tại điểm để mở câu hỏi");
-            }
-            return qrValue.trim().equalsIgnoreCase(q.stationQrToken().trim())
-                    ? LocationCheck.ok(distance)
-                    : LocationCheck.fail(distance, "QR-INVALID", "Mã QR không khớp với điểm hoạt động này");
-        }
 
         if (qrValue != null && !qrValue.isBlank()) {
             if (hasQr && qrValue.trim().equalsIgnoreCase(q.stationQrToken().trim())) {

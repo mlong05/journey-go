@@ -435,7 +435,7 @@ function BookingPanel({ tour, dates, date, availabilityError, onRetryAvailabilit
           <div key={p.guestType} className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-800">{p.label} <span className="font-normal text-slate-500">· {p.ageRange}</span></p>
-              <p className="text-xs text-slate-500">{`${Number(p.price) > 0 ? vnd(p.price) : t("common.free")}${isSlotType(p) ? "" : t("tour.notCountedTowardSlot")}`}</p>
+              <p className="text-xs text-slate-500">{Number(p.price) > 0 ? vnd(p.price) : t("common.free")}</p>
             </div>
             <div className="flex items-center gap-2">
               {(() => {

@@ -242,8 +242,12 @@ export default function StopActivitiesEditor({ stop, onChange, readOnly, stopErr
     const mins = d.durationSeconds != null ? Math.floor(d.durationSeconds / 60) : null;
     const secs = d.durationSeconds != null ? d.durationSeconds % 60 : null;
     const setDur = (m, s) => {
-      const total = (m || 0) * 60 + (s || 0);
-      setDraft({ durationSeconds: total > 0 ? total : null });
+      if (m == null && s == null) {
+        setDraft({ durationSeconds: null });
+        return;
+      }
+      const total = Math.max(0, (m || 0) * 60 + (s || 0));
+      setDraft({ durationSeconds: total });
     };
     return (
       <div className="p-3.5 rounded-xl border-2 border-emerald-200 bg-emerald-50/30 space-y-3">
